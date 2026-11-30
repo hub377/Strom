@@ -3,6 +3,16 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Unreleased
+
+* **Sort by date, with folders mixed in.** The toolbar's Sort menu has
+  **Keep Folders on Top** (on by default, as before; the same setting as
+  Settings › General › Sorting). Switch it off and folders and files are
+  ordered together, so Date modified shows the newest item first whether it
+  is a folder or a file. Choosing Date modified starts with **Newest First**;
+  the menu says Newest First / Oldest First instead of Ascending / Descending
+  for dates. Items changed at the same moment are ordered by name.
+
 ## 1.1.4 — Tree and Net in the white look, tests in the build
 
 * **Tree and Net are the new ones (Strom Tree 2), in the same white macOS look
