@@ -5,6 +5,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Sort by date, with folders mixed in.** The toolbar's Sort menu has
+  **Keep Folders on Top** (on by default, as before; the same setting as
+  Settings › General › Sorting). Switch it off and folders and files are
+  ordered together, so Date modified shows the newest item first whether it
+  is a folder or a file. Choosing Date modified starts with **Newest First**;
+  the menu says Newest First / Oldest First instead of Ascending / Descending
+  for dates. Items changed at the same moment are ordered by name.
 * **Dark mode.** Settings › General › **Appearance**: System (follow the Mac,
   the default), Light or Dark. Applies at once to everything: folders, menus,
   dialogs and tools, Strom Mind, Chat, Tree and Net, and the window's own title

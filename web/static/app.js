@@ -490,19 +490,15 @@
 
   // macOS file names are often NFD; compare everything in NFC (QA-02). Cached per entry.
   const nfcName = (e) => (e._nfc !== undefined ? e._nfc : (e._nfc = String(e.name).normalize('NFC')));
+  // the order itself lives in sort.js (window.StromSort; tested by web/jstest/sort.test.js)
   function sortEntries(arr) {
     const { col, dir } = S.sort;
-    const byName = (a, b) => collator.compare(nfcName(a), nfcName(b));
-    const cmps = {
-      name: byName,
-      mtime: (a, b) => (a.mtime - b.mtime) || byName(a, b),
-      size: (a, b) => (sizeOf(a) - sizeOf(b)) || byName(a, b),
-      kind: (a, b) => collator.compare(a.kind || '', b.kind || '') || byName(a, b),
-      loc: (a, b) => collator.compare(dirname(a.path) || '', dirname(b.path) || '') || byName(a, b)
-    };
-    const c = cmps[col] || byName;
-    if (!settingVal('foldersFirst')) return arr.slice().sort((a, b) => dir * c(a, b));
-    return arr.slice().sort((a, b) => ((b.isDir ? 1 : 0) - (a.isDir ? 1 : 0)) || dir * c(a, b));
+    return window.StromSort.sortEntries(arr, {
+      col, dir, foldersFirst: !!settingVal('foldersFirst'),
+      compareNames: (a, b) => collator.compare(nfcName(a), nfcName(b)),
+      compareText: (x, y) => collator.compare(x, y),
+      sizeOf, dirname
+    });
   }
 
   function applyColumnWidths() {
@@ -2648,7 +2644,7 @@
       const h = e.target.closest('.col-head');
       if (!h) return;
       const col = h.dataset.col;
-      if (S.sort.col === col) S.sort.dir = -S.sort.dir; else S.sort = { col, dir: 1 };
+      if (S.sort.col === col) S.sort.dir = -S.sort.dir; else S.sort = { col, dir: window.StromSort.firstDir(col) };
       store.set('sort', S.sort);
       rerenderKeepSelection();
     });
@@ -3101,15 +3097,19 @@
     const r = cmd.sort.getBoundingClientRect();
     const cols = activeCols();
     const items = cols.map((c) => ({ action: 'sort:' + c, label: COLS[c], checked: S.sort.col === c }));
+    const dl = window.StromSort.dirLabels(S.sort.col);
     items.push({ sep: true },
-      { action: 'dir:1', label: 'Ascending', checked: S.sort.dir > 0 },
-      { action: 'dir:-1', label: 'Descending', checked: S.sort.dir < 0 });
+      { action: 'dir:1', label: dl.asc, checked: S.sort.dir > 0 },
+      { action: 'dir:-1', label: dl.desc, checked: S.sort.dir < 0 },
+      { sep: true },
+      { action: 'folders:top', label: 'Keep Folders on Top', checked: !!settingVal('foldersFirst') });
     cmd.sort.classList.add('open');
     showMenu(el.sortMenu, items, r.left, r.bottom + 4, {
       onClose: () => cmd.sort.classList.remove('open'),
       onPick: (it) => {
         const [k, v] = it.action.split(':');
-        if (k === 'sort') S.sort = { col: v, dir: S.sort.col === v ? S.sort.dir : 1 };
+        if (k === 'folders') { setSettings({ foldersFirst: !settingVal('foldersFirst') }); return; }   // saved in Settings; re-renders every pane
+        if (k === 'sort') S.sort = { col: v, dir: S.sort.col === v ? S.sort.dir : window.StromSort.firstDir(v) };
         else S.sort.dir = +v;
         store.set('sort', S.sort);
         rerenderKeepSelection();
