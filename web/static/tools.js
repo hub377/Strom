@@ -2090,7 +2090,7 @@
   // Keys as stored by the backend (/api/settings, internal/fsapi/settings.go).
   const SET_DEFAULTS = {
     newWindow: 'finder', newWindowPath: '', view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false,
-    showFinderFavorites: true, showVolumes: true, showTags: true,
+    appearance: 'system', showFinderFavorites: true, showVolumes: true, showTags: true,
     extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, globalHotkey: 'off'
   };
   const FDA_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
@@ -2243,6 +2243,8 @@
       const nw = select('set-new-window', 'newWindow', [['finder', finderDefaultLabel()], ['home', 'Home'], ['last', 'Last folder'], ['custom', 'Custom…']], syncPath);
       pathRow.hidden = nw.value !== 'custom';
       return [
+        row(labelFor('Appearance:', 'set-appearance'), select('set-appearance', 'appearance', [['system', 'System (follow the Mac)'], ['light', 'Light'], ['dark', 'Dark']])),
+        sep(),
         row(labelFor('New windows open:', 'set-new-window'), nw),
         pathRow,
         row(labelFor('Default view:', 'set-view'), select('set-view', 'view', [['details', 'Details'], ['list', 'List'], ['icons', 'Icons']])),

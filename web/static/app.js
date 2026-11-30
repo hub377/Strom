@@ -146,7 +146,7 @@
   // ------------------------------------------------------------------ settings, Finder prefs, system info (DESIGN §10.4, §11.2, §12.1)
   // Effective value of a setting: explicit user setting → Finder preference → built-in default.
   const SET_DEFAULTS = {
-    view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false, extensionWarning: true,
+    view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false, extensionWarning: true, appearance: 'system',
     dateStyle: 'absolute', iconSize: 96, showVolumes: true, showTags: true, showFinderFavorites: true
   };
   const VIEWS = ['details', 'list', 'icons'];
