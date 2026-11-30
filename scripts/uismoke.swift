@@ -23,7 +23,7 @@ final class Runner: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.appearance = NSAppearance(named: .aqua)      // as the app: white unless the owner chose otherwise
+        NSApp.appearance = NSAppearance(named: .aqua)      // a light Mac, so the white look is checked whatever this Mac is set to
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore.nonPersistent()
         let frame = NSRect(x: 0, y: 0, width: 1280, height: 820)

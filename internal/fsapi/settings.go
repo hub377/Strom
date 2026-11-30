@@ -90,6 +90,8 @@ var settingSpecs = map[string]settingSpec{
 	"foldersFirst":  {kind: kindBool, def: constDef(true)},
 	"singleClick":   {kind: kindBool, def: constDef(false)},
 	"confirmTrash":  {kind: kindBool, def: constDef(false)},
+	// System follows the Mac's Light/Dark; the native window reads this key at launch too
+	"appearance": {kind: kindEnum, enum: []string{"system", "light", "dark"}, def: constDef("system")},
 	// Sidebar
 	"showFinderFavorites": {kind: kindBool, def: constDef(true)},
 	"showVolumes":         {kind: kindBool, def: constDef(true)},

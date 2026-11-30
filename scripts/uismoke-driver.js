@@ -30,7 +30,21 @@
         [!pilot || !!u.experimental, 'no Pilot (camera) bar over the tree in a normal build'],
         [!window.stromTree.isOpen(), 'the tree closes and Folders is back']
       ], lines = extra.map(function (x) { return (x[0] ? 'PASS  ' : 'FAIL  ') + 'window: ' + x[1]; }), bad = extra.filter(function (x) { return !x[0]; }).length;
-      return done({ passed: u.res.passed + extra.length - bad, failed: u.res.failed + bad, text: lines.join('\n') + '\n' + u.res.text });
+      u.final = { passed: u.res.passed + extra.length - bad, failed: u.res.failed + bad, text: lines.join('\n') + '\n' + u.res.text };
+      // Settings › General › Appearance applies at once: Dark, then back to System (this test window is a light Mac)
+      window.strom.setSettings({ appearance: 'dark' }); u.step = 3; return '';
+    }
+    if (u.step === 3) {
+      u.dark = getComputedStyle(document.body).backgroundColor; u.theme = document.documentElement.getAttribute('data-theme');
+      window.strom.setSettings({ appearance: undefined }); u.step = 4; return '';
+    }
+    if (u.step === 4) {
+      var back = getComputedStyle(document.body).backgroundColor, f = u.final;
+      var luma = function (c) { var m = /(\d+),\s*(\d+),\s*(\d+)/.exec(c) || [0, 0, 0, 0]; return 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]; };
+      [[u.theme === 'dark' && luma(u.dark) < 60, 'Appearance › Dark turns the window dark at once (' + u.dark + ')'],
+       [/^rgba?\(255, 255, 255/.test(back) && !document.documentElement.hasAttribute('data-theme'), 'Appearance › System on a light Mac is white again (' + back + ')']
+      ].forEach(function (x) { if (x[0]) f.passed++; else f.failed++; f.text = (x[0] ? 'PASS  ' : 'FAIL  ') + 'window: ' + x[1] + '\n' + f.text; });
+      return done(f);
     }
   } catch (e) { return done({ passed: 0, failed: 1, text: 'FAIL  window: ' + (e && e.message || e) }); }
   return '';

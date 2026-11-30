@@ -3,6 +3,16 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Unreleased
+
+* **Dark mode.** Settings › General › **Appearance**: System (follow the Mac,
+  the default), Light or Dark. Applies at once to everything: folders, menus,
+  dialogs and tools, Strom Mind, Chat, Tree and Net, and the window's own title
+  bar and menus. With System, Strom switches when the Mac switches. The hidden
+  `defaults write cz.strom.app Appearance …` of 1.1.4 is taken over once as
+  the new setting. **Changed default:** a Mac set to Dark now gets a dark Strom
+  (1.1.4 stayed white); choose Light to keep the white look.
+
 ## 1.1.4 — Tree and Net in the white look, tests in the build
 
 * **Tree and Net are the new ones (Strom Tree 2), in the same white macOS look
