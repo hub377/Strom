@@ -107,6 +107,47 @@ func TestEmbeddedIndexCSPCompatible(t *testing.T) {
 	}
 }
 
+// The native look (glass.css, glass.js) uses the Mac's own fonts and symbols: no style sheet of the window loads a
+// font or anything else from elsewhere, and the page links both files.
+func TestNativeLookIsLocal(t *testing.T) {
+	page, err := fs.ReadFile(web.Static, "static/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`<link rel="stylesheet" href="glass.css">`, `<script src="glass.js"></script>`} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("index.html lacks %s", want)
+		}
+	}
+	bad := regexp.MustCompile(`(?i)@font-face|@import|url\(\s*['"]?(https?:)?//`)
+	err = fs.WalkDir(web.Static, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".css") {
+			return err
+		}
+		data, err := fs.ReadFile(web.Static, p)
+		if err != nil {
+			return err
+		}
+		if m := bad.FindString(string(data)); m != "" {
+			t.Errorf("%s loads from elsewhere or a web font: %q", p, m)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, err := fs.ReadFile(web.Static, "static/glass.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(js), "http://www.w3.org/", "") // the SVG namespace is a name, not a load
+	for _, b := range []string{"http://", "https://", "eval(", "new Function(", "document.write("} {
+		if strings.Contains(text, b) {
+			t.Errorf("glass.js contains %q", b)
+		}
+	}
+}
+
 func TestVersion(t *testing.T) {
 	// three numeric parts; the number itself lives only in main.go
 	parts := strings.Split(version, ".")

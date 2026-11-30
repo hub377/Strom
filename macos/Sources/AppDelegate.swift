@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let quickLook = QuickLookController()
     // v1.0 (§19.11): Continuity Camera import; (§19.8) Dock badge = open proposals
     let continuity = ContinuityImporter()
+    // §22: native window chrome (Liquid Glass sidebar, title-bar toolbar, SF Symbols)
+    let chrome = NativeChrome()
     var badgeCount = -1   // -1: no count from the page yet
 
     private var appVersion: String {
@@ -119,6 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         applyAppearance()
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "strom")
+        config.userContentController.addUserScript(chrome.userScript())
         config.applicationNameForUserAgent = "StromNative/\(appVersion)"
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
 
@@ -139,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.minSize = NSSize(width: 720, height: 460)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.contentView = webView
+        chrome.install(in: window, webView: webView)      // full-size content, glass behind the sidebar (§22)
         window.delegate = self
         if !window.setFrameUsingName("StromMainWindow") { window.center() }
         window.setFrameAutosaveName("StromMainWindow")
@@ -388,6 +391,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             setGlobalHotkey(body["value"] as? String ?? "off")
         case "appearance":
             applyAppearance(body["value"] as? String ?? "system")
+            chrome.sendState()
+        case "chrome":
+            chrome.apply(body)
+        case "symbols":
+            let symbols = (body["symbols"] as? [String: String]) ?? [:]
+            let files = (body["files"] as? [String: String]) ?? [:]
+            reply(body["rid"] as? String, NativeChrome.icons(symbols: symbols, files: files))
         case "quicklook":
             // §17.2: toggle the Quick Look panel (refresh: update an open panel only)
             let index = (body["index"] as? NSNumber)?.intValue ?? 0

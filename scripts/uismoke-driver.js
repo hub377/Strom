@@ -61,7 +61,43 @@
       [[u.theme === 'dark' && luma(u.dark) < 60, 'Appearance › Dark turns the window dark at once (' + u.dark + ')'],
        [/^rgba?\(255, 255, 255/.test(back) && !document.documentElement.hasAttribute('data-theme'), 'Appearance › System on a light Mac is white again (' + back + ')']
       ].forEach(function (x) { if (x[0]) f.passed++; else f.failed++; f.text = (x[0] ? 'PASS  ' : 'FAIL  ') + 'window: ' + x[1] + '\n' + f.text; });
-      return done(f);
+      u.step = 5; return '';
+    }
+    // The native look: SF Pro, a full-height sidebar with the toolbar beside it, glass in the app's window
+    // (data-glass is what the Swift window sets), solid again with Reduce Transparency, SF Symbols from the app.
+    var add = function (ok, what) { var f = u.final; if (ok) f.passed++; else f.failed++; f.text = (ok ? 'PASS  ' : 'FAIL  ') + 'window: ' + what + '\n' + f.text; };
+    var de = document.documentElement, nav = document.getElementById('nav'), tb = document.getElementById('toolbar');
+    var alpha = function (c) { var m = /rgba\([^)]*,\s*([\d.]+)\)/.exec(c); return m ? +m[1] : (/^rgb\(/.test(c) ? 1 : 0); };
+    if (u.step === 5) {
+      var font = getComputedStyle(document.body).fontFamily, nr = nav.getBoundingClientRect(), tr = tb.getBoundingClientRect();
+      add(/^-apple-system/.test(font) && getComputedStyle(document.body).fontSize === '13px', 'text is the Mac\'s system font, 13 pt (' + font.split(',')[0] + ')');
+      add(nr.top === 0 && tr.left >= nr.right - 1 && Math.round(tr.height) === 52, 'the sidebar is full height and the 52 pt toolbar sits beside it (sidebar top ' + nr.top + ', toolbar ' + Math.round(tr.left) + '/' + Math.round(tr.height) + ')');
+      var menu = document.getElementById('more-menu'); menu.hidden = false;
+      u.menuPlain = getComputedStyle(menu).backgroundColor; menu.hidden = true;
+      de.dataset.glass = 'liquid'; u.step = 6; return '';
+    }
+    if (u.step === 6) {
+      var m6 = document.getElementById('more-menu'); m6.hidden = false;
+      var cs = getComputedStyle(m6), bf = cs.backdropFilter || cs.webkitBackdropFilter || '';
+      add(alpha(getComputedStyle(document.body).backgroundColor) === 0 && alpha(getComputedStyle(nav).backgroundColor) === 0,
+        'in the app window the sidebar lets the native Liquid Glass through (body ' + getComputedStyle(document.body).backgroundColor + ')');
+      add(/blur/.test(bf) && alpha(cs.backgroundColor) < 1, 'menus are glass: translucent with a backdrop blur (' + bf + ')');
+      m6.hidden = true; de.dataset.reduceTransparency = '1'; u.step = 7; return '';
+    }
+    if (u.step === 7) {
+      var m7 = document.getElementById('more-menu'); m7.hidden = false;
+      var c7 = getComputedStyle(m7), b7 = c7.backdropFilter || c7.webkitBackdropFilter || 'none';
+      add(!/blur/.test(b7) && alpha(c7.backgroundColor) === 1, 'Reduce Transparency makes menus solid (' + c7.backgroundColor + ')');
+      m7.hidden = true; delete de.dataset.reduceTransparency; delete de.dataset.glass;
+      var png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+      u.applied = window.StromGlass ? window.StromGlass.applySymbols({ 'i-back': { sym: png } }) : 0;
+      u.step = 8; return '';
+    }
+    if (u.step === 8) {
+      var sym = document.querySelector('symbol#i-back');
+      add(u.applied === 1 && !!(sym && sym.querySelector('mask image')), 'SF Symbols from the app replace the drawn icons (i-back)');
+      add(/^rgba?\(255, 255, 255/.test(getComputedStyle(document.body).backgroundColor), 'without glass the window is white again');
+      return done(u.final);
     }
   } catch (e) { return done({ passed: 0, failed: 1, text: 'FAIL  window: ' + (e && e.message || e) }); }
   return '';

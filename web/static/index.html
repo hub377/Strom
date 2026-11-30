@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="tools.css">
 <link rel="stylesheet" href="mind.css">
 <link rel="stylesheet" href="chat.css">
+<link rel="stylesheet" href="glass.css">
 </head>
 <body>
 <div id="app">
@@ -50,24 +51,30 @@
   </header>
 
   <div id="commandbar" role="toolbar" aria-label="Commands">
-    <button id="cmd-new-folder" class="cmd" type="button" title="New folder (⌘⇧N, F7)"><svg class="i ci" aria-hidden="true"><use href="#i-new-folder"/></svg><span>New folder</span></button>
-    <span class="cmd-split">
-      <button id="cmd-new-file" class="cmd split-main" type="button" title="New text document"><svg class="i ci" aria-hidden="true"><use href="#i-new-file"/></svg><span>New file</span></button>
-      <button id="cmd-new-template" class="cmd split-caret" type="button" title="New file from template" aria-label="New file from template" aria-haspopup="menu"><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+    <span class="cmd-group">
+      <button id="cmd-new-folder" class="cmd" type="button" title="New folder (⌘⇧N, F7)"><svg class="i ci" aria-hidden="true"><use href="#i-new-folder"/></svg><span>New folder</span></button>
+      <span class="cmd-split">
+        <button id="cmd-new-file" class="cmd split-main" type="button" title="New text document"><svg class="i ci" aria-hidden="true"><use href="#i-new-file"/></svg><span>New file</span></button>
+        <button id="cmd-new-template" class="cmd split-caret" type="button" title="New file from template" aria-label="New file from template" aria-haspopup="menu"><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+      </span>
     </span>
     <span class="cmd-sep" role="separator"></span>
-    <button id="cmd-cut" class="cmd icon-only" type="button" title="Cut (⌘X)" aria-label="Cut"><svg class="i" aria-hidden="true"><use href="#i-cut"/></svg></button>
-    <button id="cmd-copy" class="cmd icon-only" type="button" title="Copy (⌘C)" aria-label="Copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button>
-    <button id="cmd-paste" class="cmd icon-only" type="button" title="Paste (⌘V)" aria-label="Paste"><svg class="i" aria-hidden="true"><use href="#i-paste"/></svg></button>
-    <button id="cmd-rename" class="cmd icon-only" type="button" title="Rename (F2)" aria-label="Rename"><svg class="i" aria-hidden="true"><use href="#i-rename"/></svg></button>
-    <button id="cmd-trash" class="cmd icon-only" type="button" title="Move to Trash (⌘⌫, F8)" aria-label="Move to Trash"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></button>
-    <button id="cmd-undo" class="cmd icon-only" type="button" title="Undo (⌘Z)" aria-label="Undo" disabled><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg></button>
+    <span class="cmd-group">
+      <button id="cmd-cut" class="cmd icon-only" type="button" title="Cut (⌘X)" aria-label="Cut"><svg class="i" aria-hidden="true"><use href="#i-cut"/></svg></button>
+      <button id="cmd-copy" class="cmd icon-only" type="button" title="Copy (⌘C)" aria-label="Copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button>
+      <button id="cmd-paste" class="cmd icon-only" type="button" title="Paste (⌘V)" aria-label="Paste"><svg class="i" aria-hidden="true"><use href="#i-paste"/></svg></button>
+      <button id="cmd-rename" class="cmd icon-only" type="button" title="Rename (F2)" aria-label="Rename"><svg class="i" aria-hidden="true"><use href="#i-rename"/></svg></button>
+      <button id="cmd-trash" class="cmd icon-only" type="button" title="Move to Trash (⌘⌫, F8)" aria-label="Move to Trash"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></button>
+      <button id="cmd-undo" class="cmd icon-only" type="button" title="Undo (⌘Z)" aria-label="Undo" disabled><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg></button>
+    </span>
     <span class="cmd-sep" role="separator"></span>
-    <button id="cmd-sort" class="cmd" type="button" title="Sort" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg><span>Sort</span><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
-    <button id="cmd-view" class="cmd" type="button" title="View" aria-haspopup="menu"><svg class="i view-ico" aria-hidden="true"><use href="#i-view-details"/></svg><span>View</span><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
-    <button id="cmd-hidden" class="cmd toggle" type="button" title="Show hidden items (⌘⇧.)" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg><span>Hidden items</span></button>
-    <button id="cmd-preview" class="cmd toggle" type="button" title="Preview pane (⌥P, ⌘⌥P, Space)" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-preview"/></svg><span>Preview pane</span></button>
-    <button id="cmd-dual" class="cmd toggle" type="button" title="Dual pane (⌥⌘U) — Tab switches panes, F5 copies, F6 moves" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-dual"/></svg><span>Dual pane</span></button>
+    <span class="cmd-group">
+      <button id="cmd-sort" class="cmd" type="button" title="Sort" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg><span>Sort</span><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+      <button id="cmd-view" class="cmd" type="button" title="View" aria-haspopup="menu"><svg class="i view-ico" aria-hidden="true"><use href="#i-view-details"/></svg><span>View</span><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+      <button id="cmd-hidden" class="cmd toggle" type="button" title="Show hidden items (⌘⇧.)" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg><span>Hidden items</span></button>
+      <button id="cmd-preview" class="cmd toggle" type="button" title="Preview pane (⌥P, ⌘⌥P, Space)" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-preview"/></svg><span>Preview pane</span></button>
+      <button id="cmd-dual" class="cmd toggle" type="button" title="Dual pane (⌥⌘U) — Tab switches panes, F5 copies, F6 moves" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-dual"/></svg><span>Dual pane</span></button>
+    </span>
     <span class="cmd-spacer"></span>
     <button id="cmd-more" class="cmd" type="button" title="More commands" aria-label="More commands" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg><span>More</span></button>
   </div>
@@ -189,6 +196,7 @@
 <script src="mind.js"></script>
 <script src="chat.js"></script>
 <script src="native.js"></script>
+<script src="glass.js"></script>
 <script src="pick.js"></script>
 <script src="treeview.js"></script>
 <script src="pilot.js"></script>
