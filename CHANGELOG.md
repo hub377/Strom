@@ -19,6 +19,17 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   `defaults write cz.strom.app Appearance …` of 1.1.4 is taken over once as
   the new setting. **Changed default:** a Mac set to Dark now gets a dark Strom
   (1.1.4 stayed white); choose Light to keep the white look.
+* **A native Mac look.** The window now looks and behaves like Finder on macOS 26:
+  the sidebar runs the full height of the window and is real **Liquid Glass**
+  (macOS 26 and later; the classic translucent sidebar on macOS 12–15), the
+  toolbar sits in the title bar next to the window buttons (drag the window by
+  its toolbar, double-click it to zoom), toolbar buttons are glass capsules, and
+  icons are **SF Symbols** in the toolbar, menus and sidebar, with the Mac's own
+  file icons in the list. Text is SF Pro and SF Mono; menus, context menus and
+  dialogs are translucent; buttons, pop-up menus, segmented controls and switches
+  look like the Mac's; the selection uses your accent colour. Reduce
+  Transparency and Increase Contrast are followed. Turn the glass off with
+  `defaults write cz.strom.app NativeGlass -bool NO`.
 
 ## 1.1.4 — Tree and Net in the white look, tests in the build
 

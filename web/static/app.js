@@ -300,6 +300,8 @@
   };
 
   // ------------------------------------------------------------------ elements
+  // pane widths live on <html>: the Tahoe layout (glass.css) lays out #main's children in #app's grid
+  const rootStyle = document.documentElement.style;
   const el = {
     back: $('#btn-back'), forward: $('#btn-forward'), up: $('#btn-up'), refresh: $('#btn-refresh'),
     address: $('#address'), bc: $('#breadcrumb'), addrInput: $('#address-input'), addrIcon: $('#address .addr-icon'),
@@ -448,7 +450,7 @@
     if (dateMinW) return dateMinW;
     try {
       const c = document.createElement('canvas').getContext('2d');
-      c.font = '13px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
+      c.font = '13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
       const samples = [fmtDateAbs(new Date(2026, 11, 28, 22, 58).getTime()), 'Yesterday ' + DF_TIME.format(new Date(2026, 0, 1, 22, 58)), 'Wednesday ' + DF_TIME.format(new Date(2026, 0, 1, 22, 58))];
       dateMinW = Math.ceil(Math.max(...samples.map((x) => c.measureText(x).width))) + 22;
     } catch (e) { dateMinW = 150; }
@@ -2704,18 +2706,18 @@
   // ------------------------------------------------------------------ splitter
   (function initSplitter() {
     const w = store.get('navWidth', 248);
-    el.main.style.setProperty('--nav-w', clamp(w, 150, 600) + 'px');
+    rootStyle.setProperty('--nav-w', clamp(w, 150, 600) + 'px');
     el.splitter.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       el.splitter.setPointerCapture(e.pointerId);
       el.splitter.classList.add('dragging');
       document.body.classList.add('resizing');
-      const left = el.main.getBoundingClientRect().left;
+      const left = el.nav.getBoundingClientRect().left;
       let cur = el.nav.getBoundingClientRect().width;
       const move = (ev) => {
         cur = Math.round(clamp(ev.clientX - left, 150, Math.min(600, window.innerWidth - 320)));
-        el.main.style.setProperty('--nav-w', cur + 'px');
+        rootStyle.setProperty('--nav-w', cur + 'px');
       };
       const up = () => {
         el.splitter.removeEventListener('pointermove', move);
@@ -2730,7 +2732,7 @@
       el.splitter.addEventListener('pointerup', up);
       el.splitter.addEventListener('pointercancel', up);
     });
-    el.splitter.addEventListener('dblclick', () => { el.main.style.setProperty('--nav-w', '248px'); store.set('navWidth', 248); });
+    el.splitter.addEventListener('dblclick', () => { rootStyle.setProperty('--nav-w', '248px'); store.set('navWidth', 248); });
   })();
 
   // ------------------------------------------------------------------ menus
@@ -5626,19 +5628,19 @@
 
   (function initPreviewSplitter() {
     const w = store.get('previewWidth', 340);
-    el.main.style.setProperty('--pv-w', clamp(w, 220, 900) + 'px');
+    rootStyle.setProperty('--pv-w', clamp(w, 220, 900) + 'px');
     el.pvSplitter.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       el.pvSplitter.setPointerCapture(e.pointerId);
       el.pvSplitter.classList.add('dragging');
       document.body.classList.add('resizing');
-      const right = el.main.getBoundingClientRect().right;
+      const right = el.preview.getBoundingClientRect().right;      // #main has display: contents in the Tahoe layout (glass.css)
       let cur = el.preview.getBoundingClientRect().width;
       const navW = el.nav.getBoundingClientRect().width;
       const move = (ev) => {
         cur = Math.round(clamp(right - ev.clientX, 220, Math.max(220, Math.min(900, window.innerWidth - navW - 300))));
-        el.main.style.setProperty('--pv-w', cur + 'px');
+        rootStyle.setProperty('--pv-w', cur + 'px');
       };
       const up = () => {
         el.pvSplitter.removeEventListener('pointermove', move);
@@ -5652,7 +5654,7 @@
       el.pvSplitter.addEventListener('pointerup', up);
       el.pvSplitter.addEventListener('pointercancel', up);
     });
-    el.pvSplitter.addEventListener('dblclick', () => { el.main.style.setProperty('--pv-w', '340px'); store.set('previewWidth', 340); });
+    el.pvSplitter.addEventListener('dblclick', () => { rootStyle.setProperty('--pv-w', '340px'); store.set('previewWidth', 340); });
   })();
   // keep keyboard focus in the list when clicking empty parts of the pane
   el.preview.addEventListener('mousedown', (e) => {

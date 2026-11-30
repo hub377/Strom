@@ -1450,3 +1450,35 @@ Eleven reviews of 1.1.2 (`docs/review/`, plan in `docs/PLAN.md`) found the probl
 ### 21.8 Verification and what moved to 1.2.0
 * Verified on Linux: `go vet` (host and darwin/arm64), `go test ./...` (also with a symlinked temp folder), `go test -race` for every package, `scripts/smoke.py` (Chrome), `scripts/mcp_smoke.py`, `scripts/mac-check.sh --selftest`. Not verifiable here: everything macOS-specific, listed per package in the hand-backs (SF_DATALESS, the Finder Trash script, `ps` matching and the install swap, APFS identity behaviour, favorites on macOS 27).
 * Moved to 1.2.0 (`docs/PLAN.md` §2): token and credentials (AD-1), single engine and stores (AD-2, AD-3), lifecycle (AD-4), process runner (AD-9), Swift work, Hardened Runtime; and from the 1.1.3 hand-backs: `STROM_CONFIG` in shell mode and a private-configuration switch in the shell (so the window checks of the Mac check return), bare 4-digit years as entities, merge undo data lifetime, JXA read fallback for favorites, cloud-only files in the compress/extract rule actions, A-12 to A-19, tests for the MCP process limits, hidden counts removed at the source in chat_api.go, one dataless helper for fsapi and platform, hard links in the privacy evaluator, whether an Off folder should forget file names too.
+
+## 22. Unreleased — Native look (macOS 26 Liquid Glass, SF Pro, SF Symbols)
+
+The window looks like a first-party Mac app (Finder on macOS 26) in Light and Dark. What is native and what the page
+draws:
+
+| Part | Native (AppKit) | Web (glass.css / glass.js) |
+|---|---|---|
+| Window | `.fullSizeContentView`, transparent title bar, title hidden, empty unified `NSToolbar` (Finder's title-bar height, traffic-light inset and the larger macOS 26 corner radius) | toolbar drawn in the 52 pt title-bar band beside the sidebar |
+| Sidebar | macOS 26+: `NSGlassEffectView` (regular, radius 18) floating 8 pt inside the window over an `NSVisualEffectView` (`.underWindowBackground`, behind window); macOS 12–15: `NSVisualEffectView` `.sidebar`. Compiled only with the macOS 26 SDK (`#if compiler(>=6.2)`) and used behind `#available(macOS 26, *)` | sidebar column transparent (`html[data-glass]`), the content colour painted around the panel; full height, items start under the window buttons |
+| Window drag | `StromWebView.mouseDown` → `performDrag` / title-bar double-click action (`AppleActionOnDoubleClick`) inside the rectangles the page reports | `{cmd:"chrome", sidebar, radius, drag, noDrag}`: toolbar, tabs and command bar minus their controls, the band above the sidebar items; none while a dialog or menu is open |
+| Icons | SF Symbols drawn white (hierarchical) at 3x and the system file icons (`NSWorkspace.icon(for: UTType)`, 32 px and 256 px) as PNG data, answer to `stromNative.call('symbols')` | `<symbol>`s of the sprite replaced: UI icons become `currentColor`-tinted masks; place icons show the accent-tinted symbol in the sidebar (`--ico-sym`) and the system file icon in rows and big views (`--ico-sm` / `--ico-lg`). Without the app the drawn icons stay. SF Symbols may be used in apps for Apple platforms (SF Symbols licence) |
+| Accessibility | Reduce Transparency, Increase Contrast, accent and selection colour (`controlAccentColor`, `selectedContentBackgroundColor` resolved for the current appearance), full screen → `StromGlass.update()`; a WKUserScript sets them before the first paint | `[data-reduce-transparency]` / `prefers-reduced-transparency` make every glass surface solid; `[data-contrast=more]` / `prefers-contrast: more` add edges and stronger secondary text |
+| Glass in the page | — (real glass exists only natively) | menus, context menus, popovers, dialogs, toasts, the jobs panel and toolbar capsules: translucent + `backdrop-filter: blur(24px) saturate(1.8)`, specular top edge |
+
+Typography: SF Pro through `-apple-system` (13 pt body, 11 pt secondary and section titles, 600/700 weights for
+titles), SF Mono through `ui-monospace` for code and paths; no font is loaded (no `@font-face`, no `@import`; the CSP
+stays unchanged). Controls: capsule push buttons (default = accent), capsule pop-up buttons with ⌃⌄, segmented
+controls with a raised selected segment, switches for on/off settings, rounded search field with magnifier, Finder
+list selection (accent fill and white text while the list has focus, grey when it hasn't; white text on the
+selection colour ≥ 5.4:1). Layout: `#main` is `display: contents`, its children sit in `#app`'s grid; pane widths
+(`--nav-w`, `--pv-w`) live on `<html>`. Command-bar items are icon-only (labels stay for VoiceOver and tooltips);
+the tab bar is hidden while there is one tab, as in Finder.
+
+Opt-outs: `defaults write cz.strom.app NativeGlass -bool NO` (solid sidebar), `-NativeGlass vibrancy` (the macOS
+12–15 look on macOS 26, for comparison), `-StromReduceTransparency YES` (this window only, for screenshots and
+tests; macOS's own setting is always honoured).
+
+Tests: `web/jstest/glass.test.js` (symbol coverage of every icon the page names, sprite markup, data-only images,
+drag regions, system fonts only), `TestNativeLookIsLocal` (glass.css/glass.js linked, no web fonts or remote loads),
+window smoke checks (system font 13 pt, full-height sidebar beside the 52 pt toolbar, transparent sidebar with
+`data-glass`, glass menus, solid with Reduce Transparency, SF Symbols applied, white again without glass).
