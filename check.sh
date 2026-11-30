@@ -90,7 +90,7 @@ fi
 # shellcheck disable=SC2086
 step "the tree page in the app is complete, local and without the old design" "$WORK/tree-page.log" "$GO" test -count=1 -run TestTreePageIsCompleteLocalAndClean .
 if command -v node >/dev/null 2>&1; then
-  step "node --test web/jstest (Pilot hands; tree gestures and branches)" "$WORK/jstest.log" node --test web/jstest/pilot.test.js web/jstest/tree.test.js
+  step "node --test web/jstest (Pilot hands; tree gestures and branches; list order)" "$WORK/jstest.log" node --test web/jstest/pilot.test.js web/jstest/tree.test.js web/jstest/sort.test.js
 else skip "node --test web/jstest" "node not installed (not needed on the Mac; the Go and smoke checks cover the app)"; fi
 step "go build" "$WORK/build.log" "$GO" build -o "$WORK/strom-bin" .
 # the full smoke suite also covers the model features, which only an experimental build has
