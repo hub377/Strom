@@ -170,7 +170,11 @@ Yellow folder glyph like Windows. Inline SVG icons only — no external assets.
   with the full path selected. Enter navigates (supports `~`), Esc cancels,
   blur cancels. Invalid path → toast, stay.
 * **Details view**: columns sortable (click header toggles asc/desc, arrow
-  indicator), folders always first, natural case-insensitive name sort
+  indicator; Date modified starts newest first), folders first unless
+  `foldersFirst` is off (Settings › General or Sort › Keep Folders on Top;
+  then folders and files interleave), natural case-insensitive name sort,
+  ties broken by name A→Z (order in `web/static/sort.js`, tests in
+  `web/jstest/sort.test.js`; the engine's `/api/list` order stays folders-first by name)
   (`localeCompare(..., 'cs', {numeric:true})`). Column widths draggable.
   Dates `dd.mm.yyyy hh:mm`; sizes `1,2 kB / 3,4 MB` (base 1000, like macOS) with `cs` locale.
 * **Selection**: click = single; Ctrl/⌘-click toggle; Shift-click range; ⌘A all;
