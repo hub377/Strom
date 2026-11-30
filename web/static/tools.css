@@ -9,7 +9,7 @@
   --tl-bad-bg: rgba(196, 43, 28, .10);
   --tl-warn: #9D5D00;
   --tl-warn-bg: rgba(157, 93, 0, .10);
-  --tl-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --tl-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --tl-shadow: 0 32px 64px rgba(0, 0, 0, .19), 0 2px 21px rgba(0, 0, 0, .15);
 }
 @media (prefers-color-scheme: dark) {

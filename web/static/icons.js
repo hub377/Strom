@@ -20,7 +20,7 @@
     'ft-text': page('<path d="M5.6 7.5h4.8M5.6 9.5h4.8M5.6 11.5h3" stroke="#8B9099" stroke-linecap="round"/>'),
     'ft-code': page('<path d="M6.6 7.6 5 9.6l1.6 2M9.4 7.6l1.6 2-1.6 2" fill="none" stroke="#0F9384" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>'),
     'ft-pdf': page('<rect x="1.6" y="8.2" width="8.6" height="5" rx="1.1" fill="#E0362C"/>' +
-      '<text x="5.9" y="11.95" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="3.7" font-weight="800" fill="#fff" letter-spacing=".1">PDF</text>'),
+      '<text x="5.9" y="11.95" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,system-ui,sans-serif" font-size="3.7" font-weight="800" fill="#fff" letter-spacing=".1">PDF</text>'),
     'ft-image': page('<rect x="5" y="7" width="6.2" height="5.6" rx=".9" fill="url(#g-img-sky)"/>' +
       '<path d="M5 11.4 7 8.9l1.5 1.7.9-1 1.8 2.2v.1a.7.7 0 0 1-.7.7H5.9a.9.9 0 0 1-.9-.9z" fill="#34B26A"/>' +
       '<circle cx="9.6" cy="8.5" r=".85" fill="#FFD54A"/>'),
