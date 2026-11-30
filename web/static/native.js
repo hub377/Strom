@@ -265,9 +265,18 @@
 
   // "ready" only after the UI finished starting (tabs restored), so paths
   // opened at launch aren't overwritten by the tab restore.
+  // Appearance (System / Light / Dark): the window's title bar, menus and Quick Look follow it (NSApp.appearance).
+  // Sent at once when the setting changes, and by the poll below.
+  function sendAppearance() {
+    const s = window.strom;
+    const v = String((s && s.settings ? s.settings().appearance : '') || 'system');
+    if (v !== lastAppearance) { lastAppearance = v; post({ cmd: 'appearance', value: v }); }
+  }
+  window.addEventListener('strom:settings', () => { try { sendAppearance(); } catch (e) { /* ignore */ } });
+
   // Dock menu items and the global shortcut setting (§16.5): pushed to the app
   // when they change (cheap poll; the app keeps the last value).
-  let lastDock = '', lastHotkey = '';
+  let lastDock = '', lastHotkey = '', lastAppearance = '';
   function syncApp() {
     const s = window.strom;
     if (!s) return;
@@ -278,6 +287,7 @@
       if (dock !== lastDock) { lastDock = dock; post({ cmd: 'dock-items', pins, recent }); }
       const hk = String((s.settings ? s.settings().globalHotkey : '') || 'off');
       if (hk !== lastHotkey) { lastHotkey = hk; post({ cmd: 'hotkey', value: hk }); }
+      sendAppearance();
     } catch (e) { /* ignore */ }
   }
 
