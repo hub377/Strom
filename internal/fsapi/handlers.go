@@ -130,8 +130,8 @@ func listVolumes(dir string) []place {
 			type r struct{ ok, eject bool }
 			v, err := runBounded(context.Background(), platform.ExecTimeout("volume-probe"), func() (r, error) {
 				fi, err := os.Stat(cand[i].Path)
-				if err != nil || !fi.IsDir() {
-					return r{}, nil
+				if err != nil || !fi.IsDir() || isHiddenMount(cand[i].Path) {
+					return r{}, nil // gone, not a folder, or "nobrowse" (Recovery): Finder hides it too
 				}
 				return r{true, volumeEjectable(cand[i].Path)}, nil
 			})
