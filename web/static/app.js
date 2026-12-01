@@ -146,7 +146,7 @@
   // ------------------------------------------------------------------ settings, Finder prefs, system info (DESIGN §10.4, §11.2, §12.1)
   // Effective value of a setting: explicit user setting → Finder preference → built-in default.
   const SET_DEFAULTS = {
-    view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false, extensionWarning: true,
+    view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false, extensionWarning: true, appearance: 'system', look: 'mac',
     dateStyle: 'absolute', iconSize: 96, showVolumes: true, showTags: true, showFinderFavorites: true
   };
   const VIEWS = ['details', 'list', 'icons'];
@@ -300,6 +300,8 @@
   };
 
   // ------------------------------------------------------------------ elements
+  // pane widths live on <html>: the Tahoe layout (glass.css) lays out #main's children in #app's grid
+  const rootStyle = document.documentElement.style;
   const el = {
     back: $('#btn-back'), forward: $('#btn-forward'), up: $('#btn-up'), refresh: $('#btn-refresh'),
     address: $('#address'), bc: $('#breadcrumb'), addrInput: $('#address-input'), addrIcon: $('#address .addr-icon'),
@@ -490,19 +492,15 @@
 
   // macOS file names are often NFD; compare everything in NFC (QA-02). Cached per entry.
   const nfcName = (e) => (e._nfc !== undefined ? e._nfc : (e._nfc = String(e.name).normalize('NFC')));
+  // the order itself lives in sort.js (window.StromSort; tested by web/jstest/sort.test.js)
   function sortEntries(arr) {
     const { col, dir } = S.sort;
-    const byName = (a, b) => collator.compare(nfcName(a), nfcName(b));
-    const cmps = {
-      name: byName,
-      mtime: (a, b) => (a.mtime - b.mtime) || byName(a, b),
-      size: (a, b) => (sizeOf(a) - sizeOf(b)) || byName(a, b),
-      kind: (a, b) => collator.compare(a.kind || '', b.kind || '') || byName(a, b),
-      loc: (a, b) => collator.compare(dirname(a.path) || '', dirname(b.path) || '') || byName(a, b)
-    };
-    const c = cmps[col] || byName;
-    if (!settingVal('foldersFirst')) return arr.slice().sort((a, b) => dir * c(a, b));
-    return arr.slice().sort((a, b) => ((b.isDir ? 1 : 0) - (a.isDir ? 1 : 0)) || dir * c(a, b));
+    return window.StromSort.sortEntries(arr, {
+      col, dir, foldersFirst: !!settingVal('foldersFirst'),
+      compareNames: (a, b) => collator.compare(nfcName(a), nfcName(b)),
+      compareText: (x, y) => collator.compare(x, y),
+      sizeOf, dirname
+    });
   }
 
   function applyColumnWidths() {
@@ -2648,7 +2646,7 @@
       const h = e.target.closest('.col-head');
       if (!h) return;
       const col = h.dataset.col;
-      if (S.sort.col === col) S.sort.dir = -S.sort.dir; else S.sort = { col, dir: 1 };
+      if (S.sort.col === col) S.sort.dir = -S.sort.dir; else S.sort = { col, dir: window.StromSort.firstDir(col) };
       store.set('sort', S.sort);
       rerenderKeepSelection();
     });
@@ -2708,18 +2706,18 @@
   // ------------------------------------------------------------------ splitter
   (function initSplitter() {
     const w = store.get('navWidth', 248);
-    el.main.style.setProperty('--nav-w', clamp(w, 150, 600) + 'px');
+    rootStyle.setProperty('--nav-w', clamp(w, 150, 600) + 'px');
     el.splitter.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       el.splitter.setPointerCapture(e.pointerId);
       el.splitter.classList.add('dragging');
       document.body.classList.add('resizing');
-      const left = el.main.getBoundingClientRect().left;
+      const left = el.nav.getBoundingClientRect().left;
       let cur = el.nav.getBoundingClientRect().width;
       const move = (ev) => {
         cur = Math.round(clamp(ev.clientX - left, 150, Math.min(600, window.innerWidth - 320)));
-        el.main.style.setProperty('--nav-w', cur + 'px');
+        rootStyle.setProperty('--nav-w', cur + 'px');
       };
       const up = () => {
         el.splitter.removeEventListener('pointermove', move);
@@ -2734,7 +2732,7 @@
       el.splitter.addEventListener('pointerup', up);
       el.splitter.addEventListener('pointercancel', up);
     });
-    el.splitter.addEventListener('dblclick', () => { el.main.style.setProperty('--nav-w', '248px'); store.set('navWidth', 248); });
+    el.splitter.addEventListener('dblclick', () => { rootStyle.setProperty('--nav-w', '248px'); store.set('navWidth', 248); });
   })();
 
   // ------------------------------------------------------------------ menus
@@ -3101,15 +3099,19 @@
     const r = cmd.sort.getBoundingClientRect();
     const cols = activeCols();
     const items = cols.map((c) => ({ action: 'sort:' + c, label: COLS[c], checked: S.sort.col === c }));
+    const dl = window.StromSort.dirLabels(S.sort.col);
     items.push({ sep: true },
-      { action: 'dir:1', label: 'Ascending', checked: S.sort.dir > 0 },
-      { action: 'dir:-1', label: 'Descending', checked: S.sort.dir < 0 });
+      { action: 'dir:1', label: dl.asc, checked: S.sort.dir > 0 },
+      { action: 'dir:-1', label: dl.desc, checked: S.sort.dir < 0 },
+      { sep: true },
+      { action: 'folders:top', label: 'Keep Folders on Top', checked: !!settingVal('foldersFirst') });
     cmd.sort.classList.add('open');
     showMenu(el.sortMenu, items, r.left, r.bottom + 4, {
       onClose: () => cmd.sort.classList.remove('open'),
       onPick: (it) => {
         const [k, v] = it.action.split(':');
-        if (k === 'sort') S.sort = { col: v, dir: S.sort.col === v ? S.sort.dir : 1 };
+        if (k === 'folders') { setSettings({ foldersFirst: !settingVal('foldersFirst') }); return; }   // saved in Settings; re-renders every pane
+        if (k === 'sort') S.sort = { col: v, dir: S.sort.col === v ? S.sort.dir : window.StromSort.firstDir(v) };
         else S.sort.dir = +v;
         store.set('sort', S.sort);
         rerenderKeepSelection();
@@ -5626,19 +5628,19 @@
 
   (function initPreviewSplitter() {
     const w = store.get('previewWidth', 340);
-    el.main.style.setProperty('--pv-w', clamp(w, 220, 900) + 'px');
+    rootStyle.setProperty('--pv-w', clamp(w, 220, 900) + 'px');
     el.pvSplitter.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       el.pvSplitter.setPointerCapture(e.pointerId);
       el.pvSplitter.classList.add('dragging');
       document.body.classList.add('resizing');
-      const right = el.main.getBoundingClientRect().right;
+      const right = el.preview.getBoundingClientRect().right;      // #main has display: contents in the Tahoe layout (glass.css)
       let cur = el.preview.getBoundingClientRect().width;
       const navW = el.nav.getBoundingClientRect().width;
       const move = (ev) => {
         cur = Math.round(clamp(right - ev.clientX, 220, Math.max(220, Math.min(900, window.innerWidth - navW - 300))));
-        el.main.style.setProperty('--pv-w', cur + 'px');
+        rootStyle.setProperty('--pv-w', cur + 'px');
       };
       const up = () => {
         el.pvSplitter.removeEventListener('pointermove', move);
@@ -5652,7 +5654,7 @@
       el.pvSplitter.addEventListener('pointerup', up);
       el.pvSplitter.addEventListener('pointercancel', up);
     });
-    el.pvSplitter.addEventListener('dblclick', () => { el.main.style.setProperty('--pv-w', '340px'); store.set('previewWidth', 340); });
+    el.pvSplitter.addEventListener('dblclick', () => { rootStyle.setProperty('--pv-w', '340px'); store.set('previewWidth', 340); });
   })();
   // keep keyboard focus in the list when clicking empty parts of the pane
   el.preview.addEventListener('mousedown', (e) => {

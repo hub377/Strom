@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let quickLook = QuickLookController()
     // v1.0 (§19.11): Continuity Camera import; (§19.8) Dock badge = open proposals
     let continuity = ContinuityImporter()
+    // §22: native window chrome of the Mac look (Liquid Glass sidebar, title-bar toolbar, SF Symbols); Classic removes it
+    let chrome = NativeChrome()
     var badgeCount = -1   // -1: no count from the page yet
 
     private var appVersion: String {
@@ -97,16 +99,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     // MARK: - Window
 
-    /// Strom is white (the light macOS look) unless the owner asks otherwise:
-    ///   defaults write cz.strom.app Appearance system     follow the Mac (Light or Dark)
-    ///   defaults write cz.strom.app Appearance dark       always dark
-    ///   defaults delete cz.strom.app Appearance           white again
-    /// The window, its menus and the page (prefers-color-scheme) all follow this.
-    private func applyAppearance() {
-        switch (UserDefaults.standard.string(forKey: "Appearance") ?? "light").lowercased() {
-        case "system": NSApp.appearance = nil
+    /// Settings › General › Appearance: System (follow the Mac, the default), Light or Dark. Stored by the engine as
+    /// `appearance` in the cz.strom.app defaults domain, read here at launch so the window opens in the right look;
+    /// the page sends every change (native.js → "appearance"), so it applies live. The older hidden key
+    /// `Appearance` (1.1.4: `defaults write cz.strom.app Appearance dark`) is moved to `appearance` once.
+    /// The window, its menus, Quick Look and the page (prefers-color-scheme) all follow NSApp.appearance; with
+    /// System it is nil and macOS switches Light/Dark live.
+    private func applyAppearance(_ value: String? = nil) {
+        let d = UserDefaults.standard
+        if value == nil, d.string(forKey: "appearance") == nil, let old = d.string(forKey: "Appearance")?.lowercased(),
+           ["light", "dark", "system"].contains(old) {
+            d.set(old, forKey: "appearance")      // the hidden key of 1.1.4 becomes the setting Settings shows
+            d.removeObject(forKey: "Appearance")
+        }
+        let v = (value ?? d.string(forKey: "appearance") ?? "system").lowercased()
+        switch v {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
-        default: NSApp.appearance = NSAppearance(named: .aqua)
+        default: NSApp.appearance = nil
         }
     }
 
@@ -114,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         applyAppearance()
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "strom")
+        config.userContentController.addUserScript(chrome.userScript())
         config.applicationNameForUserAgent = "StromNative/\(appVersion)"
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
 
@@ -134,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.minSize = NSSize(width: 720, height: 460)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        window.contentView = webView
+        chrome.install(in: window, webView: webView)      // Mac look: full-size content, glass behind the sidebar (§22)
         window.delegate = self
         if !window.setFrameUsingName("StromMainWindow") { window.center() }
         window.setFrameAutosaveName("StromMainWindow")
@@ -381,6 +392,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             dockRecent = Array(stringList(body["recent"]).prefix(10))
         case "hotkey":
             setGlobalHotkey(body["value"] as? String ?? "off")
+        case "appearance":
+            applyAppearance(body["value"] as? String ?? "system")
+            chrome.sendState()
+        case "look":
+            chrome.setLook(body["value"] as? String ?? "mac")      // Settings › General › Look, live (§22)
+        case "chrome":
+            chrome.apply(body)
+        case "symbols":
+            let symbols = (body["symbols"] as? [String: String]) ?? [:]
+            let files = (body["files"] as? [String: String]) ?? [:]
+            reply(body["rid"] as? String, NativeChrome.icons(symbols: symbols, files: files))
         case "quicklook":
             // §17.2: toggle the Quick Look panel (refresh: update an open panel only)
             let index = (body["index"] as? NSNumber)?.intValue ?? 0

@@ -3,23 +3,6 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Unreleased — In-app updates
-
-* **Strom updates itself.** The Strom from the GitHub releases checks
-  `hub377/Strom`'s releases for a newer version, downloads it in the
-  background and installs it when you quit (Sparkle 2.10.1, as in other Mac
-  apps). On its second launch it asks whether to check automatically; until
-  you say yes it checks only when you choose **Strom › Check for Updates…**.
-  Updates must carry the publisher's EdDSA signature and the same Developer
-  ID. What is sent: [PRIVACY.md](PRIVACY.md#updates). Strom 1.1.4 and earlier
-  need this release installed once from the DMG.
-* **Releases in one command.** `scripts/release-mac.sh` builds, tests, signs,
-  notarizes, writes the signed update feed, publishes the release and checks
-  it as an installed Strom sees it. One-time key setup: README › Updates.
-* The updater is built in only when `macos/sparkle-public-key` has a key;
-  without it a build is exactly as before. Builds other than the Developer ID
-  release never check by themselves.
-
 ## 1.1.4 — Tree and Net in the white look, tests in the build
 
 * **Tree and Net are the new ones (Strom Tree 2), in the same white macOS look

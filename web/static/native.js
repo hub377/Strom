@@ -265,9 +265,25 @@
 
   // "ready" only after the UI finished starting (tabs restored), so paths
   // opened at launch aren't overwritten by the tab restore.
+  // Appearance (System / Light / Dark): the window's title bar, menus and Quick Look follow it (NSApp.appearance).
+  // Sent at once when the setting changes, and by the poll below.
+  function sendAppearance() {
+    const s = window.strom;
+    const v = String((s && s.settings ? s.settings().appearance : '') || 'system');
+    if (v !== lastAppearance) { lastAppearance = v; post({ cmd: 'appearance', value: v }); }
+  }
+  window.addEventListener('strom:settings', () => { try { sendAppearance(); } catch (e) { /* ignore */ } });
+  // Look (Mac / Classic): the window installs or removes its native chrome (glass sidebar, title-bar toolbar).
+  // look.js has already switched the page; the value is the one it applied.
+  function sendLook() {
+    const v = window.StromLook ? window.StromLook.current() : 'mac';
+    if (v !== lastLook) { lastLook = v; post({ cmd: 'look', value: v }); }
+  }
+  window.addEventListener('strom:look', () => { try { sendLook(); } catch (e) { /* ignore */ } });
+
   // Dock menu items and the global shortcut setting (§16.5): pushed to the app
   // when they change (cheap poll; the app keeps the last value).
-  let lastDock = '', lastHotkey = '';
+  let lastDock = '', lastHotkey = '', lastAppearance = '', lastLook = '';
   function syncApp() {
     const s = window.strom;
     if (!s) return;
@@ -278,6 +294,8 @@
       if (dock !== lastDock) { lastDock = dock; post({ cmd: 'dock-items', pins, recent }); }
       const hk = String((s.settings ? s.settings().globalHotkey : '') || 'off');
       if (hk !== lastHotkey) { lastHotkey = hk; post({ cmd: 'hotkey', value: hk }); }
+      sendAppearance();
+      sendLook();
     } catch (e) { /* ignore */ }
   }
 
