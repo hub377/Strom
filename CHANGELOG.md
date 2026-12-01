@@ -3,42 +3,6 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Unreleased
-
-* **Sort by date, with folders mixed in.** The toolbar's Sort menu has
-  **Keep Folders on Top** (on by default, as before; the same setting as
-  Settings › General › Sorting). Switch it off and folders and files are
-  ordered together, so Date modified shows the newest item first whether it
-  is a folder or a file. Choosing Date modified starts with **Newest First**;
-  the menu says Newest First / Oldest First instead of Ascending / Descending
-  for dates. Items changed at the same moment are ordered by name.
-* **Dark mode.** Settings › General › **Appearance**: System (follow the Mac,
-  the default), Light or Dark. Applies at once to everything: folders, menus,
-  dialogs and tools, Strom Mind, Chat, Tree and Net, and the window's own title
-  bar and menus. With System, Strom switches when the Mac switches. The hidden
-  `defaults write cz.strom.app Appearance …` of 1.1.4 is taken over once as
-  the new setting. **Changed default:** a Mac set to Dark now gets a dark Strom
-  (1.1.4 stayed white); choose Light to keep the white look.
-* **Look: Mac or Classic.** Settings › General › **Look** (next to Appearance)
-  chooses how the window looks; it switches at once, without a restart, in both
-  directions, and works with Light, Dark and System.
-  * **Mac** (the new default) is the native Mac look: the window looks and
-    behaves like Finder on macOS 26. The sidebar runs the full height of the
-    window and is real **Liquid Glass** (macOS 26 and later; the classic
-    translucent sidebar on macOS 12–15), the toolbar sits in the title bar next
-    to the window buttons (drag the window by its toolbar, double-click it to
-    zoom), toolbar buttons are glass capsules, and icons are **SF Symbols** in
-    the toolbar, menus and sidebar, with the Mac's own file icons in the list.
-    Text is SF Pro and SF Mono; menus, context menus and dialogs are
-    translucent; buttons, pop-up menus, segmented controls and switches look
-    like the Mac's; the selection uses your accent colour. Reduce Transparency
-    and Increase Contrast are followed. Turn the glass off with
-    `defaults write cz.strom.app NativeGlass -bool NO`.
-  * **Classic (Windows-style)** is the look of 1.1.4, unchanged: tabs on top,
-    a standard title bar, the command bar with labels, the drawn colour icons.
-  **Changed default:** an existing installation opens in the Mac look; choose
-  Classic in Settings › General to keep the 1.1.4 window.
-
 ## 1.1.4 — Tree and Net in the white look, tests in the build
 
 * **Tree and Net are the new ones (Strom Tree 2), in the same white macOS look

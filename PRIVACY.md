@@ -1,8 +1,8 @@
 # Strom privacy statement
 
 **Strom collects no data.** There is no analytics, no telemetry, no crash
-reporting, no account, no advertising and no update check. What Strom stores
-stays on your Mac, in the places listed below.
+reporting, no account and no advertising, and no update check unless you
+allow it. What Strom stores stays on your Mac, in the places listed below.
 
 ## Network
 
@@ -15,7 +15,26 @@ Strom connects to anything else only when you turn it on:
 
 * a **model server** you set up (Ollama or a compatible server),
 * a **cloud model** with your own key (Claude/Anthropic, OpenAI),
-* an **agent** you connect (Claude Desktop or another MCP client).
+* an **agent** you connect (Claude Desktop or another MCP client),
+* **update checks**, in the Strom you download from GitHub (see below).
+
+### Updates
+
+On its second launch, the Strom from the GitHub releases asks whether it may
+check for updates automatically. Until you say yes it checks nothing by
+itself; **Strom › Check for Updates…** checks once when you choose it. With
+automatic checks on, Strom fetches one file once a day,
+`https://github.com/hub377/Strom/releases/latest/download/appcast.xml`, and,
+when there is a newer version, downloads it from the same releases page. The
+request carries what any download carries (your IP address, and "Strom" and
+its version as the user agent); no information about your Mac or your files
+is sent, and nothing else is checked. Every update must carry the signature
+of Strom's publisher and a valid Developer ID before it replaces Strom.
+
+Automatic checks can be switched off in the update window or with
+`defaults write cz.strom.app SUEnableAutomaticChecks -bool NO`. A Strom you
+build yourself has no update check unless its build was given the update key,
+and even then never checks by itself.
 
 **Known limitation until version 1.2.0.** The engine hands the token to any
 program that asks for its start page. A web page cannot do that, but another
@@ -143,7 +162,8 @@ time in System Settings › Privacy & Security.
 
 | What | Location on macOS |
 |---|---|
-| Settings | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
+| Settings, including the update settings (`SU…` keys: automatic checks, last check) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
+| A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
 | Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and token (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |

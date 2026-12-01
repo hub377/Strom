@@ -66,8 +66,11 @@ enum MainMenu {
         let servicesMenu = NSMenu(title: "Services")
         services.submenu = servicesMenu
         NSApp.servicesMenu = servicesMenu
-        _ = submenu("Strom", [
-            about,
+        var appItems: [NSMenuItem] = [about]
+        #if STROM_SPARKLE
+        appItems.append(Updates.shared.menuItem())   // in-app updates (Updates.swift)
+        #endif
+        _ = submenu("Strom", appItems + [
             sep(),
             cmd("Settings…", "settings", ","),
             cmd("Intelligence Settings…", "mind-settings"),
