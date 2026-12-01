@@ -103,6 +103,32 @@ else
 fi
 chmod 755 "$APP/Contents/MacOS/$SERVER_NAME"
 
+# In-app updates (Sparkle). Built in only when the native shell is built and a
+# public EdDSA key is set (macos/sparkle-public-key, or STROM_SPARKLE_PUBLIC_KEY
+# for a test). Without a key the app is exactly what it was before: no updater,
+# no update check. STROM_UPDATES=0 leaves it out; STROM_REQUIRE_UPDATES=1 (the
+# release script) fails the build instead of leaving it out.
+UPDATES=0
+SPARKLE_DIR=""
+SPARKLE_PUBLIC_KEY="${STROM_SPARKLE_PUBLIC_KEY:-$(sed -e '/^[[:space:]]*#/d' -e 's/[[:space:]]//g' -e '/^$/d' "$ROOT/macos/sparkle-public-key" 2>/dev/null | head -1)}"
+SPARKLE_FEED_URL="${STROM_SPARKLE_FEED_URL:-https://github.com/hub377/Strom/releases/latest/download/appcast.xml}"
+updates_missing() { # reason
+  if [[ "${STROM_REQUIRE_UPDATES:-0}" == "1" ]]; then echo "in-app updates are required but $1" >&2; exit 1; fi
+  echo "    (in-app updates left out: $1)"
+}
+if [[ "${STROM_UPDATES:-1}" == "0" ]]; then
+  updates_missing "STROM_UPDATES=0"
+elif [[ $NATIVE -ne 1 ]]; then
+  updates_missing "they need the native shell"
+elif [[ -z "$SPARKLE_PUBLIC_KEY" ]]; then
+  [[ "${STROM_REQUIRE_UPDATES:-0}" == "1" ]] && updates_missing "macos/sparkle-public-key has no key"
+elif SPARKLE_DIR="$("$ROOT/scripts/fetch-sparkle.sh")"; then
+  UPDATES=1
+  echo "==> in-app updates: Sparkle from ${SPARKLE_DIR/#$HOME/~}, feed $SPARKLE_FEED_URL"
+else
+  updates_missing "Sparkle could not be downloaded (offline?)"
+fi
+
 if [[ $NATIVE -eq 1 ]]; then
   # The architecture of this Mac is required; the other one is best effort:
   # newer Command Line Tools ship Swift's back-deployment libraries for arm64
@@ -121,11 +147,19 @@ if [[ $NATIVE -eq 1 ]]; then
     XC_LOG="$DIST/xcodebuild.log"
     : > "$XC_LOG"
     XC_EXP=()
+    XC_SWIFT='OTHER_SWIFT_FLAGS=$(inherited)'
+    XC_LD='OTHER_LDFLAGS=$(inherited)'
     if [[ "$EXPERIMENTAL" == "1" ]]; then
-      XC_LD='OTHER_LDFLAGS=$(inherited) -framework AVFoundation -framework Vision'
+      XC_LD="$XC_LD -framework AVFoundation -framework Vision"
       if [[ -d "$(xcrun --sdk macosx --show-sdk-path 2>/dev/null)/System/Library/Frameworks/FoundationModels.framework" ]]; then XC_LD="$XC_LD -Wl,-weak_framework,FoundationModels"; fi
-      XC_EXP=('OTHER_SWIFT_FLAGS=$(inherited) -D STROM_EXPERIMENTAL' "$XC_LD")
+      XC_SWIFT="$XC_SWIFT -D STROM_EXPERIMENTAL"
     fi
+    if [[ $UPDATES -eq 1 ]]; then
+      XC_LD="$XC_LD -framework Sparkle"
+      XC_SWIFT="$XC_SWIFT -D STROM_SPARKLE"
+      XC_EXP+=("FRAMEWORK_SEARCH_PATHS=\$(inherited) $SPARKLE_DIR")
+    fi
+    XC_EXP+=("$XC_SWIFT" "$XC_LD")
     xc_build() {   # universal first; a future Xcode without x86_64 still gets Shortcuts actions
       xcodebuild -project macos/Strom.xcodeproj -scheme Strom -configuration Release \
         -derivedDataPath "$XC_DD" ARCHS="$1" ONLY_ACTIVE_ARCH=NO \
@@ -169,12 +203,18 @@ if [[ $NATIVE -eq 1 ]]; then
     if [[ "$EXPERIMENTAL" == "1" && -n "$SDK_PATH" && -d "$SDK_PATH/System/Library/Frameworks/FoundationModels.framework" ]]; then
       WEAK_FLAGS=(-Xlinker -weak_framework -Xlinker FoundationModels)
     fi
+    SPARKLE_SWIFT=()
+    if [[ $UPDATES -eq 1 ]]; then
+      SPARKLE_SWIFT=(-D STROM_SPARKLE -F "$SPARKLE_DIR" -framework Sparkle
+        -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
+    fi
     swift_build() { # arch
       xcrun -sdk macosx swiftc -O -module-name Strom -target "$1-apple-macos$MIN_MACOS" \
         -D STROM_NO_INTENTS \
         -framework Cocoa -framework WebKit -framework Quartz \
         ${EXP_SWIFT[@]+"${EXP_SWIFT[@]}"} \
         ${WEAK_FLAGS[@]+"${WEAK_FLAGS[@]}"} \
+        ${SPARKLE_SWIFT[@]+"${SPARKLE_SWIFT[@]}"} \
         -o "$THIN/Strom-$1" macos/Sources/*.swift
     }
     swift_build "$HOST_ARCH"
@@ -203,6 +243,17 @@ if [[ $NATIVE -eq 1 ]]; then
   fi
 fi
 rm -rf "$THIN"
+if [[ $UPDATES -eq 1 ]]; then
+  echo "==> embedding Sparkle.framework (in-app updates)"
+  mkdir -p "$APP/Contents/Frameworks"
+  ditto "$SPARKLE_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+  # captured first: "grep -q" ends the pipe early, which pipefail would count as a failure
+  LINKED="$(otool -L "$APP/Contents/MacOS/Strom")"
+  [[ "$LINKED" == *"@rpath/Sparkle.framework"* ]] || { echo "the native shell is not linked against Sparkle" >&2; exit 1; }
+  LOADS="$(otool -l "$APP/Contents/MacOS/Strom")"
+  [[ "$LOADS" == *"path @executable_path/../Frameworks "* ]] \
+    || install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS/Strom"
+fi
 # `strom-cli` is the command-line entry point (install-cli.sh links to it);
 # invoked under that name without a path it opens the current folder.
 ln -sf "$SERVER_NAME" "$APP/Contents/MacOS/strom-cli"
@@ -252,6 +303,35 @@ if [[ $NATIVE -eq 1 ]]; then
 			</array>
 		</dict>
 	</array>"
+fi
+
+# Sparkle settings. A Developer ID build asks on its second launch whether to
+# check for updates automatically (Sparkle's own question); nothing is checked
+# before the owner says yes. Any other build never checks in the background
+# (Updates.swift also refuses it), only when you choose Check for Updates….
+UPDATE_KEYS=""
+if [[ $UPDATES -eq 1 ]]; then
+  DISTRIBUTION="local"
+  [[ -n "${STROM_SIGN_IDENTITY:-}" && $IS_MAC -eq 1 ]] && DISTRIBUTION="developer-id"
+  UPDATE_KEYS="	<key>StromDistribution</key>
+	<string>${DISTRIBUTION}</string>
+	<key>SUFeedURL</key>
+	<string>${SPARKLE_FEED_URL}</string>
+	<key>SUPublicEDKey</key>
+	<string>${SPARKLE_PUBLIC_KEY}</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>SUEnableSystemProfiling</key>
+	<false/>"
+  if [[ "$DISTRIBUTION" != "developer-id" ]]; then
+    UPDATE_KEYS="$UPDATE_KEYS
+	<key>SUEnableAutomaticChecks</key>
+	<false/>"
+  fi
 fi
 
 echo "==> writing Info.plist and PrivacyInfo.xcprivacy"
@@ -327,6 +407,7 @@ ${EXP_PLIST}
 	<string>Strom asks Finder to move items to the Trash so that “Put Back” works, to read your Finder sidebar favorites, and to open the folder of the front Finder window when you ask for it.</string>
 ${ICON_KEYS}
 ${NATIVE_KEYS}
+${UPDATE_KEYS}
 </dict>
 </plist>
 EOF
@@ -378,6 +459,16 @@ sign() { # args: codesign options... (inside-out: helper first, then the bundle)
   codesign --force "$@" "$APP"
   codesign --verify --strict --verbose=2 "$APP"
 }
+# Sparkle, signed before the bundle, inside-out. Its helpers keep the
+# entitlements Sparkle gave them and never get Strom's.
+sign_sparkle() { # args: codesign options... (no --entitlements)
+  local fw="$APP/Contents/Frameworks/Sparkle.framework" c
+  [[ -d "$fw" ]] || return 0
+  for c in XPCServices/Downloader.xpc XPCServices/Installer.xpc Autoupdate Updater.app; do
+    codesign --force "$@" --preserve-metadata=entitlements "$fw/Versions/B/$c"
+  done
+  codesign --force "$@" "$fw"
+}
 
 SIGNED="unsigned"
 if [[ $IS_MAC -eq 1 ]]; then
@@ -397,11 +488,13 @@ ${EXP_ENT}
 </dict>
 </plist>
 PLIST
+    sign_sparkle --options runtime --timestamp -s "$STROM_SIGN_IDENTITY"
     sign --options runtime --timestamp --entitlements "$ENT" -s "$STROM_SIGN_IDENTITY"
     rm -f "$ENT"
     SIGNED="Developer ID"
   else
     echo "==> ad-hoc signing (set STROM_SIGN_IDENTITY for a Developer ID signature)"
+    sign_sparkle -s -
     sign -s -
     SIGNED="ad-hoc"
   fi
@@ -500,5 +593,6 @@ if strom_write_buildinfo "$ROOT" "$DIST" "$VERSION" "$BUILD" "$GO"; then
 else
   echo "==> note: dist/BUILDINFO could not be written (not needed for the app)"
 fi
-echo "==> done: Strom $VERSION (build $BUILD), signature: $SIGNED"
+UPDATES_NOTE="no in-app updates"; [[ $UPDATES -eq 1 ]] && UPDATES_NOTE="in-app updates from $SPARKLE_FEED_URL"
+echo "==> done: Strom $VERSION (build $BUILD), signature: $SIGNED, $UPDATES_NOTE"
 ls -lh "$DIST" | sed 's/^/    /'

@@ -45,6 +45,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if STROM_SPARKLE
+        Updates.shared.start()   // before the menu: Check for Updates… targets it
+        #endif
         NSApp.mainMenu = MainMenu.build(target: self)
         NSApp.servicesProvider = self      // Finder › Services › Open in Strom (§16.2)
         NSUpdateDynamicServices()
