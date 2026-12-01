@@ -2680,7 +2680,7 @@
     const copy = h('div', { class: 'about-copyright', id: 'about-copyright' });
     const privacy = h('section', { class: 'about-section', 'aria-labelledby': 'about-privacy-h' },
       h('h3', { id: 'about-privacy-h', text: 'Privacy' }),
-      h('p', { id: 'about-privacy', text: 'Strom runs on this Mac. The window talks only to Strom\'s own engine at 127.0.0.1. Strom connects to anything else only when you turn it on: a model server you set up, or a cloud model with your own key.' }));
+      h('p', { id: 'about-privacy', text: 'Strom runs on this Mac. The window talks only to Strom\'s own engine at 127.0.0.1. Strom connects to anything else only when you turn it on: update checks (GitHub), a model server you set up, or a cloud model with your own key.' }));
     const licList = h('ul', { class: 'about-licenses', id: 'about-licenses', 'aria-label': 'Acknowledgements' });
     const acks = h('section', { class: 'about-section', 'aria-labelledby': 'about-acks-h' },
       h('h3', { id: 'about-acks-h', text: 'Acknowledgements' }),

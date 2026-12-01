@@ -19,6 +19,7 @@
 		A051A7C921113E7CCB077C73 /* Mind.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77B8FFD1BBF8995269E2DE3 /* Mind.swift */; };
 		B1107A11C0DE00000000A001 /* Pilot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1107A11C0DE00000000A002 /* Pilot.swift */; };
 		33236B38B9A9F44148991F66 /* PDFText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A722FFEC7EA25BF5DA4A763F /* PDFText.swift */; };
+		5D7A1E0C0DE5A2C1E0000001 /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D7A1E0C0DE5A2C1E0000002 /* Updates.swift */; };
 		62163B4B847B5379CADB4108 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCFFF1D277C4AE0994A81702 /* main.swift */; };
 		49148D9B554693A39240CCD4 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9CBDCEE648CA08941C92CD63 /* AppIntents.framework */; };
 		203BB4901FE2F32E230F228E /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F86B07665090A83495C679B9 /* Cocoa.framework */; };
@@ -41,6 +42,7 @@
 		D77B8FFD1BBF8995269E2DE3 /* Mind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mind.swift; sourceTree = "<group>"; };
 		B1107A11C0DE00000000A002 /* Pilot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pilot.swift; sourceTree = "<group>"; };
 		A722FFEC7EA25BF5DA4A763F /* PDFText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFText.swift; sourceTree = "<group>"; };
+		5D7A1E0C0DE5A2C1E0000002 /* Updates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updates.swift; sourceTree = "<group>"; };
 		BCFFF1D277C4AE0994A81702 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		9CBDCEE648CA08941C92CD63 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		F86B07665090A83495C679B9 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
@@ -109,6 +111,7 @@
 				D77B8FFD1BBF8995269E2DE3 /* Mind.swift */,
 				B1107A11C0DE00000000A002 /* Pilot.swift */,
 				A722FFEC7EA25BF5DA4A763F /* PDFText.swift */,
+				5D7A1E0C0DE5A2C1E0000002 /* Updates.swift */,
 				BCFFF1D277C4AE0994A81702 /* main.swift */,
 			);
 			path = Sources;
@@ -194,6 +197,7 @@
 				A051A7C921113E7CCB077C73 /* Mind.swift in Sources */,
 				B1107A11C0DE00000000A001 /* Pilot.swift in Sources */,
 				33236B38B9A9F44148991F66 /* PDFText.swift in Sources */,
+				5D7A1E0C0DE5A2C1E0000001 /* Updates.swift in Sources */,
 				62163B4B847B5379CADB4108 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
