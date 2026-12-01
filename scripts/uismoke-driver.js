@@ -48,8 +48,9 @@
         [!window.stromTree.isOpen(), 'the tree closes and Folders is back']
       ], lines = extra.map(function (x) { return (x[0] ? 'PASS  ' : 'FAIL  ') + 'window: ' + x[1]; }), bad = extra.filter(function (x) { return !x[0]; }).length;
       u.final = { passed: u.res.passed + extra.length - bad, failed: u.res.failed + bad, text: lines.join('\n') + '\n' + u.res.text };
-      // Settings › General › Appearance applies at once: Dark, then back to System (this test window is a light Mac)
-      window.strom.setSettings({ appearance: 'dark' }); u.step = 3; return '';
+      // Settings › General › Appearance applies at once: Dark, then back to System (this test window is a light Mac).
+      // These and the native-look checks below run in the Mac look (the default), set explicitly; Classic follows.
+      window.strom.setSettings({ look: 'mac', appearance: 'dark' }); u.step = 3; return '';
     }
     if (u.step === 3) {
       u.dark = getComputedStyle(document.body).backgroundColor; u.theme = document.documentElement.getAttribute('data-theme');
@@ -67,6 +68,12 @@
     // (data-glass is what the Swift window sets), solid again with Reduce Transparency, SF Symbols from the app.
     var add = function (ok, what) { var f = u.final; if (ok) f.passed++; else f.failed++; f.text = (ok ? 'PASS  ' : 'FAIL  ') + 'window: ' + what + '\n' + f.text; };
     var de = document.documentElement, nav = document.getElementById('nav'), tb = document.getElementById('toolbar');
+    var shape = function () {
+      return ['nav', 'toolbar', 'tabs', 'commandbar', 'content'].map(function (id) {
+        var e = document.getElementById(id), r = e ? e.getBoundingClientRect() : { left: -1, top: -1, width: -1, height: -1 };
+        return id + ':' + [r.left, r.top, r.width, r.height].map(Math.round).join(',') + ':' + (e ? getComputedStyle(e).display : '');
+      }).join(' ');
+    };
     var alpha = function (c) { var m = /rgba\([^)]*,\s*([\d.]+)\)/.exec(c); return m ? +m[1] : (/^rgb\(/.test(c) ? 1 : 0); };
     if (u.step === 5) {
       var font = getComputedStyle(document.body).fontFamily, nr = nav.getBoundingClientRect(), tr = tb.getBoundingClientRect();
@@ -97,6 +104,58 @@
       var sym = document.querySelector('symbol#i-back');
       add(u.applied === 1 && !!(sym && sym.querySelector('mask image')), 'SF Symbols from the app replace the drawn icons (i-back)');
       add(/^rgba?\(255, 255, 255/.test(getComputedStyle(document.body).backgroundColor), 'without glass the window is white again');
+      u.macShape = shape(); u.macFont = getComputedStyle(document.body).fontFamily;
+      window.strom.setSettings({ look: 'classic' }); u.step = 'c1'; return '';
+    }
+    // Settings › General › Look › Classic: the 1.1.x window, live; then Dark and System in Classic; then back to Mac.
+    if (u.step === 'c1') {
+      var link = document.querySelector('link[href="glass.css"]'), mc = document.getElementById('more-menu');
+      var cfont = getComputedStyle(document.body).fontFamily, cn = nav.getBoundingClientRect(), ct = tb.getBoundingClientRect();
+      var label = document.querySelector('#cmd-new-folder > span').getBoundingClientRect();
+      mc.hidden = false; var cm = getComputedStyle(mc), cmb = cm.backdropFilter || cm.webkitBackdropFilter || 'none'; mc.hidden = true;
+      add(de.getAttribute('data-look') === 'classic' && link && link.getAttribute('media') === 'not all' && window.strom.settings().look === 'classic',
+        'Look › Classic switches the page at once (data-look classic, the Mac look\'s style sheet off)');
+      add(/Segoe UI/.test(cfont) && getComputedStyle(document.body).fontSize === '13px', 'Classic keeps the 1.1.x font stack (' + cfont.split(',').slice(0, 3).join(',') + ')');
+      var cb = document.getElementById('commandbar').getBoundingClientRect();
+      add(ct.left === 0 && Math.round(ct.width) === window.innerWidth && cn.top >= cb.bottom - 1 && ct.top < cb.top,
+        'Classic: toolbar across the window, sidebar below the bars (toolbar ' + Math.round(ct.top) + '/' + Math.round(ct.width) + ', sidebar top ' + Math.round(cn.top) + ')');
+      add(label.width > 20 && getComputedStyle(document.getElementById('tabs')).display !== 'none', 'Classic: command-bar labels and the tab bar are back (label ' + Math.round(label.width) + ' px)');
+      var sym = document.querySelector('symbol#i-back');
+      add(!(sym && sym.querySelector('mask')) && !de.classList.contains('sf-symbols') && !(window.StromGlass && window.StromGlass.active()),
+        'Classic: the drawn icons are back and the native look stands down');
+      add(!de.hasAttribute('data-glass') && !de.hasAttribute('data-reduce-transparency') && !de.hasAttribute('data-contrast') && !/blur/.test(cmb) && alpha(cm.backgroundColor) === 1,
+        'Classic: no glass, no accessibility overrides, solid menus (' + cm.backgroundColor + ')');
+      add(/^rgba?\(255, 255, 255/.test(getComputedStyle(document.body).backgroundColor), 'Classic on a light Mac is white');
+      window.strom.setSettings({ appearance: 'dark' }); u.step = 'c2'; return '';
+    }
+    if (u.step === 'c2') {
+      var lum = function (c) { var m = /(\d+),\s*(\d+),\s*(\d+)/.exec(c) || [0, 0, 0, 0]; return 0.2126 * m[1] + 0.7152 * m[2] + 0.0722 * m[3]; };
+      var dk = getComputedStyle(document.body).backgroundColor;
+      add(de.getAttribute('data-theme') === 'dark' && de.getAttribute('data-look') === 'classic' && lum(dk) < 60, 'Appearance › Dark works in Classic too (' + dk + ')');
+      window.strom.setSettings({ appearance: undefined }); u.step = 'c3'; return '';
+    }
+    if (u.step === 'c3') {
+      add(/^rgba?\(255, 255, 255/.test(getComputedStyle(document.body).backgroundColor) && !de.hasAttribute('data-theme'), 'Appearance › System in Classic is white again');
+      window.strom.setSettings({ look: 'mac' }); u.step = 'm1'; return '';
+    }
+    if (u.step === 'm1') {
+      var s1 = document.querySelector('symbol#i-back');
+      add(de.getAttribute('data-look') === 'mac' && document.querySelector('link[href="glass.css"]').getAttribute('media') === null && window.StromGlass.active(),
+        'Look › Mac switches back without a restart');
+      add(!!(s1 && s1.querySelector('mask image')) && de.classList.contains('sf-symbols'), 'back in Mac the SF Symbols return');
+      add(shape() === u.macShape && getComputedStyle(document.body).fontFamily === u.macFont, 'back in Mac the layout and font are as before the switch');
+      // and once more, to see the switch is idempotent
+      window.strom.setSettings({ look: 'classic' }); u.step = 'm2'; return '';
+    }
+    if (u.step === 'm2') { u.classicShape = shape(); window.strom.setSettings({ look: 'mac' }); u.step = 'm3'; return ''; }
+    if (u.step === 'm3') { u.macShape2 = shape(); window.strom.setSettings({ look: 'classic' }); u.step = 'm4'; return ''; }
+    if (u.step === 'm4') {
+      add(u.macShape2 === u.macShape && shape() === u.classicShape && u.classicShape !== u.macShape,
+        'Mac → Classic → Mac → Classic: each look is the same every time');
+      window.strom.setSettings({ look: undefined }); u.step = 'm5'; return '';
+    }
+    if (u.step === 'm5') {
+      add(de.getAttribute('data-look') === 'mac' && shape() === u.macShape, 'no stored look = Mac (the default)');
       return done(u.final);
     }
   } catch (e) { return done({ passed: 0, failed: 1, text: 'FAIL  window: ' + (e && e.message || e) }); }

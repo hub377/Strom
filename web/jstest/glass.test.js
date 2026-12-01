@@ -76,12 +76,15 @@ test('styles use the system fonts only: SF Pro for text, SF Mono for code, no we
     const css = fs.readFileSync(f, 'utf8');
     const rel = path.relative(STATIC, f);
     assert.doesNotMatch(css, /@font-face|@import|url\(\s*['"]?(https?:)?\/\//i, rel + ' loads something from elsewhere');
-    assert.doesNotMatch(css, /Segoe|Consolas|Arial|Roboto|Inter\b/, rel + ' names a font that is not the Mac’s');
   }
-  const app = read('app.css');
-  assert.match(app, /body\s*\{[^}]*font:\s*13px\/[\d.]+\s+-apple-system,\s*BlinkMacSystemFont,\s*system-ui/, 'body is 13 pt SF Pro');
+  // the Mac look (glass.css) names only the Mac's fonts; the Classic sheets keep the 1.1.x stacks, where
+  // -apple-system comes first, so the Mac draws the same font either way
   const glass = read('glass.css');
+  assert.doesNotMatch(glass, /Segoe|Consolas|Arial|Roboto|Inter\b/, 'glass.css names a font that is not the Mac’s');
+  assert.match(glass, /--font-text:\s*-apple-system,\s*BlinkMacSystemFont,\s*system-ui/);
+  assert.match(glass, /body \{ font-family: var\(--font-text\); font-size: 13px;/, 'body is 13 pt SF Pro');
   assert.match(glass, /--font-mono:\s*ui-monospace,\s*"SF Mono"/);
+  assert.match(read('app.css'), /body\s*\{[^}]*font:\s*13px\/[\d.]+\s+-apple-system,/, 'Classic: SF Pro first too');
 });
 
 test('glass.css respects Reduce Transparency and Increase Contrast', () => {
@@ -91,6 +94,6 @@ test('glass.css respects Reduce Transparency and Increase Contrast', () => {
   assert.match(glass, /prefers-contrast:\s*more/);
   assert.match(glass, /backdrop-filter/);
   const html = read('index.html');
-  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<\/head>/, 'glass.css is the last style sheet');
+  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<script src="look.js"><\/script>\s*<\/head>/, 'glass.css is the last style sheet');
   assert.match(html, /<script src="glass.js"><\/script>/);
 });

@@ -146,7 +146,7 @@
   // ------------------------------------------------------------------ settings, Finder prefs, system info (DESIGN §10.4, §11.2, §12.1)
   // Effective value of a setting: explicit user setting → Finder preference → built-in default.
   const SET_DEFAULTS = {
-    view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false, extensionWarning: true, appearance: 'system',
+    view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false, extensionWarning: true, appearance: 'system', look: 'mac',
     dateStyle: 'absolute', iconSize: 96, showVolumes: true, showTags: true, showFinderFavorites: true
   };
   const VIEWS = ['details', 'list', 'icons'];
@@ -450,7 +450,7 @@
     if (dateMinW) return dateMinW;
     try {
       const c = document.createElement('canvas').getContext('2d');
-      c.font = '13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
+      c.font = '13px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
       const samples = [fmtDateAbs(new Date(2026, 11, 28, 22, 58).getTime()), 'Yesterday ' + DF_TIME.format(new Date(2026, 0, 1, 22, 58)), 'Wednesday ' + DF_TIME.format(new Date(2026, 0, 1, 22, 58))];
       dateMinW = Math.ceil(Math.max(...samples.map((x) => c.measureText(x).width))) + 22;
     } catch (e) { dateMinW = 150; }

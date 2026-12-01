@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     let quickLook = QuickLookController()
     // v1.0 (§19.11): Continuity Camera import; (§19.8) Dock badge = open proposals
     let continuity = ContinuityImporter()
-    // §22: native window chrome (Liquid Glass sidebar, title-bar toolbar, SF Symbols)
+    // §22: native window chrome of the Mac look (Liquid Glass sidebar, title-bar toolbar, SF Symbols); Classic removes it
     let chrome = NativeChrome()
     var badgeCount = -1   // -1: no count from the page yet
 
@@ -142,7 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.minSize = NSSize(width: 720, height: 460)
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
-        chrome.install(in: window, webView: webView)      // full-size content, glass behind the sidebar (§22)
+        chrome.install(in: window, webView: webView)      // Mac look: full-size content, glass behind the sidebar (§22)
         window.delegate = self
         if !window.setFrameUsingName("StromMainWindow") { window.center() }
         window.setFrameAutosaveName("StromMainWindow")
@@ -392,6 +392,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         case "appearance":
             applyAppearance(body["value"] as? String ?? "system")
             chrome.sendState()
+        case "look":
+            chrome.setLook(body["value"] as? String ?? "mac")      // Settings › General › Look, live (§22)
         case "chrome":
             chrome.apply(body)
         case "symbols":
