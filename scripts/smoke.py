@@ -2804,7 +2804,7 @@ def main():
                 page.locator("#about-privacy").wait_for(timeout=4000)
                 txt = page.inner_text("#about-privacy")
                 page.evaluate("StromTools.close()")
-                assert txt == "Strom runs on this Mac. The window talks only to Strom's own engine at 127.0.0.1. Strom connects to anything else only when you turn it on: a model server you set up, or a cloud model with your own key.", txt
+                assert txt == "Strom runs on this Mac. The window talks only to Strom's own engine at 127.0.0.1. Strom connects to anything else only when you turn it on: update checks (GitHub), a model server you set up, or a cloud model with your own key.", txt
             check("WP U: About states exactly where Strom connects", t_u_about_text)
 
             def t_u_bidi():
