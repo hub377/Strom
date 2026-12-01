@@ -1,5 +1,46 @@
 # Strom 1.1.3
 
+## How to install
+
+You need Homebrew ([brew.sh](https://brew.sh)) and the Command Line Tools
+(`xcode-select --install`).
+
+```sh
+brew tap hub377/strom https://github.com/hub377/Strom
+brew install --HEAD hub377/strom/strom-dev
+ln -sfn /opt/homebrew/opt/strom-dev/Strom.app /Applications/Strom.app
+open /Applications/Strom.app
+```
+
+This builds Strom on your Mac from the newest code on `main` (about a
+minute) and installs the app and the `strom` command. The link puts Strom into
+/Applications, so it is found by Spotlight, Launchpad and the Dock. If
+/Applications/Strom.app is already a copy (from `build-strom.sh` or a DMG),
+move it to the Trash before the `ln` line.
+
+**Get new features** whenever something was pushed to `main`:
+
+```sh
+brew upgrade --fetch-HEAD strom-dev
+```
+
+Quit and reopen Strom afterwards. To remove it: `brew uninstall strom-dev`
+and delete the link `/Applications/Strom.app`.
+
+**Released versions (coming).** Once the first notarized release is out, the
+ready-built app installs without building, and updates itself:
+
+```sh
+brew tap hub377/strom https://github.com/hub377/Strom
+brew install --cask hub377/strom/strom
+```
+
+This repository is the tap: `Formula/strom-dev.rb` builds from `main`;
+`scripts/release-mac.sh` updates `Casks/strom.rb` with every release
+(`scripts/homebrew-cask.sh`).
+
+## About
+
 **A file manager for macOS that understands your files.** Strom gives the Mac
 what Finder never had — a Windows-Explorer/Total-Commander style tree,
 breadcrumbs, tabs and dual panes, archives as folders, batch rename, folder
@@ -14,21 +55,6 @@ only). Local first: no account, no telemetry; AI runs on your Mac via
 
 Spec: [docs/DESIGN.md](docs/DESIGN.md) · Privacy: [PRIVACY.md](PRIVACY.md) ·
 Changes: [CHANGELOG.md](CHANGELOG.md)
-
-## Install with Homebrew
-
-```sh
-brew tap hub377/strom https://github.com/hub377/Strom
-brew install --cask hub377/strom/strom
-```
-
-This installs the notarized `Strom.app` from the latest
-[release](https://github.com/hub377/Strom/releases) into /Applications and
-the `strom` command. Strom then updates itself (see [Updates](#updates));
-`brew upgrade --cask --greedy strom` also brings it to the latest release.
-This repository is the tap: `scripts/release-mac.sh` updates
-`Casks/strom.rb` with every release (`scripts/homebrew-cask.sh`). If Strom is
-already in /Applications from `build-strom.sh`, add `--force` once.
 
 ## Install (from source)
 
