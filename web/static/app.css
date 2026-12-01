@@ -309,12 +309,14 @@ svg.fi { width: 16px; height: 16px; flex: none; display: block; }
 .cmd-split:hover .cmd:not(:disabled):hover { background: var(--active); }
 .cmd-sep { flex: none; width: 1px; height: 20px; background: var(--sep-strong); margin: 0 6px; }
 .cmd-spacer { flex: 1 1 auto; }
+/* the groups are the Mac look's capsules (glass.css); in the classic bar their buttons are plain items of the row */
+.cmd-group { display: contents; }
 
 /* ---------- main area ---------- */
 #main {
   display: grid; grid-template-columns: var(--nav-w) 0 minmax(0, 1fr);
   min-height: 0; background: var(--content);
-  --pv-w: 340px;
+  /* --nav-w / --pv-w are set on <html> by app.js and inherited here (the Mac look lays these out in #app's grid) */
 }
 #main.with-preview { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w); }
 #nav {

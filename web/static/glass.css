@@ -1,0 +1,392 @@
+/* Strom — the native look: macOS 26 (Tahoe) layout, Liquid Glass and controls (DESIGN §22).
+   Loaded last, so it refines app.css / tools.css / mind.css / chat.css. Light and Dark both come from the same
+   variables (theme.js switches the prefers-color-scheme rules here too).
+
+   html[data-glass="liquid"]   the Mac app on macOS 26+: real NSGlassEffectView behind the transparent sidebar
+   html[data-glass="vibrancy"] the Mac app on macOS 12–15: NSVisualEffectView (.sidebar) behind the sidebar
+   no data-glass               browser / tests: the same layout with solid colours
+   html[data-reduce-transparency] / prefers-reduced-transparency   everything solid
+   html[data-contrast="more"] / prefers-contrast: more               stronger edges and text */
+
+:root {
+  --font-text: -apple-system, BlinkMacSystemFont, system-ui, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --text: rgba(0, 0, 0, .85);                 /* labelColor            15.3:1 on white */
+  --text-2: rgba(0, 0, 0, .7);                /* secondary text         9.3:1 */
+  --muted: #6E6E73;                           /* secondaryLabelColor    5.1:1 */
+  --disabled: rgba(0, 0, 0, .26);
+  --content: #FFFFFF;
+  --chrome: #FFFFFF;
+  --cmd-bg: #FFFFFF;
+  --sidebar: #EDEDF0;                         /* the solid sidebar (browser, Reduce Transparency) */
+  --sidebar-text: rgba(0, 0, 0, .85);
+  --sidebar-head: rgba(0, 0, 0, .5);          /* 11 pt bold section titles (large-text rule: 3:1 on glass) */
+  --sep: rgba(0, 0, 0, .1);
+  --sep-strong: rgba(0, 0, 0, .16);
+  --hover: rgba(0, 0, 0, .05);
+  --active: rgba(0, 0, 0, .09);
+  --field: rgba(0, 0, 0, .045);
+  --field-border: transparent;
+  --field-border-bottom: transparent;
+  --sel-solid: var(--native-selection, #0064E1);   /* selectedContentBackgroundColor: white text 5.4:1 */
+  --sel-unfocused: rgba(0, 0, 0, .1);              /* unemphasized selection */
+  --side-sel: rgba(0, 0, 0, .09);
+  --radius: 10px;
+  --radius-ctl: 999px;                       /* Tahoe controls are capsules */
+  --bar-h: 52px;
+  --sb-inset: 0px;                           /* the glass sidebar floats 8 pt inside the window on macOS 26 */
+  --sb-radius: 0px;
+  --pv-w: 340px;
+  /* web-emulated glass: menus, popovers, dialogs, toolbar capsules */
+  --glass-bg: rgba(255, 255, 255, .72);
+  --glass-solid: #F6F6F7;
+  --glass-edge: rgba(0, 0, 0, .1);
+  --glass-hi: rgba(255, 255, 255, .7);       /* the specular top edge */
+  --glass-blur: blur(24px) saturate(1.8);
+  --glass-shadow: 0 8px 28px rgba(0, 0, 0, .14), 0 1px 3px rgba(0, 0, 0, .08);
+  --capsule-bg: rgba(255, 255, 255, .86);
+  --capsule-edge: rgba(0, 0, 0, .09);
+  --capsule-shadow: 0 1px 4px rgba(0, 0, 0, .09), 0 0 0 .5px rgba(0, 0, 0, .05);
+  --menu-bg: var(--glass-bg);
+  --menu-border: var(--glass-edge);
+  --shadow-menu: var(--glass-shadow);
+  --tl-mono: var(--font-mono);
+}
+@supports (color: AccentColor) {
+  :root { --accent: var(--native-accent, AccentColor); --accent-hover: color-mix(in srgb, var(--accent) 88%, black); --accent-text: #FFFFFF; }
+}
+@supports not (color: AccentColor) {
+  :root { --accent: var(--native-accent, #0A64D8); --accent-text: #FFFFFF; }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255, 255, 255, .88);         /* 13.4:1 on #1E1E1E */
+    --text-2: rgba(255, 255, 255, .72);       /*  9.0:1 */
+    --muted: #98989D;                         /*  6.0:1 */
+    --disabled: rgba(255, 255, 255, .26);
+    --content: #1E1E1E;
+    --chrome: #1E1E1E;
+    --cmd-bg: #1E1E1E;
+    --sidebar: #2A2A2C;
+    --sidebar-text: rgba(255, 255, 255, .88);
+    --sidebar-head: rgba(255, 255, 255, .5);
+    --sep: rgba(255, 255, 255, .1);
+    --sep-strong: rgba(255, 255, 255, .16);
+    --hover: rgba(255, 255, 255, .07);
+    --active: rgba(255, 255, 255, .11);
+    --field: rgba(255, 255, 255, .08);
+    --sel-solid: var(--native-selection, #0058D0);   /* white text 5.9:1 */
+    --sel-unfocused: rgba(255, 255, 255, .12);
+    --side-sel: rgba(255, 255, 255, .12);
+    --glass-bg: rgba(40, 40, 42, .72);
+    --glass-solid: #2C2C2E;
+    --glass-edge: rgba(255, 255, 255, .12);
+    --glass-hi: rgba(255, 255, 255, .14);
+    --glass-shadow: 0 10px 32px rgba(0, 0, 0, .5), 0 1px 3px rgba(0, 0, 0, .35);
+    --capsule-bg: rgba(255, 255, 255, .1);
+    --capsule-edge: rgba(255, 255, 255, .1);
+    --capsule-shadow: 0 1px 4px rgba(0, 0, 0, .35), 0 0 0 .5px rgba(0, 0, 0, .4);
+  }
+  @supports (color: AccentColor) {
+    :root { --accent: var(--native-accent, color-mix(in srgb, AccentColor 82%, white)); --accent-text: #FFFFFF; }
+  }
+}
+:root { --sel: var(--sel-unfocused); --sel-hover: var(--sel-unfocused); --sel-inactive: var(--sel-unfocused); }
+
+html[data-glass="liquid"] { --sb-inset: 8px; --sb-radius: 18px; }
+html[data-glass="liquid"]:not([data-fullscreen]) #nav, html[data-glass="vibrancy"]:not([data-fullscreen]) #nav { --nav-top: var(--bar-h); }
+
+/* ---------- typography: SF Pro 13 pt body, 11 pt secondary; SF Mono for code and paths ---------- */
+body { font-family: var(--font-text); font-size: 13px; letter-spacing: 0; color: var(--text); }
+code, kbd, pre, .mono, .pv-text { font-family: var(--font-mono); }
+#modal-root { --tl-mono: var(--font-mono); }      /* tools.css keeps the 1.1.x stack for Classic */
+
+/* ---------- layout: a full-height sidebar, toolbar and tabs beside it (Finder on macOS 26) ---------- */
+#app {
+  grid-template-columns: var(--nav-w) 0 minmax(0, 1fr);
+  grid-template-rows: var(--bar-h) auto auto minmax(0, 1fr);
+  background: var(--content);
+}
+#app:has(> #main.with-preview) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w); }
+#app:has(> #main.with-chat) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) var(--chat-w, 360px); }
+#app:has(> #main.with-preview.with-chat) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w) var(--chat-w, 360px); }
+#app:has(> #main.with-related) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) var(--rel-w, 300px); }
+#app:has(> #main.with-preview.with-related) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w) var(--rel-w, 300px); }
+#main { display: contents; }
+#toolbar { grid-row: 1; grid-column: 3 / -1; }
+#tabs { grid-row: 2; grid-column: 3 / -1; }
+#commandbar { grid-row: 3; grid-column: 3 / -1; }
+#nav { grid-row: 1 / -1; grid-column: 1; }
+#splitter { grid-row: 1 / -1; grid-column: 2; }
+#content, #preview-splitter, #preview, #related, #chat { grid-row: 4; }
+
+/* ---------- sidebar ---------- */
+#nav {
+  position: relative; z-index: 1;
+  padding: calc(var(--nav-top, 12px) + var(--sb-inset)) 10px 16px calc(10px + var(--sb-inset));
+  background: var(--sidebar); color: var(--sidebar-text);
+  border-right: var(--sb-inset) solid transparent; background-clip: padding-box;     /* the scroll bar stays inside the glass */
+  --ico-sm: none; --ico-lg: none; --ico-sym: inline;      /* place icons: SF Symbols, accent-tinted */
+}
+html[data-glass] body, html[data-glass] #app { background: transparent; }
+html[data-glass] #nav { background: transparent; }
+/* the content colour around the floating glass panel (the panel itself is native, behind the page) */
+html[data-glass="liquid"] #nav::before {
+  content: ""; position: fixed; z-index: -1; pointer-events: none;
+  left: var(--sb-inset); top: var(--sb-inset); width: calc(var(--nav-w) - 2 * var(--sb-inset)); bottom: var(--sb-inset);
+  border-radius: var(--sb-radius); box-shadow: 0 0 0 calc(var(--sb-inset) + 1px) var(--content);
+}
+html[data-glass="liquid"] #app::before {       /* the part of the window under the toolbar band that is content */
+  content: none;
+}
+.nav-section {
+  height: 24px; margin: 14px 0 2px; padding: 0 8px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--sidebar-head);
+}
+.nav-section:first-child { margin-top: 0; }
+.nav-section svg { opacity: 0; }
+.nav-section:hover svg { opacity: .8; }
+.nav-item, .tree-node { height: 28px; border-radius: 8px; gap: 7px; color: var(--sidebar-text); }
+.nav-item { padding-left: 10px; }
+#nav .tree-icon { color: var(--accent); width: 18px; }
+#nav .tree-icon svg { width: 16px; height: 16px; }
+#nav .tree-node .tree-icon { color: var(--accent); }
+.nav-item:hover, .tree-node:hover { background: var(--hover); }
+.tree-node.current, .nav-item.current, .nav-item.current:hover, .tree-node.current:hover { background: var(--side-sel); }
+.tree-node.current::before { display: none; }
+.tree-toggle { color: var(--sidebar-head); }
+@media (prefers-color-scheme: dark) {
+  #nav .tree-icon, #nav .tree-node .tree-icon { color: color-mix(in srgb, var(--accent) 72%, white); }   /* thin glyphs on dark glass */
+}
+
+/* splitter: an invisible 7 pt grip on the sidebar edge */
+#splitter::before { left: -4px; }
+
+/* ---------- toolbar (in the title bar) ---------- */
+#toolbar {
+  height: var(--bar-h); gap: 10px; padding: 0 12px 0 12px;
+  background: var(--content);
+}
+html.native-shell:not([data-fullscreen]) #toolbar { padding-left: 12px; }
+html.native-shell[data-glass="off"] #toolbar, html.native-shell:not([data-glass]) #nav { --nav-top: var(--bar-h); }
+/* glass capsule groups (toolbar items on macOS 26) */
+.nav-btns, #address, #search, #commandbar .cmd-group, #mind-inbox-btn {
+  background: var(--capsule-bg);
+  box-shadow: var(--capsule-shadow), inset 0 .5px 0 var(--glass-hi);
+  border: 0; border-radius: var(--radius-ctl);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+}
+.nav-btns { gap: 0; padding: 0 3px; height: 36px; align-items: center; }
+.tb-btn { width: 34px; height: 30px; border-radius: var(--radius-ctl); color: var(--text); }
+.tb-btn svg.i { width: 17px; height: 17px; }
+.tb-btn:disabled { color: var(--disabled); }
+#mind-inbox-btn { width: 36px; height: 36px; }
+#address { height: 36px; padding: 0 6px 0 12px; border-radius: var(--radius-ctl); }
+#address:hover { border: 0; }
+.crumb, .crumb-sep, .crumb-overflow { border-radius: 7px; }
+.crumb { font-weight: 500; }
+#breadcrumb .crumb:last-of-type { font-weight: 600; }
+#address-input { border-radius: var(--radius-ctl); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); background: var(--content); padding-left: 36px; }
+#search { height: 36px; flex: 0 1 240px; border-radius: var(--radius-ctl); }
+#search:focus-within { box-shadow: var(--capsule-shadow), 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+#search .search-ico { left: 12px; width: 15px; height: 15px; color: var(--muted); }
+#search-input { padding-left: 34px; border-radius: var(--radius-ctl); }
+.search-clear { border-radius: var(--radius-ctl); }
+/* segmented control: Names | Contents | Ask */
+#search-scope, #ask-mode { padding: 2px; border-radius: var(--radius-ctl); background: var(--hover); }
+.scope-opt { height: 24px; padding: 0 10px; border-radius: var(--radius-ctl); font-size: 12px; }
+.scope-opt.on { background: var(--content); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .05); }
+
+/* ---------- tabs (under the toolbar, like Finder) ---------- */
+#tabs { height: 36px; padding: 0 12px 6px; align-items: center; background: var(--content); }
+#tabs.solo { display: none; }
+.tab-list { gap: 2px; padding: 0; height: 30px; align-items: center; flex: 1 1 auto; background: var(--hover); border-radius: var(--radius-ctl); padding: 2px; }
+.tab { height: 26px; flex: 1 1 0; min-width: 76px; border-radius: var(--radius-ctl); padding: 0 6px 0 10px; justify-content: center; transform: none !important; }
+.tab:not(.active)::before, .tab:not(.active)::after, .tab.active::before, .tab.active::after { display: none; }
+.tab:not(.active):hover { background: var(--hover); }
+.tab.active { background: var(--content); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .05); }
+.tab-title { font-size: 12px; text-align: center; }
+.tab.active .tab-title { font-weight: 600; }
+#tab-new { width: 30px; height: 30px; margin: 0 0 0 6px; border-radius: var(--radius-ctl); }
+.tab-fill { display: none; }
+
+/* ---------- command bar: glass capsule groups ---------- */
+#commandbar { gap: 8px; padding: 2px 12px 8px; background: var(--content); border-bottom: 0; }
+#commandbar .cmd-sep { display: none; }
+#commandbar .cmd-group { display: inline-flex; align-items: center; height: 34px; padding: 0 3px; gap: 0; }
+.cmd { height: 28px; padding: 0 10px; border-radius: var(--radius-ctl); gap: 6px; font-size: 13px; color: var(--text); }
+.cmd.icon-only { width: 34px; }
+.cmd svg.i { width: 16px; height: 16px; }
+.cmd:disabled { color: var(--disabled); }
+.cmd.toggle[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.cmd.toggle[aria-pressed="true"] svg { color: #fff; }
+.cmd.toggle[aria-pressed="true"]:hover { background: var(--accent-hover); }
+.cmd-split .split-main { border-radius: var(--radius-ctl) 0 0 var(--radius-ctl); }
+.cmd-split .split-caret { border-radius: 0 var(--radius-ctl) var(--radius-ctl) 0; }
+.cmd .caret { width: 10px; height: 10px; }
+#cmd-more { background: var(--capsule-bg); box-shadow: var(--capsule-shadow), inset 0 .5px 0 var(--glass-hi); width: 36px; height: 34px; padding: 0; justify-content: center; }
+/* icon-only like Finder's toolbar; the label stays for VoiceOver and the tooltip says what it does */
+#commandbar .cmd > span {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+#commandbar .cmd { padding: 0 9px; min-width: 34px; justify-content: center; }
+#commandbar .cmd .caret { margin-left: -1px; }
+#tree-btn { width: auto; height: 36px; padding: 0 16px; font-weight: 500; background: var(--capsule-bg); box-shadow: var(--capsule-shadow), inset 0 .5px 0 var(--glass-hi); }
+
+/* ---------- file list: Finder list view ---------- */
+.list-header { height: 28px; padding: 0 10px; border-bottom: 1px solid var(--sep); }
+.file-list.scrolled .list-header { border-bottom-color: var(--sep); }
+.col-head { font-size: 11px; font-weight: 500; color: var(--muted); margin: 3px 0; border-radius: 6px; }
+.col-head.sorted { color: var(--text); font-weight: 600; }
+.col-head::after { top: 7px; bottom: 7px; background: var(--sep); }
+.row { left: 10px; right: 10px; border-radius: 6px; }
+.row:hover { background: transparent; }
+.cell { color: var(--muted); }
+.cell.c-name { color: var(--text); }
+.row.selected, .row.selected:hover, .tile.selected, .tile.selected:hover { background: var(--sel-unfocused); }
+.file-list:focus-within .row.selected, .file-list:focus-within .tile.selected { background: var(--sel-solid); }
+.file-list:focus-within .row.selected .cell, .file-list:focus-within .row.selected .cell.c-name,
+.file-list:focus-within .tile.selected .name { color: #FFFFFF; }
+body.dual .pane.inactive .row.selected { background: var(--sel-unfocused); }
+body.dual .pane.inactive .row.selected .cell { color: inherit; }
+.row.drop-target, .tree-node.drop-target, .nav-item.drop-target, .tile.drop-target {
+  background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 0 0 0 2px var(--accent);
+}
+body.kbd .file-list:focus .row.focus { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
+.tile { border-radius: 8px; }
+.tile:hover { background: transparent; }
+.tile.t-big .t-ico { --ico-sm: none; --ico-lg: inline; }
+.pv-bigicon, .pv-stack, .pv-head-icon, .tile.t-big { --ico-sm: none; --ico-lg: inline; }
+.pv-bigicon svg, .pv-stack span svg, .tile.t-big .t-ico > svg.fi { filter: none; }
+.pane-status { height: 26px; font-size: 11px; border-top: 1px solid var(--sep); background: var(--content); }
+body.dual .pane-head { background: var(--content); }
+body.dual .pane.inactive .pane-head { background: var(--content); }
+.qf-bar { height: 30px; border: 0; border-radius: var(--radius-ctl); background: var(--field); }
+.qf-bar:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+.rename-input { border-radius: 4px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
+
+/* scroll bars: thin overlay style */
+#nav::-webkit-scrollbar, .file-list::-webkit-scrollbar { width: 11px; height: 11px; }
+#nav::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb { border: 3px solid transparent; background-clip: padding-box; border-radius: 8px; }
+#nav::-webkit-scrollbar-track, #nav::-webkit-scrollbar-corner { background: transparent; }
+/* items scroll away under the window buttons with a soft edge, as in Finder */
+html.native-shell:not([data-fullscreen]) #nav {
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--bar-h) - 6px), #000 calc(var(--bar-h) + 10px));
+  mask-image: linear-gradient(to bottom, transparent calc(var(--bar-h) - 6px), #000 calc(var(--bar-h) + 10px));
+}
+
+/* ---------- preview and side panels ---------- */
+#preview, #related, #chat { background: var(--content); border-left: 1px solid var(--sep); }
+.pv-path dd, .confirm-path, .ph-path { font-family: var(--font-mono); font-size: 11px; }
+
+/* ---------- web-emulated glass: menus, popovers, dialogs, toasts, the jobs panel ---------- */
+.menu, #toast, #jobs, .confirm-box, #modal-root .modal {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: .5px solid var(--glass-edge);
+  box-shadow: var(--glass-shadow), inset 0 .5px 0 var(--glass-hi);
+}
+.menu { padding: 5px; border-radius: 12px; min-width: 220px; }
+.menu-item { height: 24px; padding: 0 10px 0 8px; border-radius: 6px; gap: 8px; font-size: 13px; }
+.menu-item .mi-ico { color: inherit; }
+.menu-item .mi-key { color: var(--muted); font-size: 13px; }
+button.menu-item:hover:not(:disabled), .menu-item.active, .menu-item.sub-open { background: var(--accent); color: #fff; }
+button.menu-item:hover:not(:disabled) .mi-key, .menu-item.active .mi-key, .menu-item.sub-open .mi-key,
+button.menu-item:hover:not(:disabled) .mi-ico, .menu-item.active .mi-ico, .menu-item.active .mi-sub,
+button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disabled) .mi-check { color: rgba(255, 255, 255, .92); }
+#more-menu .menu-item.checked, #more-menu .menu-item.checked:hover { background: transparent; }
+#more-menu .menu-item.checked:hover, #view-menu .view-opt.checked:hover { background: var(--accent); }
+.menu-sep { margin: 5px 10px; background: var(--sep); }
+.menu-title { padding: 6px 10px 3px; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--muted); }
+#toast { border-radius: var(--radius-ctl); }
+#jobs { border-radius: 18px; }
+#confirm { background: rgba(0, 0, 0, .18); }
+.confirm-box { border-radius: 22px; width: min(400px, 100%); }
+.confirm-main { flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 22px 22px 12px; }
+.confirm-icon { width: 52px; height: 52px; border-radius: 14px; }
+.confirm-icon svg { width: 28px; height: 28px; }
+#confirm-title { font-size: 13px; font-weight: 700; }
+#confirm-text { font-size: 11px; color: var(--text); }
+.confirm-actions { background: transparent; border-top: 0; padding: 8px 18px 18px; }
+.confirm-actions .btn { flex: 1 1 0; }
+#modal-root .modal { border-radius: 22px; --tl-surface: transparent; --tl-foot: transparent; }
+#modal-root .modal-foot { background: transparent; border-top: .5px solid var(--sep); }
+#modal-root .modal.tl-palette { border-radius: 18px; }
+#modal-root .tl-backdrop { background: rgba(0, 0, 0, .18); }
+
+/* ---------- controls ---------- */
+/* push buttons: capsules; the default button is filled with the accent colour */
+.btn, #modal-root .tl-btn, #modal-root .set-push {
+  height: 28px; min-width: 76px; padding: 0 14px; border: 0; border-radius: var(--radius-ctl);
+  background: var(--field); color: var(--text); font-weight: 500; font-size: 13px;
+  box-shadow: inset 0 0 0 .5px var(--sep);
+}
+.btn:hover, #modal-root .tl-btn:hover:not(:disabled), #modal-root .set-push:hover { background: var(--active); }
+.btn.primary, #modal-root .tl-btn.primary { background: var(--accent); color: #fff; box-shadow: none; }
+.btn.primary:hover, #modal-root .tl-btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+#modal-root .tl-btn.subtle { background: transparent; box-shadow: none; }
+#modal-root .tl-btn.sm { height: 24px; }
+/* text fields and pop-up buttons */
+#modal-root .tl-input, #modal-root .set-input {
+  height: 28px; border: 0; border-radius: 8px; background: var(--field); box-shadow: inset 0 0 0 .5px var(--sep);
+}
+#modal-root .tl-input:focus, #modal-root .set-input:focus { border: 0; padding-bottom: 0; outline: none; background: var(--field); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+#modal-root .tl-select, #modal-root .set-select, select {
+  -webkit-appearance: none; appearance: none; height: 26px; padding: 0 28px 0 12px; border: 0; border-radius: var(--radius-ctl);
+  background: var(--capsule-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+  box-shadow: var(--capsule-shadow); color: var(--text); font: inherit; font-size: 13px;
+}
+#modal-root .tl-select:focus, #modal-root .set-select:focus-visible { border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
+/* switches for the on/off settings */
+#modal-root .set-check input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; position: relative; flex: none;
+  width: 32px; height: 19px; margin: 0; border-radius: 10px; background: var(--active);
+  box-shadow: inset 0 0 0 .5px var(--sep-strong); transition: background-color .18s;
+}
+#modal-root .set-check input[type="checkbox"]::after {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 15px; height: 15px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .18s cubic-bezier(.3, .7, .4, 1);
+}
+#modal-root .set-check input[type="checkbox"]:checked { background: var(--accent); }
+#modal-root .set-check input[type="checkbox"]:checked::after { transform: translateX(13px); }
+#modal-root .set-check input[type="checkbox"]:disabled { opacity: .45; }
+#modal-root input[type="checkbox"] { accent-color: var(--accent); }
+/* segmented controls of the tools */
+#modal-root .tl-segs { padding: 2px; border: 0; border-radius: var(--radius-ctl); background: var(--hover); }
+#modal-root .tl-seg { border-radius: var(--radius-ctl); padding: 3px 14px; }
+#modal-root .tl-seg.on { background: var(--content); box-shadow: 0 1px 3px rgba(0, 0, 0, .14), 0 0 0 .5px rgba(0, 0, 0, .05); }
+/* Settings: toolbar-style panes */
+#modal-root .set-tabs { border-bottom: .5px solid var(--sep); gap: 4px; }
+#modal-root .set-tab { border-radius: 10px; }
+#modal-root .set-tab.active { background: var(--active); }
+#modal-root .modal-body.set-body { background: transparent; }
+#modal-root .set-row:has(> .set-ctl > .set-check:only-child) { align-items: center; }
+
+/* ---------- the tree overlay in the app window: keep its toolbar clear of the window buttons ---------- */
+html.native-shell:not([data-fullscreen]) #strom-tree > div:first-child { padding-left: 84px; }
+
+/* ---------- Reduce Transparency: solid surfaces, no blur ---------- */
+html[data-reduce-transparency] .menu, html[data-reduce-transparency] #toast, html[data-reduce-transparency] #jobs,
+html[data-reduce-transparency] .confirm-box, html[data-reduce-transparency] #modal-root .modal,
+html[data-reduce-transparency] .nav-btns, html[data-reduce-transparency] #address, html[data-reduce-transparency] #search,
+html[data-reduce-transparency] #commandbar .cmd-group, html[data-reduce-transparency] #mind-inbox-btn, html[data-reduce-transparency] #cmd-more {
+  background-color: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .menu, #toast, #jobs, .confirm-box, #modal-root .modal, .nav-btns, #address, #search, #commandbar .cmd-group, #mind-inbox-btn, #cmd-more {
+    background-color: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+
+/* ---------- Increase Contrast: visible edges, stronger secondary text ---------- */
+html[data-contrast="more"] { --glass-edge: rgba(0, 0, 0, .5); --capsule-edge: rgba(0, 0, 0, .5); --sep: rgba(0, 0, 0, .35); --muted: #4A4A4F; --sidebar-head: rgba(0, 0, 0, .72); }
+html[data-contrast="more"] .nav-btns, html[data-contrast="more"] #address, html[data-contrast="more"] #search,
+html[data-contrast="more"] #commandbar .cmd-group, html[data-contrast="more"] .menu, html[data-contrast="more"] .btn,
+html[data-contrast="more"] #modal-root .tl-btn { box-shadow: inset 0 0 0 1px var(--capsule-edge); }
+@media (prefers-contrast: more) {
+  :root { --glass-edge: rgba(0, 0, 0, .5); --capsule-edge: rgba(0, 0, 0, .5); --sep: rgba(0, 0, 0, .35); --muted: #4A4A4F; --sidebar-head: rgba(0, 0, 0, .72); }
+  .nav-btns, #address, #search, #commandbar .cmd-group, .menu, .btn, #modal-root .tl-btn { box-shadow: inset 0 0 0 1px var(--capsule-edge); }
+}
+@media (prefers-color-scheme: dark) {
+  html[data-contrast="more"] { --glass-edge: rgba(255, 255, 255, .55); --capsule-edge: rgba(255, 255, 255, .55); --sep: rgba(255, 255, 255, .38); --muted: #C0C0C5; --sidebar-head: rgba(255, 255, 255, .75); }
+}

@@ -370,3 +370,5 @@ body.view-folders .rail, body.face-net .rail, body.view-folders .legend, body.vi
 :root { --rgb-red-text: 215, 0, 21; }
 :root[data-theme="dark"] { --rgb-red-text: 255, 105, 97; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rgb-red-text: 255, 105, 97; } }
+/* Mac look in the app: the tree covers the window, its toolbar keeps clear of the window buttons (glass.js marks the frame) */
+.native-titlebar .bar { padding-left: 84px; }

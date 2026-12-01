@@ -90,8 +90,13 @@ fi
 # shellcheck disable=SC2086
 step "the tree page in the app is complete, local and without the old design" "$WORK/tree-page.log" "$GO" test -count=1 -run TestTreePageIsCompleteLocalAndClean .
 if command -v node >/dev/null 2>&1; then
-  step "node --test web/jstest (Pilot hands; tree gestures and branches)" "$WORK/jstest.log" node --test web/jstest/pilot.test.js web/jstest/tree.test.js
+  step "node --test web/jstest (Pilot hands; tree gestures and branches; list order)" "$WORK/jstest.log" node --test web/jstest/pilot.test.js web/jstest/tree.test.js web/jstest/sort.test.js
 else skip "node --test web/jstest" "node not installed (not needed on the Mac; the Go and smoke checks cover the app)"; fi
+if command -v node >/dev/null 2>&1; then
+  step "node --test web/jstest/theme.test.js (Appearance: System, Light, Dark)" "$WORK/jstest-theme.log" node --test web/jstest/theme.test.js
+  step "node --test web/jstest/glass.test.js (native look: SF Symbols, drag regions, system fonts)" "$WORK/jstest-glass.log" node --test web/jstest/glass.test.js
+  step "node --test web/jstest/look.test.js (Look: Mac or Classic, switched live)" "$WORK/jstest-look.log" node --test web/jstest/look.test.js
+fi
 step "go build" "$WORK/build.log" "$GO" build -o "$WORK/strom-bin" .
 # the full smoke suite also covers the model features, which only an experimental build has
 step "go build (experimental)" "$WORK/build-exp.log" "$GO" build -ldflags "-X strom/internal/fsapi.ExperimentalBuild=1" -o "$WORK/strom-exp" .
