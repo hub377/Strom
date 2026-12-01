@@ -1,0 +1,471 @@
+package ai
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// ---------------------------------------------------------------- fake volume
+
+type fnode struct {
+	id   int
+	dir  bool
+	link string
+	real string // spelling the node was created with
+}
+
+// fakeFS simulates a volume whose names are compared through fold (case
+// and/or Unicode normalisation insensitive) and counts calls.
+type fakeFS struct {
+	mu     sync.Mutex
+	fold   func(string) string
+	nodes  map[string]*fnode
+	next   int
+	stats  int
+	lstats int
+	evals  int
+	clock  time.Time
+}
+
+func newFakeFS(fold func(string) string) *fakeFS {
+	f := &fakeFS{fold: fold, nodes: map[string]*fnode{}, clock: time.Unix(1_700_000_000, 0)}
+	f.nodes["/"] = &fnode{id: 0, dir: true, real: "/"}
+	return f
+}
+
+func (f *fakeFS) add(path string, dir bool) {
+	f.next++
+	f.nodes[f.fold(path)] = &fnode{id: f.next, dir: dir, real: path}
+}
+
+func (f *fakeFS) link(path, target string) {
+	f.next++
+	f.nodes[f.fold(path)] = &fnode{id: f.next, link: target, real: path}
+}
+
+type fakeInfo struct {
+	n    *fnode
+	name string
+}
+
+func (i fakeInfo) Name() string { return i.name }
+func (i fakeInfo) Size() int64  { return 0 }
+func (i fakeInfo) Mode() fs.FileMode {
+	switch {
+	case i.n.link != "":
+		return fs.ModeSymlink
+	case i.n.dir:
+		return fs.ModeDir | 0o755
+	}
+	return 0o644
+}
+func (i fakeInfo) ModTime() time.Time { return time.Time{} }
+func (i fakeInfo) IsDir() bool        { return i.n.dir }
+func (i fakeInfo) Sys() any           { return nil }
+
+func (f *fakeFS) resolve(path string, follow bool, depth int) (*fnode, string, error) {
+	if depth > 10 {
+		return nil, "", errors.New("loop")
+	}
+	comps := splitComps(path)
+	cur := ""
+	n := f.nodes["/"]
+	real := "/"
+	for i, c := range comps {
+		key := f.fold(cur + "/" + c)
+		nn := f.nodes[key]
+		if nn == nil {
+			return nil, "", os.ErrNotExist
+		}
+		if nn.link != "" && (follow || i < len(comps)-1) {
+			rest := append([]string{nn.link}, comps[i+1:]...)
+			return f.resolve(strings.Join(rest, "/"), follow, depth+1)
+		}
+		n, cur, real = nn, nn.real, nn.real
+	}
+	return n, real, nil
+}
+
+func (f *fakeFS) ops() fsOps {
+	return fsOps{
+		stat: func(p string) (os.FileInfo, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.stats++
+			n, _, err := f.resolve(p, true, 0)
+			if err != nil {
+				return nil, err
+			}
+			return fakeInfo{n, filepath.Base(p)}, nil
+		},
+		lstat: func(p string) (os.FileInfo, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.lstats++
+			n, _, err := f.resolve(p, false, 0)
+			if err != nil {
+				return nil, err
+			}
+			return fakeInfo{n, filepath.Base(p)}, nil
+		},
+		sameFile: func(a, b os.FileInfo) bool { return a.(fakeInfo).n.id == b.(fakeInfo).n.id },
+		evalSymlinks: func(p string) (string, error) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.evals++
+			_, real, err := f.resolve(p, true, 0)
+			return real, err
+		},
+		now: func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.clock },
+	}
+}
+
+func (f *fakeFS) advance(d time.Duration) { f.mu.Lock(); f.clock = f.clock.Add(d); f.mu.Unlock() }
+
+func (f *fakeFS) counts() (st, ls, ev int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.stats, f.lstats, f.evals
+}
+
+func (f *fakeFS) reset() { f.mu.Lock(); f.stats, f.lstats, f.evals = 0, 0, 0; f.mu.Unlock() }
+
+// nfcFold lower-cases and composes the one decomposed letter the tests use.
+func nfcFold(s string) string {
+	return strings.ReplaceAll(strings.ToLower(s), "e\u0301", "\u00e9")
+}
+
+func fakePrivacy(t *testing.T, f *fakeFS) *Privacy {
+	t.Helper()
+	return newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), f.ops())
+}
+
+func wantLevel(t *testing.T, p *Privacy, path, level string) {
+	t.Helper()
+	if got := p.Level(path); got != level {
+		t.Errorf("Level(%q) = %q, want %q (%+v)", path, got, level, p.Effective(path))
+	}
+}
+
+// ---------------------------------------------------------------- tests
+
+// G1-04: Chat = cloud, Chat/Private = off; another spelling must be off.
+func TestPrivacyCaseInsensitiveVolumeG104(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	f.add("/Chat", true)
+	f.add("/Chat/Private", true)
+	f.add("/Chat/Private/secret.txt", false)
+	f.add("/Chat/other.txt", false)
+	p := fakePrivacy(t, f)
+	p.Set("/Chat", LevelCloud)
+	p.Set("/Chat/Private", LevelOff)
+	wantLevel(t, p, "/Chat/Private/secret.txt", LevelOff)
+	wantLevel(t, p, "/Chat/private/secret.txt", LevelOff)
+	wantLevel(t, p, "/Chat/PRIVATE/secret.txt", LevelOff)
+	wantLevel(t, p, "/chat/private/SECRET.TXT", LevelOff)
+	wantLevel(t, p, "/Chat/private", LevelOff)
+	if e := p.Effective("/Chat/private"); !e.Explicit {
+		t.Errorf("the folder itself is explicit: %+v", e)
+	}
+	wantLevel(t, p, "/CHAT/other.txt", LevelCloud)
+	wantLevel(t, p, "/Elsewhere/x", LocalOrDefault())
+}
+
+func LocalOrDefault() string { return DefaultLevel }
+
+func TestPrivacyNormalisationInsensitive(t *testing.T) {
+	f := newFakeFS(nfcFold)
+	f.add("/Docs", true)
+	f.add("/Docs/Café", true) // NFC on disk
+	f.add("/Docs/Café/menu.txt", false)
+	p := fakePrivacy(t, f)
+	p.Set("/Docs", LevelCloud)
+	p.Set("/Docs/Café", LevelOff)
+	wantLevel(t, p, "/Docs/Café/menu.txt", LevelOff) // NFD spelling
+	wantLevel(t, p, "/Docs/CAFÉ/menu.txt", LevelOff)
+	// configured with the NFD spelling, requested with NFC
+	p2 := fakePrivacy(t, f)
+	p2.Set("/Docs/Café", LevelLocal)
+	wantLevel(t, p2, "/Docs/Café/menu.txt", LevelLocal)
+}
+
+func TestPrivacyIdentityTieMostRestrictive(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	f.add("/Chat", true)
+	f.add("/Chat/x.txt", false)
+	p := fakePrivacy(t, f)
+	p.Set("/Chat", LevelCloud)
+	p.Set("/chat", LevelLocal) // second spelling of the same folder
+	wantLevel(t, p, "/CHAT/x.txt", LevelLocal)
+	p.Set("/CHAT", LevelOff)
+	wantLevel(t, p, "/chat/x.txt", LevelOff)
+}
+
+func TestPrivacyNestedLevels(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/A", "/A/B", "/A/B/C", "/A/B/C/D"} {
+		f.add(d, true)
+	}
+	f.add("/A/B/C/D/f.txt", false)
+	f.add("/A/B/g.txt", false)
+	f.add("/A/h.txt", false)
+	p := fakePrivacy(t, f)
+	p.Set("/A", LevelCloud)
+	p.Set("/A/B", LevelLocal)
+	p.Set("/A/B/C", LevelOff)
+	p.Set("/A/B/C/D", LevelCloud)
+	wantLevel(t, p, "/a/h.txt", LevelCloud)
+	wantLevel(t, p, "/a/b/g.txt", LevelLocal)
+	wantLevel(t, p, "/a/b/c/anything-missing", LevelOff)
+	wantLevel(t, p, "/a/b/c/d/F.txt", LevelCloud)
+	if e := p.Effective("/a/b/c/d/f.txt"); e.Source != "/A/B/C/D" || e.Explicit {
+		t.Errorf("source: %+v", e)
+	}
+	p.Set("/A/B/C", "inherit")
+	wantLevel(t, p, "/a/b/c/x", LevelLocal)
+}
+
+func TestPrivacyVanishedFileUsesDeepestExistingAncestor(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	f.add("/Chat", true)
+	f.add("/Chat/Private", true)
+	p := fakePrivacy(t, f)
+	p.Set("/Chat", LevelCloud)
+	p.Set("/Chat/Private", LevelOff)
+	wantLevel(t, p, "/chat/private/gone/deeper/file.txt", LevelOff)
+	wantLevel(t, p, "/chat/gone.txt", LevelCloud)
+}
+
+func TestPrivacyStringFallbackForMissingFolders(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	f.add("/Vol", true) // exists, the configured folders below do not
+	p := fakePrivacy(t, f)
+	p.Set("/Vol/Gone/Off", LevelOff)
+	wantLevel(t, p, "/vol/gone/off/x.txt", LevelOff)
+	wantLevel(t, p, "/vol/gone/Other/x.txt", DefaultLevel)
+	// ties on the name rule: the more restrictive level wins
+	p.Set("/Vol/Gone/A", LevelCloud)
+	p.Set("/Vol/Gone/a", LevelLocal)
+	wantLevel(t, p, "/vol/gone/A/x", LevelLocal)
+	if got := p.Effective("relative/path").Level; got != DefaultLevel {
+		t.Errorf("relative path: %s", got)
+	}
+}
+
+func TestPrivacyWithin(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	f.add("/Root", true)
+	f.add("/Root/Sub", true)
+	f.add("/Other", true)
+	f.link("/Other/ln", "/Root/Sub")
+	p := fakePrivacy(t, f)
+	if !p.Within("/root/SUB/x", "/Root") || p.Within("/Other/x", "/Root") {
+		t.Error("name/identity containment")
+	}
+	if !p.Within("/Other/ln/x", "/Root") {
+		t.Error("through a symlink")
+	}
+}
+
+func TestPrivacyOnChangeHook(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	f.add("/A", true)
+	f.add("/A/B", true)
+	p := fakePrivacy(t, f)
+	type call struct{ path, old, new string }
+	var calls []call
+	OnPrivacyChange = func(path, o, n string) {
+		p.Level(path) // must not deadlock: called outside the lock
+		calls = append(calls, call{path, o, n})
+	}
+	defer func() { OnPrivacyChange = nil }()
+	p.Set("/A", LevelCloud)
+	p.Set("/A/B", LevelCloud) // inherited cloud already: no effective change
+	p.Set("/A/B", LevelOff)
+	p.Set("/A/B", "inherit")
+	p.Set("relative", LevelOff) // rejected
+	want := []call{{"/A", "local", "cloud"}, {"/A/B", "cloud", "off"}, {"/A/B", "off", "cloud"}}
+	if len(calls) != len(want) {
+		t.Fatalf("calls = %+v", calls)
+	}
+	for i := range want {
+		if calls[i] != want[i] {
+			t.Errorf("call %d = %+v, want %+v", i, calls[i], want[i])
+		}
+	}
+}
+
+// 5,000 Level calls for files of one folder: one walk, not 5,000.
+func TestPrivacyLevelCostBounded(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	f.add("/Cloud", true)
+	f.add("/Cloud/Dir", true)
+	var paths []string
+	for i := 0; i < 5000; i++ {
+		pth := "/Cloud/Dir/file" + strings.Repeat("x", i%7) + string(rune('a'+i%26)) + "-" + itoa(i) + ".txt"
+		f.add(pth, false)
+		paths = append(paths, pth)
+	}
+	p := fakePrivacy(t, f)
+	p.Set("/Cloud", LevelCloud)
+	p.Set("/Cloud/Dir/file-sub", LevelOff)
+	f.reset()
+	for _, pth := range paths {
+		if p.Level(pth) != LevelCloud {
+			t.Fatalf("wrong level for %s", pth)
+		}
+	}
+	st, ls, ev := f.counts()
+	if st > 30 || ev > 10 {
+		t.Errorf("5000 calls cost stat=%d evalSymlinks=%d (lstat=%d); want a bounded walk", st, ev, ls)
+	}
+	if ls > len(paths) {
+		t.Errorf("more than one lstat per call: %d", ls)
+	}
+	t.Logf("5000 Level calls: stat=%d lstat=%d evalSymlinks=%d", st, ls, ev)
+	// after the TTL the folder is walked again, once
+	f.advance(2 * identityTTL)
+	f.reset()
+	for _, pth := range paths[:100] {
+		p.Level(pth)
+	}
+	if st, _, _ := f.counts(); st > 30 {
+		t.Errorf("refresh walk too expensive: %d stats", st)
+	}
+	// a change drops the cache
+	p.Set("/Cloud/Dir", LevelOff)
+	wantLevel(t, p, paths[0], LevelOff)
+}
+
+func itoa(i int) string {
+	if i == 0 {
+		return "0"
+	}
+	var b []byte
+	for ; i > 0; i /= 10 {
+		b = append([]byte{byte('0' + i%10)}, b...)
+	}
+	return string(b)
+}
+
+func BenchmarkPrivacyLevel5000(b *testing.B) {
+	dir := b.TempDir()
+	root := filepath.Join(dir, "Cloud")
+	os.MkdirAll(filepath.Join(root, "Dir"), 0o755)
+	var paths []string
+	for i := 0; i < 5000; i++ {
+		pth := filepath.Join(root, "Dir", "f"+itoa(i)+".txt")
+		os.WriteFile(pth, nil, 0o644)
+		paths = append(paths, pth)
+	}
+	p := NewPrivacy(filepath.Join(dir, "privacy.json"))
+	p.Set(root, LevelCloud)
+	p.Set(filepath.Join(root, "Private"), LevelOff)
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		for _, pth := range paths {
+			p.Level(pth)
+		}
+	}
+}
+
+// ---------------------------------------------------------------- real disk
+
+func TestPrivacySymlinkIntoOffFolder(t *testing.T) {
+	root := t.TempDir()
+	cloud, off := filepath.Join(root, "Cloud"), filepath.Join(root, "Off")
+	os.MkdirAll(cloud, 0o755)
+	os.MkdirAll(filepath.Join(off, "sub"), 0o755)
+	os.WriteFile(filepath.Join(off, "secret.txt"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(off, "sub", "deep.txt"), []byte("x"), 0o644)
+	os.Symlink(off, filepath.Join(cloud, "dirlink"))
+	os.Symlink(filepath.Join(off, "secret.txt"), filepath.Join(cloud, "filelink.txt"))
+	os.WriteFile(filepath.Join(cloud, "plain.txt"), []byte("x"), 0o644)
+	p := NewPrivacy(filepath.Join(root, "privacy.json"))
+	p.Set(cloud, LevelCloud)
+	p.Set(off, LevelOff)
+	wantLevel(t, p, filepath.Join(cloud, "plain.txt"), LevelCloud)
+	wantLevel(t, p, filepath.Join(cloud, "dirlink"), LevelOff)
+	wantLevel(t, p, filepath.Join(cloud, "dirlink", "secret.txt"), LevelOff)
+	wantLevel(t, p, filepath.Join(cloud, "dirlink", "sub", "deep.txt"), LevelOff)
+	wantLevel(t, p, filepath.Join(cloud, "filelink.txt"), LevelOff)
+	wantLevel(t, p, filepath.Join(cloud, "dirlink", "sub", "vanished.txt"), LevelOff)
+	// the reverse: a link inside Off that points into Cloud stays Off
+	os.Symlink(filepath.Join(cloud, "plain.txt"), filepath.Join(off, "tocloud.txt"))
+	wantLevel(t, p, filepath.Join(off, "tocloud.txt"), LevelOff)
+}
+
+func TestPrivacyConfiguredThroughSymlinkedPrefix(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	link := filepath.Join(root, "link")
+	os.MkdirAll(filepath.Join(real, "Private"), 0o755)
+	os.WriteFile(filepath.Join(real, "Private", "a.txt"), []byte("x"), 0o644)
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	p := NewPrivacy(filepath.Join(root, "privacy.json"))
+	p.Set(filepath.Join(link, "Private"), LevelOff) // configured through the link
+	wantLevel(t, p, filepath.Join(real, "Private", "a.txt"), LevelOff)
+	wantLevel(t, p, filepath.Join(link, "Private", "a.txt"), LevelOff)
+	wantLevel(t, p, filepath.Join(real, "Private", "gone", "b.txt"), LevelOff)
+	p2 := NewPrivacy(filepath.Join(root, "privacy2.json"))
+	p2.Set(filepath.Join(real, "Private"), LevelLocal) // configured through the real path
+	wantLevel(t, p2, filepath.Join(link, "Private", "a.txt"), LevelLocal)
+	// a reload keeps working
+	p3 := NewPrivacy(filepath.Join(root, "privacy.json"))
+	wantLevel(t, p3, filepath.Join(real, "Private", "a.txt"), LevelOff)
+}
+
+func TestPrivacyRealDiskVanishedFolderIdentity(t *testing.T) {
+	root := t.TempDir()
+	off := filepath.Join(root, "Off")
+	os.MkdirAll(off, 0o755)
+	p := NewPrivacy(filepath.Join(root, "privacy.json"))
+	p.Set(off, LevelOff)
+	wantLevel(t, p, filepath.Join(off, "new", "later.txt"), LevelOff)
+	// the folder is removed: names decide until it is back
+	os.RemoveAll(off)
+	p2 := NewPrivacy(filepath.Join(root, "privacy.json"))
+	wantLevel(t, p2, filepath.Join(strings.ToUpper(root[:1])+root[1:], "Off", "x.txt"), LevelOff)
+}
+
+// The name rule speaks only for configured folders that are missing: on a
+// case-sensitive volume a different folder whose name differs just in case
+// does not inherit the level of a configured folder that exists.
+func TestPrivacyNameFallbackOnlyForMissingFolders(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "Vault"), filepath.Join(dir, "vault")
+	if err := os.Mkdir(a, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(b, 0o755); err != nil {
+		t.Skip("case-insensitive volume: both names are one folder")
+	}
+	if err := os.WriteFile(filepath.Join(b, "x.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := NewPrivacy(filepath.Join(dir, "privacy.json"))
+	if err := p.Set(a, LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Level(filepath.Join(b, "x.txt")); got != DefaultLevel {
+		t.Fatalf("a different folder got the level of an existing configured one: %s", got)
+	}
+	if got := p.Level(filepath.Join(a, "y.txt")); got != LevelCloud {
+		t.Fatalf("inside the configured folder: %s", got)
+	}
+	gone := filepath.Join(dir, "Gone")
+	if err := p.Set(gone, LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Level(filepath.Join(dir, "gone", "y.txt")); got != LevelOff {
+		t.Fatalf("a missing configured folder is matched by name, any case: %s", got)
+	}
+}

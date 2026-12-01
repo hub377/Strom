@@ -1,0 +1,8 @@
+/* The tree inside the app: what differs from the stand-alone page. */
+.in-app .pv-head, .in-app #pane-preview, .in-app #pane-page, .in-app #pane-tags:empty { display: none; }
+.in-app #tb-nav, .in-app #crumbs, .in-app #ask-btn { display: none; }
+.live-choose { margin-top: 14px; }
+.live-note { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 520px; text-align: center; font: 500 15px/1.5 var(--font-text, system-ui); color: rgb(var(--rgb-secondary)); z-index: 5; }
+.live-choose { font: 500 13px var(--font-text, system-ui); padding: 5px 14px; border: 0; border-radius: 6px; color: #fff; background: rgb(var(--rgb-accent)); cursor: default; }
+.live-choose:focus-visible { outline: 3px solid rgba(var(--rgb-accent), 0.5); outline-offset: 2px; }
+.no-tree .controls, .no-tree .rail, .no-tree #sidebar > *, .no-tree #picks > *, .no-tree #tips, .no-tree #tip, .no-tree .when, .no-tree .tb-btn, .no-tree .bar-field, .no-tree #viewswitch button[data-view="net"] { visibility: hidden; }

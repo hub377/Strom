@@ -1,0 +1,386 @@
+package fsapi
+
+import (
+	"context"
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"strom/internal/ai"
+	"time"
+
+	"strom/internal/appdirs"
+	"strom/internal/finder"
+)
+
+// The tree view (Tree and Net): GET /api/tree/data returns the files the tree
+// shows, POST /api/tree/learned keeps what the tree learned from use.
+//
+// It needs no model. The files are the most recently changed ones in the
+// folders Strom Mind watches (or Documents, Desktop and Downloads). A branch is
+// the first folder below such a place, labels are Finder tags, and "used" is
+// what the system recorded as the last use. Folders set to Off are never read.
+// What the tree learns (opens, favorites, files opened together) is kept in
+// the app's data folder as tree-learned.json (0600), keyed by path, and
+// nowhere else.
+
+const (
+	treeUseFiles   = 500 // of these, the newest are asked for their "last used" date
+	treeMaxScan    = 60000
+	treeMaxDepth   = 5
+	treeMaxTopics  = 11
+	treeMaxPlaces  = 6
+	treeScanBudget = 3 * time.Second
+	treeLearnedMax = 1 << 20
+	treeMaxTimes   = 30  // opens remembered per file
+	treeMaxSlots   = 400 // branches whose place on the map is remembered, per way of branching
+)
+
+// treeMaxFiles is how many files the tree gets: as many as it draws at once.
+// (A variable only so that a test can try the limit with a handful of files.)
+var treeMaxFiles = 1500
+
+type treePlace struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Root  string `json:"root"`
+	Cloud bool   `json:"cloud"`
+}
+
+type treeFile struct {
+	ID      int      `json:"id"`
+	Name    string   `json:"name"`
+	Ext     string   `json:"ext"`
+	Kind    string   `json:"kind"`
+	Size    int64    `json:"size"`
+	Changed int64    `json:"changed"`
+	Rel     float64  `json:"rel"`
+	Topic   int      `json:"topic"`
+	Place   int      `json:"place"`
+	Path    string   `json:"path"`
+	Full    string   `json:"full"`
+	Labels  []string `json:"labels"`
+	People  []string `json:"people"`
+	Uses    []int64  `json:"uses"`
+	Fav     bool     `json:"fav"`
+}
+
+var treeKinds = map[string]string{
+	"docx": "doc", "doc": "doc", "md": "doc", "txt": "doc", "rtf": "doc", "pages": "doc", "odt": "doc",
+	"xlsx": "sheet", "xls": "sheet", "xlsm": "sheet", "csv": "sheet", "numbers": "sheet", "ods": "sheet",
+	"pdf":  "pdf",
+	"pptx": "deck", "ppt": "deck", "key": "deck", "odp": "deck",
+}
+
+// folders that are one thing to the user, or never theirs
+var treeSkipExt = map[string]bool{".app": true, ".bundle": true, ".framework": true, ".photoslibrary": true, ".musiclibrary": true,
+	".xcodeproj": true, ".xcworkspace": true, ".lproj": true, ".pkg": true, ".plugin": true, ".git": true}
+var treeSkipName = map[string]bool{"node_modules": true, "Library": true, "vendor": true, "__pycache__": true, "build": true, "dist": true}
+
+// ExperimentalBuild is "1" in a build made with STROM_EXPERIMENTAL=1 (set by
+// the linker, see scripts/build-mac.sh). Only such a build has language
+// models, agents (MCP) and the Pilot (camera); main.go switches models and
+// agents off otherwise (ai.ModelsAllowed).
+var ExperimentalBuild = ""
+
+// Experimental reports whether the experimental features are in this build.
+func Experimental() bool { return ExperimentalBuild == "1" }
+
+func init() {
+	RegisterExtension(func(a *API, get, post func(string, http.HandlerFunc)) {
+		get("/api/tree/data", a.treeData)
+		post("/api/tree/learned", a.treeLearnedSave)
+	})
+}
+
+func (a *API) treeLearnedPath() string {
+	return filepath.Join(a.Dirs().AppSupport, "tree-learned.json")
+}
+
+func (a *API) treeRoots() []string {
+	home := a.diagHome()
+	var roots []string
+	if m := a.Mind(); m != nil {
+		roots = append(roots, m.Roots()...)
+	}
+	if len(roots) == 0 && !a.opts.PickFolders { // the app never falls back: no folder is read before the owner chose
+		for _, n := range []string{"Documents", "Desktop", "Downloads"} {
+			roots = append(roots, filepath.Join(home, n))
+		}
+	}
+	var out []string
+	for _, r := range roots {
+		if fi, err := os.Stat(r); err == nil && fi.IsDir() && len(out) < treeMaxPlaces {
+			out = append(out, filepath.Clean(r))
+		}
+	}
+	return out
+}
+
+func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
+	home := a.diagHome()
+	m := a.Mind()
+	roots := a.treeRoots()
+	type found struct {
+		path, top string
+		place     int
+		size, mod int64
+	}
+	var all []found
+	deadline := time.Now().Add(treeScanBudget)
+	scanned, partial := 0, false
+	for pi, root := range roots {
+		filepath.WalkDir(root, func(p string, de fs.DirEntry, err error) error {
+			if err != nil {
+				if de != nil && de.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			scanned++
+			if scanned > treeMaxScan || (scanned%256 == 0 && time.Now().After(deadline)) || r.Context().Err() != nil {
+				partial = true
+				return filepath.SkipAll
+			}
+			name := de.Name()
+			if p == root {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, p)
+			parts := strings.Split(rel, string(filepath.Separator))
+			if de.IsDir() {
+				if strings.HasPrefix(name, ".") || treeSkipName[name] || treeSkipExt[strings.ToLower(filepath.Ext(name))] || len(parts) >= treeMaxDepth || (m != nil && m.IsOff(p)) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "~$") || !de.Type().IsRegular() {
+				return nil
+			}
+			fi, err := de.Info()
+			if err != nil {
+				return nil
+			}
+			top := ""
+			if len(parts) > 1 {
+				top = parts[0]
+			}
+			all = append(all, found{p, top, pi, fi.Size(), fi.ModTime().UnixMilli()})
+			return nil
+		})
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if all[i].mod != all[j].mod {
+			return all[i].mod > all[j].mod
+		}
+		return all[i].path < all[j].path
+	})
+	total := len(all)
+	if len(all) > treeMaxFiles {
+		all = all[:treeMaxFiles]
+	}
+
+	// branches: the first folder below a place; the smallest ones share "Other"
+	count := map[string]int{}
+	for _, f := range all {
+		count[f.top]++
+	}
+	names := make([]string, 0, len(count))
+	for n := range count {
+		if n != "" {
+			names = append(names, n)
+		}
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if count[names[i]] != count[names[j]] {
+			return count[names[i]] > count[names[j]]
+		}
+		return names[i] < names[j]
+	})
+	topicOf := map[string]int{}
+	var topics []map[string]any
+	addTopic := func(name string) int {
+		topics = append(topics, map[string]any{"id": len(topics), "name": name})
+		return len(topics) - 1
+	}
+	for i, n := range names {
+		if i >= treeMaxTopics {
+			break
+		}
+		topicOf[n] = addTopic(n)
+	}
+	loose, other := -1, -1
+
+	// "last used" is asked of the system for the newest files only: it costs one helper run per 50 files,
+	// and the tree must open quickly. Older files still show what was opened in the tree itself.
+	paths := make([]string, min(len(all), treeUseFiles))
+	for i := range paths {
+		paths[i] = all[i].path
+	}
+	var use map[string]int64
+	if m != nil && !a.actTestMode() {
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		use = map[string]int64{}
+		for p, fm := range m.FileUse(ctx, paths) {
+			if !fm.LastUsed.IsZero() {
+				use[p] = fm.LastUsed.UnixMilli()
+			}
+		}
+		cancel()
+	}
+
+	places := make([]treePlace, len(roots))
+	for i, r := range roots {
+		places[i] = treePlace{ID: "p" + string(rune('0'+i)), Name: filepath.Base(r), Root: diagClean(home, r),
+			Cloud: strings.Contains(r, "/Library/CloudStorage/") || strings.Contains(r, "/Mobile Documents/")}
+	}
+	files := make([]treeFile, 0, len(all))
+	for i, f := range all {
+		ti, ok := topicOf[f.top]
+		if !ok {
+			if f.top == "" {
+				if loose < 0 {
+					loose = addTopic("Loose files")
+				}
+				ti = loose
+			} else {
+				if other < 0 {
+					other = addTopic("Other folders")
+				}
+				ti = other
+			}
+		}
+		base := filepath.Base(f.path)
+		ext := strings.TrimPrefix(filepath.Ext(base), ".")
+		name := strings.TrimSuffix(base, filepath.Ext(base))
+		if name == "" {
+			name, ext = base, ""
+		}
+		kind := treeKinds[strings.ToLower(ext)]
+		if kind == "" {
+			kind = "other"
+		}
+		rel := 1.0
+		if len(all) > 1 {
+			rel = 1 - 0.7*float64(i)/float64(len(all)-1)
+		}
+		labels := []string{}
+		if tags, err := finder.ReadTags(f.path); err == nil {
+			for _, t := range tags {
+				labels = append(labels, t.Name)
+			}
+		}
+		uses := []int64{}
+		if t, ok := use[f.path]; ok {
+			uses = append(uses, t)
+		}
+		files = append(files, treeFile{ID: i, Name: name, Ext: ext, Kind: kind, Size: f.size, Changed: f.mod, Rel: float64(int(rel*100)) / 100,
+			Topic: ti, Place: f.place, Path: diagClean(home, filepath.Dir(f.path)), Full: f.path, Labels: labels, People: []string{}, Uses: uses})
+	}
+	var learned json.RawMessage
+	if data, err := os.ReadFile(a.treeLearnedPath()); err == nil && json.Valid(data) {
+		learned = data
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"today": time.Now().UnixMilli(), "places": places, "topics": topics, "files": files,
+		"total": total, "partial": partial, "learned": learned,
+		// choose: no folder has been chosen yet, so nothing was read (the tree offers the chooser)
+		"choose": a.opts.PickFolders && len(roots) == 0})
+}
+
+// treeSlot is the place a branch keeps on the map: which lane, where on the
+// trunk it leaves, and its main limb.
+type treeSlot struct {
+	I    int     `json:"i"`
+	Tb   float64 `json:"tb"`
+	Main int     `json:"main"`
+}
+
+// treeLearned is what the tree keeps between visits, keyed by path (pairs of
+// paths are "a\nb"): how often and when files were opened in the tree,
+// favorites, files opened together, links the owner marked as wrong, files
+// whose history the owner asked to forget, and the map (slots) that makes a
+// branch stay where it is.
+type treeLearned struct {
+	Uses   map[string]int                 `json:"uses"`
+	Fav    map[string]bool                `json:"fav"`
+	Links  map[string]int                 `json:"links"`
+	Unlink map[string]bool                `json:"unlink,omitempty"`
+	Wiped  map[string]bool                `json:"wiped,omitempty"`
+	Times  map[string][]int64             `json:"times,omitempty"`
+	Slots  map[string]map[string]treeSlot `json:"slots,omitempty"`
+}
+
+func (l *treeLearned) empty() bool {
+	return len(l.Uses) == 0 && len(l.Fav) == 0 && len(l.Links) == 0 && len(l.Unlink) == 0 && len(l.Wiped) == 0 && len(l.Times) == 0 && len(l.Slots) == 0
+}
+
+// clean drops what cannot be meant: times in the future or before 2000, more
+// opens per file than the tree uses, more branches than a tree can have.
+func (l *treeLearned) clean(now time.Time) {
+	lo, hi := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli(), now.Add(24*time.Hour).UnixMilli()
+	for p, ts := range l.Times {
+		keep := ts[:0]
+		for _, t := range ts {
+			if t >= lo && t <= hi && len(keep) < treeMaxTimes {
+				keep = append(keep, t)
+			}
+		}
+		if len(keep) == 0 {
+			delete(l.Times, p)
+		} else {
+			l.Times[p] = keep
+		}
+	}
+	for cat, m := range l.Slots {
+		if cat != "folder" && cat != "label" && cat != "kind" {
+			delete(l.Slots, cat)
+			continue
+		}
+		for name, sl := range m {
+			if len(m) > treeMaxSlots || sl.I < 0 || sl.I > 4*treeMaxSlots || sl.Tb < 0 || sl.Tb > 1 || sl.Main < 0 || sl.Main > treeMaxPlaces || len(name) > 255 {
+				delete(m, name)
+			}
+		}
+		if len(m) == 0 {
+			delete(l.Slots, cat)
+		}
+	}
+}
+
+// treeLearnedSave keeps what the tree learned (see treeLearned). Sending
+// nothing forgets everything and removes the file.
+func (a *API) treeLearnedSave(w http.ResponseWriter, r *http.Request) {
+	var req treeLearned
+	if err := decodeLimit(w, r, &req, treeLearnedMax); err != nil {
+		fail(w, err)
+		return
+	}
+	req.clean(time.Now())
+	p := a.treeLearnedPath()
+	if req.empty() {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			writeErr(w, http.StatusInternalServerError, errMessage(err))
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	data, err := json.Marshal(req)
+	if err == nil {
+		if err = appdirs.EnsurePrivateDir(filepath.Dir(p)); err == nil {
+			err = appdirs.WriteFileAtomic(p, data)
+		}
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Could not keep what the tree learned: "+errMessage(err))
+		return
+	}
+	os.Chmod(p, 0o600)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// modelsAllowed reports whether this build has language models and agents.
+func modelsAllowed() bool { return ai.ModelsAllowed() }

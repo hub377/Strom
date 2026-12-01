@@ -1,0 +1,92 @@
+//go:build darwin
+
+package finder
+
+// The darwin syscall package has no Getxattr/Setxattr wrappers, so the
+// BSD system calls are invoked directly:
+//
+//	getxattr(path, name, value, size, position, options)
+//	setxattr(path, name, value, size, position, options)
+//	removexattr(path, name, options)
+//
+// Must be validated on a real Mac (built and vetted for darwin on Linux).
+
+import (
+	"errors"
+	"syscall"
+	"unsafe"
+)
+
+var errNoAttr = syscall.ENOATTR
+
+func mapXattrErr(err error) error {
+	if errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EOPNOTSUPP) {
+		return ErrXattrUnsupported
+	}
+	return err
+}
+
+func getxattr(path, name string) ([]byte, error) {
+	p, err := syscall.BytePtrFromString(path)
+	if err != nil {
+		return nil, err
+	}
+	n, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		return nil, err
+	}
+	for i := 0; i < 4; i++ {
+		sz, _, e := syscall.Syscall6(syscall.SYS_GETXATTR, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(n)), 0, 0, 0, 0)
+		if e != 0 {
+			return nil, mapXattrErr(e)
+		}
+		buf := make([]byte, int(sz)+64)
+		got, _, e := syscall.Syscall6(syscall.SYS_GETXATTR, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(n)),
+			uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), 0, 0)
+		if e == syscall.ERANGE {
+			continue
+		}
+		if e != 0 {
+			return nil, mapXattrErr(e)
+		}
+		return buf[:got], nil
+	}
+	return nil, syscall.ERANGE
+}
+
+func setxattr(path, name string, data []byte) error {
+	p, err := syscall.BytePtrFromString(path)
+	if err != nil {
+		return err
+	}
+	n, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		return err
+	}
+	var d unsafe.Pointer
+	if len(data) > 0 {
+		d = unsafe.Pointer(&data[0])
+	}
+	_, _, e := syscall.Syscall6(syscall.SYS_SETXATTR, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(n)),
+		uintptr(d), uintptr(len(data)), 0, 0)
+	if e != 0 {
+		return mapXattrErr(e)
+	}
+	return nil
+}
+
+func removexattr(path, name string) error {
+	p, err := syscall.BytePtrFromString(path)
+	if err != nil {
+		return err
+	}
+	n, err := syscall.BytePtrFromString(name)
+	if err != nil {
+		return err
+	}
+	_, _, e := syscall.Syscall(syscall.SYS_REMOVEXATTR, uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(n)), 0)
+	if e != 0 {
+		return mapXattrErr(e)
+	}
+	return nil
+}

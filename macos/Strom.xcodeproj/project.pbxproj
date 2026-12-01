@@ -1,0 +1,322 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		449177CC77CCB76FC11053B6 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3485B795F9D7E4FA452D111F /* AppDelegate.swift */; };
+		029F01FEB32A05704D0C9C32 /* Automation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 886F88CDC216E756CB6FF5B7 /* Automation.swift */; };
+		35D522CAC67954FE5AA480B0 /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7A987D6A524DEFB19E6D36 /* Intents.swift */; };
+		A78FA72F555238F56A9AF11E /* MainMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D04B6EB51EEB70C8013EBE2 /* MainMenu.swift */; };
+		F115B4E3942DB9C47D8D40D9 /* QuickLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 033FD29B773D82425F5DA15A /* QuickLook.swift */; };
+		255DEF8A427A253853CFD1EA /* StromWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10402744BF8C3F011E972B48 /* StromWebView.swift */; };
+		76450193B819934F3BD40104 /* AppleModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4931E399FB5C8B584816CE99 /* AppleModel.swift */; };
+		DA2912A7172E53C7EDD7BBE9 /* Continuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 074DE5041E48884676504AFE /* Continuity.swift */; };
+		A051A7C921113E7CCB077C73 /* Mind.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77B8FFD1BBF8995269E2DE3 /* Mind.swift */; };
+		B1107A11C0DE00000000A001 /* Pilot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1107A11C0DE00000000A002 /* Pilot.swift */; };
+		33236B38B9A9F44148991F66 /* PDFText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A722FFEC7EA25BF5DA4A763F /* PDFText.swift */; };
+		62163B4B847B5379CADB4108 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCFFF1D277C4AE0994A81702 /* main.swift */; };
+		49148D9B554693A39240CCD4 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9CBDCEE648CA08941C92CD63 /* AppIntents.framework */; };
+		203BB4901FE2F32E230F228E /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F86B07665090A83495C679B9 /* Cocoa.framework */; };
+		ECAACD40A4981FD8E95A53B8 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EA8A0BA668B9379BFE73A9D5 /* Quartz.framework */; };
+		67C238F8B44FA996C0EE0713 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF9CC7352844166BB16C2D50 /* UniformTypeIdentifiers.framework */; };
+		FCA75BDF692910A9CC80C3E7 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AE6C156B58B401B393C6B6FB /* WebKit.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		03676309C91B6A7D7CEB23FF /* Strom.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Strom.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3485B795F9D7E4FA452D111F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		886F88CDC216E756CB6FF5B7 /* Automation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Automation.swift; sourceTree = "<group>"; };
+		9F7A987D6A524DEFB19E6D36 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
+		1D04B6EB51EEB70C8013EBE2 /* MainMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainMenu.swift; sourceTree = "<group>"; };
+		033FD29B773D82425F5DA15A /* QuickLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLook.swift; sourceTree = "<group>"; };
+		10402744BF8C3F011E972B48 /* StromWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StromWebView.swift; sourceTree = "<group>"; };
+		4931E399FB5C8B584816CE99 /* AppleModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleModel.swift; sourceTree = "<group>"; };
+		074DE5041E48884676504AFE /* Continuity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Continuity.swift; sourceTree = "<group>"; };
+		D77B8FFD1BBF8995269E2DE3 /* Mind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Mind.swift; sourceTree = "<group>"; };
+		B1107A11C0DE00000000A002 /* Pilot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pilot.swift; sourceTree = "<group>"; };
+		A722FFEC7EA25BF5DA4A763F /* PDFText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFText.swift; sourceTree = "<group>"; };
+		BCFFF1D277C4AE0994A81702 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		9CBDCEE648CA08941C92CD63 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
+		F86B07665090A83495C679B9 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
+		EA8A0BA668B9379BFE73A9D5 /* Quartz.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Quartz.framework; path = System/Library/Frameworks/Quartz.framework; sourceTree = SDKROOT; };
+		DF9CC7352844166BB16C2D50 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+		AE6C156B58B401B393C6B6FB /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		F2956A2ADE94601467CE11F5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				49148D9B554693A39240CCD4 /* AppIntents.framework in Frameworks */,
+				203BB4901FE2F32E230F228E /* Cocoa.framework in Frameworks */,
+				ECAACD40A4981FD8E95A53B8 /* Quartz.framework in Frameworks */,
+				67C238F8B44FA996C0EE0713 /* UniformTypeIdentifiers.framework in Frameworks */,
+				FCA75BDF692910A9CC80C3E7 /* WebKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AE559DBD4F8B126B1E7FC4A5 = {
+			isa = PBXGroup;
+			children = (
+				D6DCCFF40D0A9AF18464F58C /* Sources */,
+				B51BFACAF752042992D915E5 /* Frameworks */,
+				287AB83D062264352384E93E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B51BFACAF752042992D915E5 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				9CBDCEE648CA08941C92CD63 /* AppIntents.framework */,
+				F86B07665090A83495C679B9 /* Cocoa.framework */,
+				EA8A0BA668B9379BFE73A9D5 /* Quartz.framework */,
+				DF9CC7352844166BB16C2D50 /* UniformTypeIdentifiers.framework */,
+				AE6C156B58B401B393C6B6FB /* WebKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		287AB83D062264352384E93E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				03676309C91B6A7D7CEB23FF /* Strom.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D6DCCFF40D0A9AF18464F58C /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				3485B795F9D7E4FA452D111F /* AppDelegate.swift */,
+				886F88CDC216E756CB6FF5B7 /* Automation.swift */,
+				9F7A987D6A524DEFB19E6D36 /* Intents.swift */,
+				1D04B6EB51EEB70C8013EBE2 /* MainMenu.swift */,
+				033FD29B773D82425F5DA15A /* QuickLook.swift */,
+				10402744BF8C3F011E972B48 /* StromWebView.swift */,
+				4931E399FB5C8B584816CE99 /* AppleModel.swift */,
+				074DE5041E48884676504AFE /* Continuity.swift */,
+				D77B8FFD1BBF8995269E2DE3 /* Mind.swift */,
+				B1107A11C0DE00000000A002 /* Pilot.swift */,
+				A722FFEC7EA25BF5DA4A763F /* PDFText.swift */,
+				BCFFF1D277C4AE0994A81702 /* main.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		381568C202EF194214C38B75 /* Strom */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 95C2ED8BD53DBEBF7703427C /* Build configuration list for PBXNativeTarget "Strom" */;
+			buildPhases = (
+				D49A2B134E287A5A22F3C90A /* Sources */,
+				F2956A2ADE94601467CE11F5 /* Frameworks */,
+				525244EDC72179B43F9F39FE /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Strom;
+			productName = Strom;
+			productReference = 03676309C91B6A7D7CEB23FF /* Strom.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5327397827DA01C199E10809 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					381568C202EF194214C38B75 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 1F9B88A141EABAF0F317D94E /* Build configuration list for PBXProject "Strom" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AE559DBD4F8B126B1E7FC4A5;
+			productRefGroup = 287AB83D062264352384E93E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				381568C202EF194214C38B75 /* Strom */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		525244EDC72179B43F9F39FE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D49A2B134E287A5A22F3C90A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				449177CC77CCB76FC11053B6 /* AppDelegate.swift in Sources */,
+				029F01FEB32A05704D0C9C32 /* Automation.swift in Sources */,
+				35D522CAC67954FE5AA480B0 /* Intents.swift in Sources */,
+				A78FA72F555238F56A9AF11E /* MainMenu.swift in Sources */,
+				F115B4E3942DB9C47D8D40D9 /* QuickLook.swift in Sources */,
+				255DEF8A427A253853CFD1EA /* StromWebView.swift in Sources */,
+				76450193B819934F3BD40104 /* AppleModel.swift in Sources */,
+				DA2912A7172E53C7EDD7BBE9 /* Continuity.swift in Sources */,
+				A051A7C921113E7CCB077C73 /* Mind.swift in Sources */,
+				B1107A11C0DE00000000A001 /* Pilot.swift in Sources */,
+				33236B38B9A9F44148991F66 /* PDFText.swift in Sources */,
+				62163B4B847B5379CADB4108 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		DF973A45C90A07561900C8E0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ENABLE_EMIT_CONST_VALUES = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		532AC459A8BC8DE0A2E4DE5C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_ENABLE_EMIT_CONST_VALUES = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		34C704E9F8929F9E5ECB69FD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Strom;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.1.4;
+				PRODUCT_BUNDLE_IDENTIFIER = cz.strom.app;
+				PRODUCT_NAME = Strom;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_ENABLE_EMIT_CONST_VALUES = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A0087DC1BC35EBB5DC84560E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Strom;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.1.4;
+				PRODUCT_BUNDLE_IDENTIFIER = cz.strom.app;
+				PRODUCT_NAME = Strom;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_ENABLE_EMIT_CONST_VALUES = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1F9B88A141EABAF0F317D94E /* Build configuration list for PBXProject "Strom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DF973A45C90A07561900C8E0 /* Debug */,
+				532AC459A8BC8DE0A2E4DE5C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		95C2ED8BD53DBEBF7703427C /* Build configuration list for PBXNativeTarget "Strom" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				34C704E9F8929F9E5ECB69FD /* Debug */,
+				A0087DC1BC35EBB5DC84560E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5327397827DA01C199E10809 /* Project object */;
+}

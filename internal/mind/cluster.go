@@ -1,0 +1,472 @@
+package mind
+
+// Clustering (§19.3 step 5): weighted label propagation over files with
+// entity and folder hubs; stable cluster ids across runs (Jaccard ≥ 0.6);
+// pinned clusters are frozen; labels from top entities (model may rename).
+
+import (
+	"context"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+var (
+	minClusterSize   = 3
+	clusterJaccard   = 0.6
+	maxClusterShare  = 0.6
+	lpRounds         = 25
+	hubMaxFolderSize = 200
+)
+
+type lpEdge struct {
+	to string
+	w  float64
+}
+
+// Recluster recomputes clusters and returns the ids of newly created ones.
+func (m *Mind) Recluster() []string {
+	m.mu.Lock()
+	created := m.reclusterLocked()
+	m.lastCluster = m.nowMs()
+	m.dirty = true
+	labels := map[string]string{}
+	for _, id := range created {
+		if c := m.g.Nodes[id]; c != nil {
+			labels[id] = c.Label
+		}
+	}
+	m.mu.Unlock()
+	m.relabelWithModel(created)
+	m.emit("graph", map[string]any{"clusters": len(created)})
+	return created
+}
+
+func (m *Mind) reclusterLocked() []string {
+	g := m.g
+	// --- build the weighted graph
+	files := map[string]bool{}
+	for id, n := range g.Nodes {
+		if n.Kind == KindFile && n.Gone == 0 {
+			files[id] = true
+		}
+	}
+	nFiles := len(files)
+	adj := map[string][]lpEdge{}
+	addE := func(a, b string, w float64) {
+		if w <= 0 || a == b {
+			return
+		}
+		adj[a] = append(adj[a], lpEdge{b, w})
+		adj[b] = append(adj[b], lpEdge{a, w})
+	}
+	for _, e := range g.Edges {
+		switch e.Kind {
+		case EdgeCoUsed, EdgeSimilar, EdgeVersionOf, EdgeDerived, EdgeLinked:
+			if files[e.From] && files[e.To] {
+				addE(e.From, e.To, e.Weight)
+			}
+		}
+	}
+	// entity hubs (not years/doctypes, not ubiquitous)
+	for id, n := range g.Nodes {
+		if n.Kind != KindEntity || n.Type == TypeYear || n.Type == TypeDoctype {
+			continue
+		}
+		fs := g.filesOf(id, 0.3)
+		if len(fs) < 2 || float64(len(fs)) > maxClusterShare*float64(nFiles) && nFiles > 10 {
+			continue
+		}
+		w := 1 / math.Log2(2+float64(len(fs))/4)
+		for _, f := range fs {
+			if e := g.edge(EdgeAbout, f, id); e != nil {
+				addE(f, id, w*e.Weight)
+			}
+		}
+	}
+	// folder hubs (weak), except watched roots (inboxes) and huge folders
+	roots := map[string]bool{}
+	for _, r := range m.GetSettings().Roots {
+		if n := g.byPathNode(r); n != nil {
+			roots[n.ID] = true
+		}
+	}
+	members := map[string][]string{}
+	for id := range files {
+		if p := m.parentOf(id); p != "" && !roots[p] {
+			members[p] = append(members[p], id)
+		}
+	}
+	for p, fs := range members {
+		if len(fs) < 2 || len(fs) > hubMaxFolderSize {
+			continue
+		}
+		for _, f := range fs {
+			addE(f, "F"+p, 0.3)
+		}
+	}
+	// --- label propagation (deterministic order, ties → smallest label)
+	nodes := make([]string, 0, len(adj))
+	for id := range adj {
+		nodes = append(nodes, id)
+	}
+	sort.Strings(nodes)
+	label := make(map[string]string, len(nodes))
+	for _, id := range nodes {
+		label[id] = id
+	}
+	for round := 0; round < lpRounds; round++ {
+		changed := 0
+		for _, id := range nodes {
+			score := map[string]float64{label[id]: 0.01}
+			for _, e := range adj[id] {
+				score[label[e.to]] += e.w
+			}
+			best, bw := label[id], -1.0
+			for l, w := range score {
+				if w > bw+1e-12 || (math.Abs(w-bw) <= 1e-12 && l < best) {
+					best, bw = l, w
+				}
+			}
+			if best != label[id] {
+				label[id] = best
+				changed++
+			}
+		}
+		if changed == 0 {
+			break
+		}
+	}
+	comm := map[string][]string{}
+	for _, id := range nodes {
+		if files[id] {
+			comm[label[id]] = append(comm[label[id]], id)
+		}
+	}
+	var groups [][]string
+	for _, fs := range comm {
+		if len(fs) < minClusterSize || (nFiles > 10 && float64(len(fs)) > maxClusterShare*float64(nFiles)) {
+			continue
+		}
+		sort.Strings(fs)
+		groups = append(groups, fs)
+	}
+	// order by size, then by the smallest member *path*: file ids are
+	// dev+inode, which differ between two copies of the same files, so new
+	// cluster numbers would otherwise depend on the disk layout
+	firstPath := func(fs []string) string {
+		best := ""
+		for _, f := range fs {
+			p := f
+			if n := m.g.Nodes[f]; n != nil && n.Path != "" {
+				p = n.Path
+			}
+			if best == "" || p < best {
+				best = p
+			}
+		}
+		return best
+	}
+	keys := make(map[int]string, len(groups))
+	for i, grp := range groups {
+		keys[i] = firstPath(grp)
+	}
+	idx := make([]int, len(groups))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.Slice(idx, func(a, b int) bool {
+		ga, gb := groups[idx[a]], groups[idx[b]]
+		if len(ga) != len(gb) {
+			return len(ga) > len(gb)
+		}
+		if keys[idx[a]] != keys[idx[b]] {
+			return keys[idx[a]] < keys[idx[b]]
+		}
+		return ga[0] < gb[0]
+	})
+	sorted := make([][]string, len(groups))
+	for i, k := range idx {
+		sorted[i] = groups[k]
+	}
+	groups = sorted
+	return m.applyClustersLocked(groups)
+}
+
+// applyClustersLocked matches groups to existing clusters (stable ids) and
+// rewrites belongs edges.
+func (m *Mind) applyClustersLocked(groups [][]string) []string {
+	g := m.g
+	now := m.nowMs()
+	old := map[string]map[string]bool{}
+	var oldIDs []string
+	for id, n := range g.Nodes {
+		if n.Kind != KindCluster || n.Pinned {
+			continue
+		}
+		set := map[string]bool{}
+		for _, f := range g.filesOf(id, 0) {
+			set[f] = true
+		}
+		old[id] = set
+		oldIDs = append(oldIDs, id)
+	}
+	sort.Strings(oldIDs)
+	type pair struct {
+		gi int
+		id string
+		j  float64
+	}
+	var pairs []pair
+	for gi, grp := range groups {
+		for _, id := range oldIDs {
+			if j := jaccard(grp, old[id]); j >= clusterJaccard {
+				pairs = append(pairs, pair{gi, id, j})
+			}
+		}
+	}
+	sort.Slice(pairs, func(i, j int) bool {
+		if pairs[i].j != pairs[j].j {
+			return pairs[i].j > pairs[j].j
+		}
+		if pairs[i].gi != pairs[j].gi {
+			return pairs[i].gi < pairs[j].gi
+		}
+		return pairs[i].id < pairs[j].id
+	})
+	matchG := map[int]string{}
+	usedOld := map[string]bool{}
+	for _, p := range pairs {
+		if _, ok := matchG[p.gi]; ok || usedOld[p.id] {
+			continue
+		}
+		matchG[p.gi] = p.id
+		usedOld[p.id] = true
+	}
+	// old clusters without a match disappear (confirmed ones stay as they are)
+	for _, id := range oldIDs {
+		if !usedOld[id] && !g.Nodes[id].Confirmed {
+			g.remove(id)
+		}
+	}
+	var created []string
+	for gi, grp := range groups {
+		id, ok := matchG[gi]
+		var c *Node
+		if ok {
+			c = g.Nodes[id]
+			for _, e := range g.edgesOf(id, EdgeBelongs) {
+				if e.Source != SrcUser {
+					g.removeEdgeKey(edgeKey(e.Kind, e.From, e.To))
+				}
+			}
+		} else {
+			m.nextClus++
+			id = "c:" + strconv.Itoa(m.nextClus)
+			c = &Node{ID: id, Kind: KindCluster, Created: now}
+			g.put(c)
+			created = append(created, id)
+		}
+		for _, f := range grp {
+			if m.never["block|"+f+"|"+id] {
+				continue
+			}
+			g.setEdge(EdgeBelongs, f, id, 1, SrcInferred, now)
+		}
+		if !c.UserLabel {
+			c.Label = m.clusterLabelLocked(id)
+		}
+		c.Name = c.Label
+	}
+	return created
+}
+
+func jaccard(a []string, b map[string]bool) float64 {
+	if len(a) == 0 && len(b) == 0 {
+		return 0
+	}
+	inter := 0
+	for _, x := range a {
+		if b[x] {
+			inter++
+		}
+	}
+	return float64(inter) / float64(len(a)+len(b)-inter)
+}
+
+// clusterLabelLocked names a cluster after its dominant entities.
+func (m *Mind) clusterLabelLocked(id string) string {
+	return m.labelForFilesLocked(m.g.filesOf(id, 0))
+}
+
+// labelForFilesLocked names a group of files after its dominant entities.
+func (m *Mind) labelForFilesLocked(fs []string) string {
+	g := m.g
+	if len(fs) == 0 {
+		return "Group"
+	}
+	top := m.topEntitiesLocked(fs, 6)
+	var parts []string
+	var year string
+	for _, te := range top {
+		e := g.Nodes[te.id]
+		if float64(te.n) < 0.4*float64(len(fs)) {
+			continue
+		}
+		switch e.Type {
+		case TypeYear:
+			if year == "" && float64(te.n) >= 0.6*float64(len(fs)) {
+				year = e.Name
+			}
+		case TypeDoctype:
+		default:
+			if len(parts) < 2 && !containsFold(parts, e.Name) {
+				parts = append(parts, e.Name)
+			}
+		}
+	}
+	if len(parts) == 0 {
+		// most common name token
+		tf := map[string]int{}
+		for _, f := range fs {
+			seen := map[string]bool{}
+			for _, t := range ContentTokens(strings.TrimSuffix(g.Nodes[f].Name, "."+g.Nodes[f].Ext)) {
+				if !seen[t] && !isDigits(t) && len(t) >= 3 {
+					seen[t] = true
+					tf[t]++
+				}
+			}
+		}
+		best, bn := "", 0
+		for t, n := range tf {
+			if n > bn || (n == bn && t < best) {
+				best, bn = t, n
+			}
+		}
+		if best != "" && float64(bn) >= 0.5*float64(len(fs)) {
+			parts = append(parts, strings.ToUpper(best[:1])+best[1:])
+		} else if p := m.parentOf(fs[0]); p != "" && g.Nodes[p] != nil {
+			parts = append(parts, g.Nodes[p].Name)
+		}
+	}
+	if year != "" {
+		parts = append(parts, year)
+	}
+	if len(parts) == 0 {
+		return sprintf("Group of %d files", len(fs))
+	}
+	return strings.Join(parts, " ")
+}
+
+func containsFold(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(x, s) {
+			return true
+		}
+	}
+	return false
+}
+
+type entCount struct {
+	id string
+	n  int
+}
+
+// topEntitiesLocked counts entities over files (weight ≥ 0.3).
+func (m *Mind) topEntitiesLocked(files []string, k int) []entCount {
+	cnt := map[string]int{}
+	for _, f := range files {
+		for _, e := range m.g.edgesOf(f, EdgeAbout) {
+			if e.From == f && e.Weight >= 0.3 {
+				cnt[e.To]++
+			}
+		}
+	}
+	out := make([]entCount, 0, len(cnt))
+	for id, n := range cnt {
+		out = append(out, entCount{id, n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].n != out[j].n {
+			return out[i].n > out[j].n
+		}
+		return out[i].id < out[j].id
+	})
+	if k > 0 && len(out) > k {
+		out = out[:k]
+	}
+	return out
+}
+
+// LabelSchema is the JSON schema of task "label".
+var LabelSchema = map[string]any{
+	"type":       "object",
+	"properties": map[string]any{"label": map[string]any{"type": "string", "description": "2-5 words"}},
+	"required":   []string{"label"},
+}
+
+// relabelWithModel asks the label model for better names of new clusters.
+// multiPathExtractor is implemented by models that can gate one request on
+// the most restrictive privacy level of several files (internal/ai).
+type multiPathExtractor interface {
+	ExtractJSONPaths(ctx context.Context, paths []string, task, system, user string, schema map[string]any, out any) error
+}
+
+func (m *Mind) relabelWithModel(ids []string) {
+	models := m.getModels()
+	for _, id := range ids {
+		m.mu.RLock()
+		c := m.g.Nodes[id]
+		if c == nil || c.UserLabel {
+			m.mu.RUnlock()
+			continue
+		}
+		fs := m.g.filesOf(id, 0)
+		var names, sent []string
+		path := ""
+		allowed := true
+		for i, f := range fs {
+			n := m.g.Nodes[f]
+			if ai, _ := models.Allowed(n.Path); !ai {
+				allowed = false
+			}
+			if i < 25 {
+				names = append(names, n.Name)
+				sent = append(sent, n.Path) // B-04: the level of every name sent decides, not the first
+			}
+			if path == "" {
+				path = n.Path
+			}
+		}
+		cur := c.Label
+		m.mu.RUnlock()
+		if !allowed || len(names) == 0 {
+			continue
+		}
+		var out struct {
+			Label string `json:"label"`
+		}
+		user := "Current label: " + cur + "\nFiles:\n- " + strings.Join(names, "\n- ")
+		const system = "Name this group of files in 2-5 words (a project, customer or topic). Answer with JSON."
+		var err error
+		if mp, ok := models.(multiPathExtractor); ok {
+			err = mp.ExtractJSONPaths(bg(), sent, "label", system, user, LabelSchema, &out)
+		} else {
+			err = models.ExtractJSON(bg(), path, "label", system, user, LabelSchema, &out)
+		}
+		if err != nil {
+			continue
+		}
+		l := strings.TrimSpace(out.Label)
+		if l == "" || len(l) > 60 {
+			continue
+		}
+		m.mu.Lock()
+		if c := m.g.Nodes[id]; c != nil && !c.UserLabel {
+			c.Label, c.Name = l, l
+			m.dirty = true
+		}
+		m.mu.Unlock()
+	}
+}

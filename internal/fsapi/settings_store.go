@@ -1,0 +1,270 @@
+package fsapi
+
+// Settings storage backends (DESIGN §12.1):
+//   - darwin: the user-defaults domain cz.strom.app, accessed only through
+//     the `defaults` CLI (export / write / delete), so cfprefsd's cache stays
+//     coherent. The plist file is never touched directly.
+//   - Linux and --test: a JSON file <config>/cz.strom.app.json (0600).
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+
+	"strom/internal/appdirs"
+	"strom/internal/platform"
+)
+
+// SettingsStore persists the raw preference values.
+type SettingsStore interface {
+	// Kind is "defaults" or "file".
+	Kind() string
+	// Load returns all stored keys (a missing domain/file is empty).
+	Load() (map[string]any, error)
+	// Apply writes set and removes del.
+	Apply(set map[string]any, del []string) error
+	// Reset removes every stored key.
+	Reset() error
+}
+
+// NewSettingsStore returns the defaults-domain store when useDefaults is
+// true (darwin, not --test), else the JSON file store under configDir.
+func NewSettingsStore(configDir string, useDefaults bool) SettingsStore {
+	if useDefaults {
+		return &defaultsStore{bin: settingsDefaultsBin, domain: appdirs.BundleID}
+	}
+	return &fileStore{path: filepath.Join(configDir, appdirs.BundleID+".json")}
+}
+
+// ---------------------------------------------------------------- JSON file
+
+type fileStore struct {
+	mu   sync.Mutex
+	path string
+}
+
+func (s *fileStore) Kind() string { return "file" }
+
+func (s *fileStore) Load() (map[string]any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loadLocked()
+}
+
+func (s *fileStore) loadLocked() (map[string]any, error) {
+	data, err := os.ReadFile(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]any{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	m, err := decodeJSONObject(data)
+	if err != nil {
+		// A corrupt file must not brick the app: start over with defaults.
+		settingsLog("settings file %s is not valid JSON (%v); ignoring it", s.path, err)
+		return map[string]any{}, nil
+	}
+	return m, nil
+}
+
+func (s *fileStore) save(m map[string]any) error {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return appdirs.WriteFileAtomic(s.path, append(data, '\n'))
+}
+
+func (s *fileStore) Apply(set map[string]any, del []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.loadLocked()
+	if err != nil {
+		return err
+	}
+	for k, v := range set {
+		m[k] = v
+	}
+	for _, k := range del {
+		delete(m, k)
+	}
+	return s.save(m)
+}
+
+func (s *fileStore) Reset() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := os.Remove(s.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// decodeJSONObject decodes a JSON object keeping numbers as json.Number.
+func decodeJSONObject(data []byte) (map[string]any, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, errors.New("not an object")
+	}
+	return m, nil
+}
+
+// ---------------------------------------------------------------- defaults CLI
+
+// settingsDefaultsBin is the defaults tool (tests point it at a fake).
+var settingsDefaultsBin = "/usr/bin/defaults"
+
+var settingsDefaultsTimeout = platform.ExecTimeout("defaults")
+
+type defaultsStore struct {
+	mu     sync.Mutex
+	bin    string
+	domain string
+}
+
+func (s *defaultsStore) Kind() string { return "defaults" }
+
+func (s *defaultsStore) run(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), settingsDefaultsTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, s.bin, args...)
+	platform.ProcessGroup(cmd)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return out, &defaultsError{args: args, msg: msg}
+	}
+	return out, nil
+}
+
+type defaultsError struct {
+	args []string
+	msg  string
+}
+
+func (e *defaultsError) Error() string {
+	verb := ""
+	if len(e.args) > 0 {
+		verb = e.args[0]
+	}
+	return "defaults " + verb + ": " + e.msg
+}
+
+// notFound reports `defaults` complaining about a missing domain or key.
+func (e *defaultsError) notFound() bool {
+	m := strings.ToLower(e.msg)
+	return strings.Contains(m, "does not exist") || strings.Contains(m, "not found")
+}
+
+func isDefaultsNotFound(err error) bool {
+	var de *defaultsError
+	return errors.As(err, &de) && de.notFound()
+}
+
+func (s *defaultsStore) Load() (map[string]any, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out, err := s.run("export", s.domain, "-")
+	if err != nil {
+		if isDefaultsNotFound(err) {
+			return map[string]any{}, nil
+		}
+		return nil, err
+	}
+	if len(bytes.TrimSpace(out)) == 0 {
+		return map[string]any{}, nil
+	}
+	v, err := parsePlistXML(out)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("defaults export: root is %T, not a dictionary", v)
+	}
+	return m, nil
+}
+
+// defaultsWriteArgs returns the `defaults write` value arguments for v.
+func defaultsWriteArgs(v any) ([]string, error) {
+	switch x := v.(type) {
+	case bool:
+		return []string{"-bool", strconv.FormatBool(x)}, nil
+	case string:
+		return []string{"-string", x}, nil
+	case int:
+		return []string{"-int", strconv.Itoa(x)}, nil
+	case int64:
+		return []string{"-int", strconv.FormatInt(x, 10)}, nil
+	case json.Number:
+		if n, err := x.Int64(); err == nil {
+			return []string{"-int", strconv.FormatInt(n, 10)}, nil
+		}
+		f, err := x.Float64()
+		if err != nil {
+			return nil, err
+		}
+		return []string{"-float", strconv.FormatFloat(f, 'g', -1, 64)}, nil
+	case float64:
+		if x == float64(int64(x)) {
+			return []string{"-int", strconv.FormatInt(int64(x), 10)}, nil
+		}
+		return []string{"-float", strconv.FormatFloat(x, 'g', -1, 64)}, nil
+	}
+	// arrays, dictionaries, dates, data: an XML plist fragment, which
+	// `defaults write` parses as a property list.
+	frag, err := plistFragment(v)
+	if err != nil {
+		return nil, err
+	}
+	return []string{frag}, nil
+}
+
+func (s *defaultsStore) Apply(set map[string]any, del []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range settingsSortedKeys(set) {
+		args, err := defaultsWriteArgs(set[k])
+		if err != nil {
+			return fmt.Errorf("%s: %w", k, err)
+		}
+		if _, err := s.run(append([]string{"write", s.domain, k}, args...)...); err != nil {
+			return err
+		}
+	}
+	for _, k := range del {
+		if _, err := s.run("delete", s.domain, k); err != nil && !isDefaultsNotFound(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *defaultsStore) Reset() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, err := s.run("delete", s.domain); err != nil && !isDefaultsNotFound(err) {
+		return err
+	}
+	return nil
+}

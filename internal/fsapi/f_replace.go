@@ -1,0 +1,75 @@
+package fsapi
+
+// WP F (A-02, binding decision 1): replacing an existing item never destroys
+// it before the new content is complete. New content is written to a hidden
+// temp name in the destination folder; only when that succeeded the old item
+// goes to the Trash (restorable, recorded in the undo journal) and the temp
+// name is renamed into place. On any failure the temp is removed and the old
+// item stays where it was. Used by job "replace", archive extraction over
+// existing files (both through job.place), sync and folder rules.
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+
+	"strom/internal/platform"
+)
+
+// replaceResult is what replaceInto did.
+type replaceResult struct {
+	trash  platform.TrashResult // where the old item went
+	warn   string               // non-fatal problem trashing the old item
+	rep    platform.CopyReport  // copy: skipped/failed items
+	skip   []string             // move: skipped special files
+	moveEr error                // move: a *platform.PartialMoveError, when the source was left partly
+}
+
+// replaceInto puts src at target, which exists. move=true removes src (a
+// rename on the same volume, copy + verify + remove across volumes).
+func (a *API) replaceInto(src, target string, move bool, ctl *platform.CopyControl) (replaceResult, error) {
+	var res replaceResult
+	tmp := platform.TempSibling(target)
+	if move {
+		skipped, err := platform.MovePathCtl(src, tmp, ctl)
+		res.skip = skipped
+		var pe *platform.PartialMoveError
+		if err != nil && !errors.As(err, &pe) {
+			return res, err // MovePathCtl removed its own partial copy
+		}
+		res.moveEr = err
+	} else {
+		rep, err := platform.CopyTreeCtl(src, tmp, ctl)
+		res.rep = rep
+		if err != nil {
+			os.RemoveAll(tmp) // our own temp name
+			return res, err
+		}
+	}
+	rollback := func(cause error) (replaceResult, error) {
+		if move && res.moveEr == nil {
+			if !pathExists(src) {
+				if err := platform.MovePath(tmp, src); err == nil {
+					return res, cause
+				}
+			}
+			return res, errors.New(errMessage(cause) + " (the new content was left as “" + filepath.Base(tmp) + "”)")
+		}
+		os.RemoveAll(tmp)
+		return res, cause
+	}
+	tr, warn, err := a.trashItem(target)
+	if err != nil {
+		return rollback(err)
+	}
+	res.trash, res.warn = tr, warn
+	if err := platform.RenameNoReplace(tmp, target); err != nil {
+		// put the old item back so nothing is lost
+		if tr.Restorable && tr.Target != "" {
+			platform.RestoreFromTrash(tr.Target, target)
+		}
+		res.trash = platform.TrashResult{}
+		return rollback(err)
+	}
+	return res, nil
+}
