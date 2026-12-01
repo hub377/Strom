@@ -15,6 +15,21 @@ only). Local first: no account, no telemetry; AI runs on your Mac via
 Spec: [docs/DESIGN.md](docs/DESIGN.md) · Privacy: [PRIVACY.md](PRIVACY.md) ·
 Changes: [CHANGELOG.md](CHANGELOG.md)
 
+## Install with Homebrew
+
+```sh
+brew tap hub377/strom https://github.com/hub377/Strom
+brew install --cask hub377/strom/strom
+```
+
+This installs the notarized `Strom.app` from the latest
+[release](https://github.com/hub377/Strom/releases) into /Applications and
+the `strom` command. Strom then updates itself (see [Updates](#updates));
+`brew upgrade --cask --greedy strom` also brings it to the latest release.
+This repository is the tap: `scripts/release-mac.sh` updates
+`Casks/strom.rb` with every release (`scripts/homebrew-cask.sh`). If Strom is
+already in /Applications from `build-strom.sh`, add `--force` once.
+
 ## Install (from source)
 
 You need the Command Line Tools (`xcode-select --install`) and Go

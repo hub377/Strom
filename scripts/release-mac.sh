@@ -16,7 +16,8 @@
 # published one, signing key in the keychain) → build-strom.sh --no-install
 # (build, sign, notarize, staple; tests included) → checks of the result →
 # signed appcast → draft release → assets verified → published as latest →
-# verified again without a GitHub login. If any step fails, nothing is
+# verified again without a GitHub login → Homebrew cask (Casks/strom.rb)
+# committed and pushed to main. If any step before the publish fails, nothing is
 # published; a draft left behind by a failed upload can be deleted on GitHub.
 set -euo pipefail
 
@@ -132,5 +133,28 @@ done
 curl -fsSL -o "$WORK/Strom-mac.zip" "${DOWNLOAD_PREFIX}Strom-mac.zip"
 cmp -s "$WORK/Strom-mac.zip" "$ZIP" || die "The downloaded Strom-mac.zip differs from the notarized one."
 curl -fsSL -o /dev/null "https://github.com/$REPO/releases/latest/download/Strom.dmg" || die "The latest Strom.dmg link does not resolve."
+
+# ------------------------------------------------------------------ Homebrew cask
+# This repository is its own Homebrew tap: Casks/strom.rb on main is what
+# `brew update` reads. The release is already out, so a failure here only warns.
+say "Updating the Homebrew cask (Casks/strom.rb)"
+if scripts/homebrew-cask.sh "$VERSION" "$ZIP" "$APP" "$REPO"; then
+  git add Casks/strom.rb
+  if git diff --cached --quiet; then
+    echo "  The cask is unchanged."
+  elif [[ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]]; then
+    git reset -q Casks/strom.rb
+    echo "  Not on main: commit Casks/strom.rb on main and push it, so Homebrew sees $VERSION." >&2
+  else
+    git commit -q -m "Homebrew cask: strom $VERSION" -- Casks/strom.rb
+    if git push -q origin main; then
+      echo "  Pushed: brew update && brew upgrade --cask strom now gets $VERSION."
+    else
+      echo "  The push failed (main moved?): git pull --rebase && git push, so Homebrew sees $VERSION." >&2
+    fi
+  fi
+else
+  echo "  Could not write the cask; run scripts/homebrew-cask.sh $VERSION dist/Strom-mac.zip dist/Strom.app by hand." >&2
+fi
 
 say "Released Strom $VERSION (build $BUILD): https://github.com/$REPO/releases/tag/$TAG"
