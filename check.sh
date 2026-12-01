@@ -95,6 +95,7 @@ else skip "node --test web/jstest" "node not installed (not needed on the Mac; t
 if command -v node >/dev/null 2>&1; then
   step "node --test web/jstest/theme.test.js (Appearance: System, Light, Dark)" "$WORK/jstest-theme.log" node --test web/jstest/theme.test.js
   step "node --test web/jstest/glass.test.js (native look: SF Symbols, drag regions, system fonts)" "$WORK/jstest-glass.log" node --test web/jstest/glass.test.js
+  step "node --test web/jstest/look.test.js (Look: Mac or Classic, switched live)" "$WORK/jstest-look.log" node --test web/jstest/look.test.js
 fi
 step "go build" "$WORK/build.log" "$GO" build -o "$WORK/strom-bin" .
 # the full smoke suite also covers the model features, which only an experimental build has

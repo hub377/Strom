@@ -503,7 +503,7 @@ Ownership for v0.4: **Backend** (one agent): jobs, conflicts, thumbs, quicklook,
 ### 12.1 Settings — Apple HIG
 * Opened with **⌘,** and from the "⋯" overflow menu entry "Settings…" — never as a toolbar button.
 * Presented as a settings window: a fixed (non-customizable) tab bar of panes — **General, Sidebar, Advanced, Privacy & Security** — title "Strom Settings — <Pane>", reopens the last used pane, **changes apply immediately (no Save/OK)**, only a close button, Esc closes.
-* **No custom copies of global options**: appearance follows the system (light/dark, accent colour via CSS `AccentColor`, `prefers-reduced-motion`, `prefers-contrast`); the theme override from §10 is removed. *Unreleased:* Settings › General › Appearance `#set-appearance` = setting `appearance` (`system` default | `light` | `dark`). `web/static/theme.js` (`window.StromTheme`) applies it live by rewriting the `prefers-color-scheme` media queries of the page's own style sheets (always true / always false) and sets `data-theme` on `<html>` and on the tree frame (tree/mac.css has `[data-theme]` rules); System leaves the queries alone. native.js sends `{cmd:"appearance", value}` → AppDelegate sets `NSApp.appearance` (nil / aqua / darkAqua); at launch it reads `appearance` from the defaults domain (the 1.1.4 key `Appearance` is moved over once). Dark tokens meet WCAG AA (text 15.7:1, muted 6.8:1 on content, 5.5:1 on menus). "Show hidden files" and "Show all filename extensions" default to Finder's/global values (§11.2); the per-window ⌘⇧. toggle stays a View action, not a setting.
+* **No custom copies of global options**: appearance follows the system (light/dark, accent colour via CSS `AccentColor`, `prefers-reduced-motion`, `prefers-contrast`); the theme override from §10 is removed. *Unreleased:* Settings › General › Appearance `#set-appearance` = setting `appearance` (`system` default | `light` | `dark`). `web/static/theme.js` (`window.StromTheme`) applies it live by rewriting the `prefers-color-scheme` media queries of the page's own style sheets (always true / always false) and sets `data-theme` on `<html>` and on the tree frame (tree/mac.css has `[data-theme]` rules); System leaves the queries alone. native.js sends `{cmd:"appearance", value}` → AppDelegate sets `NSApp.appearance` (nil / aqua / darkAqua); at launch it reads `appearance` from the defaults domain (the 1.1.4 key `Appearance` is moved over once). Dark tokens meet WCAG AA (text 15.7:1, muted 6.8:1 on content, 5.5:1 on menus). *Unreleased:* next to it Settings › General › Look `#set-look` = setting `look` (`mac` default | `classic`), §22. "Show hidden files" and "Show all filename extensions" default to Finder's/global values (§11.2); the per-window ⌘⇧. toggle stays a View action, not a setting.
 * Panes: *General* — new windows open (Finder default / Home / Last folder / Custom…), default view, folders first, single-click to open, confirm before moving to Trash. *Sidebar* — show Finder favorites, show Volumes, show tags, Strom pins management. *Advanced* — warn on extension change, date style, icon size, actions folder (Reveal), Apple Shortcuts in Actions menu, CLI install instructions. *Privacy & Security* — Full Disk Access status + "Open System Settings" (`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`), Automation (Finder) status, "Run scripts only from a safe actions folder" info, Reset all settings.
 * **Storage like a Mac app**: preferences in the user-defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`), read/written only through `defaults read/write/export` (cfprefsd-cache aware; never edit the plist file directly). App data (pins, actions, instance.json) in `~/Library/Application Support/Strom/` (dir 0700, files 0600). Thumbnails in `~/Library/Caches/cz.strom.app/` (purgeable). Logs in `~/Library/Logs/Strom/strom.log` (rotated 1 MB × 3, no file contents, no tokens). One-time migration from settings.json/localStorage. Linux/`--test`: JSON file fallback under STROM_CONFIG.
 
@@ -1451,10 +1451,41 @@ Eleven reviews of 1.1.2 (`docs/review/`, plan in `docs/PLAN.md`) found the probl
 * Verified on Linux: `go vet` (host and darwin/arm64), `go test ./...` (also with a symlinked temp folder), `go test -race` for every package, `scripts/smoke.py` (Chrome), `scripts/mcp_smoke.py`, `scripts/mac-check.sh --selftest`. Not verifiable here: everything macOS-specific, listed per package in the hand-backs (SF_DATALESS, the Finder Trash script, `ps` matching and the install swap, APFS identity behaviour, favorites on macOS 27).
 * Moved to 1.2.0 (`docs/PLAN.md` §2): token and credentials (AD-1), single engine and stores (AD-2, AD-3), lifecycle (AD-4), process runner (AD-9), Swift work, Hardened Runtime; and from the 1.1.3 hand-backs: `STROM_CONFIG` in shell mode and a private-configuration switch in the shell (so the window checks of the Mac check return), bare 4-digit years as entities, merge undo data lifetime, JXA read fallback for favorites, cloud-only files in the compress/extract rule actions, A-12 to A-19, tests for the MCP process limits, hidden counts removed at the source in chat_api.go, one dataless helper for fsapi and platform, hard links in the privacy evaluator, whether an Off folder should forget file names too.
 
-## 22. Unreleased — Native look (macOS 26 Liquid Glass, SF Pro, SF Symbols)
+## 22. Unreleased — Look: Mac (macOS 26 Liquid Glass, SF Pro, SF Symbols) or Classic
 
-The window looks like a first-party Mac app (Finder on macOS 26) in Light and Dark. What is native and what the page
-draws:
+Settings › General › **Look** (setting `look`: `mac`, the default, or `classic`; validated by `/api/settings`) chooses
+between the native Mac look described in this section and **Classic (Windows-style)**, the 1.1.4 window, unchanged.
+Appearance (System / Light / Dark, §12.1) is independent and works in both looks.
+
+**How the switch works.** Everything the Mac look changes lives in `glass.css`, `glass.js` and `NativeLook.swift`;
+the files both looks share carry only changes that are neutral in Classic (the command-bar groups are
+`display: contents` there, pane widths are set on `<html>` and inherited by `#main`, the tree frame's title-bar padding
+needs a class only `glass.js` sets). Verified by comparing every element's computed style and a screenshot of the
+page against `main`: no difference in Classic (Light, Dark, preview + menu open; started in Classic and switched
+live), none against the PR's Mac look either.
+
+* Page: `look.js` runs in `<head>` right after `glass.css`, so the first paint is right. It sets `html[data-look]` and
+  gives the `glass.css` `<link>` `media="not all"` in Classic (the sheet stays loaded: switching back is instant and
+  theme.js's Light/Dark rewrite of its rules is kept). It calls `StromGlass.setLook()`: Classic puts the drawn icons
+  back into the sprite, removes `data-glass`, `data-reduce-transparency`, `data-contrast`, `data-fullscreen`,
+  `--native-accent`/`--native-selection` and the tree frame's `native-titlebar` class, and sends one
+  `{cmd:"chrome", look:"classic"}` with no drag regions and no sidebar, then nothing; what the window sends meanwhile
+  (state, symbols) is kept and applied when the look becomes Mac again. A `resize` event lets app.js re-fit the
+  breadcrumb and the list to the new bars. Start value: `window.__stromLook` (the window's start script), else the
+  last look in localStorage, then the stored setting as soon as the page has its settings.
+* Window: `native.js` sends `{cmd:"look"}`; `NativeChrome.setLook` installs the Mac chrome (full-size content,
+  transparent title bar, hidden title, unified toolbar, glass/vibrancy views, `drawsBackground = false`, clear
+  under-page colour) or removes it (standard title bar with the title, no toolbar, glass views removed, the web
+  view's own background and under-page colour back, drag regions cleared). The web view stays in the same container
+  view in both looks, so switching never re-parents it. The window keeps its frame; the content view is re-tiled
+  after the switch and once more on the next run-loop turn (AppKit leaves it in place when only the title-bar style
+  changes, and adjusts the frame for a new toolbar a turn later). At launch the stored `look`
+  (cz.strom.app defaults) decides the chrome before the window opens; the start script is renewed on every switch
+  so a reload starts in the current look. Reduce Transparency / Increase Contrast handling and the `NativeGlass`
+  opt-outs belong to the Mac look.
+
+**The Mac look.** The window looks like a first-party Mac app (Finder on macOS 26) in Light and Dark. What is native
+and what the page draws:
 
 | Part | Native (AppKit) | Web (glass.css / glass.js) |
 |---|---|---|
@@ -1465,7 +1496,7 @@ draws:
 | Accessibility | Reduce Transparency, Increase Contrast, accent and selection colour (`controlAccentColor`, `selectedContentBackgroundColor` resolved for the current appearance), full screen → `StromGlass.update()`; a WKUserScript sets them before the first paint | `[data-reduce-transparency]` / `prefers-reduced-transparency` make every glass surface solid; `[data-contrast=more]` / `prefers-contrast: more` add edges and stronger secondary text |
 | Glass in the page | — (real glass exists only natively) | menus, context menus, popovers, dialogs, toasts, the jobs panel and toolbar capsules: translucent + `backdrop-filter: blur(24px) saturate(1.8)`, specular top edge |
 
-Typography: SF Pro through `-apple-system` (13 pt body, 11 pt secondary and section titles, 600/700 weights for
+Typography (in `glass.css`; Classic keeps the 1.1.4 font stacks, which also start with `-apple-system`): SF Pro through `-apple-system` (13 pt body, 11 pt secondary and section titles, 600/700 weights for
 titles), SF Mono through `ui-monospace` for code and paths; no font is loaded (no `@font-face`, no `@import`; the CSP
 stays unchanged). Controls: capsule push buttons (default = accent), capsule pop-up buttons with ⌃⌄, segmented
 controls with a raised selected segment, switches for on/off settings, rounded search field with magnifier, Finder
@@ -1478,7 +1509,10 @@ Opt-outs: `defaults write cz.strom.app NativeGlass -bool NO` (solid sidebar), `-
 12–15 look on macOS 26, for comparison), `-StromReduceTransparency YES` (this window only, for screenshots and
 tests; macOS's own setting is always honoured).
 
-Tests: `web/jstest/glass.test.js` (symbol coverage of every icon the page names, sprite markup, data-only images,
-drag regions, system fonts only), `TestNativeLookIsLocal` (glass.css/glass.js linked, no web fonts or remote loads),
+Tests: `web/jstest/look.test.js` (look values, `data-look` and the style sheet switch, Classic removes every
+trace of the Mac look, switching back and forth is idempotent, the Settings control, Classic's shared files),
+`TestSettingsLook` (enum, default `mac`, junk refused), window smoke checks for Classic (Light and Dark, layout,
+labels, tab bar, drawn icons) and Mac → Classic → Mac → Classic round trips; and `web/jstest/glass.test.js` (symbol coverage of every icon the page names, sprite markup, data-only images,
+drag regions, the Mac look's fonts), `TestNativeLookIsLocal` (glass.css/glass.js/look.js linked, no web fonts or remote loads),
 window smoke checks (system font 13 pt, full-height sidebar beside the 52 pt toolbar, transparent sidebar with
 `data-glass`, glass menus, solid with Reduce Transparency, SF Symbols applied, white again without glass).
