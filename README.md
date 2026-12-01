@@ -238,7 +238,7 @@ change outside Strom.
 
 ## Build
 
-Requires Go 1.24+ (no network access needed).
+Requires Go 1.24+ (no network access needed, except once to fetch Sparkle when `macos/sparkle-public-key` has a key; see Updates).
 
 ```bash
 go vet ./... && go test ./...   # unit tests
@@ -268,6 +268,66 @@ No entitlements are needed (no JIT, no sandbox exceptions). On Linux the
 script builds everything but skips signing.
 
 Verify a download with `shasum -a 256 -c SHA256SUMS`.
+
+### Updates
+
+The Strom from the [GitHub releases](https://github.com/hub377/Strom/releases)
+updates itself with [Sparkle](https://sparkle-project.org) 2.10.1. On its
+second launch it asks whether to check automatically (once a day); **Strom ›
+Check for Updates…** checks at any time. An update is downloaded in the
+background, installed when Strom quits (or at once from the update window)
+and Strom is relaunched. Sparkle accepts it only when the feed and the archive
+carry the EdDSA signature of `macos/sparkle-public-key` and the new app has the
+same Developer ID; what is sent is in [PRIVACY.md](PRIVACY.md#updates). Strom
+1.1.4 and earlier have no updater: install the first release with it from the
+DMG once.
+
+The updater is built in only when `macos/sparkle-public-key` holds a key.
+`scripts/build-mac.sh` then downloads the pinned Sparkle release once
+(`scripts/fetch-sparkle.sh`, checked against its SHA-256, cached in
+`~/Library/Caches/Strom-build`), links the shell against it and embeds and
+signs `Sparkle.framework`. A build that is not the Developer ID release
+(`build-strom.sh`, any ad-hoc build) checks only when asked, never by itself.
+
+| Environment | Effect |
+|---|---|
+| `STROM_UPDATES=0` | build without the updater |
+| `STROM_REQUIRE_UPDATES=1` | fail instead of building without it (the release script sets this) |
+| `STROM_SPARKLE_PUBLIC_KEY`, `STROM_SPARKLE_FEED_URL` | another key or feed, for testing an update locally |
+
+**One-time setup (whoever publishes releases).** On the Mac that will sign
+releases:
+
+```sh
+"$(scripts/fetch-sparkle.sh)/bin/generate_keys" --account strom
+```
+
+creates the key in the login keychain and prints the public key. Put it into
+`macos/sparkle-public-key` (below the comment), commit and push. Back up the
+private key (`generate_keys --account strom -x <file>`, then keep the file
+somewhere safe and delete it). Never replace it: installed copies accept only
+updates signed with this key, so a lost key means everyone has to reinstall
+from the DMG.
+
+**Publishing a release.** Bump `version` in `main.go`, add its section
+(`## 1.2.0 — …`) to `CHANGELOG.md` (it becomes the release notes and the text
+of the update window), commit and push. Then:
+
+```sh
+STROM_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
+STROM_NOTARY_PROFILE=<profile> scripts/release-mac.sh
+```
+
+It refuses to start unless the tree is clean, the commit is on GitHub, the
+tag `v<version>` is free, the build number (the commit count) is above the
+published one and the keychain key matches `macos/sparkle-public-key`. It then
+runs `build-strom.sh --no-install` (tests included) with signing and
+notarization, checks the result, writes the signed `appcast.xml`
+(`scripts/generate-appcast.py`), uploads `Strom.dmg`, `Strom-mac.zip`,
+`appcast.xml` and `SHA256SUMS` as a draft, checks the uploads, publishes the
+release as the latest and checks the feed and archive again without a GitHub
+login, as an installed Strom sees them. `STROM_RELEASE_REPO` publishes
+elsewhere (default `hub377/Strom`).
 
 ## Run
 

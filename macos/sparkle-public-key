@@ -1,0 +1,9 @@
+# Public EdDSA key for Strom's in-app updates (Sparkle's SUPublicEDKey).
+#
+# Empty: the app is built without the updater, exactly as before.
+# One-time setup by whoever publishes releases (see README › Updates):
+#   "$(scripts/fetch-sparkle.sh)/bin/generate_keys" --account strom
+# prints the public key; put it on the line below this comment and commit.
+# The private half stays in that Mac's login keychain (account "strom").
+# Never replace a published key: installed copies accept only updates
+# signed with it.
