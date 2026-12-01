@@ -99,6 +99,7 @@ html[data-glass="liquid"]:not([data-fullscreen]) #nav, html[data-glass="vibrancy
 /* ---------- typography: SF Pro 13 pt body, 11 pt secondary; SF Mono for code and paths ---------- */
 body { font-family: var(--font-text); font-size: 13px; letter-spacing: 0; color: var(--text); }
 code, kbd, pre, .mono, .pv-text { font-family: var(--font-mono); }
+#modal-root { --tl-mono: var(--font-mono); }      /* tools.css keeps the 1.1.x stack for Classic */
 
 /* ---------- layout: a full-height sidebar, toolbar and tabs beside it (Finder on macOS 26) ---------- */
 #app {

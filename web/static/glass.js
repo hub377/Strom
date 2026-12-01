@@ -6,7 +6,8 @@
        without the app (browser, tests) the drawn icons stay;
      * tells the window where the sidebar is (for the glass) and where the window may be dragged (the toolbar band:
        WKWebView covers the title bar, so dragging and double-click are done natively from these rectangles);
-     * keeps html[data-glass], [data-reduce-transparency], [data-contrast] up to date for glass.css.
+     * keeps html[data-glass], [data-reduce-transparency], [data-contrast] up to date for glass.css;
+     * all of it only in the Mac look (Settings › General › Look, look.js): setLook('classic') undoes every piece.
    Pure helpers are exported for node --test (web/jstest/glass.test.js). */
 (function (root) {
   'use strict';
@@ -90,130 +91,197 @@
   }
 
   const api = { SYMBOLS, PLACE_SYMBOLS, FILE_TYPES, symbolMarkup, dragRegions, mode };
-  if (typeof module === 'object' && module.exports) { module.exports = api; return; }
 
   // ---------------------------------------------------------------------------------------------- in the page
-  const doc = root.document;
-  const de = doc.documentElement;
+  // Only while the look is Mac (look.js: html[data-look], Settings › General › Look). In Classic nothing here
+  // shows: the drawn icons are back, no glass/accessibility attributes, no drag regions, the tree frame unmarked.
+  // What the window sends meanwhile is kept and applied when the look becomes Mac again.
+  function createPage(root) {
+    const doc = root.document;
+    const de = doc.documentElement;
+    let on = (de.dataset.look || 'mac') === 'mac';
+    let info = null;            // the last state from the window (StromGlass.update)
+    let symbols = null;         // the last SF Symbols / file icons from the window (applySymbols)
+    let requested = false;
 
-  /** Replaces sprite symbols; map: id → {sym, small, large}. Returns how many were replaced. */
-  function applySymbols(map) {
-    let n = 0;
-    const parser = new root.DOMParser();
-    for (const [id, imgs] of Object.entries(map || {})) {
-      const el = doc.getElementById(id);
-      if (!el || el.tagName.toLowerCase() !== 'symbol') continue;
-      if (!el.dataset.drawn) el.dataset.drawn = '1', el.__drawn = el.innerHTML;
-      const markup = symbolMarkup(id, imgs, el.__drawn);
-      if (!markup) continue;
-      const svg = parser.parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml').documentElement;
-      if (!svg || svg.querySelector('parsererror')) continue;
-      el.replaceChildren(...Array.from(svg.childNodes).map((c) => doc.importNode(c, true)));
-      n++;
-    }
-    if (n) de.classList.add('sf-symbols');
-    return n;
-  }
+    const ATTRS = ['glass', 'reduceTransparency', 'contrast', 'fullscreen', 'macos'];
+    const PROPS = ['--native-accent', '--native-selection'];
 
-  /** Called by the window (Swift) at start and whenever an accessibility or colour setting changes. */
-  function update(info) {
-    info = info || {};
-    const m = mode(info);
-    if (m === 'off') delete de.dataset.glass; else de.dataset.glass = m;
-    if (info.reduceTransparency) de.dataset.reduceTransparency = '1'; else delete de.dataset.reduceTransparency;
-    if (info.increaseContrast) de.dataset.contrast = 'more'; else delete de.dataset.contrast;
-    if (info.fullScreen) de.dataset.fullscreen = '1'; else delete de.dataset.fullscreen;
-    if (info.accent) de.style.setProperty('--native-accent', info.accent);
-    if (info.selection) de.style.setProperty('--native-selection', info.selection);
-    if (info.macos) de.dataset.macos = String(info.macos);
-    schedule();
-  }
-
-  const handler = root.webkit && root.webkit.messageHandlers && root.webkit.messageHandlers.strom;
-  const rect = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
-  const CONTROLS = 'button, input, select, textarea, a[href], [role="tab"], [role="button"], [role="radio"], .tab, #address, #search';
-
-  function layout() {
-    const nav = doc.getElementById('nav');
-    const tree = doc.getElementById('strom-tree');
-    const blocked = !!(doc.querySelector('#modal-root .tl-backdrop, #confirm.show, .menu:not([hidden])'));
-    const bars = [], controls = [];
-    if (tree) {
-      bars.push({ x: 0, y: 0, w: root.innerWidth, h: 52 });
-      try {      // the tree's own toolbar (same origin): its controls stay clickable
-        const fd = tree.querySelector('iframe').contentDocument;
-        const fr = tree.querySelector('iframe').getBoundingClientRect();
-        fd.querySelectorAll('.bar ' + CONTROLS.split(', ').join(', .bar ')).forEach((c) => {
-          const b = c.getBoundingClientRect(); controls.push({ x: b.left + fr.left, y: b.top + fr.top, w: b.width, h: b.height });
-        });
-      } catch (e) { /* not loaded yet */ }
-      tree.querySelectorAll(':scope > div ' + 'button').forEach((c) => controls.push(rect(c)));
-    } else {
-      ['toolbar', 'tabs', 'commandbar'].forEach((id) => {
+    /** Replaces sprite symbols; map: id → {sym, small, large}. Returns how many were replaced. */
+    function applySymbols(map) {
+      if (map) symbols = Object.assign(symbols || {}, map);
+      if (!on) return 0;
+      let n = 0;
+      const parser = new root.DOMParser();
+      for (const [id, imgs] of Object.entries(map || {})) {
         const el = doc.getElementById(id);
-        if (!el || el.hidden) return;
-        bars.push(rect(el));
-        el.querySelectorAll(CONTROLS).forEach((c) => controls.push(rect(c)));
-      });
-      if (nav) { const n = rect(nav); bars.push({ x: n.x, y: 0, w: n.w, h: 52 }); }      // above the sidebar's items
+        if (!el || el.tagName.toLowerCase() !== 'symbol') continue;
+        if (!el.dataset.drawn) el.dataset.drawn = '1', el.__drawn = el.innerHTML;
+        const markup = symbolMarkup(id, imgs, el.__drawn);
+        if (!markup) continue;
+        const svg = parser.parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${markup}</svg>`, 'image/svg+xml').documentElement;
+        if (!svg || svg.querySelector('parsererror')) continue;
+        el.replaceChildren(...Array.from(svg.childNodes).map((c) => doc.importNode(c, true)));
+        n++;
+      }
+      if (n) de.classList.add('sf-symbols');
+      return n;
     }
-    const regions = dragRegions(bars, controls, blocked);
-    const n = nav ? rect(nav) : { x: 0, y: 0, w: 0, h: 0 };
-    const inset = parseFloat(getComputedStyle(de).getPropertyValue('--sb-inset')) || 0;
-    const radius = parseFloat(getComputedStyle(de).getPropertyValue('--sb-radius')) || 0;
-    return {
-      cmd: 'chrome',
-      sidebar: tree ? [0, 0, 0, 0] : [Math.round(n.x + inset), Math.round(inset), Math.round(Math.max(0, n.w - 2 * inset)), Math.round(Math.max(0, root.innerHeight - 2 * inset))],
-      radius, drag: regions.drag, noDrag: regions.noDrag
-    };
-  }
 
-  let last = '', queued = 0;
-  function schedule() {
-    if (!handler || queued) return;
-    queued = root.requestAnimationFrame(() => {
-      queued = 0;
-      const msg = layout(), key = JSON.stringify(msg);
+    /** Classic: every symbol gets its drawing back (icons.js). */
+    function restoreSymbols() {
+      for (const id of Object.keys(symbols || {})) {
+        const el = doc.getElementById(id);
+        if (el && el.dataset.drawn) { el.innerHTML = el.__drawn; delete el.dataset.drawn; }
+      }
+      de.classList.remove('sf-symbols');
+    }
+
+    function applyInfo() {
+      const i = info || {};
+      const m = mode(i);
+      if (m === 'off') delete de.dataset.glass; else de.dataset.glass = m;
+      if (i.reduceTransparency) de.dataset.reduceTransparency = '1'; else delete de.dataset.reduceTransparency;
+      if (i.increaseContrast) de.dataset.contrast = 'more'; else delete de.dataset.contrast;
+      if (i.fullScreen) de.dataset.fullscreen = '1'; else delete de.dataset.fullscreen;
+      if (i.accent) de.style.setProperty('--native-accent', i.accent);
+      if (i.selection) de.style.setProperty('--native-selection', i.selection);
+      if (i.macos) de.dataset.macos = String(i.macos);
+    }
+    function clearInfo() {
+      ATTRS.forEach((a) => { delete de.dataset[a]; });
+      PROPS.forEach((p) => de.style.removeProperty(p));
+    }
+
+    /** Called by the window (Swift) at start and whenever an accessibility or colour setting changes. */
+    function update(i) {
+      info = i || {};
+      if (!on) return;
+      applyInfo();
+      schedule();
+    }
+
+    const handler = root.webkit && root.webkit.messageHandlers && root.webkit.messageHandlers.strom;
+    const rect = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; };
+    const CONTROLS = 'button, input, select, textarea, a[href], [role="tab"], [role="button"], [role="radio"], .tab, #address, #search';
+
+    function layout() {
+      const nav = doc.getElementById('nav');
+      const tree = doc.getElementById('strom-tree');
+      const blocked = !!(doc.querySelector('#modal-root .tl-backdrop, #confirm.show, .menu:not([hidden])'));
+      const bars = [], controls = [];
+      if (tree) {
+        bars.push({ x: 0, y: 0, w: root.innerWidth, h: 52 });
+        try {      // the tree's own toolbar (same origin): its controls stay clickable
+          const fd = tree.querySelector('iframe').contentDocument;
+          const fr = tree.querySelector('iframe').getBoundingClientRect();
+          fd.querySelectorAll('.bar ' + CONTROLS.split(', ').join(', .bar ')).forEach((c) => {
+            const b = c.getBoundingClientRect(); controls.push({ x: b.left + fr.left, y: b.top + fr.top, w: b.width, h: b.height });
+          });
+        } catch (e) { /* not loaded yet */ }
+        tree.querySelectorAll(':scope > div ' + 'button').forEach((c) => controls.push(rect(c)));
+      } else {
+        ['toolbar', 'tabs', 'commandbar'].forEach((id) => {
+          const el = doc.getElementById(id);
+          if (!el || el.hidden) return;
+          bars.push(rect(el));
+          el.querySelectorAll(CONTROLS).forEach((c) => controls.push(rect(c)));
+        });
+        if (nav) { const n = rect(nav); bars.push({ x: n.x, y: 0, w: n.w, h: 52 }); }      // above the sidebar's items
+      }
+      const regions = dragRegions(bars, controls, blocked);
+      const n = nav ? rect(nav) : { x: 0, y: 0, w: 0, h: 0 };
+      const inset = parseFloat(root.getComputedStyle(de).getPropertyValue('--sb-inset')) || 0;
+      const radius = parseFloat(root.getComputedStyle(de).getPropertyValue('--sb-radius')) || 0;
+      return {
+        cmd: 'chrome', look: 'mac',
+        sidebar: tree ? [0, 0, 0, 0] : [Math.round(n.x + inset), Math.round(inset), Math.round(Math.max(0, n.w - 2 * inset)), Math.round(Math.max(0, root.innerHeight - 2 * inset))],
+        radius, drag: regions.drag, noDrag: regions.noDrag
+      };
+    }
+    const CLASSIC = { cmd: 'chrome', look: 'classic', sidebar: [0, 0, 0, 0], radius: 0, drag: [], noDrag: [] };
+
+    let last = '', queued = 0;
+    function post(msg) {
+      const key = JSON.stringify(msg);
       if (key === last) return;
       last = key;
       try { handler.postMessage(msg); } catch (e) { /* the app is gone */ }
-    });
+    }
+    function schedule() {
+      if (!handler || !on || queued) return;
+      queued = root.requestAnimationFrame(() => {
+        queued = 0;
+        if (on) post(layout());
+      });
+    }
+
+    async function loadSymbols() {
+      const n = root.stromNative;
+      if (!handler || !n || !n.call || requested) return;
+      requested = true;
+      try {
+        const want = Object.assign({}, SYMBOLS);
+        for (const [id, s] of Object.entries(PLACE_SYMBOLS)) want[id] = s;
+        const r = await n.call('symbols', { symbols: want, files: FILE_TYPES }, { timeout: 8000 });
+        applySymbols(r && r.icons);
+      } catch (e) { requested = false; /* keep the drawn icons */ }
+    }
+
+    // The tree's frame gets the title-bar padding too (its toolbar sits where the window's buttons are).
+    function markFrame(f) {
+      try {
+        if (!f.closest('#strom-tree')) return;
+        const c = f.contentDocument.documentElement.classList;
+        if (on) c.add('native-titlebar'); else c.remove('native-titlebar');
+      } catch (e) { /* other origin / not loaded */ }
+    }
+    const frames = () => Array.prototype.slice.call(doc.querySelectorAll('#strom-tree iframe'));
+
+    /** Settings › General › Look (look.js): 'mac' turns the native behaviour on, anything else off. */
+    function setLook(look) {
+      const want = look === 'mac';
+      if (want === on) return;
+      on = want;
+      if (on) {
+        applyInfo();
+        if (symbols) applySymbols(symbols); else loadSymbols();
+        frames().forEach(markFrame);
+        schedule();
+      } else {
+        if (queued && root.cancelAnimationFrame) root.cancelAnimationFrame(queued);
+        queued = 0;
+        clearInfo();
+        restoreSymbols();
+        frames().forEach(markFrame);
+        if (handler) post(CLASSIC);      // the window forgets the drag regions and the sidebar
+      }
+    }
+
+    function start() {
+      if (!handler) return;
+      const ro = new root.ResizeObserver(schedule);
+      ['toolbar', 'tabs', 'commandbar', 'nav', 'app'].forEach((id) => { const el = doc.getElementById(id); if (el) ro.observe(el); });
+      root.addEventListener('resize', schedule);
+      const mo = new root.MutationObserver(schedule);
+      const watch = (sel, opts) => { const el = doc.querySelector(sel); if (el) mo.observe(el, opts); };
+      watch('#modal-root', { childList: true });
+      watch('#confirm', { attributes: true, attributeFilter: ['class'] });
+      watch('#tabs', { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+      doc.querySelectorAll('.menu').forEach((m) => mo.observe(m, { attributes: true, attributeFilter: ['hidden'] }));
+      mo.observe(doc.body, { childList: true });      // the tree overlay comes and goes
+      doc.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IFRAME') { markFrame(e.target); schedule(); } }, true);
+      if (on) { loadSymbols(); schedule(); } else post(CLASSIC);
+    }
+
+    return { applySymbols, update, layout, schedule, setLook, markFrame, start, active: () => on };
   }
 
-  async function loadSymbols() {
-    const n = root.stromNative;
-    if (!handler || !n || !n.call) return;
-    try {
-      const want = Object.assign({}, SYMBOLS);
-      for (const [id, s] of Object.entries(PLACE_SYMBOLS)) want[id] = s;
-      const r = await n.call('symbols', { symbols: want, files: FILE_TYPES }, { timeout: 8000 });
-      applySymbols(r && r.icons);
-    } catch (e) { /* keep the drawn icons */ }
-  }
+  if (typeof module === 'object' && module.exports) { module.exports = Object.assign(api, { createPage }); return; }
 
-  function start() {
-    if (!handler) return;
-    const ro = new root.ResizeObserver(schedule);
-    ['toolbar', 'tabs', 'commandbar', 'nav', 'app'].forEach((id) => { const el = doc.getElementById(id); if (el) ro.observe(el); });
-    root.addEventListener('resize', schedule);
-    const mo = new root.MutationObserver(schedule);
-    const watch = (sel, opts) => { const el = doc.querySelector(sel); if (el) mo.observe(el, opts); };
-    watch('#modal-root', { childList: true });
-    watch('#confirm', { attributes: true, attributeFilter: ['class'] });
-    watch('#tabs', { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
-    doc.querySelectorAll('.menu').forEach((m) => mo.observe(m, { attributes: true, attributeFilter: ['hidden'] }));
-    mo.observe(doc.body, { childList: true });      // the tree overlay comes and goes
-    doc.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IFRAME') { markFrame(e.target); schedule(); } }, true);
-    loadSymbols();
-    schedule();
-  }
-
-  // The tree's frame gets the title-bar padding too (its toolbar sits where the window's buttons are).
-  function markFrame(f) {
-    try { if (f.closest('#strom-tree')) f.contentDocument.documentElement.classList.add('native-titlebar'); } catch (e) { /* other origin */ }
-  }
-
-  root.StromGlass = Object.assign({}, api, { applySymbols, update, layout, schedule });
-  if (root.__stromGlass) update(root.__stromGlass);      // the window's start script ran first
-  if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start); else start();
+  const page = createPage(root);
+  root.StromGlass = Object.assign({}, api, page);
+  if (root.__stromGlass) page.update(root.__stromGlass);      // the window's start script ran first
+  if (root.StromLook) page.setLook(root.StromLook.current());
+  if (root.document.readyState === 'loading') root.document.addEventListener('DOMContentLoaded', page.start); else page.start();
 })(typeof window !== 'undefined' ? window : globalThis);

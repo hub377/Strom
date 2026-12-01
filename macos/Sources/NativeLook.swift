@@ -15,6 +15,9 @@ import WebKit
 ///   WebKit cannot draw them. SF Symbols may be used in apps for Apple platforms (SF Symbols licence).
 /// * Reduce Transparency, Increase Contrast, the accent and selection colours and full screen are sent to the page
 ///   (StromGlass.update) when they change. `defaults write cz.strom.app NativeGlass -bool NO` turns the glass off.
+/// * All of this is the "Mac" look (Settings › General › Look, the default). "Classic" is the window of 1.1.x: a
+///   standard title bar with the title, no toolbar, an opaque web view and no glass. `setLook` switches live, both
+///   ways (the page sends `look`); the stored setting `look` (cz.strom.app defaults) is read at launch.
 final class NativeChrome: NSObject {
     let container = FlippedView()
     private let base = NSVisualEffectView()
@@ -27,7 +30,17 @@ final class NativeChrome: NSObject {
     enum Glass: String { case liquid, vibrancy, off }
     let mode: Glass
 
+    enum Look: String { case mac, classic }
+    private(set) var look: Look
+    private var classicUnderPage: NSColor?      // the web view's own under-page colour, given back in Classic
+
+    /// The stored setting (Settings › General › Look), as the engine keeps it in the cz.strom.app defaults domain.
+    static func storedLook() -> Look {
+        Look(rawValue: (UserDefaults.standard.string(forKey: "look") ?? "").lowercased()) ?? .mac
+    }
+
     override init() {
+        look = NativeChrome.storedLook()
         // NativeGlass: NO = no glass (solid sidebar); "vibrancy" = the macOS 12–15 look on any macOS (for comparison)
         let setting = UserDefaults.standard.object(forKey: "NativeGlass")
         let text = (setting as? String)?.lowercased()
@@ -54,39 +67,20 @@ final class NativeChrome: NSObject {
 
     // MARK: - Window
 
+    /// The web view goes into `container` (in both looks: it is an invisible plain view, so Classic looks exactly like
+    /// the 1.1.x window, and switching never re-parents the web view); then the chrome of the current look.
     func install(in window: NSWindow, webView: StromWebView) {
         self.window = window
         self.webView = webView
-        window.styleMask.insert(.fullSizeContentView)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        let toolbar = NSToolbar(identifier: "StromToolbar")      // empty: title-bar height and traffic lights as in Finder
-        toolbar.displayMode = .iconOnly
-        toolbar.allowsUserCustomization = false
-        window.toolbar = toolbar
-        window.toolbarStyle = .unified
-        window.isMovableByWindowBackground = false
-
         container.frame = NSRect(origin: .zero, size: window.contentRect(forFrameRect: window.frame).size)
         container.autoresizingMask = [.width, .height]
         container.wantsLayer = true
-
-        if mode != .off {
-            base.frame = container.bounds
-            base.autoresizingMask = [.width, .height]
-            base.blendingMode = .behindWindow
-            base.material = mode == .liquid ? .underWindowBackground : .sidebar
-            base.state = .followsWindowActiveState
-            container.addSubview(base)
-            if mode == .liquid { addGlass() }
-            webView.setValue(false, forKey: "drawsBackground")     // the page decides what is opaque
-            if #available(macOS 12.0, *) { webView.underPageBackgroundColor = .clear }
-        }
         webView.frame = container.bounds
         webView.autoresizingMask = [.width, .height]
         container.addSubview(webView)
         window.contentView = container
-        if mode == .vibrancy { base.isHidden = true }      // shown once the page says where the sidebar is
+        if #available(macOS 12.0, *) { classicUnderPage = webView.underPageBackgroundColor }
+        if look == .mac { installMac() }
 
         let nc = NotificationCenter.default
         observers.append(NSWorkspace.shared.notificationCenter.addObserver(
@@ -104,23 +98,102 @@ final class NativeChrome: NSObject {
         }
     }
 
+    // MARK: - Look: Mac (this file's chrome) or Classic (the plain 1.1.x window), switched live
+
+    /// Settings › General › Look, sent by the page (native.js → "look") after it switched itself.
+    func setLook(_ value: String) {
+        let l = Look(rawValue: value.lowercased()) ?? .mac
+        guard l != look, let window = window else { look = l; return }
+        look = l
+        let frame = window.frame      // the window keeps its place and size; only the content area changes
+        if l == .mac { installMac() } else { removeMac() }
+        settle(window, frame)
+        // AppKit adjusts the frame for a new toolbar on the next turn of the run loop: keep the place and size then too
+        DispatchQueue.main.async { [weak self, weak window] in
+            if let self = self, let window = window, self.look == l { self.settle(window, frame) }
+        }
+        refreshUserScript()
+        sendState()
+    }
+
+    /// The frame as before the switch, and the content view re-tiled to the new title bar: when only the title-bar
+    /// style changes and the frame stays the same, AppKit leaves the content view where it was (seen on macOS 26).
+    private func settle(_ window: NSWindow, _ frame: NSRect) {
+        if window.frame != frame { window.setFrame(frame, display: true) }
+        let size = window.contentRect(forFrameRect: window.frame).size
+        if let content = window.contentView, content.frame != NSRect(origin: .zero, size: size) {
+            content.frame = NSRect(origin: .zero, size: size)
+        }
+    }
+
+    /// Full-size content, transparent title bar with an empty unified toolbar, glass behind the transparent web view.
+    private func installMac() {
+        guard let window = window, let webView = webView else { return }
+        window.styleMask.insert(.fullSizeContentView)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        let toolbar = NSToolbar(identifier: "StromToolbar")      // empty: title-bar height and traffic lights as in Finder
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
+        window.toolbar = toolbar
+        window.toolbarStyle = .unified
+        window.isMovableByWindowBackground = false
+        if mode != .off {
+            base.frame = container.bounds
+            base.autoresizingMask = [.width, .height]
+            base.blendingMode = .behindWindow
+            base.material = mode == .liquid ? .underWindowBackground : .sidebar
+            base.state = .followsWindowActiveState
+            base.isHidden = mode == .vibrancy      // shown once the page says where the sidebar is
+            container.addSubview(base, positioned: .below, relativeTo: webView)
+            if mode == .liquid { addGlass() }
+            webView.setValue(false, forKey: "drawsBackground")     // the page decides what is opaque
+            if #available(macOS 12.0, *) { webView.underPageBackgroundColor = .clear }
+        }
+    }
+
+    /// Back to the 1.1.x window: standard title bar with the title, no toolbar, opaque web view, no glass, no drag areas.
+    private func removeMac() {
+        guard let window = window, let webView = webView else { return }
+        glass?.removeFromSuperview()
+        glass = nil
+        base.removeFromSuperview()
+        webView.setValue(true, forKey: "drawsBackground")
+        if #available(macOS 12.0, *), let c = classicUnderPage { webView.underPageBackgroundColor = c }
+        webView.dragRegions = []
+        webView.noDragRegions = []
+        window.toolbar = nil
+        window.toolbarStyle = .automatic
+        window.titleVisibility = .visible
+        window.titlebarAppearsTransparent = false
+        window.styleMask.remove(.fullSizeContentView)
+    }
+
     private func addGlass() {
         #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, *), let webView = webView {
             let g = NSGlassEffectView()
             g.style = .regular
             g.cornerRadius = 18
             g.frame = .zero
             g.autoresizingMask = [.height]
-            container.addSubview(g)
+            container.addSubview(g, positioned: .below, relativeTo: webView)
             glass = g
         }
         #endif
     }
 
-    /// A script that runs before the page's own: glass.js reads it, so the first paint is already right.
+    /// A script that runs before the page's own: look.js and glass.js read it, so the first paint is already right.
     func userScript() -> WKUserScript {
-        WKUserScript(source: "window.__stromGlass = \(stateJSON());", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        WKUserScript(source: "window.__stromLook = \"\(look.rawValue)\"; window.__stromGlass = \(stateJSON());",
+                     injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    }
+
+    /// A reload of the page starts in the look of now (NativeChrome adds the only user script of the window).
+    private func refreshUserScript() {
+        guard let ucc = webView?.configuration.userContentController else { return }
+        ucc.removeAllUserScripts()
+        ucc.addUserScript(userScript())
     }
 
     /// System Settings › Accessibility › Display › Reduce Transparency (AppKit makes the native glass solid by itself).
@@ -130,6 +203,7 @@ final class NativeChrome: NSObject {
     }
 
     private func applySolidIfNeeded() {
+        guard look == .mac else { return }
         let solid = reduceTransparency && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         glass?.isHidden = solid || (glass?.frame.width ?? 0) < 1
         base.material = solid ? .windowBackground : (mode == .liquid ? .underWindowBackground : .sidebar)
@@ -179,6 +253,12 @@ final class NativeChrome: NSObject {
                 guard let a = item as? [NSNumber], a.count == 4 else { return nil }
                 return NSRect(x: a[0].doubleValue, y: a[1].doubleValue, width: a[2].doubleValue, height: a[3].doubleValue)
             }
+        }
+        // Classic (or a message from the Mac look that arrives after the switch): no drag areas, no glass to place
+        guard look == .mac, (body["look"] as? String ?? "mac") == "mac" else {
+            webView?.dragRegions = []
+            webView?.noDragRegions = []
+            return
         }
         webView?.dragRegions = rects(body["drag"])
         webView?.noDragRegions = rects(body["noDrag"])
