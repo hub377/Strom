@@ -112,8 +112,32 @@ final class StromWebView: WKWebView {
 
     // MARK: - Drag out (NSDraggingSource via FileDragSource)
 
+    // MARK: - Title-bar band (DESIGN §22): the page's toolbar sits where the title bar is
+
+    /// Where a click moves the window, and the controls inside those areas (page coordinates, top-left origin);
+    /// reported by glass.js. Empty while a dialog or menu is open.
+    var dragRegions: [NSRect] = []
+    var noDragRegions: [NSRect] = []
+
+    private func pagePoint(_ event: NSEvent) -> NSPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        return NSPoint(x: p.x, y: isFlipped ? p.y : bounds.height - p.y)
+    }
+
+    func isWindowDragPoint(_ p: NSPoint) -> Bool {
+        dragRegions.contains { $0.contains(p) } && !noDragRegions.contains { $0.contains(p) }
+    }
+
     override func mouseDown(with event: NSEvent) {
         pendingDragPaths = nil  // a stale request must never start a later drag
+        if let window = window, isWindowDragPoint(pagePoint(event)) {
+            if event.clickCount == 2 {
+                TitleBarDoubleClick.perform(on: window)
+            } else {
+                window.performDrag(with: event)
+            }
+            return
+        }
         super.mouseDown(with: event)
     }
 
