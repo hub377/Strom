@@ -553,8 +553,11 @@ fi
 # ------------------------------------------------------------------ dmg
 # Disk image with Strom.app and an Applications shortcut (drag to install).
 # hdiutil exists only on macOS, so the DMG is built there; Linux builds ship the zip.
+# STROM_NO_DMG=1 skips it (the Homebrew formula: hdiutil does not run in its sandbox).
 DMG="$DIST/Strom.dmg"
-if [[ $IS_MAC -eq 1 ]]; then
+if [[ $IS_MAC -eq 1 && "${STROM_NO_DMG:-0}" == "1" ]]; then
+  echo "==> skipping Strom.dmg (STROM_NO_DMG=1)"
+elif [[ $IS_MAC -eq 1 ]]; then
   echo "==> creating Strom.dmg"
   STAGE="$(mktemp -d)"
   ditto "$APP" "$STAGE/Strom.app"
