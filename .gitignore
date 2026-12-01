@@ -1,0 +1,5 @@
+dist/
+/strom
+__pycache__/
+xcuserdata/
+docs/review/

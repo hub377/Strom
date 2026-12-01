@@ -1,0 +1,281 @@
+package finder
+
+// Finder tags: the extended attribute com.apple.metadata:_kMDItemUserTags
+// holds a binary plist array of strings "Name\nColorIndex" (index 0–7, the
+// "\n<index>" suffix is omitted for colourless tags). The attribute is read
+// and written with getxattr/setxattr (no xattr CLI).
+//
+// On non-darwin systems, and in --test mode (SetTagTestMode), the attribute
+// is stored as "user.com.apple.metadata:_kMDItemUserTags" because Linux only
+// allows user.* attributes for unprivileged processes and tests must never
+// touch real Finder tags.
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync/atomic"
+)
+
+// Tag is a Finder tag.
+type Tag struct {
+	Name  string `json:"name"`
+	Color string `json:"color"` // none|gray|green|purple|blue|yellow|red|orange
+}
+
+// TagColors lists the colour names by Finder's colour index.
+var TagColors = []string{"none", "gray", "green", "purple", "blue", "yellow", "red", "orange"}
+
+// DefaultTags are Finder's seven colour tags (English names, Finder order).
+var DefaultTags = []Tag{
+	{"Red", "red"}, {"Orange", "orange"}, {"Yellow", "yellow"}, {"Green", "green"},
+	{"Blue", "blue"}, {"Purple", "purple"}, {"Gray", "gray"},
+}
+
+// TagXattr is the real attribute name.
+const TagXattr = "com.apple.metadata:_kMDItemUserTags"
+
+var tagTestMode atomic.Bool
+
+// SetTagTestMode switches ReadTags/WriteTags to the user.* attribute name.
+func SetTagTestMode(on bool) { tagTestMode.Store(on) }
+
+// TagAttrName returns the attribute name in use.
+func TagAttrName() string {
+	if runtime.GOOS != "darwin" || tagTestMode.Load() {
+		return "user." + TagXattr
+	}
+	return TagXattr
+}
+
+// ErrXattrUnsupported is returned when the platform or file system has no
+// extended attribute support.
+var ErrXattrUnsupported = errors.New("extended attributes are not supported here")
+
+func colorIndex(c string) int {
+	c = strings.ToLower(strings.TrimSpace(c))
+	if c == "grey" {
+		c = "gray"
+	}
+	for i, n := range TagColors {
+		if n == c {
+			return i
+		}
+	}
+	return 0
+}
+
+func colorName(i int) string {
+	if i < 0 || i >= len(TagColors) {
+		return "none"
+	}
+	return TagColors[i]
+}
+
+// NormalizeTag trims the name and canonicalizes the colour.
+func NormalizeTag(t Tag) Tag {
+	return Tag{Name: strings.TrimSpace(strings.ReplaceAll(t.Name, "\n", " ")), Color: colorName(colorIndex(t.Color))}
+}
+
+// DecodeTags parses the attribute value.
+func DecodeTags(data []byte) ([]Tag, error) {
+	if len(data) == 0 {
+		return []Tag{}, nil
+	}
+	pl, err := ParsePlist(data)
+	if err != nil {
+		return nil, err
+	}
+	arr, ok := pl.([]any)
+	if !ok {
+		return nil, fmt.Errorf("tags: expected an array, got %T", pl)
+	}
+	out := make([]Tag, 0, len(arr))
+	for _, e := range arr {
+		s, ok := e.(string)
+		if !ok {
+			continue
+		}
+		name, idx := s, 0
+		if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+			name = s[:i]
+			idx, _ = strconv.Atoi(s[i+1:])
+		}
+		if name == "" {
+			continue
+		}
+		out = append(out, Tag{Name: name, Color: colorName(idx)})
+	}
+	return out, nil
+}
+
+// EncodeTags builds the attribute value.
+func EncodeTags(tags []Tag) ([]byte, error) {
+	arr := make([]any, 0, len(tags))
+	for _, t := range tags {
+		t = NormalizeTag(t)
+		if t.Name == "" {
+			continue
+		}
+		s := t.Name
+		if i := colorIndex(t.Color); i != 0 {
+			s += "\n" + strconv.Itoa(i)
+		}
+		arr = append(arr, s)
+	}
+	return MarshalBplist(arr)
+}
+
+// ReadTags returns the Finder tags of path (empty slice when none).
+func ReadTags(path string) ([]Tag, error) {
+	data, err := getxattr(path, TagAttrName())
+	if err != nil {
+		if errors.Is(err, errNoAttr) {
+			if _, serr := os.Lstat(path); serr != nil {
+				return nil, serr
+			}
+			return []Tag{}, nil
+		}
+		return nil, &os.PathError{Op: "getxattr", Path: path, Err: err}
+	}
+	return DecodeTags(data)
+}
+
+// WriteTags replaces the Finder tags of path. An empty list removes the
+// attribute. Duplicate names (case-insensitive, like Finder) keep the first.
+func WriteTags(path string, tags []Tag) error {
+	seen := map[string]bool{}
+	clean := make([]Tag, 0, len(tags))
+	for _, t := range tags {
+		t = NormalizeTag(t)
+		k := strings.ToLower(t.Name)
+		if t.Name == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		clean = append(clean, t)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		return err
+	}
+	if len(clean) == 0 {
+		err := removexattr(path, TagAttrName())
+		if err != nil && !errors.Is(err, errNoAttr) {
+			return &os.PathError{Op: "removexattr", Path: path, Err: err}
+		}
+		return nil
+	}
+	data, err := EncodeTags(clean)
+	if err != nil {
+		return err
+	}
+	if err := setxattr(path, TagAttrName(), data); err != nil {
+		return &os.PathError{Op: "setxattr", Path: path, Err: err}
+	}
+	return nil
+}
+
+// ChangeTags adds (or recolours) and removes tags on path and returns the
+// resulting list. Removal matches names case-insensitively.
+func ChangeTags(path string, add []Tag, remove []string) ([]Tag, error) {
+	cur, err := ReadTags(path)
+	if err != nil {
+		return nil, err
+	}
+	rm := map[string]bool{}
+	for _, n := range remove {
+		rm[strings.ToLower(strings.TrimSpace(n))] = true
+	}
+	var next []Tag
+	for _, t := range cur {
+		if !rm[strings.ToLower(t.Name)] {
+			next = append(next, t)
+		}
+	}
+	for _, a := range add {
+		a = NormalizeTag(a)
+		if a.Name == "" {
+			continue
+		}
+		found := false
+		for i := range next {
+			if strings.EqualFold(next[i].Name, a.Name) {
+				next[i].Color, found = a.Color, true
+			}
+		}
+		if !found {
+			next = append(next, a)
+		}
+	}
+	if err := WriteTags(path, next); err != nil {
+		return nil, err
+	}
+	if next == nil {
+		next = []Tag{}
+	}
+	return next, nil
+}
+
+// KnownTags returns the user's tag list from
+// ~/Library/SyncedPreferences/com.apple.finder.plist (FinderTagDict →
+// FinderTags: [{"n":name,"l":colorIndex}]), else DefaultTags.
+func KnownTags(home string) []Tag {
+	data, err := os.ReadFile(filepath.Join(home, "Library", "SyncedPreferences", "com.apple.finder.plist"))
+	if err == nil {
+		if tags := knownTagsFrom(data); len(tags) > 0 {
+			return tags
+		}
+	}
+	return append([]Tag(nil), DefaultTags...)
+}
+
+func knownTagsFrom(data []byte) []Tag {
+	pl, err := ParsePlist(data)
+	if err != nil {
+		return nil
+	}
+	var found []any
+	visits := 0
+	var walk func(v any, depth int)
+	walk = func(v any, depth int) {
+		visits++
+		if found != nil || depth > 16 || visits > 100000 {
+			return
+		}
+		switch x := v.(type) {
+		case map[string]any:
+			if arr, ok := x["FinderTags"].([]any); ok {
+				found = arr
+				return
+			}
+			for _, c := range x {
+				walk(c, depth+1)
+			}
+		case []any:
+			for _, c := range x {
+				walk(c, depth+1)
+			}
+		}
+	}
+	walk(pl, 0)
+	var out []Tag
+	seen := map[string]bool{}
+	for _, e := range found {
+		m, ok := e.(map[string]any)
+		if !ok {
+			continue
+		}
+		n, _ := m["n"].(string)
+		if n == "" || seen[strings.ToLower(n)] {
+			continue
+		}
+		seen[strings.ToLower(n)] = true
+		idx, _ := m["l"].(int64)
+		out = append(out, Tag{Name: n, Color: colorName(int(idx))})
+	}
+	return out
+}

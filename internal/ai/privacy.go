@@ -1,0 +1,543 @@
+package ai
+
+import (
+	"container/list"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Privacy levels (§19.8).
+const (
+	LevelOff   = "off"
+	LevelLocal = "local"
+	LevelCloud = "cloud"
+	// DefaultLevel applies where no folder up the tree sets a level.
+	DefaultLevel = LevelLocal
+)
+
+// levelRank orders levels from most to least restrictive.
+func levelRank(l string) int {
+	switch l {
+	case LevelOff:
+		return 0
+	case LevelLocal:
+		return 1
+	case LevelCloud:
+		return 2
+	}
+	return 1
+}
+
+// OnPrivacyChange, when non-nil, is called after a successful Set that
+// changed the effective level of path (oldLevel/newLevel are "off",
+// "local" or "cloud"). It runs outside any Privacy lock; the purge of
+// derived data (AD-5) is connected here by the owner of the engine wiring.
+var OnPrivacyChange func(path, oldLevel, newLevel string)
+
+// Tunables of the identity evaluator.
+const (
+	identityTTL    = 5 * time.Second // folder identities and parent-directory results
+	parentCacheMax = 2048            // parent directories kept in the LRU
+)
+
+// fsOps are the file-system calls of the evaluator (injectable for tests).
+type fsOps struct {
+	stat         func(string) (os.FileInfo, error)
+	lstat        func(string) (os.FileInfo, error)
+	sameFile     func(a, b os.FileInfo) bool
+	evalSymlinks func(string) (string, error)
+	now          func() time.Time
+}
+
+func osFS() fsOps {
+	return fsOps{stat: os.Stat, lstat: os.Lstat, sameFile: os.SameFile, evalSymlinks: filepath.EvalSymlinks, now: time.Now}
+}
+
+// folderID is one configured folder with the identity it had when last
+// looked at (fi == nil: it does not exist right now).
+type folderID struct {
+	path  string
+	level string
+	fi    os.FileInfo
+}
+
+// privSnap is an immutable view of the configuration; replaced, never
+// modified, so readers need no lock while they touch the disk.
+type privSnap struct {
+	folders map[string]string
+	ids     []folderID // sorted by path
+	anyID   bool       // at least one folder has an identity
+	at      time.Time
+}
+
+// Privacy holds per-folder levels (ConfigDir/mind/privacy.json:
+// {"folders":{"/abs/path":"off|local|cloud"}}). Levels are inherited down
+// the tree; the nearest explicit ancestor wins. "Inside" is decided by file
+// identity (AD-5): a path is inside a folder when an existing ancestor of
+// its real location is the same file (device + inode) as that folder, so
+// case- and normalisation-insensitive volumes and symlinks cannot be used
+// to get around a level. Names are compared only as a fallback.
+type Privacy struct {
+	// OnChange, when non-nil, is called like OnPrivacyChange for this
+	// instance only (the engine wiring sets it once, before use).
+	OnChange func(path, oldLevel, newLevel string)
+
+	mu   sync.RWMutex
+	path string
+	snap *privSnap
+	fs   fsOps
+	gen  uint64 // bumped by Set; guards the parent cache
+
+	cmu    sync.Mutex
+	cache  map[string]*list.Element
+	lru    *list.List
+	cacheG uint64
+}
+
+type parentEntry struct {
+	key string
+	at  time.Time
+	m   match
+	ok  bool
+}
+
+// match is the outcome of an identity lookup.
+type match struct {
+	level    string
+	source   string
+	explicit bool
+}
+
+// NewPrivacy loads path (missing/corrupt → empty).
+func NewPrivacy(path string) *Privacy { return newPrivacy(path, osFS()) }
+
+func newPrivacy(path string, ops fsOps) *Privacy {
+	p := &Privacy{path: path, fs: ops, cache: map[string]*list.Element{}, lru: list.New()}
+	folders := map[string]string{}
+	if b, err := os.ReadFile(path); err == nil {
+		var f struct {
+			Folders map[string]string `json:"folders"`
+		}
+		if json.Unmarshal(b, &f) == nil {
+			for k, v := range f.Folders {
+				if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
+					folders[filepath.Clean(k)] = v
+				}
+			}
+		}
+	}
+	p.snap = p.buildSnap(folders)
+	return p
+}
+
+func (p *Privacy) buildSnap(folders map[string]string) *privSnap {
+	sn := &privSnap{folders: folders, at: p.fs.now()}
+	for k, v := range folders {
+		f := folderID{path: k, level: v}
+		if fi, err := p.fs.stat(k); err == nil {
+			f.fi = fi
+			sn.anyID = true
+		}
+		sn.ids = append(sn.ids, f)
+	}
+	sort.Slice(sn.ids, func(i, j int) bool { return sn.ids[i].path < sn.ids[j].path })
+	return sn
+}
+
+// snapshot returns the current view, refreshing folder identities when
+// they are older than identityTTL.
+func (p *Privacy) snapshot() *privSnap {
+	p.mu.RLock()
+	sn := p.snap
+	p.mu.RUnlock()
+	if len(sn.folders) == 0 || p.fs.now().Sub(sn.at) < identityTTL {
+		return sn
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.snap == sn { // nobody refreshed or changed it meanwhile
+		p.snap = p.buildSnap(sn.folders)
+		p.clearCache()
+	}
+	return p.snap
+}
+
+func (p *Privacy) clearCache() {
+	p.cmu.Lock()
+	p.cache = map[string]*list.Element{}
+	p.lru.Init()
+	p.cacheG++
+	p.cmu.Unlock()
+}
+
+// PrivacyInfo is the effective level of a path.
+type PrivacyInfo struct {
+	Path     string `json:"path"`
+	Level    string `json:"level"`
+	Source   string `json:"source"` // folder that sets it, or "default"
+	Explicit bool   `json:"explicit"`
+}
+
+// matchFI returns the most restrictive configured folder that is the same
+// file as fi (ties: smallest path, deterministic).
+func (sn *privSnap) matchFI(fi os.FileInfo, same func(a, b os.FileInfo) bool) (folderID, bool) {
+	var best folderID
+	found := false
+	for _, f := range sn.ids {
+		if f.fi == nil || !same(fi, f.fi) {
+			continue
+		}
+		if !found || levelRank(f.level) < levelRank(best.level) {
+			best, found = f, true
+		}
+	}
+	return best, found
+}
+
+// walkMatch walks start and its ancestors upward and returns the deepest
+// ancestor that is a configured folder.
+func (p *Privacy) walkMatch(sn *privSnap, start string) (match, bool) {
+	a := start
+	for {
+		if fi, err := p.fs.stat(a); err == nil {
+			if f, ok := sn.matchFI(fi, p.fs.sameFile); ok {
+				return match{level: f.level, source: f.path, explicit: a == start}, true
+			}
+		}
+		parent := filepath.Dir(a)
+		if parent == a {
+			return match{}, false
+		}
+		a = parent
+	}
+}
+
+// realPath resolves symlinks of the deepest existing ancestor of path and
+// appends the components that do not exist (any more).
+func (p *Privacy) realPath(path string) string {
+	a := path
+	var rest []string
+	for {
+		if r, err := p.fs.evalSymlinks(a); err == nil {
+			for i := len(rest) - 1; i >= 0; i-- {
+				r = filepath.Join(r, rest[i])
+			}
+			return r
+		}
+		parent := filepath.Dir(a)
+		if parent == a {
+			return path
+		}
+		rest = append(rest, filepath.Base(a))
+		a = parent
+	}
+}
+
+func moreRestrictive(a, b match) match {
+	if levelRank(b.level) < levelRank(a.level) || levelRank(b.level) == levelRank(a.level) && b.source < a.source {
+		return b
+	}
+	return a
+}
+
+// chain looks path up by identity along its literal ancestors and along
+// its real location; when both match, the more restrictive level wins.
+func (p *Privacy) chain(sn *privSnap, path string) (match, bool) {
+	lit, litOK := p.walkMatch(sn, path)
+	real := p.realPath(path)
+	if real == path {
+		return lit, litOK
+	}
+	res, resOK := p.walkMatch(sn, real)
+	switch {
+	case litOK && resOK:
+		return moreRestrictive(lit, res), true
+	case resOK:
+		return res, true
+	}
+	return lit, litOK
+}
+
+// parentMatch is chain(parent) cached per parent directory.
+func (p *Privacy) parentMatch(sn *privSnap, parent string) (match, bool) {
+	now := p.fs.now()
+	p.cmu.Lock()
+	gen := p.cacheG
+	if el, ok := p.cache[parent]; ok {
+		e := el.Value.(*parentEntry)
+		if now.Sub(e.at) < identityTTL {
+			p.lru.MoveToFront(el)
+			m, ok := e.m, e.ok
+			p.cmu.Unlock()
+			return m, ok
+		}
+		p.lru.Remove(el)
+		delete(p.cache, parent)
+	}
+	p.cmu.Unlock()
+	m, ok := p.chain(sn, parent)
+	m.explicit = false
+	p.cmu.Lock()
+	if p.cacheG == gen {
+		p.cache[parent] = p.lru.PushFront(&parentEntry{key: parent, at: now, m: m, ok: ok})
+		for p.lru.Len() > parentCacheMax {
+			old := p.lru.Back()
+			p.lru.Remove(old)
+			delete(p.cache, old.Value.(*parentEntry).key)
+		}
+	}
+	p.cmu.Unlock()
+	return m, ok
+}
+
+// splitComps splits a clean absolute path into components.
+func splitComps(path string) []string {
+	return strings.FieldsFunc(path, func(r rune) bool { return r == '/' })
+}
+
+// underFold: path is root or inside it, comparing components with EqualFold.
+func underFold(path, root string) bool {
+	pc, rc := splitComps(path), splitComps(root)
+	if len(rc) > len(pc) {
+		return false
+	}
+	for i := range rc {
+		if !strings.EqualFold(pc[i], rc[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// nameMatch is the name-based rule: the deepest configured folder whose
+// components equal (case-insensitively) a prefix of path; most restrictive
+// on ties. With onlyMissing it looks only at configured folders that do not
+// exist right now: identity cannot speak for those, while for a folder that
+// exists identity is the only truth (on a case-sensitive volume a different
+// folder whose name differs just in case must not inherit its level).
+func (sn *privSnap) nameMatch(path string, onlyMissing bool) (match, bool) {
+	best := -1
+	var bm match
+	pc := splitComps(path)
+	for _, f := range sn.ids {
+		if onlyMissing && f.fi != nil {
+			continue
+		}
+		if !underFold(path, f.path) {
+			continue
+		}
+		d := len(splitComps(f.path))
+		m := match{level: f.level, source: f.path, explicit: d == len(pc)}
+		if d > best {
+			best, bm = d, m
+		} else if d == best {
+			bm = moreRestrictive(bm, m)
+			bm.explicit = d == len(pc)
+		}
+	}
+	return bm, best >= 0
+}
+
+// stringRule is nameMatch over every configured folder, as a PrivacyInfo
+// (used when nothing can be decided by identity).
+func (sn *privSnap) stringRule(path string) PrivacyInfo {
+	m, ok := sn.nameMatch(path, false)
+	if !ok {
+		return PrivacyInfo{Path: path, Level: DefaultLevel, Source: "default"}
+	}
+	return PrivacyInfo{Path: path, Level: m.level, Source: m.source, Explicit: m.explicit}
+}
+
+// Effective returns the level of p (inherited).
+func (p *Privacy) Effective(path string) PrivacyInfo {
+	path = filepath.Clean(path)
+	sn := p.snapshot()
+	if len(sn.folders) == 0 {
+		return PrivacyInfo{Path: path, Level: DefaultLevel, Source: "default"}
+	}
+	if !filepath.IsAbs(path) || !sn.anyID {
+		return sn.stringRule(path)
+	}
+	var m match
+	var ok bool
+	parent := filepath.Dir(path)
+	if parent == path {
+		m, ok = p.chain(sn, path)
+	} else {
+		fi, err := p.fs.lstat(path)
+		switch {
+		case err != nil: // vanished: the deepest existing ancestor decides
+			m, ok = p.parentMatch(sn, parent)
+		case fi.Mode()&os.ModeSymlink != 0:
+			m, ok = p.chain(sn, path)
+		default:
+			if f, hit := sn.matchFI(fi, p.fs.sameFile); hit {
+				m, ok = match{level: f.level, source: f.path, explicit: true}, true
+			} else {
+				m, ok = p.parentMatch(sn, parent)
+			}
+		}
+	}
+	// Configured folders that are missing right now (unplugged drive, deleted
+	// folder) can only be matched by name; the more restrictive answer wins.
+	if nm, nok := sn.nameMatch(path, true); nok {
+		if ok {
+			m = moreRestrictive(m, nm)
+		} else {
+			m, ok = nm, true
+		}
+	}
+	if !ok {
+		return PrivacyInfo{Path: path, Level: DefaultLevel, Source: "default"}
+	}
+	return PrivacyInfo{Path: path, Level: m.level, Source: m.source, Explicit: m.explicit}
+}
+
+// Within reports whether path is root or inside it, by file identity
+// (names, case-insensitively, when either does not exist).
+func (p *Privacy) Within(path, root string) bool {
+	path, root = filepath.Clean(path), filepath.Clean(root)
+	if underFold(path, root) {
+		return true
+	}
+	rfi, err := p.fs.stat(root)
+	if err != nil || !filepath.IsAbs(path) {
+		return false
+	}
+	for _, start := range []string{path, p.realPath(path)} {
+		for a := start; ; {
+			if fi, err := p.fs.stat(a); err == nil && p.fs.sameFile(fi, rfi) {
+				return true
+			}
+			parent := filepath.Dir(a)
+			if parent == a {
+				break
+			}
+			a = parent
+		}
+	}
+	return false
+}
+
+// Level is Effective(path).Level.
+func (p *Privacy) Level(path string) string { return p.Effective(path).Level }
+
+// MinLevel is the most restrictive level over paths; no paths → the level
+// of "/" (requests not tied to files, e.g. an Ask question).
+func (p *Privacy) MinLevel(paths []string) string {
+	if len(paths) == 0 {
+		return p.Level("/")
+	}
+	min := LevelCloud
+	for _, x := range paths {
+		if l := p.Level(x); levelRank(l) < levelRank(min) {
+			min = l
+			if min == LevelOff {
+				break
+			}
+		}
+	}
+	return min
+}
+
+// Set stores level for path; "inherit" or "" removes the explicit level.
+func (p *Privacy) Set(path, level string) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("path must be absolute")
+	}
+	path = filepath.Clean(path)
+	switch level {
+	case LevelOff, LevelLocal, LevelCloud, "inherit", "":
+	default:
+		return fmt.Errorf("level must be off, local, cloud or inherit")
+	}
+	old := p.Level(path)
+	p.mu.Lock()
+	next := make(map[string]string, len(p.snap.folders)+1)
+	for k, v := range p.snap.folders {
+		next[k] = v
+	}
+	if level == "inherit" || level == "" {
+		delete(next, path)
+	} else {
+		next[path] = level
+	}
+	b, _ := json.MarshalIndent(map[string]any{"folders": next}, "", "  ")
+	err := writeFileAtomic(p.path, b)
+	if err == nil {
+		p.snap = p.buildSnap(next)
+		p.clearCache()
+	}
+	p.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if now := p.Level(path); now != old {
+		if hook := p.OnChange; hook != nil {
+			hook(path, old, now)
+		}
+		if hook := OnPrivacyChange; hook != nil {
+			hook(path, old, now)
+		}
+	}
+	return nil
+}
+
+// FolderLevel is one explicit setting.
+type FolderLevel struct {
+	Path  string `json:"path"`
+	Level string `json:"level"`
+}
+
+// List returns explicit settings sorted by path.
+func (p *Privacy) List() []FolderLevel {
+	p.mu.RLock()
+	sn := p.snap
+	p.mu.RUnlock()
+	out := make([]FolderLevel, 0, len(sn.folders))
+	for k, v := range sn.folders {
+		out = append(out, FolderLevel{k, v})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
+}
+
+// under reports whether path is root or inside it (plain name rule, used
+// where no Privacy is at hand; case-insensitive per component).
+func under(path, root string) bool { return underFold(path, root) }
+
+// ScopePaths returns the paths whose privacy level governs a request built
+// from graph-wide data (Ask vocabulary, gardener digest): the watched
+// roots plus every explicitly "local" folder inside them. A cloud model is
+// therefore used only when all roots are "cloud" and no folder inside them
+// is restricted to "local". ("off" folders are excluded from such data by
+// the caller and do not block local models.)
+func (p *Privacy) ScopePaths(roots []string) []string {
+	out := []string{}
+	for _, r := range roots {
+		if p.Level(r) != LevelOff {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return roots // everything off → no model at all
+	}
+	for _, f := range p.List() {
+		if f.Level != LevelLocal {
+			continue
+		}
+		for _, r := range roots {
+			if p.Within(f.Path, r) {
+				out = append(out, f.Path)
+				break
+			}
+		}
+	}
+	return out
+}

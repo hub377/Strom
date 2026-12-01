@@ -1,0 +1,177 @@
+# Strom privacy statement
+
+**Strom collects no data.** There is no analytics, no telemetry, no crash
+reporting, no account, no advertising and no update check. What Strom stores
+stays on your Mac, in the places listed below.
+
+## Network
+
+Strom's window talks to Strom's own engine inside the same app at `127.0.0.1`
+(your own computer). The engine does not accept connections from other
+computers, asks for a random token that changes on every launch, and rejects
+requests from web pages.
+
+Strom connects to anything else only when you turn it on:
+
+* a **model server** you set up (Ollama or a compatible server),
+* a **cloud model** with your own key (Claude/Anthropic, OpenAI),
+* an **agent** you connect (Claude Desktop or another MCP client).
+
+**Known limitation until version 1.2.0.** The engine hands the token to any
+program that asks for its start page. A web page cannot do that, but another
+program running on this Mac, or another user account on it, can, and it then
+has the access to your files that Strom has. Version 1.2.0 closes this.
+
+## Strom Mind
+
+Strom Mind builds an index so that you can find and group files by meaning.
+**It reads no folder until you choose.** On the first start Strom asks which
+folders it may read ("Choose the folders Strom reads"); until you tick some,
+Strom Mind, Tree and Net read nothing, and Strom only shows what you open, as
+Finder does. You can change the choice at any time (Settings › Intelligence ›
+Index › Choose…, or the button the tree shows while nothing is chosen). A
+folder you untick is no longer read and what was read from it is forgotten.
+Folders an earlier version of Strom read by default (Documents, Desktop,
+Downloads) are not treated as your choice: after the update nothing is read
+until you choose. It works without any model and without the network.
+
+What it keeps, on this Mac only: names and locations of files, dates and
+sizes, the text of documents (for search and chat), short summaries, the
+names of customers, projects, people and topics found in them, and numeric
+fingerprints of that text. Chat conversations are kept while chat history is
+on (it is on by default; you can clear it or turn it off in the chat panel).
+
+Every folder has a privacy level; subfolders inherit it.
+
+| Level | Strom Mind reads the content | Model on this Mac | Model server elsewhere, cloud model | Agents |
+|---|---|---|---|---|
+| Off | no | no | no | no |
+| Local (default) | yes | yes | no | only with "Allow MCP clients for local-only folders" |
+| Cloud | yes | yes | yes | yes |
+
+* The level follows the real file. Another spelling of the path (upper and
+  lower case, accents) or a link placed in a different folder does not
+  change it.
+* "On this Mac" means a model server at `localhost` / `127.0.0.1`, or Apple's
+  on-device model. A model server on another computer is treated like a
+  cloud model.
+* Setting a folder to **Off** deletes at once what Strom Mind derived from
+  its files: text, summaries, names, fingerprints, chat passages and copies
+  in context packs, proposals about them, and their names and locations.
+  Strom Mind then knows nothing about those files; the file manager still
+  lists them like any others. A folder that is allowed again is scanned again.
+* Files that exist only in the cloud (iCloud or OneDrive placeholders) are
+  not downloaded by Strom Mind, thumbnails, Duplicates, Compare, checksums or
+  preview. They are read when you open or download them yourself.
+* With a cloud model, or a model server on another computer, Strom may send
+  file names, paths and up to 20 KB of text per file from *Cloud* folders,
+  and nothing from other folders. Earlier chat answers that came from
+  *Local* folders are not sent along.
+* Every model request (time, provider, model, task, folders, size, and
+  whether it left this Mac) is recorded on your Mac in Settings ›
+  Intelligence › Log.
+* API keys are stored in the macOS Keychain (service `cz.strom.ai`). Until
+  version 1.2.0 a key is visible in the process list for the moment it is
+  saved.
+
+## Tree
+
+View > Tree (⌥⌘T) or the Tree button shows up to 1,500 of the most recently changed files of the folders
+you chose for Strom to read, as a tree or a net (none chosen: no tree, and a button to choose). It needs no model and no network, and folders set to Off are never
+read for it. Branches are folders, Finder tags or kinds of file; nothing is worked out from what is inside
+the files. The tree does not change files: it opens them and shows them in Folders.
+
+What the tree learns from use is kept in Strom's data folder as tree-learned.json, readable only by you:
+which files you opened there, how often and when (the last 30 times per file), favorites, files opened
+together, links you marked as wrong, files whose history you asked to forget, and the place of each branch
+on the picture. "Forget what I did here" deletes all of it except the places of the branches, which say
+nothing about what you did. Nothing of this leaves the Mac.
+
+## Experimental features: not in a normal build
+
+Language models, chat, the gardener, agents (MCP) and the Pilot (steering the tree with your hands in front
+of the camera) are experimental and are left out of a normal build:
+
+* No language model is ever used: no Ollama is started, nothing is sent to Apple's on-device model, to a
+  model server or to a cloud service, and no API key is read. Strom Mind works with its built-in engine.
+* Chat, the gardener, model settings and context packs are not shown; their routes answer 404.
+* Agents cannot connect: `strom --mcp` refuses to start and the engine refuses agents' requests.
+* The window contains no camera code and Strom does not ask macOS for the camera.
+
+They exist only in a build made on purpose with STROM_EXPERIMENTAL=1. Strom has no voice control in any
+build: it never uses the microphone or Speech Recognition.
+
+## Diagnostics export
+
+Help > Export Diagnostics writes one zip file into your Downloads folder: the version and system, Strom's
+log files and the messages the window showed since it was opened. Tokens are removed and your home folder
+is written as ~. File and folder names can appear in it; file contents, settings, keys and Strom Mind's
+index never do. Strom does not send the file anywhere: it stays on this Mac until you hand it to someone.
+
+## Agents (MCP)
+
+An agent you connect gets 15 tools. It reads only files in folders it may
+see (the table above), never hidden files or folders (names that start with
+a dot), and it gets no counts, names or settings from other folders.
+
+An agent cannot change, move or delete anything. It can queue a proposal,
+which you accept or reject in Strom, and it can ask Strom to show a file.
+Strom writes the title of such a proposal itself, shows which agent sent it,
+and refuses agent proposals that would trash or merge. A context pack made
+by an agent is a list of references; no copies are written. The chat tool
+answers only with "Agents may use Strom's model" turned on in Settings ›
+Intelligence › Agents.
+
+The agent itself may be a cloud service: what it reads from the folders you
+allowed leaves your Mac with it.
+
+## Your files
+
+Strom reads and changes files only when you ask it to (browsing, copying,
+renaming, moving to the Trash, previews, thumbnails, actions, rules you set
+up), and when Strom Mind reads watched folders as described above. File
+contents leave your Mac only in the two cases named above: a cloud model or
+remote model server for *Cloud* folders, and an agent you connected. File
+contents are never written to logs.
+
+macOS asks for your permission before Strom can open protected folders
+(Desktop, Documents, Downloads, removable and network volumes) and before it
+may ask Finder to move items to the Trash. You can change these choices any
+time in System Settings › Privacy & Security.
+
+## What Strom stores, and where
+
+| What | Location on macOS |
+|---|---|
+| Settings | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
+| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and token (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
+| Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
+| API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
+| Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
+| Log (at most 3 files of 1 MB: operations and errors with file paths, never file contents or tokens) | `~/Library/Logs/Strom/` |
+| Window preferences (sidebar state, column widths) | the app's web view storage: `~/Library/WebKit/cz.strom.app/`, `~/Library/HTTPStorages/cz.strom.app/` |
+| Only if you used "Connect Claude Desktop": one `strom` entry | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+
+These folders are part of your Time Machine backups like any other data.
+
+On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
+`~/.local/state/strom/`.
+
+The bundle's `PrivacyInfo.xcprivacy` declares the same: no tracking, no
+collected data; file timestamps, user defaults and disk space are only used
+to show and manage your files.
+
+## Deleting everything
+
+Quit Strom, then:
+
+```bash
+defaults delete cz.strom.app
+rm -rf ~/Library/"Application Support"/Strom ~/Library/Caches/cz.strom.app ~/Library/Logs/Strom ~/Library/WebKit/cz.strom.app ~/Library/HTTPStorages/cz.strom.app
+while security delete-generic-password -s cz.strom.ai >/dev/null 2>&1; do :; done   # API keys
+rm -f ~/.local/bin/strom /opt/homebrew/bin/strom   # if you installed the CLI
+```
+
+and move `Strom.app` to the Trash. If you connected Claude Desktop, remove the
+`strom` entry from its configuration file named above. **Settings › Privacy &
+Security › Reset all settings** removes only the settings.

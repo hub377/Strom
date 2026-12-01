@@ -1,0 +1,248 @@
+/* Strom Mind (§19.5–§19.8): sidebar section, onboarding card, Related panel, entity bar, dialogs, Intelligence settings */
+
+/* ---------- toolbar inbox button ---------- */
+#mind-inbox-btn { position: relative; flex: none; }
+#mind-inbox-btn .mind-badge {
+  position: absolute; top: 2px; right: 1px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px;
+  background: var(--accent); color: var(--accent-text); font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center;
+}
+
+/* ---------- sidebar: Meaning section ---------- */
+.mind-node { padding-left: calc(8px + var(--mind-depth, 0) * 14px); gap: 4px; }
+.mind-node .mind-toggle { flex: none; width: 14px; height: 16px; display: grid; place-items: center; color: var(--muted); }
+.mind-node .mind-toggle svg { width: 10px; height: 10px; transition: transform .12s ease; }
+.mind-node.expanded > .mind-toggle svg { transform: rotate(90deg); }
+.mind-node .tree-icon svg.i { width: 15px; height: 15px; color: var(--accent); }
+.mind-node.mk-cluster .tree-icon svg.i { color: #8F7AD8; }
+.mind-node.virtual .nav-label { font-style: italic; }
+.mind-node.is-hidden { opacity: .55; }
+.mind-node .nav-badge[hidden] { display: none; }
+.mind-group[hidden] { display: none; }
+.mind-empty, .mind-status { padding: 4px 10px 4px 28px; font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.mind-status:empty { display: none; }
+.mind-status .mind-progress { margin-top: 4px; }
+
+/* onboarding card */
+.mind-card {
+  margin: 4px 4px 8px; padding: 10px 10px 8px; border-radius: 9px;
+  background: var(--card); border: 1px solid var(--sep); font-size: 12px; color: var(--text); white-space: normal;
+}
+.mind-card-title { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; }
+.mind-card-title svg { width: 15px; height: 15px; color: var(--accent); }
+.mind-card-text { margin: 5px 0 7px; color: var(--text-2); line-height: 1.38; font-size: 11.5px; }
+.mind-card-state { display: flex; align-items: center; gap: 6px; font-size: 11.5px; margin-bottom: 6px; line-height: 1.3; }
+.mind-card-sub { margin: 8px 0 4px; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.mind-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--disabled); }
+.mind-dot.ok { background: #28A745; }
+.mind-dot.warn { background: #E5A00D; }
+.mind-dot.bad { background: var(--error); }
+.mind-models { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mind-model { padding: 6px 7px; border-radius: 6px; background: var(--content); border: 1px solid var(--sep); display: flex; flex-direction: column; gap: 3px; }
+.mind-model-top { display: flex; align-items: baseline; gap: 6px; }
+.mind-model-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.mind-model-size { flex: none; color: var(--muted); font-size: 11px; }
+.mind-model-role { color: var(--muted); font-size: 10.5px; }
+.mind-model-ok { display: flex; align-items: center; gap: 4px; color: var(--success); font-size: 11px; }
+.mind-model-ok svg { width: 13px; height: 13px; }
+.mind-model-err { color: var(--error); font-size: 11px; }
+.mind-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.mind-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; padding: 0 9px; align-self: flex-start;
+  border: 1px solid var(--field-border); border-radius: 5px; background: var(--field); color: var(--text); font: inherit; font-size: 12px; white-space: nowrap;
+}
+.mind-btn svg { width: 13px; height: 13px; }
+.mind-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--field) 92%, var(--text)); }
+.mind-btn:disabled { color: var(--disabled); }
+.mind-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.mind-btn.primary:hover { background: var(--accent-hover); }
+#mind-pull-all { margin-top: 7px; }
+.mind-link { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+.mind-link:hover { text-decoration: underline; }
+.mind-btn:focus-visible, .mind-link:focus-visible, .mind-icon-btn:focus-visible, .rel-open:focus-visible, .rel-why-btn:focus-visible, .mind-chip:focus-visible, .mind-month:focus-visible, .mind-subtab:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.mind-progress { display: block; position: relative; width: 100%; min-width: 80px; height: 5px; border-radius: 3px; background: var(--active); overflow: hidden; }
+.mind-progress > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 3px; transition: width .2s; }
+.mind-progress.thin { height: 3px; }
+
+/* ---------- Related panel (⌥⌘R) ---------- */
+#main.with-related { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) var(--rel-w, 300px); }
+#main.with-preview.with-related { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w) var(--rel-w, 300px); }
+#related {
+  min-width: 0; min-height: 0; overflow: auto; outline: none;
+  display: flex; flex-direction: column; gap: 10px; padding: 10px 12px 16px;
+  background: var(--content); border-left: 1px solid var(--sep); font-size: 12.5px;
+}
+#related[hidden] { display: none; }
+.rel-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 6px; }
+.rel-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rel-title svg { flex: none; width: 15px; height: 15px; color: var(--accent); }
+.rel-title h2 { margin: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-sub { grid-column: 1 / -1; color: var(--text-2); font-size: 11.5px; line-height: 1.4; }
+.mind-icon-btn { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+.mind-icon-btn:hover { background: var(--hover); color: var(--text); }
+.mind-icon-btn svg { width: 12px; height: 12px; }
+.rel-here { padding: 8px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--sep); }
+.rel-here-h { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin-bottom: 3px; }
+.rel-here p { margin: 0; line-height: 1.4; color: var(--text); }
+.rel-group h3 { margin: 2px 0 4px; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.rel-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.rel-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: 6px; }
+.rel-item:hover { background: var(--hover); }
+.rel-open { display: grid; grid-template-columns: 18px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 6px; align-items: center; min-width: 0; padding: 4px 6px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; border-radius: 6px; }
+.rel-ico { grid-row: 1 / span 2; display: grid; place-items: center; }
+.rel-ico svg { width: 16px; height: 16px; }
+.rel-ico svg.i { color: var(--accent); width: 14px; height: 14px; }
+.rel-item[data-kind="cluster"] .rel-ico svg.i { color: #8F7AD8; }
+.rel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.rel-why-btn { margin-right: 4px; padding: 1px 6px; border: 1px solid var(--sep-strong); border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 10.5px; }
+.rel-why-btn:hover, .rel-why-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
+.rel-why { grid-column: 1 / -1; margin: 0 6px 6px 30px; padding: 5px 8px; border-radius: 6px; background: var(--card); color: var(--text-2); font-size: 11.5px; line-height: 1.4; }
+.rel-why[hidden] { display: none; }
+.rel-empty { color: var(--muted); font-size: 12px; line-height: 1.45; padding: 6px 2px; }
+
+/* ---------- entity page / Ask bar above the list ---------- */
+.mind-bar {
+  flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 6px 12px; border-bottom: 1px solid var(--sep); background: var(--chrome); font-size: 12px;
+}
+.mind-bar-lead { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.mind-bar-lead svg { width: 14px; height: 14px; color: var(--accent); }
+.mind-bar-lead strong { font-weight: 600; }
+.mind-bar-dim, .mind-dim { color: var(--muted); }
+.mind-bar-end { margin-left: auto; display: flex; gap: 6px; }
+.mind-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--sep-strong); background: var(--field); color: var(--text-2); font: inherit; font-size: 11px; white-space: nowrap; }
+.mind-chip.static { background: var(--active); border-color: transparent; }
+button.mind-chip:hover { border-color: var(--accent); }
+.mind-chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.mind-timeline { display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; max-width: 100%; }
+.mind-month { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 42px; height: 38px; padding: 2px 3px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: inherit; font-size: 10px; }
+.mind-month:hover { background: var(--hover); color: var(--text); }
+.mind-month.on { background: var(--sel); color: var(--text); }
+.mind-month-bar { display: block; width: 14px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.mind-month.on .mind-month-bar { background: var(--accent); }
+.mind-month-lbl { white-space: nowrap; }
+.mind-doctypes { display: flex; gap: 4px; flex-wrap: wrap; }
+
+/* ---------- dialogs: inbox, why, pack ---------- */
+#modal-root .mind-inbox-body { gap: 8px; overflow: auto; }
+#modal-root .mind-inbox-status { font-size: 12px; color: var(--muted); min-height: 16px; }
+#modal-root .mind-props { display: flex; flex-direction: column; gap: 8px; }
+#modal-root .mind-props-empty { padding: 40px 20px; text-align: center; }
+#modal-root .mind-prop { padding: 10px 12px; border: 1px solid var(--sep); border-radius: 9px; background: var(--content); display: flex; flex-direction: column; gap: 6px; }
+#modal-root .mind-prop.busy { opacity: .6; }
+#modal-root .mind-prop-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#modal-root .mind-prop-title { flex: 1 1 auto; min-width: 0; font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+#modal-root .mind-prop-detail { color: var(--text-2); font-size: 12px; line-height: 1.4; }
+#modal-root .mind-prop-targets { margin: 0; padding: 0 0 0 16px; color: var(--muted); font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+#modal-root .mind-prop-targets li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .mind-evidence { margin: 0; padding: 6px 10px 6px 24px; border-radius: 6px; background: var(--card); font-size: 11.5px; color: var(--text-2); }
+#modal-root .mind-evidence[hidden] { display: none; }
+#modal-root .mind-ev-btn { align-self: flex-start; }
+#modal-root .mind-prop-acts { display: flex; gap: 6px; }
+#modal-root .mind-conf { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+#modal-root .mind-conf-bar { position: relative; width: 40px; height: 4px; border-radius: 2px; background: var(--active); overflow: hidden; }
+#modal-root .mind-conf-bar > span { position: absolute; inset: 0 auto 0 0; background: var(--success); }
+#modal-root .mind-by { font-size: 10.5px; color: var(--muted); padding: 0 6px; border-radius: 8px; background: var(--active); white-space: nowrap; }
+#modal-root .mind-by.gardener { background: color-mix(in srgb, #28A745 18%, transparent); color: var(--success); }
+#modal-root .mind-chip.kind-place, #modal-root .mind-chip.kind-name, #modal-root .mind-chip.kind-version { background: color-mix(in srgb, #E5A00D 22%, transparent); }
+/* 1.1.2 learned working folders (§19.18) */
+#modal-root .mind-chip.kind-watch-folder { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+#modal-root .mind-prop-folder { font-weight: 600; }
+#modal-root .mind-prop-privacy { font-size: 12px; color: var(--text-2); }
+#modal-root .mind-prop-privacy[data-level="cloud"] { color: var(--warning, #B26B00); }
+#modal-root .mind-prop-external { font-size: 12px; color: var(--warning, #B26B00); font-weight: 600; }
+#modal-root .mind-src { flex: none; font-size: 10.5px; color: var(--muted); padding: 0 6px; border-radius: 8px; background: var(--active); white-space: nowrap; }
+#modal-root .mind-src-learned { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+#modal-root .mind-foot-hint { flex: 1 1 auto; margin-right: auto; font-size: 11.5px; }
+#modal-root .mind-why-text { font-size: 13px; line-height: 1.5; margin: 0 0 8px; }
+#modal-root .mind-h3 { margin: 10px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+#modal-root .mind-edges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+#modal-root .mind-edge { display: flex; align-items: center; gap: 8px; }
+#modal-root .mind-edge-to { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .mind-edge-w, #modal-root .mind-edge-src { color: var(--muted); font-size: 11px; }
+#modal-root .mind-pack-what { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-weight: 600; }
+#modal-root .mind-pack-what svg { width: 16px; height: 16px; color: var(--accent); }
+#modal-root .mind-textarea { height: auto; min-height: 44px; padding: 5px 8px; resize: vertical; font: inherit; }
+#modal-root .mind-pack-result { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 12px; min-height: 18px; }
+#modal-root .mind-pack-ok { display: flex; align-items: center; gap: 6px; }
+#modal-root .mind-pack-ok svg { width: 14px; height: 14px; color: var(--success); }
+#modal-root .mind-pack-ok code { font-size: 11.5px; word-break: break-all; }
+#modal-root .tl-spacer { flex: 1 1 auto; }
+
+/* ---------- Settings › Intelligence ---------- */
+#modal-root .modal.tl-settings[data-pane="intelligence"] { width: 780px; }
+#modal-root .set-body[data-pane="intelligence"] .set-row { grid-template-columns: 160px minmax(0, 1fr); }
+#modal-root .mind-subtabs-wrap { display: flex; justify-content: center; margin: -4px 0 6px; }
+#modal-root .mind-subtabs { display: inline-flex; padding: 2px; gap: 2px; border-radius: 7px; background: var(--active); }
+#modal-root .mind-subtab { height: 22px; padding: 0 12px; border: 0; border-radius: 5px; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; }
+#modal-root .mind-subtab.on { background: var(--field); color: var(--text); box-shadow: 0 0 0 .5px var(--sep-strong), 0 1px 1.5px rgba(0, 0, 0, .12); }
+#modal-root .mind-subpane { display: flex; flex-direction: column; gap: 8px; }
+#modal-root .mind-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; }
+#modal-root .mind-inline .set-input { width: 220px; }
+#modal-root .mind-inline .set-select { min-width: 160px; }
+#modal-root .mind-state { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+#modal-root .mind-table { border-collapse: collapse; font-size: 12px; min-width: 360px; }
+#modal-root .mind-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--sep); }
+#modal-root .mind-table td { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--sep); vertical-align: middle; }
+#modal-root .mind-table code { font-size: 11.5px; }
+#modal-root .mind-table .mind-progress { width: 90px; }
+#modal-root .mind-model-input { width: 220px; }
+#modal-root .mind-num { width: 90px !important; min-width: 0 !important; }
+#modal-root .mind-key { width: 200px !important; }
+#modal-root .mind-key-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--success); font-size: 11.5px; }
+#modal-root .mind-key-ok svg { width: 12px; height: 12px; }
+#modal-root .mind-list { display: flex; flex-direction: column; width: 100%; max-width: 520px; border: 1px solid var(--sep); border-radius: 6px; background: var(--field); }
+#modal-root .mind-list-row { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border-bottom: 1px solid var(--sep); }
+#modal-root .mind-list-row:last-child { border-bottom: 0; }
+#modal-root .mind-list-row svg.fi { width: 16px; height: 16px; flex: none; }
+#modal-root .mind-list-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#modal-root .mind-list .mind-dim { padding: 6px 8px; font-size: 12px; }
+#modal-root .mind-list .set-select { min-width: 0; width: 230px; }
+#modal-root .mind-wrap { flex-wrap: wrap; }
+#modal-root .mind-agents-intro { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); max-width: 520px; }
+#modal-root .mind-codebox { align-items: flex-start; max-width: 100%; }
+#modal-root .mind-code { margin: 0; padding: 6px 8px; max-width: 460px; overflow: auto; font-size: 11px; line-height: 1.4; border-radius: 5px; background: var(--field); border: 1px solid var(--field-border); -webkit-user-select: text; user-select: text; }
+#modal-root .mind-log-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--sep); border-radius: 6px; background: var(--field); }
+#modal-root .mind-log { width: 100%; min-width: 0; }
+#modal-root .mind-log th { position: sticky; top: 0; background: var(--field); padding-left: 8px; }
+#modal-root .mind-log td { padding-left: 8px; white-space: nowrap; }
+#modal-root .mind-log td.mind-log-paths { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+#modal-root .mind-log-row.bad td { color: var(--error); }
+
+@media (prefers-reduced-motion: reduce) {
+  .mind-progress > span, .mind-node .mind-toggle svg { transition: none; }
+}
+@media (prefers-contrast: more) {
+  .mind-card, .mind-model, #related, .mind-bar { border-color: var(--text); }
+}
+.crumb.search-crumb > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb.search-crumb > span { display: inline-flex; align-items: center; min-width: 0; }
+.crumb.search-crumb > span > .fi { flex: none; }
+#modal-root .mind-prop-targets li.mind-prop-dest { color: var(--text-2); list-style: none; margin-left: -16px; }
+#modal-root .mind-codebox { width: 100%; }
+#modal-root .mind-codebox .mind-code { flex: 1 1 auto; min-width: 0; max-width: none; }
+#confirm .confirm-code { margin: 4px 0 8px; padding: 8px 10px; max-height: 280px; max-width: 520px; overflow: auto; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; background: var(--field); border: 1px solid var(--sep); border-radius: 6px; color: var(--text-2); }
+#confirm .confirm-code .add { color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); }
+#confirm .confirm-code .del { color: var(--error); background: color-mix(in srgb, var(--error) 10%, transparent); }
+
+/* 1.0.1: Ollama start/stop */
+.mind-spin { width: 10px; height: 10px; flex: none; border-radius: 50%; border: 1.5px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: mind-spin 0.8s linear infinite; }
+@keyframes mind-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mind-spin { animation-duration: 2.4s; } }
+.mind-ollama-btns { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 6px; }
+.mind-check { display: flex; align-items: center; gap: 6px; font-size: 11.5px; margin: 4px 0; }
+.mind-master span { font-weight: 600; }
+.mind-ollama-note { color: var(--muted); font-size: 11px; line-height: 1.35; margin: 2px 0 4px; }
+
+#modal-root .mind-prop-action { font-size: 12px; color: var(--text-2); margin: 4px 0 2px; }
+#modal-root .mind-prop-count { font-size: 11px; color: var(--muted); margin: 4px 0 2px; }
+#modal-root .mind-prop-targets.scroll { max-height: 132px; overflow-y: auto; }
+#modal-root .mind-by.agent { background: color-mix(in srgb, #E2A31B 22%, transparent); color: var(--text-2); }
+
+#modal-root .mind-stale { padding: 8px 10px; margin-bottom: 8px; border-radius: 6px; background: color-mix(in srgb, #E2A31B 16%, transparent); font-size: 12px; }
+#modal-root .mind-stale-files { margin: 6px 0 0; padding-left: 16px; max-height: 120px; overflow-y: auto; font-size: 11.5px; color: var(--text-2); }
+#modal-root .mind-undo-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12px; }
+#modal-root .mind-left { color: var(--text-2); font-size: 11px; }
+#modal-root tr.mind-log-row.left td:first-child { box-shadow: inset 2px 0 0 #E2A31B; }

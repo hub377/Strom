@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="strom-token" content="">
+<meta name="strom-start" content="">
+<title>Strom</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3.5C1 2.67 1.67 2 2.5 2h3.38c.4 0 .78.16 1.06.44L8 3.5h5.5c.83 0 1.5.67 1.5 1.5v7.5c0 .83-.67 1.5-1.5 1.5h-11C1.67 14 1 13.33 1 12.5z' fill='%23E2A31B'/%3E%3Cpath d='M1 6.2c0-.83.67-1.5 1.5-1.5h11c.83 0 1.5.67 1.5 1.5v6.3c0 .83-.67 1.5-1.5 1.5h-11C1.67 14 1 13.33 1 12.5z' fill='%23FFC83D'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="tools.css">
+<link rel="stylesheet" href="mind.css">
+<link rel="stylesheet" href="chat.css">
+</head>
+<body>
+<div id="app">
+  <div id="tabs" role="tablist" aria-label="Tabs">
+    <div class="tab-list"></div>
+    <button id="tab-new" type="button" title="New tab (⌘T)" aria-label="New tab"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <div class="tab-fill"></div>
+  </div>
+  <header id="toolbar">
+    <div class="nav-btns">
+      <button id="btn-back" class="tb-btn" type="button" title="Back (⌘[)" aria-label="Back" disabled><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <button id="btn-forward" class="tb-btn" type="button" title="Forward (⌘])" aria-label="Forward" disabled><svg class="i" aria-hidden="true"><use href="#i-forward"/></svg></button>
+      <button id="btn-up" class="tb-btn" type="button" title="Up one level (⌘↑)" aria-label="Up one level" disabled><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button>
+      <button id="btn-refresh" class="tb-btn" type="button" title="Refresh (⌘R)" aria-label="Refresh"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+    </div>
+    <div id="address" title="">
+      <span class="addr-icon" aria-hidden="true"><svg class="fi"><use href="#ft-folder"/></svg></span>
+      <div id="breadcrumb" role="navigation" aria-label="Location"></div>
+      <div id="search-scope" role="radiogroup" aria-label="Search in">
+        <button class="scope-opt on" type="button" role="radio" data-scope="names" aria-checked="true" title="Search file and folder names">Names</button>
+        <button class="scope-opt" type="button" role="radio" data-scope="contents" aria-checked="false" tabindex="-1" title="Search inside files (Spotlight)">Contents</button>
+        <button class="scope-opt" type="button" role="radio" data-scope="ask" aria-checked="false" tabindex="-1" title="Ask about your files in plain language (⌘⇧Space)" hidden>Ask</button>
+      </div>
+      <div id="ask-mode" role="radiogroup" aria-label="Ask gives" hidden>
+        <button class="scope-opt" type="button" role="radio" data-mode="answer" aria-checked="false" tabindex="-1" title="Answer the question with sources (Chat)">Answer</button>
+        <button class="scope-opt on" type="button" role="radio" data-mode="find" aria-checked="true" title="Show the matching files">Find files</button>
+      </div>
+      <input id="address-input" type="text" spellcheck="false" autocomplete="off" aria-label="Address" hidden>
+    </div>
+    <div id="search" role="search">
+      <svg class="i search-ico" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="search-input" type="search" spellcheck="false" autocomplete="off" placeholder="Search" aria-label="Search">
+      <button id="search-clear" class="search-clear" type="button" tabindex="-1" title="Clear" aria-label="Clear search" hidden><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <button id="mind-inbox-btn" class="tb-btn" type="button" title="Proposals inbox" aria-label="Proposals inbox" hidden><svg class="i" aria-hidden="true"><use href="#i-inbox"/></svg><span class="mind-badge" aria-hidden="true" hidden></span></button>
+  </header>
+
+  <div id="commandbar" role="toolbar" aria-label="Commands">
+    <button id="cmd-new-folder" class="cmd" type="button" title="New folder (⌘⇧N, F7)"><svg class="i ci" aria-hidden="true"><use href="#i-new-folder"/></svg><span>New folder</span></button>
+    <span class="cmd-split">
+      <button id="cmd-new-file" class="cmd split-main" type="button" title="New text document"><svg class="i ci" aria-hidden="true"><use href="#i-new-file"/></svg><span>New file</span></button>
+      <button id="cmd-new-template" class="cmd split-caret" type="button" title="New file from template" aria-label="New file from template" aria-haspopup="menu"><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+    </span>
+    <span class="cmd-sep" role="separator"></span>
+    <button id="cmd-cut" class="cmd icon-only" type="button" title="Cut (⌘X)" aria-label="Cut"><svg class="i" aria-hidden="true"><use href="#i-cut"/></svg></button>
+    <button id="cmd-copy" class="cmd icon-only" type="button" title="Copy (⌘C)" aria-label="Copy"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button>
+    <button id="cmd-paste" class="cmd icon-only" type="button" title="Paste (⌘V)" aria-label="Paste"><svg class="i" aria-hidden="true"><use href="#i-paste"/></svg></button>
+    <button id="cmd-rename" class="cmd icon-only" type="button" title="Rename (F2)" aria-label="Rename"><svg class="i" aria-hidden="true"><use href="#i-rename"/></svg></button>
+    <button id="cmd-trash" class="cmd icon-only" type="button" title="Move to Trash (⌘⌫, F8)" aria-label="Move to Trash"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg></button>
+    <button id="cmd-undo" class="cmd icon-only" type="button" title="Undo (⌘Z)" aria-label="Undo" disabled><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg></button>
+    <span class="cmd-sep" role="separator"></span>
+    <button id="cmd-sort" class="cmd" type="button" title="Sort" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg><span>Sort</span><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+    <button id="cmd-view" class="cmd" type="button" title="View" aria-haspopup="menu"><svg class="i view-ico" aria-hidden="true"><use href="#i-view-details"/></svg><span>View</span><svg class="i caret" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+    <button id="cmd-hidden" class="cmd toggle" type="button" title="Show hidden items (⌘⇧.)" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg><span>Hidden items</span></button>
+    <button id="cmd-preview" class="cmd toggle" type="button" title="Preview pane (⌥P, ⌘⌥P, Space)" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-preview"/></svg><span>Preview pane</span></button>
+    <button id="cmd-dual" class="cmd toggle" type="button" title="Dual pane (⌥⌘U) — Tab switches panes, F5 copies, F6 moves" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-dual"/></svg><span>Dual pane</span></button>
+    <span class="cmd-spacer"></span>
+    <button id="cmd-more" class="cmd" type="button" title="More commands" aria-label="More commands" aria-haspopup="menu"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg><span>More</span></button>
+  </div>
+  <div id="view-menu" class="menu" role="menu" aria-label="View" hidden>
+    <button class="menu-item view-opt" data-view="icons" type="button" role="menuitemradio" aria-checked="false"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-view-icons"/></svg></span><span class="mi-label">Large icons</span><span class="mi-key" data-keymap="view-icons"></span></button>
+    <button class="menu-item view-opt" data-view="list" type="button" role="menuitemradio" aria-checked="false"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-view-list"/></svg></span><span class="mi-label">List</span><span class="mi-key" data-keymap="view-list"></span></button>
+    <button class="menu-item view-opt" data-view="details" type="button" role="menuitemradio" aria-checked="false"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-view-details"/></svg></span><span class="mi-label">Details</span><span class="mi-key" data-keymap="view-details"></span></button>
+    <div class="menu-sep"></div>
+    <label class="vm-size"><span class="vm-lbl">Icon size</span><svg class="i vm-s" aria-hidden="true"><use href="#i-view-icons"/></svg><input id="icon-size" type="range" min="48" max="256" step="16" value="96" aria-label="Icon size"><svg class="i vm-l" aria-hidden="true"><use href="#i-view-icons"/></svg></label>
+  </div>
+  <div id="more-menu" class="menu" role="menu" aria-label="More commands" hidden>
+    <button id="cmd-branch" class="menu-item" type="button" role="menuitemcheckbox" aria-checked="false"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-branch"/></svg></span><span class="mi-label">Flat view</span><span class="mi-key">⌘B</span></button>
+    <button id="cmd-sizes" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-sizes"/></svg></span><span class="mi-label">Calculate folder sizes</span></button>
+    <button id="cmd-quicklook" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-quicklook"/></svg></span><span class="mi-label">Quick Look</span><span class="mi-key">⌘Y</span></button>
+    <button id="cmd-info" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg></span><span class="mi-label">Get Info</span><span class="mi-key">⌘I</span></button>
+    <div class="menu-sep"></div>
+    <button id="cmd-terminal" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-terminal"/></svg></span><span class="mi-label">Open in Terminal</span></button>
+    <button id="cmd-reveal" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-finder"/></svg></span><span class="mi-label">Show in Finder</span></button>
+    <div class="menu-sep"></div>
+    <div class="menu-title">Tools</div>
+    <button id="cmd-multirename" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-rename"/></svg></span><span class="mi-label">Multi-rename</span><span class="mi-key" data-keymap="tool-rename"></span></button>
+    <button id="cmd-compare" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-compare"/></svg></span><span class="mi-label">Compare folders</span></button>
+    <button id="cmd-duplicates" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-duplicates"/></svg></span><span class="mi-label">Find duplicates</span></button>
+    <button id="cmd-checksum" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-hash"/></svg></span><span class="mi-label">Checksums</span></button>
+    <button id="cmd-actions" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg></span><span class="mi-label">Actions…</span></button>
+    <button id="cmd-palette" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-command"/></svg></span><span class="mi-label">Command palette</span><span class="mi-key">⌘⇧P</span></button>
+    <div class="menu-sep"></div>
+    <button id="cmd-settings" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg></span><span class="mi-label">Settings…</span><span class="mi-key">⌘,</span></button>
+    <button id="cmd-help" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-keyboard"/></svg></span><span class="mi-label">Keyboard shortcuts</span><span class="mi-key">F1</span></button>
+    <button id="cmd-about" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg></span><span class="mi-label">About Strom</span></button>
+    <div class="menu-sep"></div>
+    <button id="cmd-quit" class="menu-item" type="button" role="menuitem"><span class="mi-ico"><svg class="i" aria-hidden="true"><use href="#i-power"/></svg></span><span class="mi-label">Quit Strom</span><span class="mi-key">⌘Q</span></button>
+  </div>
+
+  <main id="main">
+    <nav id="nav" tabindex="0" role="tree" aria-label="Navigation pane"></nav>
+    <div id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize navigation pane" title="Resize"></div>
+    <section id="content">
+      <div class="pane active" data-pane="0">
+        <div class="pane-head"></div>
+        <div class="qf-bar" hidden>
+          <svg class="i qf-ico" aria-hidden="true"><use href="#i-filter"/></svg>
+          <input class="quick-filter" id="quick-filter" type="text" spellcheck="false" autocomplete="off" placeholder="Filter (e.g. *.pdf)" aria-label="Quick filter">
+          <span class="qf-count" aria-live="polite"></span>
+          <button class="qf-clear" type="button" tabindex="-1" title="Clear filter (Esc)" aria-label="Clear filter"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <div id="file-list" class="file-list" tabindex="0" role="grid" aria-label="Items" aria-multiselectable="true">
+          <div class="list-header" role="row" aria-rowindex="1"></div>
+          <div class="list-body" role="rowgroup"></div>
+          <div class="list-empty" hidden></div>
+          <div id="status" class="pane-status" role="status"></div>
+        </div>
+      </div>
+      <div class="pane-divider" role="separator" aria-orientation="vertical" aria-label="Resize panes" hidden></div>
+      <div class="pane" data-pane="1" hidden>
+        <div class="pane-head"></div>
+        <div class="qf-bar" hidden>
+          <svg class="i qf-ico" aria-hidden="true"><use href="#i-filter"/></svg>
+          <input class="quick-filter" type="text" spellcheck="false" autocomplete="off" placeholder="Filter (e.g. *.pdf)" aria-label="Quick filter">
+          <span class="qf-count" aria-live="polite"></span>
+          <button class="qf-clear" type="button" tabindex="-1" title="Clear filter (Esc)" aria-label="Clear filter"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="file-list" tabindex="0" role="grid" aria-label="Items (second pane)" aria-multiselectable="true">
+          <div class="list-header" role="row" aria-rowindex="1"></div>
+          <div class="list-body" role="rowgroup"></div>
+          <div class="list-empty" hidden></div>
+          <div class="pane-status" role="status"></div>
+        </div>
+      </div>
+    </section>
+    <div id="preview-splitter" role="separator" aria-orientation="vertical" aria-label="Resize preview pane" title="Resize" hidden></div>
+    <aside id="preview" aria-label="Preview pane" tabindex="-1" hidden>
+      <div id="preview-stage" class="pv-stage"></div>
+      <div id="preview-meta" class="pv-meta"></div>
+    </aside>
+    <aside id="related" role="complementary" aria-label="Related items" tabindex="-1" hidden></aside>
+    <aside id="chat" role="complementary" aria-label="Chat with your files" tabindex="-1" hidden></aside>
+  </main>
+
+</div>
+
+<div id="context-menu" class="menu" role="menu" hidden></div>
+<div id="crumb-menu" class="menu" role="menu" hidden></div>
+<div id="sort-menu" class="menu" role="menu" hidden></div>
+<div id="sub-menu" class="menu" role="menu" hidden></div>
+<div id="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" hidden>
+  <div class="confirm-box">
+    <div class="confirm-main">
+      <div class="confirm-icon" aria-hidden="true"></div>
+      <div class="confirm-body">
+        <h2 id="confirm-title"></h2>
+        <div id="confirm-text"></div>
+      </div>
+    </div>
+    <div class="confirm-actions">
+      <button id="confirm-cancel" class="btn" type="button">Cancel</button>
+      <button id="confirm-ok" class="btn primary" type="button">OK</button>
+    </div>
+  </div>
+</div>
+<div id="jobs" role="region" aria-label="File operations" hidden>
+  <div class="jobs-head">
+    <span class="jobs-title" aria-live="polite"></span>
+    <span class="jobs-sumbar" aria-hidden="true"><span></span></span>
+    <button class="jobs-min" type="button" title="Minimize" aria-label="Minimize" aria-expanded="true"><svg class="i" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
+    <button class="jobs-close" type="button" title="Hide finished" aria-label="Hide finished operations"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="jobs-list"></div>
+</div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+<div id="modal-root"></div>
+<script src="icons.js"></script>
+<script src="tools.js"></script>
+<script src="app.js"></script>
+<script src="mind.js"></script>
+<script src="chat.js"></script>
+<script src="native.js"></script>
+<script src="pick.js"></script>
+<script src="treeview.js"></script>
+<script src="pilot.js"></script>
+<script src="diag.js"></script>
+</body>
+</html>

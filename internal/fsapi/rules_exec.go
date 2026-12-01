@@ -1,0 +1,1177 @@
+package fsapi
+
+// Folder rules: condition evaluation, token expansion, action execution
+// and undo (DESIGN §16.4).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"math"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"strom/internal/finder"
+	"strom/internal/platform"
+)
+
+// ---------------------------------------------------------------- conditions
+
+// ruleKinds maps kind categories to extensions ("folder" is special).
+var ruleKinds = map[string][]string{
+	"image":       {"jpg", "jpeg", "png", "gif", "heic", "heif", "tif", "tiff", "bmp", "webp", "svg", "ico", "psd", "raw", "dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "avif"},
+	"video":       {"mp4", "mov", "m4v", "avi", "mkv", "webm", "wmv", "flv", "mpg", "mpeg", "3gp", "mts"},
+	"audio":       {"mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "ogg", "opus", "wma", "caf", "m4b"},
+	"pdf":         {"pdf"},
+	"document":    {"pdf", "doc", "docx", "odt", "rtf", "txt", "md", "pages", "xls", "xlsx", "ods", "numbers", "ppt", "pptx", "odp", "key", "csv", "epub"},
+	"text":        {"txt", "md", "markdown", "csv", "tsv", "json", "xml", "yaml", "yml", "log", "ini", "conf"},
+	"archive":     {"zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz", "txz", "zst", "lz", "lzma", "cpio", "xar"},
+	"diskimage":   {"dmg", "iso", "img", "sparseimage", "sparsebundle"},
+	"installer":   {"pkg", "mpkg"},
+	"application": {"app"},
+	"code":        {"go", "js", "mjs", "ts", "tsx", "jsx", "py", "rb", "sh", "zsh", "bash", "swift", "c", "h", "m", "mm", "cpp", "hpp", "cc", "java", "kt", "rs", "php", "html", "htm", "css", "scss", "sql", "lua", "pl"},
+}
+
+type ruleCond struct {
+	field, op string
+	strs      []string // folded string values (is/isNot accept comma lists for ext/kind)
+	glob      string
+	num       float64   // size bytes / age days
+	day       time.Time // added: local start of day
+}
+
+// ruleItem is what conditions are evaluated against.
+type ruleItem struct {
+	path  string
+	name  string
+	isDir bool // navigable folder (not a package)
+	fi    os.FileInfo
+	tags  []finder.Tag
+	tagOK bool
+	// metadata (§17.8), looked up on first use; metaFn nil = stdlib only
+	meta   metaData
+	metaOK bool
+	metaFn func(string) metaData
+}
+
+func (it *ruleItem) loadMeta() metaData {
+	if !it.metaOK {
+		if it.metaFn != nil {
+			it.meta = it.metaFn(it.path)
+		} else {
+			it.meta = readLocalMeta(it.path)
+		}
+		it.metaOK = true
+	}
+	return it.meta
+}
+
+func (it *ruleItem) ext() string {
+	if it.isDir {
+		return ""
+	}
+	return extOf(it.name)
+}
+
+func (it *ruleItem) added() time.Time { return ruleDateAdded(it.fi) }
+
+var ruleSizeRe = regexp.MustCompile(`^(?i)\s*([0-9]+(?:\.[0-9]+)?)\s*([kmgt]?i?b?|bytes?)?\s*$`)
+
+// parseRuleSize parses "10", "10 MB", "1.5GB", "500k", "2 MiB" (decimal
+// units like Finder; KiB/MiB/GiB binary).
+func parseRuleSize(s string) (float64, error) {
+	m := ruleSizeRe.FindStringSubmatch(s)
+	if m == nil {
+		return 0, fmt.Errorf("invalid size %q (e.g. 10 MB)", s)
+	}
+	v, _ := strconv.ParseFloat(m[1], 64)
+	u := strings.ToLower(m[2])
+	mult := 1.0
+	if u != "" && !strings.HasPrefix(u, "byte") && u != "b" {
+		base := 1000.0
+		if strings.Contains(u, "i") {
+			base = 1024
+		}
+		switch u[0] {
+		case 'k':
+			mult = base
+		case 'm':
+			mult = base * base
+		case 'g':
+			mult = base * base * base
+		case 't':
+			mult = base * base * base * base
+		}
+	}
+	return v * mult, nil
+}
+
+var ruleDaysRe = regexp.MustCompile(`^\s*([0-9]+(?:\.[0-9]+)?)\s*(d|days?)?\s*$`)
+
+func parseRuleDays(s string) (float64, error) {
+	m := ruleDaysRe.FindStringSubmatch(strings.ToLower(s))
+	if m == nil {
+		return 0, fmt.Errorf("invalid number of days %q", s)
+	}
+	v, _ := strconv.ParseFloat(m[1], 64)
+	return v, nil
+}
+
+// parseRuleDay parses YYYY-MM-DD, "today" or "yesterday" (local time).
+// Relative days are resolved at evaluation time.
+func parseRuleDay(s string) (rel int, day time.Time, err error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "today":
+		return 1, time.Time{}, nil
+	case "yesterday":
+		return 2, time.Time{}, nil
+	}
+	t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(s), time.Local)
+	if err != nil {
+		return 0, t, fmt.Errorf("invalid date %q (YYYY-MM-DD, today, yesterday)", s)
+	}
+	return 0, t, nil
+}
+
+func startOfDay(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+}
+
+func compileCondition(c RuleCondition) (ruleCond, error) {
+	rc := ruleCond{field: c.Field, op: c.Op}
+	v := strings.TrimSpace(ruleValueString(c.Value))
+	switch c.Field {
+	case "name", "ext", "kind", "tag":
+		if v == "" {
+			return rc, fmt.Errorf("the %s condition needs a value", c.Field)
+		}
+		if c.Op == "matches" {
+			rc.glob = foldName(v)
+			if c.Field == "ext" {
+				rc.glob = strings.TrimPrefix(rc.glob, ".")
+			}
+			if !ruleGlobOK(rc.glob) {
+				return rc, fmt.Errorf("invalid pattern %q", v)
+			}
+			return rc, nil
+		}
+		vals := []string{v}
+		if (c.Field == "ext" || c.Field == "kind") && (c.Op == "is" || c.Op == "isNot") {
+			vals = strings.Split(v, ",")
+		}
+		for _, s := range vals {
+			s = foldName(strings.TrimSpace(s))
+			if c.Field == "ext" {
+				s = strings.TrimPrefix(s, ".")
+			}
+			if s != "" {
+				rc.strs = append(rc.strs, s)
+			}
+		}
+		if len(rc.strs) == 0 {
+			return rc, fmt.Errorf("the %s condition needs a value", c.Field)
+		}
+	case "size":
+		n, err := parseRuleSize(v)
+		if err != nil {
+			return rc, err
+		}
+		rc.num = n
+	case "age":
+		n, err := parseRuleDays(v)
+		if err != nil {
+			return rc, err
+		}
+		rc.num = n
+	case "added", "taken":
+		rel, day, err := parseRuleDay(v)
+		if err != nil {
+			return rc, err
+		}
+		rc.num = float64(rel)
+		rc.day = day
+	case "width", "height":
+		n, err := strconv.ParseFloat(v, 64)
+		if err != nil || n < 0 || math.IsInf(n, 0) || math.IsNaN(n) {
+			return rc, fmt.Errorf("invalid number of pixels %q", v)
+		}
+		rc.num = n
+	case "duration":
+		n, err := parseDurationValue(v)
+		if err != nil {
+			return rc, fmt.Errorf("invalid duration %q (seconds or mm:ss)", v)
+		}
+		rc.num = n
+	default:
+		return rc, fmt.Errorf("unknown field %q", c.Field)
+	}
+	return rc, nil
+}
+
+func ruleStrMatch(op string, s string, vals []string, glob string) bool {
+	switch op {
+	case "matches":
+		ok, _ := path.Match(glob, s)
+		return ok
+	case "isNot":
+		for _, v := range vals {
+			if s == v {
+				return false
+			}
+		}
+		return true
+	}
+	for _, v := range vals {
+		switch op {
+		case "is":
+			if s == v {
+				return true
+			}
+		case "contains":
+			if strings.Contains(s, v) {
+				return true
+			}
+		case "startsWith":
+			if strings.HasPrefix(s, v) {
+				return true
+			}
+		case "endsWith":
+			if strings.HasSuffix(s, v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func ruleNumMatch(op string, x, v float64) bool {
+	switch op {
+	case "gt":
+		return x > v
+	case "lt":
+		return x < v
+	case "is":
+		return x == v
+	case "isNot":
+		return x != v
+	}
+	return false
+}
+
+// kindOf reports whether the item belongs to category cat (or its kind
+// label equals cat).
+func (it *ruleItem) kindIs(cat string) bool {
+	if cat == "folder" {
+		return it.isDir
+	}
+	if it.isDir {
+		return false
+	}
+	ext := it.ext()
+	for _, e := range ruleKinds[cat] {
+		if e == ext {
+			return true
+		}
+	}
+	return false
+}
+
+func (it *ruleItem) kindLabel() string {
+	pkg := it.fi.IsDir() && !it.isDir
+	return foldName(kindFor(it.ext(), it.isDir, pkg))
+}
+
+func (it *ruleItem) loadTags() []finder.Tag {
+	if !it.tagOK {
+		it.tags, _ = finder.ReadTags(it.path)
+		it.tagOK = true
+	}
+	return it.tags
+}
+
+func (c *ruleCond) eval(it *ruleItem, now time.Time) bool {
+	switch c.field {
+	case "name":
+		return ruleStrMatch(c.op, foldName(it.name), c.strs, c.glob)
+	case "ext":
+		return ruleStrMatch(c.op, it.ext(), c.strs, c.glob)
+	case "kind":
+		if c.op == "is" || c.op == "isNot" {
+			hit := false
+			label := it.kindLabel()
+			for _, v := range c.strs {
+				if it.kindIs(v) || label == v {
+					hit = true
+					break
+				}
+			}
+			return hit == (c.op == "is")
+		}
+		return ruleStrMatch(c.op, it.kindLabel(), c.strs, c.glob)
+	case "tag":
+		tags := it.loadTags()
+		if c.op == "isNot" {
+			for _, t := range tags {
+				if foldName(t.Name) == c.strs[0] {
+					return false
+				}
+			}
+			return true
+		}
+		for _, t := range tags {
+			if ruleStrMatch(c.op, foldName(t.Name), c.strs, c.glob) {
+				return true
+			}
+		}
+		return false
+	case "size":
+		if it.isDir {
+			return false
+		}
+		return ruleNumMatch(c.op, float64(it.fi.Size()), c.num)
+	case "age":
+		days := now.Sub(it.added()).Hours() / 24
+		if c.op == "is" || c.op == "isNot" {
+			days = math.Floor(days)
+		}
+		return ruleNumMatch(c.op, days, c.num)
+	case "width", "height", "duration":
+		m := it.loadMeta()
+		x := float64(m.width)
+		switch c.field {
+		case "height":
+			x = float64(m.height)
+		case "duration":
+			x = m.duration
+		}
+		if x <= 0 {
+			return false // unknown
+		}
+		return ruleNumMatch(c.op, x, c.num)
+	case "added", "taken":
+		day := c.day
+		switch c.num {
+		case 1:
+			day = startOfDay(now)
+		case 2:
+			day = startOfDay(now).AddDate(0, 0, -1)
+		}
+		var added time.Time
+		if c.field == "taken" {
+			added = it.loadMeta().taken
+			if added.IsZero() {
+				return c.op == "isNot" // no date taken
+			}
+			added = added.Local()
+		} else {
+			added = it.added()
+		}
+		next := day.AddDate(0, 0, 1)
+		switch c.op {
+		case "is":
+			return !added.Before(day) && added.Before(next)
+		case "isNot":
+			return added.Before(day) || !added.Before(next)
+		case "gt":
+			return !added.Before(next)
+		case "lt":
+			return added.Before(day)
+		}
+	}
+	return false
+}
+
+type compiledRule struct {
+	Rule
+	conds []ruleCond
+	// hiddenOK/tempOK: a condition names hidden items / temp extensions
+	hiddenOK bool
+	tempOK   map[string]bool
+}
+
+var ruleTempExts = []string{"download", "crdownload", "part", "tmp"}
+
+func compileRule(r Rule) (*compiledRule, error) {
+	cr := &compiledRule{Rule: r, tempOK: map[string]bool{}}
+	for _, c := range r.Conditions {
+		rc, err := compileCondition(c)
+		if err != nil {
+			return nil, err
+		}
+		cr.conds = append(cr.conds, rc)
+		v := strings.ToLower(ruleValueString(c.Value))
+		if c.Field == "name" && strings.HasPrefix(strings.TrimSpace(v), ".") {
+			cr.hiddenOK = true
+		}
+		if c.Field == "name" || c.Field == "ext" {
+			for _, t := range ruleTempExts {
+				if strings.Contains(v, t) {
+					cr.tempOK[t] = true
+				}
+			}
+		}
+	}
+	return cr, nil
+}
+
+// skipName reports items the engine ignores unless a condition names them:
+// hidden items, downloads in progress and temp files.
+func (cr *compiledRule) skipName(name string) bool {
+	if strings.HasPrefix(name, ".strom-") {
+		return true
+	}
+	if strings.HasPrefix(name, ".") && !cr.hiddenOK {
+		return true
+	}
+	ext := extOf(name)
+	for _, t := range ruleTempExts {
+		if ext == t && !cr.tempOK[t] {
+			return true
+		}
+	}
+	return false
+}
+
+func (cr *compiledRule) matches(it *ruleItem, now time.Time) bool {
+	if len(cr.conds) == 0 {
+		return false
+	}
+	any := cr.Match == "any"
+	for i := range cr.conds {
+		ok := cr.conds[i].eval(it, now)
+		if any && ok {
+			return true
+		}
+		if !any && !ok {
+			return false
+		}
+	}
+	return !any
+}
+
+// ---------------------------------------------------------------- tokens
+
+// expandRuleTokens replaces {YYYY} {MM} {DD} (date added, fallback mtime)
+// {T} {TY} {TM} {TD} (date taken from the stdlib EXIF reader, fallback
+// mtime), {ext} and {name} for the item at p.
+func expandRuleTokens(s, p string, fi os.FileInfo) string {
+	return expandRuleTokensMeta(s, p, fi, nil)
+}
+
+// ruleNeedsTaken reports whether s uses a date-taken token.
+func ruleNeedsTaken(s string) bool {
+	return strings.Contains(s, "{T}") || strings.Contains(s, "{TY}") || strings.Contains(s, "{TM}") || strings.Contains(s, "{TD}")
+}
+
+// expandRuleTokensMeta is expandRuleTokens with a metadata lookup (nil =
+// stdlib reader).
+func expandRuleTokensMeta(s, p string, fi os.FileInfo, metaFn func(string) metaData) string {
+	if !strings.Contains(s, "{") {
+		return s
+	}
+	if ruleNeedsTaken(s) {
+		var t time.Time
+		if metaFn != nil {
+			t = metaFn(p).taken
+		} else {
+			t = readLocalMeta(p).taken
+		}
+		if t.IsZero() && fi != nil {
+			t = fi.ModTime()
+		}
+		if t.IsZero() {
+			t = time.Now()
+		}
+		t = t.Local()
+		s = strings.NewReplacer(
+			"{T}", strconv.Itoa(t.Year())+"-"+pad2(int(t.Month()))+"-"+pad2(t.Day()),
+			"{TY}", strconv.Itoa(t.Year()),
+			"{TM}", pad2(int(t.Month())),
+			"{TD}", pad2(t.Day()),
+		).Replace(s)
+	}
+	var d time.Time
+	if fi != nil {
+		d = ruleDateAdded(fi)
+	}
+	if d.IsZero() || d.Unix() <= 0 {
+		if fi != nil {
+			d = fi.ModTime()
+		} else {
+			d = time.Now()
+		}
+	}
+	d = d.Local()
+	isDir := fi != nil && fi.IsDir() && !isPackageName(filepath.Base(p))
+	base, ext := maskSplitName(filepath.Base(p), isDir)
+	if base == "." || base == ".." {
+		base = "_"
+	}
+	return strings.NewReplacer(
+		"{YYYY}", strconv.Itoa(d.Year()),
+		"{MM}", pad2(int(d.Month())),
+		"{DD}", pad2(d.Day()),
+		"{ext}", strings.ToLower(ext),
+		"{name}", base,
+	).Replace(s)
+}
+
+// ---------------------------------------------------------------- undo
+
+type ruleUndoStep struct {
+	kind       string // move | created | trash | tags | mkdir
+	from, to   string // move: from → to; trash: orig → trash location
+	sig        treeSig
+	restorable bool
+	tags       []finder.Tag
+}
+
+func (a *API) undoRuleStep(s ruleUndoStep) error {
+	switch s.kind {
+	case "move":
+		if !pathExists(s.to) {
+			return errGone(s.to)
+		}
+		if fi, err := os.Lstat(s.from); err == nil {
+			ti, _ := os.Lstat(s.to)
+			if ti == nil || !os.SameFile(fi, ti) {
+				return errOccupied(s.from)
+			}
+		}
+		if !isDirPath(filepath.Dir(s.from)) {
+			return conflict("The original folder “%s” no longer exists", filepath.Dir(s.from))
+		}
+		if err := platform.MovePath(s.to, s.from); err != nil {
+			return errors.New(errMessage(err))
+		}
+		a.NotifyChanged(filepath.Dir(s.from), filepath.Dir(s.to))
+	case "created":
+		if err := checkUnchanged(s.to, s.sig); err != nil {
+			return err
+		}
+		if _, _, err := a.trashItem(s.to); err != nil {
+			return errors.New(errMessage(err))
+		}
+		a.NotifyChanged(filepath.Dir(s.to))
+	case "trash":
+		if !s.restorable {
+			return nil // Finder owns Put Back for it
+		}
+		if !pathExists(s.to) {
+			return conflict("“%s” is no longer in the Trash", filepath.Base(s.from))
+		}
+		if pathExists(s.from) {
+			return errOccupied(s.from)
+		}
+		if err := platform.RestoreFromTrash(s.to, s.from); err != nil {
+			return errors.New(errMessage(err))
+		}
+		a.NotifyChanged(filepath.Dir(s.from))
+	case "tags":
+		if err := finder.WriteTags(s.from, s.tags); err != nil {
+			return errors.New(tagErr(err))
+		}
+		a.NotifyChanged(filepath.Dir(s.from))
+	case "mkdir":
+		if os.Remove(s.to) == nil { // only if empty
+			a.NotifyChanged(filepath.Dir(s.to))
+		}
+	}
+	return nil
+}
+
+// recordRuleUndo registers one undo entry for a rule run.
+func (a *API) recordRuleUndo(label string, steps []ruleUndoStep) {
+	if len(steps) == 0 {
+		return
+	}
+	steps = append([]ruleUndoStep(nil), steps...)
+	var paths []string
+	for _, s := range steps {
+		p := s.to
+		if s.kind == "move" || s.kind == "tags" || s.kind == "trash" {
+			p = s.from
+		}
+		if s.kind != "mkdir" && p != "" && len(paths) < undoMaxPaths {
+			paths = append(paths, p)
+		}
+	}
+	a.RecordUndoEx(label, UndoSourceRule, paths, func() error {
+		for i := len(steps) - 1; i >= 0; i-- {
+			if err := a.undoRuleStep(steps[i]); err != nil {
+				a.recordRuleUndo(label, steps[:i+1]) // QA2-13: the rest stays undoable
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ---------------------------------------------------------------- actions
+
+// RuleResult is one applied (or failed) action step.
+type RuleResult struct {
+	Path   string `json:"path"`
+	Action string `json:"action"`
+	Target string `json:"target,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// ruleExec carries the state of one rule run.
+type ruleExec struct {
+	a        *API
+	e        *rulesEngine
+	ctx      context.Context
+	rule     *compiledRule
+	steps    []ruleUndoStep
+	dirs     []string
+	produced []string // items created or moved by the run (loop guard)
+	planned  map[string]bool
+	dry      bool
+}
+
+// mkdirAll creates dir (recording the folders it created for undo).
+func (x *ruleExec) mkdirAll(dir string) error {
+	if isDirPath(dir) {
+		return nil
+	}
+	var missing []string
+	for d := dir; d != "/" && d != "." && !pathExists(d); d = filepath.Dir(d) {
+		missing = append(missing, d)
+	}
+	if x.dry {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	// parents first, so undo (reverse order) removes children first
+	for i := len(missing) - 1; i >= 0; i-- {
+		x.steps = append(x.steps, ruleUndoStep{kind: "mkdir", to: missing[i]})
+		x.dirs = append(x.dirs, filepath.Dir(missing[i]))
+	}
+	return nil
+}
+
+func (x *ruleExec) dest(to, cur string, fi os.FileInfo) (string, error) {
+	p, err := x.a.cleanPath(expandRuleTokensMeta(to, cur, fi, x.a.metaOne))
+	if err != nil {
+		return "", err
+	}
+	if err := guardWritable(p); err != nil {
+		return "", err
+	}
+	return p, nil
+}
+
+// freeTarget resolves the target path dir/name with the conflict policy.
+// skip=true: leave the item alone. replaceOld: existing item to trash.
+func (x *ruleExec) freeTarget(src, dir, name, policy string, isDir bool) (target string, skip bool, replaceOld string, err error) {
+	target = filepath.Join(dir, name)
+	taken := x.planned[target]
+	ti, lerr := os.Lstat(target)
+	if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
+		return "", false, "", lerr
+	}
+	if lerr == nil {
+		if si, err := os.Lstat(src); err == nil && os.SameFile(si, ti) {
+			if target == src {
+				return target, false, "", nil // already there
+			}
+			lerr = fs.ErrNotExist // case-only rename of itself
+		} else {
+			taken = true
+		}
+	}
+	if !taken {
+		return target, false, "", nil
+	}
+	switch policy {
+	case policySkip:
+		return target, true, "", nil
+	case policyReplace:
+		if lerr == nil {
+			if ti.IsDir() != isDir {
+				return "", false, "", badRequest("A folder and a file can't replace each other")
+			}
+			if ti.IsDir() {
+				return "", false, "", badRequest("An existing folder isn't replaced by folder rules: %s", target)
+			}
+			return target, false, target, nil
+		}
+		return target, false, "", nil
+	}
+	t := platform.UniquePath(dir, name, isDir)
+	for n := 2; x.planned[t] && n < 10000; n++ {
+		t = filepath.Join(dir, numberedName(name, n, isDir))
+	}
+	return t, false, "", nil
+}
+
+// replaceOld puts cur at target over the existing old item without
+// destroying old before the new content is complete (A-02), and records the
+// Trash step for undo.
+func (x *ruleExec) replaceOld(cur, target, old string, move bool) error {
+	rr, err := x.a.replaceInto(cur, target, move, nil)
+	if err != nil {
+		return err
+	}
+	x.steps = append(x.steps, ruleUndoStep{kind: "trash", from: old, to: rr.trash.Target, restorable: rr.trash.Restorable && rr.trash.Target != ""})
+	x.dirs = append(x.dirs, filepath.Dir(old))
+	return nil
+}
+
+// renameKeepingOthers renames cur to target; an existing, different item
+// at target is never overwritten (a case-only rename of the same file is
+// fine).
+func renameKeepingOthers(cur, target string) error {
+	if ti, err := os.Lstat(target); err == nil {
+		if ci, cerr := os.Lstat(cur); cerr != nil || !os.SameFile(ci, ti) {
+			return conflict("An item named “%s” already exists", filepath.Base(target))
+		}
+		return os.Rename(cur, target)
+	}
+	return platform.RenameNoReplace(cur, target)
+}
+
+// apply runs the rule's actions on p. It returns the results and whether
+// anything changed.
+func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
+	var out []RuleResult
+	cur := p
+	changed := false
+	var dryFi os.FileInfo // dry runs: the item's info at its planned path
+	for _, ac := range x.rule.Actions {
+		if x.ctx.Err() != nil {
+			out = append(out, RuleResult{Path: cur, Action: ac.Type, Error: "Cancelled"})
+			break
+		}
+		fi, err := os.Lstat(cur)
+		if x.dry && dryFi != nil {
+			fi, err = dryFi, nil
+		}
+		if err != nil {
+			out = append(out, RuleResult{Path: cur, Action: ac.Type, Error: errMessage(err)})
+			break
+		}
+		if x.dry {
+			dryFi = fi
+		}
+		res := RuleResult{Path: cur, Action: ac.Type}
+		next, did, stop, err := x.step(ac, cur, fi, &res)
+		if err != nil {
+			res.Error = errMessage(err)
+			out = append(out, res)
+			break
+		}
+		if did || x.dry || res.Error != "" {
+			out = append(out, res)
+		}
+		changed = changed || did
+		cur = next
+		if stop {
+			break
+		}
+	}
+	return out, changed
+}
+
+// step performs (or, dry, plans) one action. next is the item's path
+// afterwards; stop ends the chain for this item.
+func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResult) (next string, did, stop bool, err error) {
+	isDir := fi.IsDir()
+	switch ac.Type {
+	case "move", "copy":
+		dir, err := x.dest(ac.To, cur, fi)
+		if err != nil {
+			return cur, false, true, err
+		}
+		if isDir && intoItself(cur, dir) {
+			return cur, false, true, badRequest("A folder can't be placed into itself: %s", filepath.Base(cur))
+		}
+		if ac.Type == "move" && sameDir(filepath.Dir(cur), dir) {
+			res.Target = cur
+			return cur, false, false, nil // already there
+		}
+		if err := x.mkdirAll(dir); err != nil {
+			return cur, false, true, err
+		}
+		target, skip, old, err := x.freeTarget(cur, dir, filepath.Base(cur), ac.Conflict, isDir)
+		if err != nil {
+			return cur, false, true, err
+		}
+		res.Target = target
+		if skip {
+			res.Error = "Skipped: an item with this name already exists"
+			return cur, false, true, nil
+		}
+		if x.dry {
+			x.planned[target] = true
+			if ac.Type == "move" {
+				return target, false, false, nil
+			}
+			return cur, false, false, nil
+		}
+		replaced := false
+		if old != "" {
+			if err := x.replaceOld(cur, target, old, ac.Type == "move"); err != nil {
+				return cur, false, true, err
+			}
+			replaced = true
+		}
+		if ac.Type == "move" {
+			if !replaced {
+				if _, err := platform.MovePathReport(cur, target); err != nil {
+					var pe *platform.PartialMoveError
+					if !errors.As(err, &pe) {
+						return cur, false, true, err
+					}
+				}
+			}
+			x.steps = append(x.steps, ruleUndoStep{kind: "move", from: cur, to: target})
+			x.dirs = append(x.dirs, filepath.Dir(cur), dir)
+			x.produced = append(x.produced, target)
+			return target, true, false, nil
+		}
+		if !replaced {
+			if _, err := platform.CopyTreeCtl(cur, target, nil); err != nil {
+				platform.CleanupFailedCopy(target, err)
+				return cur, false, true, err
+			}
+		}
+		x.created(target)
+		x.dirs = append(x.dirs, dir)
+		return cur, true, false, nil
+
+	case "rename":
+		mask := expandRuleTokensMeta(ac.Mask, cur, fi, x.a.metaOne)
+		me := maskEntry{Path: cur, Name: filepath.Base(cur), IsDir: isDir && !isPackageName(filepath.Base(cur)), Mtime: fi.ModTime()}
+		if maskNeedsMeta(&MaskOptions{Mask: &mask}) {
+			m := x.a.metaOne(cur)
+			me.Meta = &m
+		}
+		name, err := maskRenameEntry(me, &MaskOptions{Mask: &mask})
+		if err != nil {
+			return cur, false, true, err
+		}
+		dir := filepath.Dir(cur)
+		if name == filepath.Base(cur) {
+			res.Target = cur
+			return cur, false, false, nil
+		}
+		target, skip, old, err := x.freeTarget(cur, dir, name, ac.Conflict, isDir)
+		if err != nil {
+			return cur, false, true, err
+		}
+		res.Target = target
+		if skip {
+			res.Error = "Skipped: an item with this name already exists"
+			return cur, false, true, nil
+		}
+		if x.dry {
+			x.planned[target] = true
+			return target, false, false, nil
+		}
+		if old != "" {
+			if err := x.replaceOld(cur, target, old, true); err != nil {
+				return cur, false, true, err
+			}
+		} else if err := renameKeepingOthers(cur, target); err != nil {
+			return cur, false, true, err
+		}
+		x.steps = append(x.steps, ruleUndoStep{kind: "move", from: cur, to: target})
+		x.dirs = append(x.dirs, dir)
+		x.produced = append(x.produced, target)
+		return target, true, false, nil
+
+	case "tag", "untag":
+		res.Target = strings.Join(ac.Tags, ", ")
+		if x.dry {
+			return cur, false, false, nil
+		}
+		x.a.finderState() // test-mode attribute naming
+		old, err := finder.ReadTags(cur)
+		if err != nil {
+			return cur, false, true, errors.New(tagErr(err))
+		}
+		var add []finder.Tag
+		var rm []string
+		if ac.Type == "tag" {
+			for _, n := range ac.Tags {
+				add = append(add, x.a.ruleTag(n))
+			}
+		} else {
+			rm = ac.Tags
+		}
+		if !tagsWouldChange(old, add, rm) {
+			return cur, false, false, nil
+		}
+		if _, err := finder.ChangeTags(cur, add, rm); err != nil {
+			return cur, false, true, errors.New(tagErr(err))
+		}
+		x.steps = append(x.steps, ruleUndoStep{kind: "tags", from: cur, tags: old})
+		x.dirs = append(x.dirs, filepath.Dir(cur))
+		return cur, true, false, nil
+
+	case "trash":
+		res.Target = "Trash"
+		if x.dry {
+			return cur, false, true, nil
+		}
+		tr, warn, err := x.a.trashItem(cur)
+		if err != nil {
+			return cur, false, true, err
+		}
+		if tr.Target != "" {
+			res.Target = tr.Target
+		}
+		if warn != "" {
+			res.Error = warn
+		}
+		x.steps = append(x.steps, ruleUndoStep{kind: "trash", from: cur, to: tr.Target, restorable: tr.Restorable && tr.Target != ""})
+		x.dirs = append(x.dirs, filepath.Dir(cur))
+		return cur, true, true, nil
+
+	case "extract":
+		if isDir || supportedArchive(cur) == "" {
+			return cur, false, true, badRequest("Not an archive Strom can extract: %s", filepath.Base(cur))
+		}
+		dir := filepath.Dir(cur)
+		if ac.To != "" {
+			if dir, err = x.dest(ac.To, cur, fi); err != nil {
+				return cur, false, true, err
+			}
+		}
+		if err := x.mkdirAll(dir); err != nil {
+			return cur, false, true, err
+		}
+		if x.dry {
+			t, _, _, _ := x.freeTarget(cur, dir, archiveBaseName(cur), policyKeepBoth, true)
+			x.planned[t] = true
+			res.Target = t
+			return cur, false, false, nil
+		}
+		target, err := x.a.ruleExtract(cur, dir)
+		if err != nil {
+			return cur, false, true, err
+		}
+		res.Target = target
+		x.created(target)
+		x.dirs = append(x.dirs, dir)
+		return cur, true, false, nil
+
+	case "compress":
+		dir := filepath.Dir(cur)
+		if ac.To != "" {
+			if dir, err = x.dest(ac.To, cur, fi); err != nil {
+				return cur, false, true, err
+			}
+		}
+		if err := x.mkdirAll(dir); err != nil {
+			return cur, false, true, err
+		}
+		name := filepath.Base(cur) + ".zip"
+		if x.dry {
+			t, _, _, _ := x.freeTarget(cur, dir, name, policyKeepBoth, false)
+			x.planned[t] = true
+			res.Target = t
+			return cur, false, false, nil
+		}
+		created, err := createUnique(dir, name, false)
+		if err != nil {
+			return cur, false, true, err
+		}
+		if err := writeZip(created, []string{cur}, filepath.Dir(cur)); err != nil {
+			os.Remove(created)
+			return cur, false, true, err
+		}
+		res.Target = created
+		x.created(created)
+		x.dirs = append(x.dirs, dir)
+		return cur, true, false, nil
+
+	case "propose-place":
+		return x.proposePlace(ac, cur, fi, res)
+
+	case "shortcut", "script":
+		label := ac.Shortcut
+		if ac.Type == "script" {
+			label = strings.TrimPrefix(ac.Script, "script:")
+		}
+		res.Target = label
+		if x.dry {
+			return cur, false, false, nil
+		}
+		var r actRun
+		if ac.Type == "shortcut" {
+			r = x.e.shortcut(x.ctx, ac.Shortcut, []string{cur}, filepath.Dir(cur))
+		} else {
+			act, ok := x.a.findAction(ac.Script)
+			switch {
+			case !ok:
+				return cur, false, true, badRequest("The script %s was not found in the actions folder", label)
+			case act.Blocked != "":
+				return cur, false, true, badRequest("The script %s was not run: %s", label, act.Blocked)
+			case act.file == "":
+				return cur, false, true, badRequest("Not a script: %s", label)
+			}
+			argv, err := actInterpreter(act.file)
+			if err != nil {
+				return cur, false, true, err
+			}
+			r = actExec(x.ctx, append(argv, cur), filepath.Dir(cur), []string{cur})
+		}
+		x.dirs = append(x.dirs, filepath.Dir(cur))
+		if fi.IsDir() {
+			x.dirs = append(x.dirs, cur)
+		}
+		if !r.OK {
+			msg := strings.TrimSpace(r.Stderr)
+			if msg == "" {
+				msg = fmt.Sprintf("exit code %d", r.Code)
+			}
+			return cur, false, true, errors.New(msg)
+		}
+		if !pathExists(cur) { // the shortcut/script moved or deleted it
+			return cur, true, true, nil
+		}
+		return cur, true, false, nil
+	}
+	return cur, false, true, badRequest("Unknown action %s", ac.Type)
+}
+
+func (x *ruleExec) created(p string) {
+	if s, err := signature(p); err == nil {
+		x.steps = append(x.steps, ruleUndoStep{kind: "created", to: p, sig: s})
+	}
+	x.produced = append(x.produced, p)
+}
+
+// tagsWouldChange reports whether ChangeTags(add, rm) would modify cur.
+func tagsWouldChange(cur []finder.Tag, add []finder.Tag, rm []string) bool {
+	for _, n := range rm {
+		for _, t := range cur {
+			if strings.EqualFold(t.Name, strings.TrimSpace(n)) {
+				return true
+			}
+		}
+	}
+	for _, a := range add {
+		found := false
+		for _, t := range cur {
+			if strings.EqualFold(t.Name, a.Name) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	return false
+}
+
+// ruleTag resolves a tag name to a Tag with Finder's colour for the
+// standard colour tags and the user's known tags.
+func (a *API) ruleTag(name string) finder.Tag {
+	for _, t := range finder.KnownTags(a.opts.Home) {
+		if strings.EqualFold(t.Name, name) {
+			return finder.Tag{Name: name, Color: t.Color}
+		}
+	}
+	for _, t := range finder.DefaultTags {
+		if strings.EqualFold(t.Name, name) {
+			return finder.Tag{Name: name, Color: t.Color}
+		}
+	}
+	return finder.Tag{Name: name, Color: "none"}
+}
+
+// ruleExtract extracts arch into a new folder in dest (like /api/extract
+// mode "folder") and returns that folder.
+func (a *API) ruleExtract(arch, dest string) (string, error) {
+	format := supportedArchive(arch)
+	if format == "" {
+		return "", errUnsupportedArchive(filepath.Base(arch))
+	}
+	ix, err := a.archives().acquire(archRef{Archive: arch, Format: format})
+	if err != nil {
+		return "", err
+	}
+	defer ix.release()
+	target, err := createUnique(dest, archiveBaseName(arch), true)
+	if err != nil {
+		return "", err
+	}
+	if _, _, err := ix.extractNodeCtl(ix.root, target, nil); err != nil {
+		os.RemoveAll(target)
+		return "", errArchive(err)
+	}
+	return target, nil
+}
+
+// proposePlace asks Strom Mind where the item belongs and adds a "place"
+// proposal to the inbox (§19.11 iPhone Inbox). With autoFile and a
+// confidence ≥ minConfidence the proposal is accepted right away through
+// the normal accept path (regular move with its own undo entry). Dry runs
+// report the suggested folder without adding anything. No suggestion is
+// not an error: the chain continues.
+func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *RuleResult) (string, bool, bool, error) {
+	if fi.IsDir() {
+		return cur, false, true, badRequest("Only files can be placed: %s", filepath.Base(cur))
+	}
+	m := x.a.Mind()
+	if m == nil {
+		return cur, false, true, badRequest("Strom Mind is not available")
+	}
+	minConf := ac.MinConfidence
+	if minConf == 0 {
+		minConf = 0.9
+	}
+	if x.dry {
+		p, ok, err := m.PlaceCandidate(cur)
+		if err != nil {
+			return cur, false, true, err
+		}
+		if !ok {
+			res.Target = "No suggestion"
+			return cur, false, false, nil
+		}
+		res.Target = p.Dest
+		if ac.AutoFile && p.Confidence >= minConf {
+			// the item would be moved: later steps see it there
+			return filepath.Join(p.Dest, filepath.Base(cur)), false, false, nil
+		}
+		return cur, false, false, nil
+	}
+	p, ok, err := m.ProposePlace(cur)
+	if err != nil {
+		return cur, false, true, err
+	}
+	if !ok {
+		res.Target = "No suggestion"
+		return cur, false, false, nil
+	}
+	res.Target = "Proposal " + p.ID + ": " + p.Dest
+	if !ac.AutoFile || p.Confidence < minConf {
+		return cur, false, false, nil
+	}
+	ar, err := m.Accept(p.ID)
+	if err != nil {
+		return cur, false, true, err
+	}
+	next := cur
+	if len(ar.Paths) == 1 {
+		next = ar.Paths[0]
+	}
+	res.Target = next
+	x.dirs = append(x.dirs, filepath.Dir(cur), filepath.Dir(next))
+	return next, true, false, nil
+}
