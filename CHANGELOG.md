@@ -3,7 +3,7 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Unreleased
+## 1.2.0 — Date sorting, dark mode, native look, updates, quieter in the background
 
 * **Sort by date, with folders mixed in.** The toolbar's Sort menu has
   **Keep Folders on Top** (on by default, as before; the same setting as
@@ -12,6 +12,25 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   is a folder or a file. Choosing Date modified starts with **Newest First**;
   the menu says Newest First / Oldest First instead of Ascending / Descending
   for dates. Items changed at the same moment are ordered by name.
+* **Dark mode.** Settings › General › **Appearance**: System (follows the
+  Mac, the default), Light or Dark. It applies at once to the whole window,
+  its menus, Settings, the tools, Strom Mind, Chat, Tree and Net, and to the
+  title bar and Quick Look. It replaces 1.1.4's hidden `defaults write …
+  Appearance` key, whose value is taken over once.
+* **A native Mac look.** Settings › General › **Look**: **Mac** (the default)
+  looks like a Mac app of macOS 26, with a glass sidebar, the toolbar in the
+  title bar and system symbols; **Classic** is Strom's window as before, with
+  tabs on top and a labelled command bar. The switch applies live, and
+  Appearance works in both looks.
+* **Updates inside the app.** Strom from the GitHub releases can update
+  itself: **Strom › Check for Updates…**, or once a day in the background if
+  you allow it when Strom asks on its second start (nothing is checked before
+  you answer). Updates must be signed with Strom's own key. Details: PRIVACY.md
+  › Updates.
+* **Smoother Settings.** The Settings window opens and closes with a
+  spring animation, and its height follows the pane you switch to instead
+  of jumping. Each pane opens at its remembered size. All of it is off
+  with Reduce Motion.
 * **Strom does much less while you're not using it.**
   * Strom Mind's duplicate check (every 15 minutes) no longer reads up to
     3,000 files (2 GB) again each time: it remembers each file's checksum
