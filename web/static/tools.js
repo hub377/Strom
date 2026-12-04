@@ -329,14 +329,31 @@
     return ctx;
   }
 
+  function reducedMotion() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+  }
+  // Critically damped spring (Apple: damping 1.0, response ~0.4 s) as a CSS curve: fast start, no overshoot.
+  const SPRING = 'cubic-bezier(.22, 1, .36, 1)';
+
   function closeModal(silent) {
     if (!active) return false;
     const ctx = active;
     active = null;
     try { if (ctx.onClose) ctx.onClose(); } catch (err) { console.warn(err); }
-    ctx.backdrop.remove();
     const root = modalRoot();
-    if (root && !root.querySelector('.tl-backdrop')) root.classList.remove('open');
+    const done = () => {
+      ctx.backdrop.remove();
+      if (root && !root.querySelector('.tl-backdrop:not(.closing)')) root.classList.remove('open');
+    };
+    // Exit along the entry path (fade + slight scale), unless another modal replaces this one
+    // right away (silent) or the user asked for less motion. Input is never blocked: the closing
+    // layer ignores the pointer and a new modal can open on top of it at once.
+    if (silent || reducedMotion()) done();
+    else {
+      ctx.backdrop.classList.add('closing');
+      ctx.backdrop.addEventListener('animationend', (e) => { if (e.target === ctx.backdrop) done(); }, { once: false });
+      setTimeout(done, 260);   // fallback if animationend never fires (hidden window)
+    }
     if (!silent && ctx.prevFocus && document.contains(ctx.prevFocus)) {
       try { ctx.prevFocus.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
     }
@@ -2087,6 +2104,7 @@
     { id: 'intelligence', label: 'Intelligence', icon: 'mind' }   // §19.8, built by mind.js
   ];
   const SET_PANE_KEY = 'strom.settings.pane';
+  const SET_H_KEY = 'strom.settings.height.';
   // Keys as stored by the backend (/api/settings, internal/fsapi/settings.go).
   const SET_DEFAULTS = {
     newWindow: 'finder', newWindowPath: '', view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false,
@@ -2488,25 +2506,54 @@
       }
       ctx.body.setAttribute('aria-labelledby', 'set-tab-' + id);
       ctx.body.dataset.pane = id;
+      const changedPane = ctx.el.dataset.pane !== id;
       ctx.el.dataset.pane = id;
       const form = h('div', { class: 'set-form' });
       for (const el of BUILDERS[id]().flat()) if (el) form.appendChild(el);
       ctx.body.textContent = '';
       ctx.body.appendChild(form);
+      if (resizeObs) { resizeObs.disconnect(); resizeObs.observe(form); }
+      if (changedPane && remember && !reducedMotion() && typeof form.animate === 'function') {
+        form.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: SPRING });
+      }
     }
 
+    // Morph the window height whenever its content changes size (pane switch, settings
+    // loaded, a pane filling in its own data later) instead of jumping, like macOS Settings.
+    // The observer runs after layout and before paint, so the new size never flashes. A new
+    // morph starts from the live (animated) height, so fast tab switching never snaps.
+    let heightAnim = null;
+    let lastH = 0;
+    function morphHeight() {
+      const el = ctx.el;
+      if (!el.isConnected) return;
+      const from = heightAnim ? el.getBoundingClientRect().height : lastH;
+      if (heightAnim) { heightAnim.cancel(); heightAnim = null; }
+      const to = el.getBoundingClientRect().height;
+      lastH = to;
+      // remember each pane's real height, so the window opens at its final size next time
+      if (!ctx.body.classList.contains('loading') && to > 0) lsSet(SET_H_KEY + pane, Math.round(to));
+      if (!from || Math.abs(to - from) < 2 || reducedMotion() || typeof el.animate !== 'function') return;
+      heightAnim = el.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 340, easing: SPRING });
+      heightAnim.onfinish = () => { heightAnim = null; };
+    }
+    const resizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver(morphHeight) : null;
+
     // build immediately with defaults so the window appears at once, then fill in
-    show(pane, false);
     ctx.body.classList.add('loading');
+    show(pane, false);
+    const hint = Number(lsGet(SET_H_KEY + pane, 0)) || 0;
+    if (hint > 0) ctx.el.style.minHeight = Math.min(hint, window.innerHeight - 48) + 'px';
     Promise.all([readSettings(), readSystem(), readFinder()]).then(([st, sy, fi]) => {
       if (active !== ctx) return;
+      ctx.el.style.minHeight = '';
       loaded = st || {};
       sys = sy || {};
       finder = fi || {};
       state = Object.assign({}, SET_DEFAULTS, loaded);
       const focusedId = document.activeElement && ctx.el.contains(document.activeElement) ? document.activeElement.id : '';
-      show(pane, false);
       ctx.body.classList.remove('loading');
+      show(pane, false);
       const f = focusedId && document.getElementById(focusedId);
       if (f) f.focus({ preventScroll: true }); else if (!ctx.el.contains(document.activeElement)) ctx.el.focus({ preventScroll: true });
     });
