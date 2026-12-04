@@ -89,6 +89,10 @@ var DefaultIgnores = []string{"node_modules", ".git", "build", "dist", "target",
 type Mind struct {
 	opts Options
 	dir  string
+	// dupMu guards dupCache: duplicateSets' hashes by path, reused while a
+	// file's identity, size and mtime are unchanged (m_verify.go).
+	dupMu    sync.Mutex
+	dupCache map[string]dupHash
 	// legacyDropped: loadSettings dropped folders an earlier version watched by
 	// default (Options.PickedOnly); Start forgets what was read from them.
 	legacyDropped bool
@@ -170,6 +174,12 @@ type Change struct {
 func New(opts Options) (*Mind, error) {
 	if opts.Dir == "" {
 		return nil, errors.New("mind: Dir is required")
+	}
+	// paths are compared by prefix: "a//b" or a trailing "/" (a $TMPDIR as
+	// macOS sets it) would never match the cleaned paths they are compared to
+	opts.Dir = filepath.Clean(opts.Dir)
+	if opts.Home != "" {
+		opts.Home = filepath.Clean(opts.Home)
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
