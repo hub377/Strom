@@ -31,11 +31,17 @@
   display: flex; align-items: center; justify-content: center;
   padding: 24px;
   background: var(--tl-backdrop);
-  animation: tl-fade .12s ease-out;
+  animation: tl-fade .22s ease-out;
 }
+/* exit along the entry path; the closing layer never blocks input */
+#modal-root .tl-backdrop.closing { pointer-events: none; animation: tl-fade-out .2s ease-in forwards; }
+#modal-root .tl-backdrop.closing .modal { animation: tl-pop-out .18s cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes tl-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tl-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.97); } }
 #modal-root .tl-backdrop.top { align-items: flex-start; padding-top: 12vh; background: rgba(0, 0, 0, .14); }
 @keyframes tl-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes tl-pop { from { opacity: 0; transform: scale(.97) translateY(6px); } to { opacity: 1; transform: none; } }
+/* critically damped spring (no overshoot), ~0.4 s response */
+@keyframes tl-pop { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
 
 #modal-root .modal {
   position: relative;
@@ -47,7 +53,7 @@
   box-shadow: var(--tl-shadow);
   overflow: hidden;
   outline: none;
-  animation: tl-pop .16s cubic-bezier(.1, .9, .2, 1);
+  animation: tl-pop .34s cubic-bezier(.22, 1, .36, 1);
   -webkit-user-select: none; user-select: none;
 }
 #modal-root .modal.tl-sm { width: 420px; }
@@ -383,7 +389,10 @@
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   min-width: 76px; padding: 5px 8px 4px; border: 0; border-radius: 6px;
   background: transparent; color: var(--text-2, var(--muted)); font-size: 11px;
+  transition: background-color .18s ease-out, color .18s ease-out, transform .1s ease-out;
 }
+#modal-root .set-tab:active { transform: scale(.97); }
+#modal-root .set-tab-icon .tl-i { transition: color .18s ease-out; }
 #modal-root .set-tab:hover { background: var(--hover); }
 #modal-root .set-tab.active { background: var(--active); color: var(--text); }
 #modal-root .set-tab.active .set-tab-icon { color: var(--accent); }
@@ -391,6 +400,7 @@
 #modal-root .set-tab-icon .tl-i { width: 24px; height: 24px; stroke-width: 1.1; }
 #modal-root .set-tab-label { white-space: nowrap; }
 #modal-root .modal-body.set-body { padding: 18px 28px 22px; overflow: auto; background: var(--chrome); gap: 0; }
+#modal-root .set-form { transition: opacity .2s ease-out; }
 #modal-root .set-body.loading .set-form { opacity: .6; }
 #modal-root .set-form { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 #modal-root .set-row { display: grid; grid-template-columns: 190px minmax(0, 1fr); column-gap: 10px; align-items: baseline; }
@@ -529,7 +539,9 @@
   #modal-root .set-tab.active { box-shadow: inset 0 0 0 1px var(--text-2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  #modal-root .tl-backdrop, #modal-root .modal { animation: none; }
+  #modal-root .tl-backdrop, #modal-root .modal, #modal-root .tl-backdrop.closing, #modal-root .tl-backdrop.closing .modal { animation: none; }
+  #modal-root .set-tab, #modal-root .set-form { transition: none; }
+  #modal-root .set-tab:active { transform: none; }
   #modal-root .tl-toast, #modal-root .set-saved { transition: none; }
   #modal-root .tl-spin { animation-duration: 2.4s; }
 }
