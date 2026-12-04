@@ -168,7 +168,7 @@
     function layout() {
       const nav = doc.getElementById('nav');
       const tree = doc.getElementById('strom-tree');
-      const blocked = !!(doc.querySelector('#modal-root .tl-backdrop, #confirm.show, .menu:not([hidden])'));
+      const blocked = !!(doc.querySelector('#modal-root .tl-backdrop:not(.closing), #confirm.show, .menu:not([hidden])'));
       const bars = [], controls = [];
       if (tree) {
         bars.push({ x: 0, y: 0, w: root.innerWidth, h: 52 });
