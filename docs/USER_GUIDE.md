@@ -458,8 +458,8 @@ data](#14-permissions-and-data).
 
 **Known limitations**
 
-- Another program running on this Mac can read the engine's access token from its start page and then use
-  Strom's access to your files. A web page cannot. A fix is planned (see [PLAN.md](PLAN.md), credentials).
+- If you start the engine yourself in a terminal, the link it prints (`STROM_URL=…?k=`) opens the window for as
+  long as the engine runs. Anyone who can read that terminal can use it, so don't share the output.
 - A build made with the Command Line Tools (including Homebrew) runs the app window on Apple silicon only; the
   engine inside is universal. An Intel build needs full Xcode.
 - Shortcuts actions (App Intents) need a build with full Xcode.
