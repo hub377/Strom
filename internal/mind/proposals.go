@@ -92,8 +92,9 @@ type Proposal struct {
 	// Verify holds what was known about each target file when the proposal
 	// was made; Accept checks it again. Version proposals carry the SHA-256.
 	Verify []FileStamp `json:"verify,omitempty"`
-	// Undo is set on an accepted merge: what is needed to split it (UndoMerge).
-	Undo *MergeUndo `json:"undo,omitempty"`
+	// Undo is set on an accepted link, entity, merge, cluster or watch-folder
+	// proposal: what is needed to revert that accept (UndoAccept, m_undo.go).
+	Undo *AcceptUndo `json:"undo,omitempty"`
 	// confCap (not saved) bounds the confidence when the evidence is weak.
 	confCap float64
 	// watch-folder only (§19.18)
@@ -665,6 +666,8 @@ type AcceptResult struct {
 	Paths    []string `json:"paths,omitempty"` // new paths after file ops
 	// Files is the outcome per file (what was checked, moved or trashed).
 	Files []FileResult `json:"files,omitempty"`
+	// undo (not sent) is what a watch-folder accept recorded for UndoAccept.
+	undo *AcceptUndo
 }
 
 // AcceptOptions refine an acceptance.
@@ -756,8 +759,12 @@ func (m *Mind) AcceptWith(id string, opt AcceptOptions) (AcceptResult, error) {
 		return AcceptResult{Proposal: outProposal(p), Files: res.Files, Result: err.Error()}, err
 	}
 	p.Status, p.Decided, p.Result = StatusAccepted, now, res.Result
+	if res.undo != nil {
+		p.Undo = res.undo
+	}
 	m.learnLocked(p, true)
 	m.trimClosedLocked()
+	m.pruneUndoLocked()
 	m.dirty = true
 	res.Proposal = outProposal(p)
 	open := len(m.openLocked())
@@ -860,7 +867,8 @@ func (m *Mind) learnLocked(p *Proposal, acc bool) {
 	}
 }
 
-// applyGraphLocked applies link/entity/merge/cluster proposals.
+// applyGraphLocked applies link/entity/merge/cluster proposals and records
+// in p.Undo what is needed to revert exactly this accept.
 func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 	g := m.g
 	now := m.nowMs()
@@ -875,11 +883,26 @@ func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 		}
 		return out
 	}
+	u := &AcceptUndo{Time: now}
+	// ensure returns the entity (t, name), created when needed, noting which
+	ensure := func(t, name string) *Node {
+		before := len(g.Nodes)
+		e := g.ensureEntity(t, name, "user", now)
+		if e != nil {
+			u.Node, u.Created = e.ID, len(g.Nodes) > before
+			if !u.Created {
+				u.Before = nodeState(e)
+			}
+		}
+		return e
+	}
 	switch p.Kind {
 	case PropLink:
 		to := g.Nodes[p.To]
-		if to == nil && p.Entity != nil {
-			to = g.ensureEntity(p.Entity.Type, p.Entity.Name, "user", now)
+		if to != nil {
+			u.Node, u.Before = to.ID, nodeState(to)
+		} else if p.Entity != nil {
+			to = ensure(p.Entity.Type, p.Entity.Name)
 		}
 		if to == nil {
 			return "", errBad("The entity or cluster no longer exists")
@@ -892,18 +915,24 @@ func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 		}
 		fs := files()
 		for _, f := range fs {
-			delete(m.never, "block|"+f+"|"+to.ID)
-			g.setEdge(kind, f, to.ID, 1, SrcUser, now, ev)
+			m.setEdgeRecLocked(u, kind, f, to.ID, now, ev, true)
 		}
+		u.After = nodeState(to)
+		p.Undo = u
 		return sprintf("Linked %d file(s) to %s", len(fs), to.DisplayName()), nil
 	case PropEntity:
-		e := g.ensureEntity(p.Entity.Type, p.Entity.Name, "user", now)
+		e := ensure(p.Entity.Type, p.Entity.Name)
+		if e == nil {
+			return "", errBad("The entity has no name")
+		}
 		e.Confirmed = true
 		g.indexNode(e)
 		fs := files()
 		for _, f := range fs {
-			g.setEdge(EdgeAbout, f, e.ID, 1, SrcUser, now, ev)
+			m.setEdgeRecLocked(u, EdgeAbout, f, e.ID, now, ev, false)
 		}
+		u.After = nodeState(e)
+		p.Undo = u
 		// rules pick the new entity up for other files on the next scan
 		return sprintf("Created %s “%s”", e.Type, e.Name), nil
 	case PropMerge:
@@ -912,7 +941,7 @@ func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 			return "", errBad("The entity no longer exists")
 		}
 		n := 0
-		u := &MergeUndo{Keep: keep.ID, KeepAliases: append([]string(nil), keep.Aliases...), KeepConfirmed: keep.Confirmed, Time: now}
+		u.Keep, u.KeepAliases, u.KeepConfirmed = keep.ID, append([]string(nil), keep.Aliases...), keep.Confirmed
 		for _, id := range p.Targets[1:] {
 			if err := m.mergeEntityRecordLocked(keep, id, u); err == nil {
 				n++
@@ -930,14 +959,19 @@ func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 			m.nextClus++
 			c = &Node{ID: "c:" + strconv.Itoa(m.nextClus), Kind: KindCluster, Created: now}
 			g.put(c)
+			u.Node, u.Created = c.ID, true
+		} else {
+			u.Node, u.Before = c.ID, nodeState(c)
 		}
 		if l := strings.TrimSpace(p.Label); l != "" {
 			c.Label, c.Name, c.UserLabel = l, l, true
 		}
 		c.Confirmed = true
 		for _, f := range files() {
-			g.setEdge(EdgeBelongs, f, c.ID, 1, SrcUser, now, ev)
+			m.setEdgeRecLocked(u, EdgeBelongs, f, c.ID, now, ev, false)
 		}
+		u.After = nodeState(c)
+		p.Undo = u
 		return sprintf("Confirmed “%s”", c.Label), nil
 	}
 	return "", errBad("Unsupported proposal kind")

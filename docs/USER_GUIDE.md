@@ -191,6 +191,13 @@ Strom Mind suggests links, new projects, better names, better places and version
 the inbox (the tray button in the toolbar). **Nothing changes until you accept a suggestion**, and every accepted
 change can be undone. Reject a suggestion, or choose "Never for this folder", and Strom adjusts what it suggests.
 
+- **Moves, renames and clean-ups** are undone with ⌘Z, like any file operation.
+- **Links, new entities, merges, projects and watched folders** are undone with **Undo**: in the message that
+  appears after you accept, or in the list of recent accepts at the top of the inbox. Undo takes back only that
+  accept; links you made yourself since stay. If the item changed since (for example you renamed it, merged it or
+  linked more files to it yourself), Strom says why and leaves it as it is.
+- Undo is possible for 30 days after you accept, for the last 50 accepts.
+
 ### Learned working folders
 
 Strom notices folders outside the chosen ones where you really work, for example folders you open on several days

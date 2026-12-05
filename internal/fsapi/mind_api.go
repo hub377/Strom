@@ -757,7 +757,7 @@ func (a *API) mindProposals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"added": added})
 }
 
-// /api/mind/proposals/{id}/accept|reject, /api/mind/proposals/run
+// /api/mind/proposals/{id}/accept|reject|undo, /api/mind/proposals/run
 func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 	if !allow(w, r, http.MethodPost, http.MethodGet) {
 		return
@@ -834,8 +834,10 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "proposal": res.Proposal, "result": res.Result, "paths": res.Paths, "files": res.Files})
 	case "undo":
-		// only merges keep what is needed to split again (B3-10)
-		p, err := m.UndoMerge(id)
+		// accepted link, entity, merge, cluster and watch-folder proposals
+		// keep what is needed to revert them (B3-10, PLAN §3); agents never
+		// get here (POST from an agent is refused above)
+		p, err := m.UndoAccept(id)
 		if err != nil {
 			mindFail(w, err)
 			return

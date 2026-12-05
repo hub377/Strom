@@ -45,7 +45,7 @@
     s.appendChild(u);
     return s;
   }
-  const toast = (m, k) => { if (has('toast')) S().toast(m, k || 'info'); };
+  const toast = (m, k, ms, action) => { if (has('toast')) S().toast(m, k || 'info', ms, action); };
   const announce = (m) => { if (has('announce')) S().announce(m); };
   const basename = (p) => { const s = String(p || '').replace(/\/+$/, ''); const i = s.lastIndexOf('/'); return i >= 0 ? s.slice(i + 1) : s; };
   const dirname = (p) => { const s = String(p || '').replace(/\/+$/, ''); const i = s.lastIndexOf('/'); return i > 0 ? s.slice(0, i) : '/'; };
@@ -112,6 +112,7 @@
     rename: (id, name) => call('POST', '/api/mind/rename', { id, name }),
     hide: (id, hidden) => call('POST', '/api/mind/hide', { id, hidden }),
     proposals: () => call('GET', '/api/mind/proposals'),
+    accepted: () => call('GET', '/api/mind/proposals?status=accepted&limit=30'),   // recent accepts, for Undo
     accept: (id, body) => call('POST', '/api/mind/proposals/' + encodeURIComponent(id) + '/accept', body || {}),
     reject: (id, body) => call('POST', '/api/mind/proposals/' + encodeURIComponent(id) + '/reject', body || {}),
     ask: (q) => call('POST', '/api/mind/ask', { q }),
@@ -171,6 +172,25 @@
     return '';
   }
   const KIND_LABEL = { link: 'Link', entity: 'New entity', merge: 'Merge', name: 'Rename', place: 'Move', cluster: 'New project', version: 'Versions', 'watch-folder': 'Watch folder' };
+  // accepts the engine can undo (PLAN §3); moves, renames and Trash go through ⌘Z instead
+  const UNDO_KINDS = ['link', 'entity', 'merge', 'cluster', 'watch-folder'];
+  const UNDO_CHIP = { link: 'Linked', entity: 'Created', merge: 'Merged', cluster: 'Grouped', 'watch-folder': 'Watching' };
+  function canUndo(p) {
+    const u = p && p.raw && p.raw.undo;
+    return !!(p && p.status === 'accepted' && UNDO_KINDS.includes(p.kind) && u && !u.undone && !u.expired);
+  }
+  // undoes an accepted proposal; true when it was undone
+  async function undoAccept(p) {
+    try {
+      const r = await call('POST', '/api/mind/proposals/' + encodeURIComponent(p.id) + '/undo', {});
+      st.undoable = arr(st.undoable).filter((x) => x.id !== p.id);
+      toast((r && r.proposal && r.proposal.result) || (p.kind === 'merge' ? 'Merge undone' : 'Undone'), 'success');
+      document.dispatchEvent(new CustomEvent('strom:mind-proposals'));
+      if (p.kind === 'watch-folder') { API.roots().then((rd) => { if (rd && rd.settings) st.mindSettings = rd.settings; }).catch(() => {}); loadStatus().then(schedulePoll); }
+      loadTree().then(renderSection);
+      return true;
+    } catch (err) { toast(notAvail(err) ? 'Undo isn’t available' : errText(err), 'error'); return false; }
+  }
   const TYPE_LABEL = { customer: 'Customer', project: 'Project', person: 'Person', topic: 'Topic', year: 'Year', doctype: 'Document type' };
   function normProposal(p) {
     if (!p || !p.id) return null;
@@ -267,11 +287,14 @@
   }
   async function loadProposals() {
     try {
-      const d = await API.proposals();
-      const all = arr(Array.isArray(d) ? d : pick(d, 'proposals', 'items')).map(normProposal).filter(Boolean);
+      const [d, acc] = await Promise.all([API.proposals(), API.accepted().catch(() => null)]);
+      const list = (x) => arr(Array.isArray(x) ? x : pick(x, 'proposals', 'items')).map(normProposal).filter(Boolean);
+      const all = list(d);
       st.proposals = all.filter((p) => p.status === 'open');
-      // accepted merges that can still be split again
-      st.undoable = all.filter((p) => p.kind === 'merge' && p.status === 'accepted' && p.raw && p.raw.undo && !p.raw.undo.undone).slice(0, 10);
+      // recent accepts that can still be undone (links, entities, merges, groups, watched folders), newest first
+      const seen = new Set();
+      st.undoable = all.concat(acc ? list(acc) : []).filter((p) => canUndo(p) && !seen.has(p.id) && seen.add(p.id))
+        .sort((a, b) => (+b.raw.undo.time || 0) - (+a.raw.undo.time || 0)).slice(0, 10);
     } catch (err) { st.proposals = []; }
     renderBadge();
     document.dispatchEvent(new CustomEvent('strom:mind-proposals'));
@@ -1147,7 +1170,7 @@
     const status = h('div', { class: 'mind-inbox-status', role: 'status', 'aria-live': 'polite' });
     const list = h('div', { class: 'mind-props', role: 'list', 'aria-label': 'Open proposals' });
     ctx.body.append(status, list);
-    ctx.foot.append(h('span', { class: 'tl-hint mind-foot-hint', text: 'Accepting changes the meaning graph, or moves/renames files with Undo. Nothing changes until you accept.' }), kit.btn('Done', { primary: true, onClick: () => ctx.close() }));
+    ctx.foot.append(h('span', { class: 'tl-hint mind-foot-hint', text: 'Accepting changes the meaning graph, or moves/renames files. Both can be undone. Nothing changes until you accept.' }), kit.btn('Done', { primary: true, onClick: () => ctx.close() }));
     if (garden) garden.addEventListener('click', async () => { garden.disabled = true; await runGardener(status); garden.disabled = false; });
     const draw = () => {
       if (!kit.isActive(ctx)) return;
@@ -1161,18 +1184,12 @@
         list.appendChild(note);
       }
       for (const u of arr(st.undoable)) {
-        const ub = h('button', { type: 'button', class: 'tl-btn mind-undo-merge', 'aria-label': 'Undo merge: ' + u.title }, 'Undo merge');
+        const ub = h('button', { type: 'button', class: 'tl-btn mind-undo' + (u.kind === 'merge' ? ' mind-undo-merge' : ''), 'aria-label': 'Undo: ' + u.title }, 'Undo');
         ub.addEventListener('click', async () => {
           ub.disabled = true;
-          try {
-            await call('POST', '/api/mind/proposals/' + encodeURIComponent(u.id) + '/undo', {});
-            st.undoable = arr(st.undoable).filter((x) => x.id !== u.id);
-            toast('Merge undone', 'success');
-            loadTree().then(renderSection);
-            draw();
-          } catch (err) { ub.disabled = false; toast(errText(err), 'error'); }
+          if (await undoAccept(u)) draw(); else ub.disabled = false;
         });
-        list.appendChild(h('div', { class: 'mind-undo-row', role: 'listitem' }, h('span', { class: 'mind-chip static kind-merge', text: 'Merged' }), h('span', { class: 'mind-prop-title', text: u.title }), ub));
+        list.appendChild(h('div', { class: 'mind-undo-row', role: 'listitem', 'data-id': u.id, 'data-kind': u.kind }, h('span', { class: 'mind-chip static kind-' + u.kind, text: UNDO_CHIP[u.kind] || 'Accepted' }), h('span', { class: 'mind-prop-title', text: u.title }), ub));
       }
       if (!ps.length) { list.appendChild(h('div', { class: 'tl-empty mind-props-empty', text: 'No open proposals. Strom suggests links, names and places as it learns; the gardener reviews everything weekly.' })); return; }
       for (const p of ps) list.appendChild(proposalCard(p, status));
@@ -1270,10 +1287,13 @@
         st.proposals = st.proposals.filter((x) => x.id !== p.id);
         const bad = arr(r && r.files).filter((f) => f && f.ok === false);
         if (bad.length) st.staleNote = { head: 'Some files were not changed:', files: bad };
-        if (p.kind === 'merge' && r && r.proposal && r.proposal.undo && !r.proposal.undo.undone) st.undoable = [normProposal(r.proposal)].filter(Boolean).concat(st.undoable || []);
+        const np = r && r.proposal ? normProposal(r.proposal) : null;
+        const undoable = np && canUndo(np);
+        if (undoable) st.undoable = [np].concat(arr(st.undoable).filter((x) => x.id !== np.id)).slice(0, 10);
         renderBadge();
         const msg = (r && r.result ? r.result + (['place', 'name', 'version'].includes(p.kind) ? ' — ⌘Z to undo' : '') : '') || (p.kind === 'place' ? 'Moved — ⌘Z to undo' : p.kind === 'name' ? 'Renamed — ⌘Z to undo' : p.kind === 'version' ? 'Older versions moved to the Trash — ⌘Z to undo' : 'Accepted');
-        toast(msg, 'success');
+        // graph-only accepts: the toast offers Undo (also listed at the top of the inbox)
+        toast(msg, 'success', 0, undoable ? { label: 'Undo', run: () => { undoAccept(np); } } : null);
         if (status) status.textContent = 'Accepted: ' + p.title;
         card.remove();
         document.dispatchEvent(new CustomEvent('strom:mind-proposals'));

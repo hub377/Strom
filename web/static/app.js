@@ -6124,7 +6124,7 @@
     entries: () => S.view.slice(),
     otherPane: () => (S.dual ? paneCur(1 - AP) : null),
     select: (paths) => selectPaths(paths),
-    toast: (msg, kind) => toast(msg, kind || 'info'),
+    toast: (msg, kind, ms, action) => toast(msg, kind || 'info', ms, action),   // action: { label, run } adds a button
     confirm: (o) => strConfirm(o || {}),
     commands: () => commandList(),
     recentFolders: () => recent.slice(),

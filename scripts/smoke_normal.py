@@ -159,6 +159,74 @@ def main():
                 assert page.evaluate("stromPilot.toggle(true) === false && !stromPilot.isOn()"), "the Pilot started"
             check("the tree (Tree and Net) opens white with the files, passes its self-test, has no Pilot, Esc closes it", t_tree)
 
+            def t_mind_undo():
+                # proposals need no model: a link proposal made through the API, accepted in the inbox, undone from the
+                # toast; a second one undone from the inbox's Undo row; a second undo is refused
+                docs = home / "Documents"
+                page.evaluate("window.stromTree && stromTree.close()")   # the Pilot check above may have opened it again
+
+                def why(step, e):  # one line: the step, the toast and the last lines of Playwright's call log
+                    toast = page.evaluate("[...document.querySelectorAll('#toast, #mind-stale')].map(e => e.textContent).join(' / ')")
+                    return AssertionError(step + " [" + toast.strip()[:160] + "]: " + " | ".join(l.strip() for l in str(e).splitlines()[-3:]))
+
+                def click(loc, step):
+                    try:
+                        loc.click(timeout=8000)
+                    except Exception as e:
+                        raise why(step, e)
+
+                def wait(loc, step, **kw):
+                    try:
+                        loc.wait_for(timeout=8000, **kw)
+                    except Exception as e:
+                        raise why(step, e)
+
+                def propose(path, name):
+                    r = None
+                    for _ in range(60):
+                        r = api("POST", "/api/mind/proposals", {"proposals": [{"kind": "link", "targets": [str(path)], "entity": {"name": name, "type": "customer"}}]})
+                        if r["ok"] and r["r"]["added"]:
+                            return r["r"]["added"][0]["id"]
+                        page.wait_for_timeout(500)   # the file is not indexed yet
+                    raise AssertionError("no proposal: " + str(r))
+
+                def entity_gone(name):
+                    r = api("GET", "/api/mind/entities?q=" + name)
+                    return r["ok"] and not [e for e in r["r"]["entities"] if e["name"] == name]
+
+                def accept(pid):
+                    page.evaluate("StromMind._reload()")
+                    page.evaluate("StromMind.openInbox()")
+                    card = page.locator(f'.mind-prop[data-id="{pid}"]')
+                    wait(card, "the proposal card")
+                    click(card.locator(".mind-accept"), "Accept")
+                    wait(page.locator(f'.mind-undo-row[data-id="{pid}"]'), "the Undo row after Accept")
+
+                a = propose(docs / "Payroll" / "Plan.docx", "Examplecorp")
+                accept(a)
+                act = page.locator("#toast .t-action")
+                wait(act, "Undo in the toast")
+                assert act.inner_text().strip() == "Undo", act.inner_text()
+                assert not entity_gone("Examplecorp"), "the accept did not create the entity"
+                click(act, "Undo in the toast")
+                wait(page.locator(f'.mind-undo-row[data-id="{a}"]'), "the Undo row gone after Undo in the toast", state="detached")
+                for _ in range(20):
+                    if entity_gone("Examplecorp"):
+                        break
+                    page.wait_for_timeout(250)
+                assert entity_gone("Examplecorp"), "Undo from the toast left the entity"
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(300)
+                b = propose(docs / "Legal" / "Notes.txt", "Testco")
+                accept(b)
+                click(page.locator(f'.mind-undo-row[data-id="{b}"] .mind-undo'), "Undo in the inbox")
+                wait(page.locator(f'.mind-undo-row[data-id="{b}"]'), "the Undo row gone after Undo in the inbox", state="detached")
+                assert entity_gone("Testco"), "Undo from the inbox left the entity"
+                r = api("POST", f"/api/mind/proposals/{b}/undo", {})
+                assert not r["ok"] and r.get("status") == 400, r
+                page.keyboard.press("Escape")
+            check("Strom Mind: an accepted link is undone from the toast and from the inbox, once", t_mind_undo)
+
             def t_errors():
                 assert not errors, errors[:3]
             check("no script errors", t_errors)

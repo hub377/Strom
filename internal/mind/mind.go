@@ -98,7 +98,9 @@ type Mind struct {
 	legacyDropped bool
 	now           func() time.Time
 
-	cfgMu       sync.RWMutex
+	cfgMu sync.RWMutex
+	// undoMu serialises UndoAccept (a watch-folder undo runs without mu).
+	undoMu      sync.Mutex
 	models      Models
 	policy      LoadPolicy
 	askConv     AskConverter
