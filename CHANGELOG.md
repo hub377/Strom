@@ -18,8 +18,6 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Screenshots are generated.** `scripts/docs_screenshots.py` builds a normal
   engine, creates a demo home folder with made-up names and photographs the
   main views into `docs/images/`.
-* **Support.** A Buy Me a Coffee link in the README, and a Sponsor button on
-  GitHub (`.github/FUNDING.yml`).
 
 ## 1.2.0 — Date sorting, dark mode, native look, updates, quieter in the background
 

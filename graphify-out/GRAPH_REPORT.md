@@ -1,7 +1,7 @@
 # Graph Report - strom  (2026-12-05)
 
 ## Corpus Check
-- 353 files · ~640,317 words
+- 352 files · ~640,269 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 5, .pbxproj 1, .xcworkspacedata 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `fed6a085`
+- Built from commit: `5e42d843`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -251,16 +251,16 @@
 10. `wait_fn()` - 67 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `9.7 Frontend module split and hook interface (v0.3)` --references--> `actionsFor()`  [INFERRED]
-  docs/DESIGN.md → web/static/tools.js
-- `15.3 macOS integration` --references--> `recentServers()`  [INFERRED]
-  docs/DESIGN.md → web/static/tools.js
-- `9.2 Archive virtual paths` --references--> `Entry`  [INFERRED]
-  docs/DESIGN.md → internal/fsapi/entry.go
-- `15.6 As built / review notes (v0.6.0)` --references--> `refresh()`  [INFERRED]
-  docs/DESIGN.md → web/static/app.js
 - `1. Architecture decisions (AD)` --references--> `Privacy`  [INFERRED]
   docs/PLAN.md → internal/ai/privacy.go
+- `9.2 Archive virtual paths` --references--> `Entry`  [INFERRED]
+  docs/DESIGN.md → internal/fsapi/entry.go
+- `15.3 macOS integration` --references--> `recentServers()`  [INFERRED]
+  docs/DESIGN.md → web/static/tools.js
+- `15.6 As built / review notes (v0.6.0)` --references--> `refresh()`  [INFERRED]
+  docs/DESIGN.md → web/static/app.js
+- `9.7 Frontend module split and hook interface (v0.3)` --references--> `actionsFor()`  [INFERRED]
+  docs/DESIGN.md → web/static/tools.js
 
 ## Import Cycles
 - 2-file cycle: `internal/fsapi/p1_canary_test.go -> internal/mcp/mcp_test.go -> internal/fsapi/p1_canary_test.go`
@@ -1032,8 +1032,8 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `main.go` be split into smaller, more focused modules?**
   _Cohesion score 0.06422466422466422 - nodes in this community are weakly interconnected._
 - **Why does `19.16 Frontend as built (v1.0, web UI)` connect `refresh` to `api`, `renderList`, `19. v1.0 — Strom Mind: a self-evolving meaning layer, LLM-native`, `FakeOllama`?**
-  _High betweenness centrality (0.163) - this node is a cross-community bridge._
+  _High betweenness centrality (0.160) - this node is a cross-community bridge._
 - **Should `main` be split into smaller, more focused modules?**
   _Cohesion score 0.03099612548431446 - nodes in this community are weakly interconnected._
-- **Why does `API` connect `API` to `net/http.Request`, `newFixture`, `job`, `badRequest`, `mcp_api_test.go`, `Entry`, `Settings`, `errMessage`, `mcp_filter.go`, `mustSettings`, `bxFix`, `fixture`, `thumbs_test.go`, `Dirs`, `.actionsRun`, `tags.go`, `time.Time`, `go_pkg_time`, `RegisterExtension`, `rulesEngine`?**
-  _High betweenness centrality (0.123) - this node is a cross-community bridge._
+- **Why does `FakeOllama` connect `FakeOllama` to `main`, `smoke.py`, `refresh`, `iapi`?**
+  _High betweenness centrality (0.110) - this node is a cross-community bridge._
