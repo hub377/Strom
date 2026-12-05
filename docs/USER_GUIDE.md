@@ -210,6 +210,25 @@ Every folder has a privacy level that its subfolders inherit. **Off** makes the 
 its file names never reach search by meaning, the Tree or Net, and anything already derived from it is deleted at
 once. The file manager still lists the files as usual. Details: [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
 
+### Forget a folder, delete Strom Mind data
+
+Two controls remove what Strom Mind has stored. Neither touches your files: they only delete Strom Mind's own data
+on this Mac, and both ask before they do anything.
+
+- **Forget this folder**: in Settings › Intelligence › Index, click **Forget…** next to a folder Strom reads, or
+  choose **Forget in Strom Mind…** in the context menu of a folder (in the file list or the sidebar) that Strom
+  reads or that lies inside one. Strom Mind forgets everything it knows about the files in that folder: their
+  names and locations, their text and passages, links, entities found only there, proposals about them, what the
+  Tree learned from them and chat conversations that cited them. Strom stops reading the folder. A folder inside
+  one Strom reads is listed under **Forgotten folders** in the same pane; **Read Again** reads it again.
+- **Delete Strom Mind data**: Settings › Intelligence › Index › **Delete Strom Mind Data…** deletes everything
+  Strom Mind keeps (the index, passages, entities, links, proposals, learned working folders, what the Tree
+  learned and, in a build with language models, chat history and the model request log) and starts Strom Mind again, empty. The folder choice is reset
+  as well, so Strom reads no folder until you choose again. Privacy levels and model settings are kept.
+
+On a Mac, Strom Mind's index is not part of your Time Machine backups, so a backup does not keep a copy of what
+these controls delete.
+
 ---
 
 ## 9. Tree and Net
@@ -371,7 +390,7 @@ Open with ⌘, or **Strom › Settings…**.
 | **Sidebar** | which sections are shown, and their order |
 | **Advanced** | global shortcut, Shortcuts list, and more |
 | **Privacy & Security** | macOS permissions (with Full Disk Access status), reset all settings |
-| **Intelligence** | **Index** (which folders Strom reads, what is indexed) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
+| **Intelligence** | **Index** (which folders Strom reads, what is indexed, Forget… per folder, Delete Strom Mind Data…) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
 
 ---
 

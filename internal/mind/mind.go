@@ -205,6 +205,10 @@ func New(opts Options) (*Mind, error) {
 		logf("mind: load: %v (starting empty)", err)
 	}
 	m.opts.Metadata = gatedMeta{Metadata: m.opts.Metadata, m: m}
+	if backupExclusion && os.MkdirAll(m.ps.dir, 0o700) == nil {
+		excludeFromBackup(m.ps.dir) // before the first passage is stored
+	}
+	m.excludeDerived() // the index is not part of Time Machine backups (o_backup.go)
 	runInitHooks(m)
 	return m, nil
 }
@@ -445,7 +449,9 @@ func (m *Mind) UpdateSettings(p SettingsPatch) (Settings, error) {
 			if x == "" {
 				continue
 			}
-			if _, err := filepath.Match(x, "x"); err != nil {
+			// "<folder>/**" (a forgotten folder) is matched as a folder, whatever characters its name has
+			folder := filepath.IsAbs(x) && strings.HasSuffix(x, "/**")
+			if _, err := filepath.Match(x, "x"); err != nil && !folder {
 				return s, errBad("Invalid ignore pattern: %s", x)
 			}
 			ig = append(ig, x)

@@ -239,6 +239,7 @@ func (ps *passageStore) save(force bool) error {
 	if err := os.MkdirAll(ps.dir, 0o700); err != nil {
 		return err
 	}
+	excludeFromBackup(ps.dir) // the folder and everything in it (o_backup.go)
 	if err := writeFileAtomic(ps.indexPath(), buf.Bytes(), 0o600); err != nil {
 		return err
 	}

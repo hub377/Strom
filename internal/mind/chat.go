@@ -810,6 +810,7 @@ func (c *chatStore) appendTurns(cv *Conversation, sc ChatScope, d ChatDone, now 
 	cv.Updated = now
 	if keep {
 		if err := os.MkdirAll(c.dir, 0o700); err == nil {
+			excludeFromBackup(c.dir)
 			if err := writeFileAtomic(c.file(cv.ID), mustJSON(cv), 0o600); err != nil {
 				logf("mind: chat history: %v", err)
 			}

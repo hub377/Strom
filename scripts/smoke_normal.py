@@ -8,7 +8,7 @@ This checks exactly that, through the real page, on a private temporary home and
 
 Without --binary it builds the engine from source (go build). Exit status 0 = all passed.
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse
 from pathlib import Path
 
 try:
@@ -135,6 +135,7 @@ def main():
                 assert page.locator("#mind-pack-name").count() == 0, "the context pack dialog opened"
             check("no context packs, gardener or Chat in menus, the palette or the Proposals window", t_no_experimental_controls)
 
+
             def t_tree():
                 page.click("#tree-btn")
                 fr = None
@@ -228,6 +229,85 @@ def main():
                 assert not r["ok"] and r.get("status") == 400, r
                 page.keyboard.press("Escape")
             check("Strom Mind: an accepted link is undone from the toast and from the inbox, once", t_mind_undo)
+
+            def t_mind_data():
+                # WP O: "Forget this folder" and "Delete Strom Mind data" are in a normal build and touch no file
+                docs = str(home / "Documents")
+                legal = docs + "/Legal"
+                rules = legal + "/Rules.pdf"
+                desktop = str(home / "Desktop")
+                before = sorted(str(x) for x in home.rglob("*") if x.is_file())
+                step = ["start"]
+
+                def at(name):
+                    step[0] = name
+
+                def poll(fn, what, tries=60):
+                    for _ in range(tries):
+                        v = fn()
+                        if v:
+                            return v
+                        page.wait_for_timeout(250)
+                    raise AssertionError(what)
+
+                def node(path):
+                    return api("GET", "/api/mind/node?path=" + urllib.parse.quote(path, safe=""))
+
+                def roots():
+                    r = api("GET", "/api/mind/roots")
+                    # while Delete Strom Mind Data runs, Strom Mind answers 503 for a moment
+                    return r["r"]["settings"] if r["ok"] else {"roots": [], "ignores": [], "chosen": True}
+
+                def confirm(title_part):
+                    page.wait_for_selector("#confirm:not([hidden])", timeout=5000)
+                    title = page.locator("#confirm-title").inner_text()
+                    text = page.locator("#confirm-text").inner_text()
+                    assert title_part in title, title
+                    assert page.evaluate("document.getElementById('confirm').classList.contains('danger')"), "not shown as a destructive action"
+                    page.click("#confirm-ok", timeout=5000)
+                    return text
+
+                try:
+                    at("Strom Mind reads the files")
+                    poll(lambda: node(rules)["ok"], "Strom Mind never read " + rules)
+                    at("context menu of a folder")
+                    page.evaluate("strom.navigate(%s)" % json.dumps(docs))
+                    page.wait_for_selector('.row[data-path="%s"]' % legal, timeout=8000)
+                    page.click('.row[data-path="%s"]' % legal, button="right", timeout=8000)
+                    page.wait_for_selector('#context-menu [data-action="mind-forget"]', timeout=5000)
+                    page.click('#context-menu [data-action="mind-forget"]', timeout=5000)
+                    at("confirm Forget")
+                    text = confirm("Forget")
+                    assert "not touched" in text, text
+                    poll(lambda: not node(rules)["ok"], "the file is still known after Forget")
+                    assert legal + "/**" in roots()["ignores"], roots()["ignores"]
+                    at("Settings › Intelligence › Index")
+                    page.evaluate("StromMind.settingsSub('index'); StromMind.command('settings')")
+                    page.wait_for_selector("#mind-forget-roots .mind-forget-btn", timeout=8000)
+                    assert page.locator("#mind-forgotten .mind-list-row[data-path='%s']" % legal).count() == 1, "Legal is not listed as forgotten"
+                    n = page.locator("#mind-forget-roots .mind-forget-btn").count()
+                    assert n == 3, n
+                    at("Forget… in the Index pane")
+                    page.click("#mind-forget-roots .mind-forget-btn[data-path='%s']" % desktop, timeout=5000)
+                    confirm("Forget")
+                    poll(lambda: desktop not in roots()["roots"], "Desktop is still watched after Forget")
+                    at("Delete Strom Mind Data")
+                    page.wait_for_selector("#mind-delete-all", timeout=8000)
+                    page.click("#mind-delete-all", timeout=5000)
+                    text = confirm("Delete all Strom Mind data")
+                    assert "not touched" in text and "privacy levels" in text, text
+                    poll(lambda: (lambda s: legal + "/**" not in s["ignores"] and desktop in s["roots"] and not s.get("chosen"))(roots()),
+                         "the folder choice was not reset by Delete Strom Mind Data")
+                    at("the files")
+                    after = sorted(str(x) for x in home.rglob("*") if x.is_file())
+                    assert before == after, set(before) ^ set(after)
+                except Exception as e:
+                    raise AssertionError("%s: %s" % (step[0], (str(e).splitlines() or [repr(e)])[0]))
+                finally:
+                    page.keyboard.press("Escape")
+                    if page.evaluate("!!(window.StromTools && StromTools.isOpen && StromTools.isOpen())"):
+                        page.evaluate("StromTools.close()")
+            check("Strom Mind data controls: Forget a folder (context menu, Settings › Index), Delete Strom Mind Data, no file touched", t_mind_data)
 
             def t_errors():
                 assert not errors, errors[:3]

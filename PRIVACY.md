@@ -80,6 +80,23 @@ Every folder has a privacy level; subfolders inherit it.
   in context packs, proposals about them, and their names and locations.
   Strom Mind then knows nothing about those files; the file manager still
   lists them like any others. A folder that is allowed again is scanned again.
+* **Forget this folder** (Settings › Intelligence › Index › Forget…, or
+  "Forget in Strom Mind…" in the context menu of a folder) deletes at once
+  everything Strom Mind keeps about the files inside that folder: their names
+  and locations, text, summaries, passages, fingerprints, links, entities
+  found only there, proposals about them, their lines in the change log,
+  copies in context packs, what the tree learned about them, chat
+  conversations that cited them, and their paths in the model request log
+  (the entries stay, without the paths). Strom then stops reading the folder;
+  a folder inside one Strom reads goes on the ignore list ("Forgotten
+  folders", with Read Again). Your files are not touched.
+* **Delete Strom Mind data** (Settings › Intelligence › Index › Delete Strom
+  Mind Data…) deletes everything Strom Mind keeps in its folder (listed in
+  the table below) and what the tree learned, and starts Strom Mind again,
+  empty. It keeps your privacy levels, model settings and API keys, this
+  month's cloud token count and the gardener's schedule; the folder choice
+  is reset, so Strom reads no folder until you choose again. Your files are
+  not touched.
 * Files that exist only in the cloud (iCloud or OneDrive placeholders) are
   not downloaded by Strom Mind, thumbnails, Duplicates, Compare, checksums or
   preview. They are read when you open or download them yourself.
@@ -105,7 +122,8 @@ What the tree learns from use is kept in Strom's data folder as tree-learned.jso
 which files you opened there, how often and when (the last 30 times per file), favorites, files opened
 together, links you marked as wrong, files whose history you asked to forget, and the place of each branch
 on the picture. "Forget what I did here" deletes all of it except the places of the branches, which say
-nothing about what you did. Nothing of this leaves the Mac.
+nothing about what you did. "Forget this folder" deletes what it learned about the files of that folder, and
+"Delete Strom Mind data" deletes the whole file. Nothing of this leaves the Mac.
 
 ## Experimental features: not in a normal build
 
@@ -173,7 +191,11 @@ time in System Settings › Privacy & Security.
 | Window preferences (sidebar state, column widths) | the app's web view storage: `~/Library/WebKit/cz.strom.app/`, `~/Library/HTTPStorages/cz.strom.app/` |
 | Only if you used "Connect Claude Desktop": one `strom` entry | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 
-These folders are part of your Time Machine backups like any other data.
+These folders are part of your Time Machine backups like any other data, with one exception: Strom Mind's
+index is excluded from Time Machine (the graph, vectors, passages and their text, the change log, learned working
+folders, chat conversations and the model request log in `mind/`), because it holds what Strom read from your
+files and can be rebuilt from them. Strom marks these items the way `tmutil addexclusion` does. Strom Mind's
+settings in the same folder (privacy levels, the folder choice, model settings) stay in the backup.
 
 On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
 `~/.local/state/strom/`.
@@ -193,6 +215,7 @@ while security delete-generic-password -s cz.strom.ai >/dev/null 2>&1; do :; don
 rm -f ~/.local/bin/strom /opt/homebrew/bin/strom   # if you installed the CLI
 ```
 
-and move `Strom.app` to the Trash. If you connected Claude Desktop, remove the
+and move `Strom.app` to the Trash. (To delete only what Strom Mind stored, without quitting, use Settings ›
+Intelligence › Index › Delete Strom Mind Data….) If you connected Claude Desktop, remove the
 `strom` entry from its configuration file named above. **Settings › Privacy &
 Security › Reset all settings** removes only the settings.

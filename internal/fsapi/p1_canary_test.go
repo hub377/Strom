@@ -431,7 +431,7 @@ var p1DeniedRoutes = strings.Fields(`
 /api/ /api/actions /api/actions/reveal-dir /api/actions/run /api/batchrename /api/checksum /api/cloud /api/compare
 /api/compress /api/diagnostics/export /api/tree/data /api/tree/learned /api/connect /api/copy /api/duplicates /api/eject /api/events /api/extract /api/finder /api/finder/favorites
 /api/jobs /api/jobs/ /api/mcp/claude-desktop /api/mind/apple /api/mind/apple/next /api/mind/apple/result
-/api/mind/chat/attachment /api/mind/chat/suggestions /api/mind/chats /api/mind/chats/ /api/mind/garden
+/api/mind/chat/attachment /api/mind/chat/suggestions /api/mind/chats /api/mind/chats/ /api/mind/delete-all /api/mind/forget /api/mind/garden
 /api/mind/hide /api/mind/index/folder /api/mind/index/rebuild /api/mind/index/status /api/mind/link /api/mind/log
 /api/mind/models /api/mind/native /api/mind/native/next /api/mind/native/result /api/mind/ollama/start /api/mind/ollama/stop
 /api/mind/passage /api/mind/pin /api/mind/privacy /api/mind/pull /api/mind/pull/ /api/mind/query

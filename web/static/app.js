@@ -2482,6 +2482,7 @@
     if (pin) items.push(pin, { sep: true });
     const vol = ejectableVolume(p);
     if (vol) items.push({ action: 'eject', label: `Eject “${vol.name || displayName(p)}”`, icon: 'i-eject', key: '⌘E' }, { sep: true });
+    if (window.StromMind && StromMind.watches && StromMind.watches(p)) items.push({ action: 'mind-forget', label: 'Forget in Strom Mind…', icon: 'i-mind' }, { sep: true });   // WP O
     checkPasteboard();
     items.push(
       { action: 'paste', label: 'Paste', icon: 'i-paste', key: '⌘V', disabled: !canPaste() },
@@ -2497,6 +2498,7 @@
         else if (it.action === 'unpin') removePin(p);
         else if (it.action === 'paste') paste(p);
         else if (it.action === 'eject') ejectVolume(vol);
+        else if (it.action === 'mind-forget') StromMind.forgetFolder(p);
         else if (it.action === 'copy-path' || it.action === 'copy-path-posix') copyText(p);
         else if (it.action === 'copy-path-quoted') copyText(shellQuote(p));
         else if (it.action === 'copy-path-tilde') copyText(prettyPath(p));
@@ -3040,6 +3042,7 @@
       items.push({ sep: true },
         { action: 'mind-related', label: 'Show Related', icon: 'i-mind', key: '⌥⌘R' },
         { action: 'mind-why', label: 'Why Is This Here?', icon: 'i-info', disabled: !single });
+      if (single && single.isDir && StromMind.watches && StromMind.watches(single.path)) items.push({ action: 'mind-forget', label: 'Forget in Strom Mind…', icon: 'i-mind' });   // WP O
       if (StromMind.hasModels && StromMind.hasModels()) items.push({ action: 'mind-pack', label: 'Make Context Pack…', icon: 'i-pack' });
       if (window.StromChat && StromChat.available && StromChat.available()) items.push({ action: 'mind-chat-selection', label: sel.length > 1 ? 'Ask About These Files…' : 'Ask About This File…', icon: 'i-chat' });
     }
@@ -3265,7 +3268,7 @@
         else toast('Strom Mind isn’t available', 'error');
         break;
       }
-      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': {
+      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': case 'mind-forget': {
         const M = window.StromMind;
         if (M && typeof M.command === 'function') M.command(action.slice(5), Object.assign({ entries: ctx.entries || selectedEntries() }, ctx));
         else toast('Strom Mind isn’t available', 'error');

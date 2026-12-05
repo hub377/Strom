@@ -165,6 +165,7 @@ func (m *Mind) Save() error {
 	if err == nil && vecs != nil {
 		err = writeVectors(filepath.Join(m.dir, "vectors.bin"), vecs)
 	}
+	m.excludeDerived() // the files were replaced: their Time Machine exclusion is set again
 	if err != nil {
 		m.mu.Lock()
 		m.dirty = true
@@ -451,6 +452,7 @@ func (l *eventLog) append(v any) {
 			l.size = fi.Size()
 		}
 		l.f = f
+		excludeFromBackup(l.path)
 	}
 	if l.size+int64(len(b)) > l.max {
 		l.f.Close()
@@ -461,6 +463,7 @@ func (l *eventLog) append(v any) {
 			return
 		}
 		l.f, l.size = f, 0
+		excludeFromBackup(l.path)
 	}
 	n, _ := l.f.Write(b)
 	l.size += int64(n)

@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -124,4 +125,52 @@ func (l *TransLog) Read(f LogFilter) []LogEntry {
 		out = append(out, all[i])
 	}
 	return out
+}
+
+// ForgetUnder removes the paths inside dir from every entry ("Forget this
+// folder"). The entries stay, so the log still shows that a request was
+// sent, when, where and how much; they no longer name the folder's files.
+// Returns the number of entries changed.
+func (l *TransLog) ForgetUnder(dir string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	changed := 0
+	for _, p := range []string{l.path, l.path + ".1"} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		var out []byte
+		n := 0
+		sc := bufio.NewScanner(bytes.NewReader(b))
+		sc.Buffer(make([]byte, 64<<10), 4<<20)
+		for sc.Scan() {
+			line := sc.Bytes()
+			var e LogEntry
+			if json.Unmarshal(line, &e) == nil {
+				keep := e.Paths[:0:0]
+				for _, x := range e.Paths {
+					if !under(x, dir) {
+						keep = append(keep, x)
+					}
+				}
+				if len(keep) != len(e.Paths) {
+					e.Paths = keep
+					if nb, err := json.Marshal(e); err == nil {
+						line = nb
+						n++
+					}
+				}
+			}
+			out = append(append(out, line...), '\n')
+		}
+		if n == 0 {
+			continue
+		}
+		if err := writeFileAtomic(p, out); err == nil {
+			os.Chmod(p, 0o600)
+			changed += n
+		}
+	}
+	return changed
 }

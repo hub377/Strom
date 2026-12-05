@@ -121,6 +121,7 @@ func (m *Mind) saveLearn() error {
 		m.learnMu.Unlock()
 		return err
 	}
+	excludeFromBackup(m.learnPath()) // replaced: set the Time Machine exclusion again (o_backup.go)
 	return nil
 }
 
