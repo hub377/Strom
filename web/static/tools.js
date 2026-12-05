@@ -2978,8 +2978,12 @@
         return;
       }
       if (active !== ctx) return;
-      const sel = rules.find((x) => x.id === selectId) || rules[0] || null;
-      if (sel) select(sel.id, true); else { editing = null; editingIsNew = false; renderList(); renderEditor(); }
+      // a new rule the user started while the list was loading (template or Empty rule) stays in the editor
+      if (editing && editingIsNew) { renderList(); }
+      else {
+        const sel = rules.find((x) => x.id === selectId) || rules[0] || null;
+        if (sel) select(sel.id, true); else { editing = null; editingIsNew = false; renderList(); renderEditor(); }
+      }
       if (opts.template) { newFrom(opts.template); opts.template = null; }
     }
     async function saveAll(list) {

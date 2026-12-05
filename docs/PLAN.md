@@ -36,10 +36,11 @@ model at all. English-only UI. No update notifications. Speculative features are
     cluster views), **Run Gardener Now** (command palette, Proposals window) and **Chat with Your Files** / **Open
     Chat** (command palette), although its engine refuses those routes (404). **Fixed:** they are hidden unless
     `/api/system` reports models; `scripts/smoke_normal.py` checks it.
-  * `scripts/smoke.py` on Linux/Chromium: 127 and 128 of 138 checks pass in two runs. Failing: the MCP smoke
-    (2), the Ollama start/stop checks (5), "Use AI models off" (1), the iPhone Inbox rule template (1) and the
-    WP U settings check (1; its locator now matches two open Settings windows). The folder rule with a "date
-    taken" condition failed in one run of two (flaky). Causes not investigated yet.
+  * `scripts/smoke.py` on Linux/Chromium: 127 and 128 of 138 checks passed in two runs. **Fixed (2026-12-05):
+    138 of 138.** Causes: the MCP and Ollama checks built their own engine without `STROM_EXPERIMENTAL` (so it
+    refused agents and models); the Rules window dropped a rule started from a template while the saved rules were
+    still loading (an app bug, behind the iPhone Inbox and "date taken" failures); and since the exit animation a
+    closing window stays in the page for 0.26 s, so the WP U check found two Settings windows.
   * The README, user documentation and MCP guide described experimental features as standard, and claimed
     fixes "in 1.2.0" that did not ship; corrected in the documentation overhaul of 2026-12-05.
 
@@ -55,8 +56,8 @@ invisible to Strom Mind, so such files never reach search by meaning, the tree, 
 lists them; PRIVACY.md to match) (P2b) · C-15
 fallback cleanup; Connect to Server schemes limited in Go too (U).
 
-Added to 1.2.0 by owner decisions of 2026-11-28: **Jantar as the app's look** (restyle of `web/static/*.css` from
-`docs/design/jantar/project`, the three fonts shipped inside the app so that nothing is fetched) · **the index
+Added to 1.2.0 by owner decisions of 2026-11-28: ~~**Jantar as the app's look**~~ (dropped on 2026-11-29, see the
+note at the top; confirmed again on 2026-12-05) · **the index
 survives format changes** (his request in the plan document: "keep the scanning there and not deleted in some secured
 safe local way, no internet"): a change of `snapshotVersion` or `passageStoreVersion` converts the index in place,
 the previous copy stays in the same 0700 folder until the new one has been read back and checked, and only then is
@@ -275,7 +276,7 @@ default, on-device hand pose, nothing stored; after the tree is in the app; need
 
 Decided: indexing stays automatic (2026-11-26) · local connections as 1.4.0: yes (2026-11-26) · built-in actions: keep
 Convert to JPEG and Resize images; Open in VS Code and Git status become examples that are off by default
-(2026-11-26; C-09, E-16) · Jantar in the app in 1.2.0 · Off folders forget names too · the index is converted and
+(2026-11-26; C-09, E-16) · ~~Jantar in the app in 1.2.0~~ (dropped 2026-11-29) · Off folders forget names too · the index is converted and
 a copy kept on a format change · **no** local signing identity (macOS keeps asking for permissions after each build;
 his choice) · **full Xcode: yes, he installs it** (universal build, App Intents for Shortcuts, XPC helper for
 document parsing G1-12/G2-14 are planned for a later release; tell him when the install is needed) · minimum
