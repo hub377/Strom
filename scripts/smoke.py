@@ -9,6 +9,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+# The full smoke test covers the experimental features (models, Chat, agents), so every engine it builds
+# must be an experimental build; a normal build refuses those routes and `--mcp`.
+EXPERIMENTAL_LDFLAGS = "-X strom/internal/fsapi.ExperimentalBuild=1"
 results = []
 
 
@@ -471,7 +474,7 @@ def main():
     env = dict(os.environ, HOME=str(home), STROM_TRASH=str(base / "trash"), STROM_CONFIG=str(base / "config"))
 
     # this suite covers the model features too, so it needs an experimental engine (STROM_EXPERIMENTAL=1)
-    cmd = [a.binary] if a.binary else ["go", "run", "-ldflags", "-X strom/internal/fsapi.ExperimentalBuild=1", "."]
+    cmd = [a.binary] if a.binary else ["go", "run", "-ldflags", EXPERIMENTAL_LDFLAGS, "."]
     server_cmd = list(cmd)
     cmd += ["--no-browser", "--test", "--idle", "0", "--port", "0", "--start", str(docs)]
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -1914,7 +1917,7 @@ def main():
                 binary = a.binary
                 if not binary:
                     binary = str(base / "sfe-mcp")
-                    subprocess.run(["go", "build", "-o", binary, "."], cwd=ROOT, check=True)
+                    subprocess.run(["go", "build", "-ldflags", EXPERIMENTAL_LDFLAGS, "-o", binary, "."], cwd=ROOT, check=True)
                 sys.path.insert(0, str(ROOT / "scripts"))
                 import mcp_smoke
                 res = mcp_smoke.run(binary, env=env, query="report")
@@ -1930,7 +1933,7 @@ def main():
             CLEANUP_END.append(lambda: [kill_fakes(pf, pf.with_suffix(".calls")) for pf in pidfiles])
             if not a.binary:
                 ollama_bin = str(base / "strom-ollama")
-                subprocess.run(["go", "build", "-o", ollama_bin, "."], cwd=ROOT, check=True)
+                subprocess.run(["go", "build", "-ldflags", EXPERIMENTAL_LDFLAGS, "-o", ollama_bin, "."], cwd=ROOT, check=True)
                 o_cmd = [ollama_bin]
             else:
                 o_cmd = server_cmd
