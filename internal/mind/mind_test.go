@@ -271,7 +271,7 @@ func TestLexicalDeterministic(t *testing.T) {
 		t.Error("stop words only should give a zero vector")
 	}
 	// diacritics fold: NFC and NFD
-	if s := Cosine(LexicalVector("Smlouva účtárna"), LexicalVector("smlouva c\u030ci\u0301z\u030cek")); s < 0.999 {
+	if s := Cosine(LexicalVector("Smlouva účtárna"), LexicalVector("smlouva u\u0301c\u030cta\u0301rna")); s < 0.999 {
 		t.Errorf("fold cosine %v", s)
 	}
 	vs, id, err := Lexical{}.Embed(context.Background(), "", []string{"x y", "abc"})

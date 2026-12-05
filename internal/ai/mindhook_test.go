@@ -27,8 +27,8 @@ func mindFixtureFiles(t *testing.T, ollamaURL string, extra map[string]string) (
 	files := map[string]string{
 		"Testco/2026-03 Invoice TESTCO-12.txt":  "invoice for Testco project TESTCO-12",
 		"Testco/2026-04 Contract TESTCO-12.txt": "contract Testco",
-		"Misc/notes.txt":                    "loose notes",
-		"Secret/diary.txt":                  "private",
+		"Misc/notes.txt":                        "loose notes",
+		"Secret/diary.txt":                      "private",
 	}
 	for k, v := range extra {
 		files[k] = v
