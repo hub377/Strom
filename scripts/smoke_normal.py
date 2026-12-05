@@ -115,6 +115,24 @@ def main():
                     page.evaluate("StromTools.close()")
             check("Settings › Intelligence: only Privacy & Load and Index", t_settings)
 
+            def t_no_experimental_controls():
+                exp = ("Make Context Pack…", "Run Gardener Now", "Chat with Your Files", "Open Chat")
+                labels = page.evaluate("window.strom.commands().map(c => c.label)")
+                assert not [l for l in labels if l in exp], [l for l in labels if l in exp]
+                page.click(".row >> nth=0", button="right")
+                page.wait_for_selector("#context-menu .menu-item", timeout=5000)
+                assert page.locator('#context-menu [data-action="mind-pack"]').count() == 0, "Make Context Pack… in the context menu"
+                page.keyboard.press("Escape")
+                page.evaluate("StromMind.openInbox()")
+                page.wait_for_selector(".mind-inbox-body", timeout=5000)
+                assert page.locator("#mind-garden-run").count() == 0, "Run Gardener Now in the Proposals window"
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(300)
+                page.evaluate("StromMind.openPack({})")
+                page.wait_for_timeout(300)
+                assert page.locator("#mind-pack-name").count() == 0, "the context pack dialog opened"
+            check("no context packs, gardener or Chat in menus, the palette or the Proposals window", t_no_experimental_controls)
+
             def t_tree():
                 page.click("#tree-btn")
                 fr = None
