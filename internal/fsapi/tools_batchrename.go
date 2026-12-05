@@ -53,7 +53,7 @@ func (a *API) batchRename(w http.ResponseWriter, r *http.Request) {
 	}
 	results, err := a.runBatchRename(req.Items, true)
 	if err != nil {
-		writeJSON(w, statusOf(err), map[string]any{"error": errMessage(err), "results": results})
+		writeJSON(w, statusOf(err), errBody(err, map[string]any{"results": results}))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
@@ -105,7 +105,7 @@ func (a *API) runBatchRename(items []brItem, record bool) ([]brResult, error) {
 		}
 		results[i].Source = p
 		if toolsInArchive(p) {
-			setErr(i, badRequest(toolsMsgArchiveRO))
+			setErr(i, errReadOnly())
 			continue
 		}
 		if err := validName(it.NewName); err != nil {
@@ -175,7 +175,7 @@ func (a *API) runBatchRename(items []brItem, record bool) ([]brResult, error) {
 			}
 		}
 		if !participant {
-			setErr(i, conflict("An item named “%s” already exists", filepath.Base(pl.dst)))
+			setErr(i, errExists("An item named “%s” already exists", filepath.Base(pl.dst)))
 		}
 	}
 	if firstErr != nil {
@@ -268,7 +268,7 @@ func brExecute(plans []*brPlan) error {
 		}
 		if _, err := os.Lstat(pl.dst); err == nil {
 			rollback()
-			return conflict("An item named “%s” already exists", filepath.Base(pl.dst))
+			return errExists("An item named “%s” already exists", filepath.Base(pl.dst))
 		}
 		if err := brRename(pl.tmp, pl.dst); err != nil {
 			rollback()

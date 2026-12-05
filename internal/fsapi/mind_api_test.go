@@ -189,10 +189,7 @@ func TestMindAPIBasics(t *testing.T) {
 		t.Errorf("unlink %d %+v", code, ul)
 	}
 	// tree, recluster, pin, hide, rename
-	var rc struct {
-		Created []string `json:"created"`
-	}
-	f.do("POST", "/api/mind/recluster", nil, &rc)
+	f.m.Recluster() // the route /api/mind/recluster is gone (PLAN §3): clustering runs hourly
 	var tree struct {
 		Nodes []mind.TreeNode `json:"nodes"`
 	}
@@ -257,17 +254,14 @@ func TestMindAPIBasics(t *testing.T) {
 	if code := f.do("POST", "/api/mind/pack", map[string]any{"entity": "PYCH-12", "mode": "symlinks"}, &pk); code != 200 || pk.Files != 5 || pk.Path == "" {
 		t.Fatalf("pack %d %+v", code, pk)
 	}
-	var packs struct {
-		Packs []mind.PackInfo `json:"packs"`
-	}
-	f.do("GET", "/api/mind/packs", nil, &packs)
-	if len(packs.Packs) != 1 {
+	packs := f.m.Packs() // no route lists packs any more (PLAN §3); agents see them in /api/mcp/scope
+	if len(packs) != 1 {
 		t.Fatalf("packs %+v", packs)
 	}
 	var md struct {
 		Markdown string `json:"markdown"`
 	}
-	if code := f.do("GET", "/api/mind/pack?"+url.Values{"name": {packs.Packs[0].Name}}.Encode(), nil, &md); code != 200 || !strings.HasPrefix(md.Markdown, "# Context: PYCH-12") {
+	if code := f.do("GET", "/api/mind/pack?"+url.Values{"name": {packs[0].Name}}.Encode(), nil, &md); code != 200 || !strings.HasPrefix(md.Markdown, "# Context: PYCH-12") {
 		t.Errorf("pack get %d", code)
 	}
 	if code := f.do("POST", "/api/mind/pack", map[string]any{"dryRun": true}, nil); code != 400 {
@@ -288,9 +282,8 @@ func TestMindAPIBasics(t *testing.T) {
 	if len(ch.Changes) < 7 {
 		t.Errorf("changes %d", len(ch.Changes))
 	}
-	var dg mind.GardenDigest
-	if code := f.do("GET", "/api/mind/digest?max=5", nil, &dg); code != 200 || dg.Counts["file"] < 7 {
-		t.Errorf("digest %d %+v", code, dg.Counts)
+	if dg := f.m.Digest(5); dg.Counts["file"] < 7 { // the gardener's digest is built in-process; no route (PLAN §3)
+		t.Errorf("digest %+v", dg.Counts)
 	}
 	if code := f.do("GET", "/api/mind/nope", nil, nil); code != 404 {
 		t.Errorf("unknown %d", code)

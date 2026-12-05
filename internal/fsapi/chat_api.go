@@ -118,7 +118,7 @@ func (a *API) fillSources(r *http.Request, srcs []mind.Source) []mind.Source {
 func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 	agent := IsMCPRequest(r)
 	if agent && !a.aiService().Settings().MCP.AgentsMayUseModel {
-		writeErr(w, http.StatusForbidden, "Agents may not use Strom's model — turn on “Agents may use Strom's model” in Settings › Intelligence › Agents")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Agents may not use Strom's model — turn on “Agents may use Strom's model” in Settings › Intelligence › Agents")
 		return
 	}
 	m := a.withMind(w)
@@ -474,7 +474,7 @@ func (a *API) mindIndexFolder(w http.ResponseWriter, r *http.Request) {
 	n, err := m.IndexFolder(c)
 	switch {
 	case errors.Is(err, mind.ErrOff):
-		writeErr(w, http.StatusForbidden, "This folder is set to Off in Strom's privacy settings")
+		writeErrCode(w, http.StatusForbidden, CodeOutsideScope, "This folder is set to Off in Strom's privacy settings")
 		return
 	case err != nil:
 		writeErr(w, http.StatusNotFound, "No such folder")

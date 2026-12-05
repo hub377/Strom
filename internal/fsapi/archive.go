@@ -43,7 +43,7 @@ const (
 // ReadOnlyMsg is the error for mutations targeting a path inside an archive.
 const ReadOnlyMsg = "Archive is read-only"
 
-func errReadOnly() error { return badRequest(ReadOnlyMsg) }
+func errReadOnly() error { return withCode(CodeReadOnly, badRequest(ReadOnlyMsg)) }
 
 func errUnsupportedArchive(name string) error {
 	return &httpError{http.StatusUnsupportedMediaType, "Archive format is not supported: " + name}

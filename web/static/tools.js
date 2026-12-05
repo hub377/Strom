@@ -455,7 +455,7 @@
   // same as rename_mask.go: "/" → "-", NUL removed
   const nameSafe = (v) => String(v === undefined || v === null ? '' : Array.isArray(v) ? v.join(', ') : v).replace(/\//g, '-').replace(/\u0000/g, '').trim();
   function fmtDuration(sec) {
-    if (sec === undefined || sec === null || sec === '' || !isFinite(+sec)) return '';
+    if (sec === undefined || sec === null || sec === '' || !isFinite(+sec) || +sec <= 0) return '';   // like rename_mask.go: no duration → empty
     const t = Math.round(+sec), p = (x) => String(x).padStart(2, '0');
     const hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
     return hh ? `${hh}-${p(mm)}-${p(ss)}` : `${p(mm)}-${p(ss)}`;
@@ -478,8 +478,8 @@
       }
     }
     switch (t) {
-      case 'W': return m.width ? String(m.width) : '';
-      case 'H': return m.height ? String(m.height) : '';
+      case 'W': return m.width > 0 ? String(m.width) : '';
+      case 'H': return m.height > 0 ? String(m.height) : '';
       case 'Dur': return fmtDuration(m.duration);
       case 'Cam': return nameSafe(m.camera);
       case 'Artist': return nameSafe(m.artist);

@@ -72,7 +72,7 @@ func errGone(p string) error {
 }
 
 func errOccupied(p string) error {
-	return conflict("The name “%s” is already taken", filepath.Base(p))
+	return errExists("The name “%s” is already taken", filepath.Base(p))
 }
 
 func pathExists(p string) bool { _, err := os.Lstat(p); return err == nil }

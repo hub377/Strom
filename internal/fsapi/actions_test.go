@@ -1,6 +1,7 @@
 package fsapi
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,9 +107,25 @@ func TestActionsList(t *testing.T) {
 	}
 }
 
+// bxExit is the exit code of a run (an integer "code" in a 200 answer). An
+// error answer's "code" is the string error code instead (DESIGN "Error
+// codes"), read here as 0.
+type bxExit int
+
+func (c *bxExit) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		*c = 0
+		return nil
+	}
+	var n int
+	err := json.Unmarshal(b, &n)
+	*c = bxExit(n)
+	return err
+}
+
 type bxRun struct {
 	OK        bool     `json:"ok"`
-	Code      int      `json:"code"`
+	Code      bxExit   `json:"code"`
 	Stdout    string   `json:"stdout"`
 	Stderr    string   `json:"stderr"`
 	Ms        int64    `json:"ms"`

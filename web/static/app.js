@@ -260,7 +260,12 @@
   }
   let systemPromise = null;
   function loadSystem() {
-    if (!systemPromise) systemPromise = apiGet('/api/system').then((d) => (SYSTEM = d || {})).catch(() => { systemPromise = null; return (SYSTEM = SYSTEM || {}); });
+    if (!systemPromise) systemPromise = apiGet('/api/system').then((d) => {
+      SYSTEM = d || {};
+      const caps = SYSTEM.capabilities;
+      if (caps && typeof caps.quickLookThumbnails === 'boolean') THUMB_ANY = caps.quickLookThumbnails;
+      return SYSTEM;
+    }).catch(() => { systemPromise = null; return (SYSTEM = SYSTEM || {}); });
     return systemPromise;
   }
 
@@ -744,7 +749,10 @@
   }
 
   // ------------------------------------------------------------------ thumbnails (icons view, /api/thumb)
-  const THUMB_ANY = /Mac/i.test(navigator.platform || navigator.userAgent || '');   // qlmanage renders almost every type on macOS
+  const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent || '');
+  // Quick Look (qlmanage) renders almost every type; /api/system capabilities.quickLookThumbnails says whether the
+  // engine can use it (not off macOS, not in --test mode). Until it has answered, guess from the platform.
+  let THUMB_ANY = IS_MAC;
   const THUMB_EXT = new Set('png jpg jpeg jpe gif bmp webp heic heif tif tiff avif ico icns psd svg pdf mp4 mov m4v avi mkv webm key pages numbers docx xlsx pptx doc xls ppt rtf'.split(' '));
   const THUMB_EXT_PLAIN = new Set('png jpg jpeg jpe gif'.split(' '));
   const thumbs = new Map();     // key -> blob URL ('' = no thumbnail)
@@ -4708,7 +4716,7 @@
     if (mod && !e.shiftKey && !e.altKey && code === 'KeyQ') { e.preventDefault(); quitApp(); return; }
     if (mod && !e.shiftKey && !e.altKey && code === 'KeyK') { e.preventDefault(); openTool('connect'); return; }
     // action keys ⌃⌥1…9 (§16.6; Mac only — on other systems Ctrl is the command key)
-    if (THUMB_ANY && e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && /^Digit[1-9]$/.test(code) && !typing) {
+    if (IS_MAC && e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && /^Digit[1-9]$/.test(code) && !typing) {
       e.preventDefault();
       const T = tools();
       if (T && typeof T.runSlot === 'function') T.runSlot(+code.slice(5), selectedEntries());

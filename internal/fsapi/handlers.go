@@ -622,7 +622,7 @@ func renameItem(p, newName string) (string, error) {
 	if ti, err := os.Lstat(target); err == nil {
 		// Allow case-only renames on case-insensitive file systems.
 		if !(os.SameFile(srcInfo, ti) && strings.EqualFold(filepath.Base(p), newName)) {
-			return "", conflict("An item named “%s” already exists", newName)
+			return "", errExists("An item named “%s” already exists", newName)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err

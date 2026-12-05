@@ -85,6 +85,8 @@ def main():
                         break
                     page.wait_for_timeout(300)
                 assert r["ok"] and r["r"]["models"] is False and r["r"]["experimental"] is False, r
+                caps = r["r"].get("capabilities") or {}
+                assert r["r"].get("apiVersion") == 1 and caps.get("models") is False and caps.get("mcp") is False and caps.get("experimental") is False, r
             check("the engine says: no models, not experimental", t_system)
 
             def t_routes():

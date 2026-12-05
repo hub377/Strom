@@ -304,7 +304,7 @@ func (a *API) actionsRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if toolsInArchive(cp) {
-			writeErr(w, http.StatusBadRequest, toolsMsgArchiveRO)
+			fail(w, errReadOnly())
 			return
 		}
 		paths = append(paths, cp)
@@ -323,7 +323,7 @@ func (a *API) actionsRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if toolsInArchive(cwd) {
-		writeErr(w, http.StatusBadRequest, toolsMsgArchiveRO)
+		fail(w, errReadOnly())
 		return
 	}
 	if err := requireDir(cwd); err != nil {

@@ -76,7 +76,7 @@ func (a *API) aiService() *ai.Service {
 func (a *API) aiOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if IsMCPRequest(r) {
-			writeErr(w, http.StatusForbidden, "Not available to agents")
+			writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to agents")
 			return
 		}
 		h(w, r)

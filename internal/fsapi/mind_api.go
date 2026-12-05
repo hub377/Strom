@@ -45,11 +45,8 @@ func init() {
 		post("/api/mind/ask", a.mindAsk)
 		post("/api/mind/query", a.mindQuery)
 		a.mux.HandleFunc("/api/mind/pack", a.mindPackRoute) // GET ?name= | POST create
-		get("/api/mind/packs", a.mindPacks)
 		post("/api/mind/reindex", a.mindReindex)
-		post("/api/mind/recluster", a.mindRecluster)
 		get("/api/mind/changes", a.mindChanges)
-		get("/api/mind/digest", a.aiOnlyMind(a.mindDigest))
 		post("/api/mind/test/learn", a.mindTestLearn) // --test mode only (§19.18)
 	})
 	RegisterChangeHook(func(a *API, dirs []string) {
@@ -166,21 +163,11 @@ func (a *API) withMind(w http.ResponseWriter) *mind.Mind {
 	return m
 }
 
-func (a *API) aiOnlyMind(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if IsMCPRequest(r) {
-			writeErr(w, http.StatusForbidden, "Not available to agents")
-			return
-		}
-		h(w, r)
-	}
-}
-
 // denyAgent answers 403 and returns true for requests from agents (routes
 // that are for the user only; the gate in mcp_filter.go refuses them too).
 func denyAgent(w http.ResponseWriter, r *http.Request) bool {
 	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Not available to agents")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to agents")
 		return true
 	}
 	return false
@@ -578,7 +565,7 @@ func (a *API) mindLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Agents can only propose links (strom_propose)")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Agents can only propose links (strom_propose)")
 		return
 	}
 	var req linkReq
@@ -604,7 +591,7 @@ func (a *API) mindUnlink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Not available to agents")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to agents")
 		return
 	}
 	var req linkReq
@@ -626,7 +613,7 @@ func (a *API) mindPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Not available to agents")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to agents")
 		return
 	}
 	var req struct {
@@ -658,7 +645,7 @@ func (a *API) mindHide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Not available to agents")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to agents")
 		return
 	}
 	var req struct {
@@ -687,7 +674,7 @@ func (a *API) mindRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Not available to agents")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to agents")
 		return
 	}
 	var req struct {
@@ -762,15 +749,20 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 	if !allow(w, r, http.MethodPost, http.MethodGet) {
 		return
 	}
+	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/mind/proposals/"), "/")
+	// "run" is internal: it runs the generators now (they run every 15 min
+	// anyway). No UI calls it, only the smoke scripts and tests (--test
+	// mode), so it is unknown everywhere else and never open to agents
+	// (PLAN §3; the agent gate refuses it before this handler, too).
+	if rest == "run" && (!a.actTestMode() || IsMCPRequest(r)) {
+		writeErr(w, http.StatusNotFound, "Unknown endpoint")
+		return
+	}
 	m := a.withMind(w)
 	if m == nil {
 		return
 	}
-	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/mind/proposals/"), "/")
 	if rest == "run" && r.Method == http.MethodPost {
-		if denyAgent(w, r) {
-			return
-		}
 		n := m.GenerateProposals()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "added": n})
 		return
@@ -797,7 +789,7 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Only the user can accept or reject proposals")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Only the user can accept or reject proposals")
 		return
 	}
 	switch action {
@@ -829,7 +821,7 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 				mindFail(w, err)
 				return
 			}
-			writeJSON(w, statusOf(err), map[string]any{"error": errMessage(err), "files": res.Files, "proposal": res.Proposal})
+			writeJSON(w, statusOf(err), errBody(err, map[string]any{"files": res.Files, "proposal": res.Proposal}))
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "proposal": res.Proposal, "result": res.Result, "paths": res.Paths, "files": res.Files})
@@ -970,17 +962,6 @@ func (a *API) mindPack(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (a *API) mindPacks(w http.ResponseWriter, r *http.Request) {
-	if denyAgent(w, r) { // agents list packs through /api/mcp/scope
-		return
-	}
-	m := a.withMind(w)
-	if m == nil {
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"packs": m.Packs()})
-}
-
 func (a *API) mindPackGet(w http.ResponseWriter, r *http.Request) {
 	m := a.withMind(w)
 	if m == nil {
@@ -1031,23 +1012,6 @@ func (a *API) mindReindex(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "queued": m.Reindex(p)})
 }
 
-func (a *API) mindRecluster(w http.ResponseWriter, r *http.Request) {
-	m := a.withMind(w)
-	if m == nil {
-		return
-	}
-	if IsMCPRequest(r) {
-		writeErr(w, http.StatusForbidden, "Not available to agents")
-		return
-	}
-	created := m.Recluster()
-	added := m.GenerateProposals()
-	if created == nil {
-		created = []string{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "created": created, "proposals": added})
-}
-
 func (a *API) mindChanges(w http.ResponseWriter, r *http.Request) {
 	m := a.withMind(w)
 	if m == nil {
@@ -1061,14 +1025,6 @@ func (a *API) mindChanges(w http.ResponseWriter, r *http.Request) {
 		cs = m.Changes(since, queryInt(r, "limit", 200))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"changes": cs})
-}
-
-func (a *API) mindDigest(w http.ResponseWriter, r *http.Request) {
-	m := a.withMind(w)
-	if m == nil {
-		return
-	}
-	writeJSON(w, http.StatusOK, m.Digest(queryInt(r, "max", 50)))
 }
 
 // ---------------------------------------------------------------- file ops

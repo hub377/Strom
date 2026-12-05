@@ -412,7 +412,7 @@ func (a *API) MCPAllowsModelText(r *http.Request, path string) bool { return a.M
 // MCPDeny writes the standard 403 for an invisible path. The message does
 // not repeat the path (nothing about a hidden item is echoed).
 func MCPDeny(w http.ResponseWriter, path string) {
-	writeJSON(w, http.StatusForbidden, map[string]any{"error": mcpHiddenMsg, "mcpHidden": true})
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": mcpHiddenMsg, "code": CodeOutsideScope, "mcpHidden": true})
 }
 
 // ---------------------------------------------------------------- gate
@@ -482,7 +482,10 @@ var mcpRoutes = map[string]mcpRoute{
 const mcpProposalsPrefix = "/api/mind/proposals/"
 
 // mcpRouteFor returns the classification of an agent route (false: not an
-// agent route at all).
+// agent route at all). Internal routes are never agent routes: the test hook
+// /api/mind/proposals/run (excluded below) and /api/mind/test/learn; the
+// routes with no caller (finder/prefs, mind/recluster, mind/digest,
+// mind/packs) are gone (PLAN §3, TestRoutesWithNoCaller).
 func mcpRouteFor(path string) (mcpRoute, bool) {
 	if rt, ok := mcpRoutes[path]; ok {
 		return rt, true
@@ -603,7 +606,7 @@ func (a *API) serveMCP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	rt, ok := mcpRouteFor(p)
 	if !ok {
-		writeErr(w, http.StatusForbidden, "Not available to MCP clients: "+p)
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to MCP clients: "+p)
 		return
 	}
 	if !rt.allows(r.Method) {

@@ -734,7 +734,7 @@ func (x *ruleExec) replaceOld(cur, target, old string, move bool) error {
 func renameKeepingOthers(cur, target string) error {
 	if ti, err := os.Lstat(target); err == nil {
 		if ci, cerr := os.Lstat(cur); cerr != nil || !os.SameFile(ci, ti) {
-			return conflict("An item named “%s” already exists", filepath.Base(target))
+			return errExists("An item named “%s” already exists", filepath.Base(target))
 		}
 		return os.Rename(cur, target)
 	}

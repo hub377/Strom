@@ -64,7 +64,9 @@ strom/
 
 ## 4. API contract (JSON)
 
-All responses are JSON. Errors: non-2xx status with `{"error": "message"}`.
+All responses are JSON. Errors: non-2xx status with `{"error": "message", "code": "not_found"}` (a message for
+people, a stable code for programs: see "Error codes" below). `GET /api/system` reports the contract's version and
+what the build offers (`apiVersion`, `capabilities`, below).
 Times are Unix **milliseconds**. Paths are absolute POSIX paths.
 
 ### Entry object
@@ -101,6 +103,70 @@ Times are Unix **milliseconds**. Paths are absolute POSIX paths.
 | POST | `/api/open` | `{"path":P}` | `{"ok":true}` — open with default app |
 | POST | `/api/reveal` | `{"path":P}` | `{"ok":true}` — show in Finder |
 | POST | `/api/terminal` | `{"path":dir}` | `{"ok":true}` — open Terminal at dir |
+
+### `/api/system`: apiVersion and capabilities
+
+`GET /api/system` (Settings, About; DESIGN §12) also carries the API contract (PLAN WP H):
+
+* `apiVersion` (integer, now `1`, `fsapi.APIVersion`). It is bumped by one when a change breaks an existing client:
+  a route or response field removed or renamed, a field's type or meaning changed, an error code's meaning changed,
+  a request that worked now refused. Adding routes, optional request fields, response fields, capabilities or error
+  codes does not bump it; clients ignore what they don't know.
+* `capabilities`: what this build offers on this platform, every key always present as `true`/`false` (a missing
+  key means an engine older than the key). Cheap to compute: nothing in it probes or blocks.
+
+| Key | true when |
+|---|---|
+| `models` | the build has language models (chat, model settings, gardener, context packs); same as the older top-level `models` |
+| `mcp` | agents (MCP) are part of the build; without, every agent request gets 403 `not_in_build` |
+| `experimental` | experimental build (`STROM_EXPERIMENTAL=1`); same as the older top-level `experimental` |
+| `pilot` | the camera Pilot is in the build (experimental builds) |
+| `trashRestore` | Move to Trash records where items went, so Undo puts them back |
+| `thumbnails` | `/api/thumb` makes icon thumbnails (plain images everywhere) |
+| `quickLookThumbnails` | thumbnails come from Quick Look (`qlmanage`) for almost every type (macOS, not `--test`); the UI asks for thumbnails of documents and packages only then |
+| `quickLook` | `/api/quicklook` previews items (macOS, not `--test`) |
+| `spotlight` | an `mdfind` is available: content search and Spotlight name search |
+| `tags` | Finder tags can be read and written (extended attributes: macOS, Linux) |
+| `finderFavorites` | Finder favorites and settings are read (`/api/finder`; macOS or `--test`); whether favorites can be written is `canWriteFavorites` there |
+| `quit` | `POST /api/quit` stops the engine (a window owns it; not a headless engine) |
+
+The older fields (`version`, `build`, `models`, `experimental`, `os`, `locale`, `region`, `fullDiskAccess`,
+`automationFinder`, `paths`, `licenses`) stay. The Swift shell does not read `/api/system`. Updates are the
+shell's (Updates.swift): the engine knows nothing about them, so there is no capability for them.
+
+### Error codes
+
+Every JSON error body has `error` (English, for people; may change) and `code` (for programs; stable). The HTTP
+status is unchanged by the code; each status has a default code and some cases refine it. New codes may be added;
+a code keeps its meaning (a change bumps `apiVersion`). Constants `fsapi.Code*`.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `invalid` | 400 | malformed request or a value that is not allowed (missing/relative path, bad name, bad JSON) |
+| `auth` | 403 | wrong or missing token, foreign `Host` or `Origin` (Guard) |
+| `forbidden` | 403 | refused for another reason (e.g. a blocked action) |
+| `permission` | 403 | macOS refused the access; the body adds `settingsUrl` (Full Disk Access) |
+| `read_only` | 403 / 400 | read-only volume (403) or a path inside an archive (400 "Archive is read-only") |
+| `scope` | 403 | the route is not open to this client (agents: "Not available to MCP clients", "Not available to agents") |
+| `outside_scope` | 403 | the path is outside what the client may see (agents: privacy; a folder set to Off) |
+| `not_found` | 404 | item, endpoint, job, rule, action or record does not exist |
+| `not_in_build` | 404 / 403 | the feature is not part of this build (model routes 404; agents 403 in a normal build) |
+| `method_not_allowed` | 405 | |
+| `conflict` | 409 | the state does not allow it now (job state, undo, stale proposal, folder in use) |
+| `exists` | 409 | an item with that name already exists |
+| `not_downloaded` | 409 | the file is in the cloud and not downloaded (the UI offers Download) |
+| `too_large` | 413 | |
+| `unsupported` | 415 / 501 | not possible on this system or for this format (Spotlight missing, macOS only, archive format) |
+| `cancelled` | 408 | |
+| `rate_limited` | 429 | |
+| `unavailable` | 503 | not available right now (Strom Mind's store, a cancelled search) |
+| `timeout` | 504 | a volume or helper did not answer in time |
+| `no_space` | 507 | |
+| `internal` | 500 / 502 | anything else |
+
+One name clash is kept for compatibility: the 200 answer of `POST /api/actions/run` has an integer `code` (the exit
+code of the action, read by the UI and the Shortcuts action); its error answers carry the string code like every
+other route. Tell them apart by the HTTP status.
 
 ### Platform layer
 * **darwin**: open → `open P`; reveal → `open -R P`; terminal → `open -a Terminal P`;
@@ -658,7 +724,7 @@ App Shortcuts (pre-built phrases) aren't supported on macOS; the actions are use
 ### 16.7 As built (v0.7.0)
 * **Done:** §16.1 URL scheme (Swift `handleStromURL`, `safePath`; JS `stromNative.run('open-path'|'reveal-path'|'search-in')`), §16.2 Service (`openInStrom:userData:error:`, `NSServices` written only for the native build), §16.4 rules engine + UI (as specified; templates start disabled), §16.5 Dock menu (items pushed by native.js `dock-items` when app.js emits `strom:quick` / `strom:recent` / `strom:settings`, and on blur), Open Finder's Folder (⇧⌘F, NSAppleScript; error −1743 → Automation hint), global hotkey (Carbon `RegisterEventHotKey`, setting `globalHotkey` = off | ctrl-opt-cmd-s | ctrl-opt-cmd-f | ctrl-opt-cmd-o, pushed by native.js `hotkey`; id 1 = show, id 2 = with ⇧ → Finder's folder), §16.6 actions `select` output and action keys ⌃⌥1–9 (Mac only; slot = position among usable actions in list order, independent of the selection).
 * **Deferred: §16.3 App Intents.** They need `macos/Strom.xcodeproj` and `xcodebuild` (Metadata.appintents), which can't be verified without a Mac build. Until then Shortcuts integrate through `strom://` links (Open URLs), `strom-cli` (Run Shell Script) and shortcuts used as Strom actions and in folder rules.
-* **Multi-Rename UI** keeps its instant client-side preview and applies through `/api/batchrename` (atomic, one undo step). `/api/rename/mask` is the same engine on the server for scripts/automation; differences from the JS engine are documented in `internal/fsapi/rename_mask.go`.
+* **Multi-Rename UI** keeps its instant client-side preview and applies through `/api/batchrename` (atomic, one undo step). `/api/rename/mask` is the same engine on the server for scripts/automation; differences from the JS engine are documented in `internal/fsapi/rename_mask.go`. Parity vectors: `web/jstest/mask-vectors.json` (mask, name, expected new name) are run against both engines (`web/jstest/mask.test.js`, `internal/fsapi/rename_mask_vectors_test.go`); a vector on which the engines disagree fails one of the two tests.
 * Rules backend deviations (see `rules*.go`): folder existence checked only for enabled rules; manual/test runs ignore `applyTo`; per-rule in-memory memo (size+mtime) prevents re-processing unchanged items every 5 min; log kept in memory (last 500); "date added" = birth time on macOS, ctime on Linux.
 
 ---
@@ -875,15 +941,15 @@ Routes:
 * `POST /api/mind/rename` *(user)* `{"id","name"}` → `{"ok":true,"node":TreeNode}` (cluster label becomes user label + confirmed; entity: old name kept as alias; 400 if another entity has the name).
 * `GET /api/mind/proposals[?status=open|accepted|rejected|failed|stale|all][&limit=]` → `{"proposals":[Proposal],"open":n}` (open: by confidence; others newest first).
 * `POST /api/mind/proposals` `{"proposals":[Proposal-like: kind, targets (ids or abs paths), to/entity/dest/newName/label, title?, detail?, evidence?, confidence?],"createdBy"?}` → `{"added":[Proposal]}` (agents: createdBy forced to `agent:<name>`, targets must be visible; 400 when none is valid). Never applies anything.
-* `GET /api/mind/proposals/{id}` → Proposal. `POST /api/mind/proposals/{id}/accept` *(user)* → `{"ok":true,"proposal","result":"Moved 1 item(s) to Examplecorp","paths":[new paths]}`; file proposals use the regular ops (undo journal "Move …", "Rename …", "Move to Trash …"); failure → status `failed`, `{"error","proposal"}` with the op's status code. `POST /api/mind/proposals/{id}/reject` *(user)* `{"never"?:"folder"|"folder-all"}` → `{"ok":true,"proposal"}`. `POST /api/mind/proposals/run` → `{"ok":true,"added":n}` (run generators now). `POST /api/mind/proposals/{id}/undo` *(user; 403 for agents)* → `{"ok":true,"proposal"}` reverts an accepted link, entity, merge, cluster or watch-folder proposal (§21.5); 400 with the reason when it was already undone, is too old, or the items changed since.
+* `GET /api/mind/proposals/{id}` → Proposal. `POST /api/mind/proposals/{id}/accept` *(user)* → `{"ok":true,"proposal","result":"Moved 1 item(s) to Examplecorp","paths":[new paths]}`; file proposals use the regular ops (undo journal "Move …", "Rename …", "Move to Trash …"); failure → status `failed`, `{"error","proposal"}` with the op's status code. `POST /api/mind/proposals/{id}/reject` *(user)* `{"never"?:"folder"|"folder-all"}` → `{"ok":true,"proposal"}`. `POST /api/mind/proposals/run` → `{"ok":true,"added":n}` (run generators now) is internal: it answers only in `--test` mode (smoke scripts, tests; 404 otherwise) and never to agents. The generators run every 15 min anyway. `POST /api/mind/proposals/{id}/undo` *(user; 403 for agents)* → `{"ok":true,"proposal"}` reverts an accepted link, entity, merge, cluster or watch-folder proposal (§21.5); 400 with the reason when it was already undone, is too old, or the items changed since.
 * `POST /api/mind/ask` `{"q","limit"?}` → `{"q","query":StructuredQuery,"converter":"model|keyword","results":[Result],"path":"mind:ask","virtual":true}`. Model converter (internal/ai) first; if it fails or finds nothing, the keyword converter (entity names/aliases as n-grams, doctype words EN/DE/CZ, years, "this/last year|month", "last week", "today", "yesterday"; rest = text).
 * `POST /api/mind/query` StructuredQuery → `{"query","results":[Result]}`.
 * `POST /api/mind/pack` `{"name"?,"purpose"?, exactly one of "paths":[…] | "entity":id/name | "cluster":id | "q":ask | "query":StructuredQuery, "mode"?:"none|symlinks|copies" (default setting), "dryRun"?:bool}` → `{"name","path"? (absent for dryRun),"markdown":CONTEXT.md,"files":n,"mode","copied":n,"warnings":[…]}`. Folder `<packDir>/<name> <YYYY-MM-DD>[ (n)]/` with `CONTEXT.md`, `context.json` (`{"format":"strom-context-pack/1","name","created","purpose","source":{"kind":"selection|entity|cluster|ask|query","value"?},"files":[{"path","name","size","mtime":"YYYY-MM-DD HH:MM","kind","doctype"?,"summary"?,"entities":[{"name","type"}],"why"?,"packPath"?}],"relations":[{"kind","from","to","label"?,"why"}],"timeline":[Group],"mode"}`), both read-only (0444), plus `files/` with symlinks or copies (copies ≤ 50 MB total, the rest skipped with a warning). ≤ 500 files. dryRun = "Copy as Context" (nothing written).
-* `GET /api/mind/packs` → `{"packs":[{"name","path","created":ms}]}`; `GET /api/mind/pack?name=` → `{"name","markdown"}` (same path as the POST, one handler).
+* `GET /api/mind/pack?name=` → `{"name","markdown"}` (same path as the POST, one handler). The pack list route `GET /api/mind/packs` is removed (no caller; PLAN §3): agents see their packs in `/api/mcp/scope`.
 * `POST /api/mind/reindex` `{"path"?}` → `{"ok":true,"queued":n}` (re-runs inference for files under path / all).
-* `POST /api/mind/recluster` *(user)* → `{"ok":true,"created":[cluster ids],"proposals":n}` (clustering + proposal run now).
+* `POST /api/mind/recluster` is removed (no caller; PLAN §3): clustering runs hourly when the queue is idle.
 * `GET /api/mind/changes?since=<ms>&limit=` → `{"changes":[{"time":ms,"op":"created|changed|moved|deleted|opened|linked","path","id"?,"from"?}]}` (in-memory ring, oldest first; also appended to events.log).
-* `GET /api/mind/digest?max=` *(user)* → GardenDigest `{"generated","counts":{"file","folder","entity","cluster","edge"},"clusters":[{"id","label","size","entities","samples":[paths]}],"entities":[EntityInfo],"accepted":[{"kind","title","createdBy","date"}],"rejected":[…],"open":[…],"namingPatterns":[{"folder","pattern","share","files"}],"orphans":[paths],"folders":[{"path","files"}],"stats":{kind:{"acc","rej"}},"kinds":{kind: JSON shape hint}}`.
+* GardenDigest (`Mind.Digest(max)`, built in-process for the gardener; the route `GET /api/mind/digest` is removed, PLAN §3) `{"generated","counts":{"file","folder","entity","cluster","edge"},"clusters":[{"id","label","size","entities","samples":[paths]}],"entities":[EntityInfo],"accepted":[{"kind","title","createdBy","date"}],"rejected":[…],"open":[…],"namingPatterns":[{"folder","pattern","share","files"}],"orphans":[paths],"folders":[{"path","files"}],"stats":{kind:{"acc","rej"}},"kinds":{kind: JSON shape hint}}`.
 * SSE on `/api/events`: `{"type":"mind","what":"progress","files","indexed","queue":{…}}` (≤ 1/s), `{"type":"mind","what":"proposals","open":n}`, `{"type":"mind","what":"graph",…}` (after clustering, rescans of changed folders, user edits).
 
 **Rule action `propose-place`** (folder rules, §19.11 iPhone Inbox): `{"type":"propose-place","autoFile"?:bool,"minConfidence"?:0..1 (default 0.9)}`. It indexes the item on demand, including items outside the watched roots (`Mind.PlaceCandidate` / `Mind.ProposePlace`). Dry run (`/api/rules/test`): `target` = suggested folder or `"No suggestion"`, nothing added. Run: adds a `place` proposal (`createdBy:"rule"`, threshold/inbox cap not applied, rejected ones stay suppressed); `target` = `"Proposal pN: <dest>"`. With `autoFile` and confidence ≥ minConfidence it accepts via `Mind.Accept` (regular move, its own "Move …" undo entry); `target` = new path and later actions see the moved item. No suggestion is not an error: the chain continues.
@@ -1416,7 +1482,7 @@ Eleven reviews of 1.1.2 (`docs/review/`, plan in `docs/PLAN.md`) found the probl
 * `Mind.PurgeDerived(root)`: clears summary, language, doctype, tokens, vectors, model edges, passages (text, BM25, vectors), recent changes, events.log lines and pack copies of the files under root, removes model entities left without edges, saves before returning. Called through `Privacy.OnChange` when a level becomes Off; `sweepOffDerived` at start; a file being processed while its folder turns Off stores nothing derived. File names and locations of an Off folder stay in the graph.
 
 ### 21.4 Agent boundary (internal/fsapi/mcp_filter.go, mind_api.go, internal/mcp)
-* Explicit allow-list `mcpRoutes` (method, kind, enforcement); everything else 403; `TestP1EveryRouteIsClassified` fails for an unclassified route. Closed to agents: reindex, recluster, digest, proposals/run, query, tree, packs list, status, roots, learn.
+* Explicit allow-list `mcpRoutes` (method, kind, enforcement); everything else 403; `TestP1EveryRouteIsClassified` fails for an unclassified route. Closed to agents: reindex, proposals/run, query, tree, status, roots, learn (recluster, digest and the packs list are no routes any more; `TestRoutesWithNoCaller`). Refusals carry `code:"scope"`, hidden paths `code:"outside_scope"`.
 * Derived objects are shown through their files: `mind/p1_agentview.go` (`AgentNode`, `AgentWhyIn`, `AgentExplain`, `AgentRelated`, `AgentChanges`, `AgentProposalShown`, `AgentPackMarkdown`, `AgentMakePack`): aggregates need a visible member and show visible members only, edges need both ends, cluster labels are recomputed from visible members, aliases removed; hidden and unknown ids both answer 404 "Not found in Strom Mind".
 * Proposals from agents: visible absolute file paths only, ids refused, `createdBy "agent:<client>"`, idempotency key; the engine writes the title, caps confidence at 0.5, allows at most 20 targets and refuses trash and merge (§21.5). Listed to agents only when every target and destination is visible.
 * Share roots: a visible folder under a non-visible root (`MCPPolicy.Folders`, `shareRoots`). No totals, settings or `packsDir` for agents; limits after the filter; `/api/info` counts visible entries.
