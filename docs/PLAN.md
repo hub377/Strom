@@ -36,10 +36,11 @@ model at all. English-only UI. No update notifications. Speculative features are
     cluster views), **Run Gardener Now** (command palette, Proposals window) and **Chat with Your Files** / **Open
     Chat** (command palette), although its engine refuses those routes (404). **Fixed:** they are hidden unless
     `/api/system` reports models; `scripts/smoke_normal.py` checks it.
-  * `scripts/smoke.py` on Linux/Chromium: 127 and 128 of 138 checks pass in two runs. Failing: the MCP smoke
-    (2), the Ollama start/stop checks (5), "Use AI models off" (1), the iPhone Inbox rule template (1) and the
-    WP U settings check (1; its locator now matches two open Settings windows). The folder rule with a "date
-    taken" condition failed in one run of two (flaky). Causes not investigated yet.
+  * `scripts/smoke.py` on Linux/Chromium: 127 and 128 of 138 checks passed in two runs. **Fixed (2026-12-05):
+    138 of 138.** Causes: the MCP and Ollama checks built their own engine without `STROM_EXPERIMENTAL` (so it
+    refused agents and models); the Rules window dropped a rule started from a template while the saved rules were
+    still loading (an app bug, behind the iPhone Inbox and "date taken" failures); and since the exit animation a
+    closing window stays in the page for 0.26 s, so the WP U check found two Settings windows.
   * The README, user documentation and MCP guide described experimental features as standard, and claimed
     fixes "in 1.2.0" that did not ship; corrected in the documentation overhaul of 2026-12-05.
 
