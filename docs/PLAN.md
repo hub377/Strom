@@ -55,8 +55,8 @@ invisible to Strom Mind, so such files never reach search by meaning, the tree, 
 lists them; PRIVACY.md to match) (P2b) · C-15
 fallback cleanup; Connect to Server schemes limited in Go too (U).
 
-Added to 1.2.0 by owner decisions of 2026-11-28: **Jantar as the app's look** (restyle of `web/static/*.css` from
-`docs/design/jantar/project`, the three fonts shipped inside the app so that nothing is fetched) · **the index
+Added to 1.2.0 by owner decisions of 2026-11-28: ~~**Jantar as the app's look**~~ (dropped on 2026-11-29, see the
+note at the top; confirmed again on 2026-12-05) · **the index
 survives format changes** (his request in the plan document: "keep the scanning there and not deleted in some secured
 safe local way, no internet"): a change of `snapshotVersion` or `passageStoreVersion` converts the index in place,
 the previous copy stays in the same 0700 folder until the new one has been read back and checked, and only then is
@@ -275,7 +275,7 @@ default, on-device hand pose, nothing stored; after the tree is in the app; need
 
 Decided: indexing stays automatic (2026-11-26) · local connections as 1.4.0: yes (2026-11-26) · built-in actions: keep
 Convert to JPEG and Resize images; Open in VS Code and Git status become examples that are off by default
-(2026-11-26; C-09, E-16) · Jantar in the app in 1.2.0 · Off folders forget names too · the index is converted and
+(2026-11-26; C-09, E-16) · ~~Jantar in the app in 1.2.0~~ (dropped 2026-11-29) · Off folders forget names too · the index is converted and
 a copy kept on a format change · **no** local signing identity (macOS keeps asking for permissions after each build;
 his choice) · **full Xcode: yes, he installs it** (universal build, App Intents for Shortcuts, XPC helper for
 document parsing G1-12/G2-14 are planned for a later release; tell him when the install is needed) · minimum
