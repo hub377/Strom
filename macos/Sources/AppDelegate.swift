@@ -1,6 +1,7 @@
 import Carbon.HIToolbox
 import Cocoa
 import Quartz
+import Security
 import UniformTypeIdentifiers
 import WebKit
 
@@ -17,8 +18,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     private var server: Process?
     private var serverInput: Pipe?
+    /// The engine's origin, http://127.0.0.1:<port>/ (no query): navigation and bridge checks, StromServerInfo.
     private var serverURL: URL?
+    /// What the window loaded: the origin with a launch key (?k=…), valid for the engine's whole run (reloads).
+    private var launchURL: URL?
     private var outputBuffer = Data()
+    /// Counts engine starts; output, exits and timers of an engine that was replaced are ignored.
+    private var engineGeneration = 0
+    // AD-1: our own credentials for the engine, new for every engine start, sent on its stdin only.
+    private var shellToken = ""
+    private var launchKey = ""
+    private var handshakeAcked = false        // the engine printed STROM_HANDSHAKE=ok
+    private var activatedElsewhere = false    // AD-2: a Strom that already runs opened our folder (STROM_ACTIVATED)
+    private var restartedOnce = false         // AD-4: one automatic restart after an unexpected exit, then ask
+    private var quitInProgress = false        // applicationShouldTerminate answered .terminateLater
     private(set) var pageReady = false
     /// Commands that arrived before the page was ready (open-path, reveal-path, search…).
     private var pendingCommands: [(id: String, arg: String?)] = []
@@ -41,15 +54,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
     }
     private var logPath: String {
-        (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/Strom/strom.log")
+        if let dir = AppDelegate.privateConfigDir {   // the engine keeps its log in the private configuration
+            return (dir as NSString).appendingPathComponent("Logs/strom.log")
+        }
+        return (NSHomeDirectory() as NSString).appendingPathComponent("Library/Logs/Strom/strom.log")
     }
+
+    /// $STROM_CONFIG: a private configuration (scripts/mac-check.sh). The engine keeps everything in that folder
+    /// (it inherits our environment); the window keeps no web data and saves no frame, and the shell writes nothing
+    /// to the defaults domain, so the owner's own Strom is not touched.
+    static let privateConfigDir: String? = {
+        let dir = ProcessInfo.processInfo.environment["STROM_CONFIG"] ?? ""
+        return dir.isEmpty ? nil : dir
+    }()
 
     // MARK: - Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if STROM_SPARKLE
-        Updates.shared.start()   // before the menu: Check for Updates… targets it
+        // before the menu: Check for Updates… targets it (not on a private configuration: Sparkle keeps its
+        // state in the defaults domain)
+        if AppDelegate.privateConfigDir == nil { Updates.shared.start() }
         #endif
+        StromNotifier.shared.installDelegate()   // before launch ends: a click on a notification arrives here
         NSApp.mainMenu = MainMenu.build(target: self)
         NSApp.servicesProvider = self      // Finder › Services › Open in Strom (§16.2)
         NSUpdateDynamicServices()
@@ -59,6 +86,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // AD-8: restorable state is decoded securely (NSSecureCoding only)
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    /// AD-4: ⌘Q, the Dock, logout. Asks first when operations are still running, then stops the engine off the
+    /// main thread and quits when it has exited (its ordered shutdown removes partly copied files).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if quitInProgress { return .terminateCancel }   // the first request is still being answered
+        quitInProgress = true
+        guard !terminating, server?.isRunning == true, let info = StromServerInfo.shared.current else {
+            stopEngineThenQuit()
+            return .terminateLater
+        }
+        runningJobCount(info) { [weak self] count in
+            guard let self = self else { return }
+            if let count = count, count > 0, !self.confirmQuit(running: count) {
+                self.quitInProgress = false
+                NSApp.reply(toApplicationShouldTerminate: false)
+                return
+            }
+            self.stopEngineThenQuit()   // nothing unfinished, or no answer from the engine: quit without asking
+        }
+        return .terminateLater
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showWindow()
@@ -107,7 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     /// System it is nil and macOS switches Light/Dark live.
     private func applyAppearance(_ value: String? = nil) {
         let d = UserDefaults.standard
-        if value == nil, d.string(forKey: "appearance") == nil, let old = d.string(forKey: "Appearance")?.lowercased(),
+        if value == nil, AppDelegate.privateConfigDir == nil, d.string(forKey: "appearance") == nil,
+           let old = d.string(forKey: "Appearance")?.lowercased(),
            ["light", "dark", "system"].contains(old) {
             d.set(old, forKey: "appearance")      // the hidden key of 1.1.4 becomes the setting Settings shows
             d.removeObject(forKey: "Appearance")
@@ -127,6 +179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         config.userContentController.addUserScript(chrome.userScript())
         config.applicationNameForUserAgent = "StromNative/\(appVersion)"
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        if AppDelegate.privateConfigDir != nil {
+            // private configuration: no cookies, page storage or cache shared with the owner's Strom, none kept
+            config.websiteDataStore = WKWebsiteDataStore.nonPersistent()
+        }
 
         webView = StromWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), configuration: config)
         webView.navigationDelegate = self
@@ -147,8 +203,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         window.tabbingMode = .disallowed
         chrome.install(in: window, webView: webView)      // Mac look: full-size content, glass behind the sidebar (§22)
         window.delegate = self
-        if !window.setFrameUsingName("StromMainWindow") { window.center() }
-        window.setFrameAutosaveName("StromMainWindow")
+        if AppDelegate.privateConfigDir != nil {
+            window.center()                 // private configuration: the owner's saved frame is neither used nor changed
+            window.isRestorable = false
+        } else {
+            if !window.setFrameUsingName("StromMainWindow") { window.center() }
+            window.setFrameAutosaveName("StromMainWindow")
+        }
 
         titleObservation = webView.observe(\.title, options: [.new]) { [weak self] view, _ in
             let title = view.title ?? ""
@@ -187,8 +248,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             fail("The Strom server (strom-server) is missing from the app bundle.")
             return
         }
+        engineGeneration += 1
+        let generation = engineGeneration
+        // AD-1: a new shellToken and launch key for every engine start (64 hex digits each)
+        shellToken = AppDelegate.randomHex(32) ?? ""
+        launchKey = AppDelegate.randomHex(32) ?? ""
+        handshakeAcked = false
+
         let process = Process()
         process.executableURL = exe
+        process.qualityOfService = .utility   // AD-8: the engine works in the background of the window
         var args = ["--shell"]
         // a folder/file the app was opened with becomes the start folder
         if let i = pendingCommands.firstIndex(where: { $0.id == "open-path" && $0.arg != nil }),
@@ -210,11 +279,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                 handle.readabilityHandler = nil
                 return
             }
-            DispatchQueue.main.async { self?.consume(data) }
+            DispatchQueue.main.async { self?.consume(data, generation: generation) }
         }
         process.terminationHandler = { [weak self] proc in
             let status = proc.terminationStatus
-            DispatchQueue.main.async { self?.serverExited(status: status) }
+            let reason = proc.terminationReason
+            DispatchQueue.main.async { self?.serverExited(status: status, reason: reason, generation: generation) }
         }
 
         do {
@@ -225,13 +295,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         server = process
         serverInput = input
+        // AD-1: the handshake is the first line on the engine's stdin (never in argv, the environment or a file).
+        // A write to an engine that already died must not end the app with SIGPIPE.
+        signal(SIGPIPE, SIG_IGN)
+        if !shellToken.isEmpty, !launchKey.isEmpty {
+            let line = "{\"v\":1,\"shellToken\":\"\(shellToken)\",\"launchKey\":\"\(launchKey)\"}\n"
+            do {
+                try input.fileHandleForWriting.write(contentsOf: Data(line.utf8))
+            } catch {
+                NSLog("Strom: couldn't send the handshake to the engine (%@)", error.localizedDescription)
+            }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
-            guard let self = self, self.serverURL == nil, !self.terminating else { return }
+            guard let self = self, self.engineGeneration == generation, self.serverURL == nil, !self.terminating else { return }
             self.fail("The Strom server didn't start within 20 seconds.")
         }
     }
 
-    private func consume(_ data: Data) {
+    private func consume(_ data: Data, generation: Int) {
+        guard generation == engineGeneration else { return }   // output of an engine that was replaced
         outputBuffer.append(data)
         while let newline = outputBuffer.firstIndex(of: 0x0A) {
             let lineData = outputBuffer.subdata(in: outputBuffer.startIndex..<newline)
@@ -239,43 +321,130 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             guard let line = String(data: lineData, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
             if line.hasPrefix("STROM_URL="), serverURL == nil,
-               let url = URL(string: String(line.dropFirst("STROM_URL=".count))) {
-                serverURL = url
-                webView.load(URLRequest(url: url))
-                fetchToken(base: url, attempt: 1)
+               let printed = URL(string: String(line.dropFirst("STROM_URL=".count))),
+               let origin = AppDelegate.origin(of: printed) {
+                // printed = http://127.0.0.1:<port>/?k=<the engine's own launch key>
+                serverURL = origin
+                handshakeReady()
+                // Fallback (no STROM_HANDSHAKE=ok within 5 s): the printed URL and the page's token, as before 1.2.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                    guard let self = self, self.engineGeneration == generation, !self.handshakeAcked,
+                          !self.terminating else { return }
+                    NSLog("Strom: the engine didn't acknowledge the handshake; using the page's token")
+                    self.loadPage(printed)
+                    self.fetchToken(page: printed, base: origin, attempt: 1)
+                }
+            } else if line == "STROM_HANDSHAKE=ok", !handshakeAcked, !shellToken.isEmpty {
+                handshakeAcked = true
+                handshakeReady()
+            } else if line == "STROM_ACTIVATED" {
+                // AD-2: a Strom that already runs on this data folder opened our folder in its window; leave quietly
+                activatedElsewhere = true
+                terminating = true
+                window?.orderOut(nil)
+                NSApp.terminate(nil)
             } else if line == "STROM_SHOW" {
                 showWindow()
             }
         }
     }
 
-    private func serverExited(status: Int32) {
+    /// AD-1, once the engine's origin is known and it accepted our handshake: the window opens the page with our
+    /// own launch key, and the Shortcuts actions and the native bridges use our shellToken.
+    private func handshakeReady() {
+        guard handshakeAcked, let origin = serverURL else { return }
+        if var comps = URLComponents(url: origin, resolvingAgainstBaseURL: false) {
+            comps.queryItems = [URLQueryItem(name: "k", value: launchKey)]
+            if let url = comps.url { loadPage(url) }
+        }
+        StromServerInfo.shared.set(base: origin, token: shellToken)
+        AppleModelBridge.shared.start()   // §19.8/§19.14: no-op without FoundationModels
+        NativeExtractBridge.shared.start()   // §20.6: PDFKit text for the chat index
+    }
+
+    /// Loads the page once per engine start (a reload after a WebContent crash reuses launchURL).
+    private func loadPage(_ url: URL) {
+        guard launchURL == nil else { return }
+        launchURL = url
+        webView.load(URLRequest(url: url))
+    }
+
+    private func serverExited(status: Int32, reason: Process.TerminationReason, generation: Int) {
+        guard generation == engineGeneration else { return }   // an engine that was replaced
+        // AD-2: a second copy of the app. The engine handed our folder to the Strom that already runs and exited 0
+        // before it printed a URL (STROM_ACTIVATED; its line may arrive after this exit): quit quietly.
+        if activatedElsewhere || (reason == .exit && status == 0 && serverURL == nil) {
+            activatedElsewhere = true
+            terminating = true
+            window?.orderOut(nil)
+            NSApp.terminate(nil)
+            return
+        }
         if terminating { return }
-        if serverURL == nil {
-            fail("The Strom server stopped unexpectedly (exit code \(status)).")
-        } else {
+        if reason == .exit && status == 0 {
             // "Quit Strom" inside the window stops the server: quit the app too.
             NSApp.terminate(nil)
+            return
+        }
+        // AD-4: anything else is unexpected (a crash, a signal, a failed start)
+        let what = reason == .uncaughtSignal ? "signal \(status)" : "exit code \(status)"
+        NSLog("Strom: the engine stopped unexpectedly (%@)", what)
+        if !restartedOnce {
+            restartedOnce = true
+            restartServer()
+        } else {
+            askAfterEngineStopped(what)
         }
     }
 
-    /// Reads the API token from the strom-token meta tag of the server's page
-    /// (the same way the web UI gets it) for the Shortcuts actions (§17.1).
-    private func fetchToken(base: URL, attempt: Int) {
-        var request = URLRequest(url: base)
+    /// A fresh engine with a fresh handshake; the window loads its page when it is ready.
+    private func restartServer() {
+        StromServerInfo.shared.set(base: nil, token: nil)
+        try? serverInput?.fileHandleForWriting.close()
+        server = nil
+        serverInput = nil
+        serverURL = nil
+        launchURL = nil
+        outputBuffer = Data()
+        startServer()
+    }
+
+    /// The second unexpected exit: Restart / Show Log / Quit.
+    private func askAfterEngineStopped(_ what: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Strom’s engine stopped unexpectedly"
+        alert.informativeText = "It stopped with \(what), after it had already been restarted once.\n\nDetails are in the log:\n" + logPath
+        alert.addButton(withTitle: "Restart")
+        alert.addButton(withTitle: "Show Log")
+        alert.addButton(withTitle: "Quit")
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            restartServer()
+            return
+        }
+        if response == .alertSecondButtonReturn { showLog() }
+        terminating = true
+        NSApp.terminate(nil)
+    }
+
+    /// Fallback without a handshake: reads the page's token from the strom-token meta tag of the page opened with
+    /// the printed launch URL (the same way the web UI gets it) for the Shortcuts actions (§17.1) and the bridges.
+    private func fetchToken(page: URL, base: URL, attempt: Int) {
+        var request = URLRequest(url: page)
         request.timeoutInterval = 5
         request.cachePolicy = .reloadIgnoringLocalCacheData
         URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
             let token = data.flatMap { String(data: $0, encoding: .utf8) }.flatMap { StromServerInfo.metaToken($0) }
             DispatchQueue.main.async {
-                guard let self = self, !self.terminating else { return }
+                guard let self = self, !self.terminating, !self.handshakeAcked, self.serverURL == base else { return }
                 if let token = token {
                     StromServerInfo.shared.set(base: base, token: token)
                     AppleModelBridge.shared.start()   // §19.8/§19.14: no-op without FoundationModels
                     NativeExtractBridge.shared.start()   // §20.6: PDFKit text for the chat index
                 } else if attempt < 5 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                        self?.fetchToken(base: base, attempt: attempt + 1)
+                        self?.fetchToken(page: page, base: base, attempt: attempt + 1)
                     }
                 } else {
                     NSLog("Strom: couldn't read the API token; Shortcuts actions won't work")
@@ -284,31 +453,93 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }.resume()
     }
 
+    /// Last resort (applicationWillTerminate, when the engine still runs): blocks up to 10 s.
     private func stopServer() {
         StromServerInfo.shared.set(base: nil, token: nil)
-        try? serverInput?.fileHandleForWriting.close()
-        guard let process = server, process.isRunning else { return }
-        process.terminate()  // SIGTERM: the server removes instance.json and exits
-        let deadline = Date().addingTimeInterval(1.5)
-        while process.isRunning && Date() < deadline { usleep(20_000) }
-        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        let process = server, input = serverInput
+        server = nil
+        serverInput = nil
+        stopEngineProcess(process, input: input)
+    }
+
+    /// AD-4: stops the engine off the main thread, then lets the app quit (answers .terminateLater).
+    private func stopEngineThenQuit() {
+        terminating = true
+        StromServerInfo.shared.set(base: nil, token: nil)
+        let process = server, input = serverInput
+        server = nil
+        serverInput = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            stopEngineProcess(process, input: input)
+            DispatchQueue.main.async { NSApp.reply(toApplicationShouldTerminate: true) }
+        }
+    }
+
+    /// GET /api/jobs (about 1 s): how many operations are queued, running, paused or waiting; nil without an answer.
+    private func runningJobCount(_ info: StromServerInfo.Info, completion: @escaping (Int?) -> Void) {
+        guard var comps = URLComponents(url: info.base, resolvingAgainstBaseURL: false) else { completion(nil); return }
+        comps.path = "/api/jobs"
+        comps.percentEncodedQuery = nil
+        comps.fragment = nil
+        guard let url = comps.url else { completion(nil); return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 1
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue(info.token, forHTTPHeaderField: "X-Strom-Token")
+        URLSession.shared.dataTask(with: request) { data, response, _ in
+            var count: Int?
+            if (response as? HTTPURLResponse)?.statusCode == 200, let data = data,
+               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+               let jobs = object["jobs"] as? [[String: Any]] {
+                let unfinished: Set<String> = ["queued", "running", "paused", "waiting"]
+                count = jobs.filter { unfinished.contains(($0["state"] as? String) ?? "") }.count
+            }
+            DispatchQueue.main.async { completion(count) }
+        }.resume()
+    }
+
+    private func confirmQuit(running count: Int) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = count == 1
+            ? "1 operation is still running. Quit anyway?"
+            : "\(count) operations are still running. Quit anyway?"
+        alert.informativeText = "Unfinished copies are stopped and partly copied files removed."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func fail(_ message: String) {
         guard !terminating else { return }
         terminating = true
-        stopServer()
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "Strom can't open"
         alert.informativeText = message + "\n\nDetails are in the log:\n" + logPath
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Show Log")
-        if alert.runModal() == .alertSecondButtonReturn {
-            let target = FileManager.default.fileExists(atPath: logPath) ? logPath : (logPath as NSString).deletingLastPathComponent
-            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: target)])
-        }
-        NSApp.terminate(nil)
+        if alert.runModal() == .alertSecondButtonReturn { showLog() }
+        NSApp.terminate(nil)   // applicationShouldTerminate stops the engine
+    }
+
+    /// Selects the log in Finder (its folder when there is no log yet).
+    private func showLog() {
+        let target = FileManager.default.fileExists(atPath: logPath) ? logPath : (logPath as NSString).deletingLastPathComponent
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: target)])
+    }
+
+    /// n random bytes as lowercase hex (SecRandomCopyBytes); nil when the system gives none.
+    private static func randomHex(_ count: Int) -> String? {
+        var bytes = [UInt8](repeating: 0, count: count)
+        guard SecRandomCopyBytes(kSecRandomDefault, count, &bytes) == errSecSuccess else { return nil }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// http://127.0.0.1:<port>/ of a launch URL: scheme, host and port, no path or query.
+    private static func origin(of url: URL) -> URL? {
+        guard let scheme = url.scheme, let host = url.host, let port = url.port else { return nil }
+        return URL(string: "\(scheme)://\(host):\(port)/")
     }
 
     // MARK: - Menu → web UI
@@ -349,6 +580,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // MARK: - WKScriptMessageHandler
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        // AD-8: only Strom's own page talks to the shell: the main frame, on the engine's origin (not a file
+        // previewed in a frame, not a page the window was sent to)
+        let frame = message.frameInfo
+        guard frame.isMainFrame, let base = serverURL,
+              frame.securityOrigin.protocol == base.scheme,
+              frame.securityOrigin.host == base.host,
+              frame.securityOrigin.port == base.port else { return }
         guard let body = message.body as? [String: Any], let cmd = body["cmd"] as? String else { return }
         switch cmd {
         case "ready":
@@ -618,7 +856,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if let url = serverURL { webView.load(URLRequest(url: url)) }
+        if let url = launchURL { webView.load(URLRequest(url: url)) }   // the launch key stays valid for the run
     }
 
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
@@ -673,6 +911,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
               let text = String(data: data, encoding: .utf8) else { return "null" }
         return text
     }
+}
+
+/// AD-4: closes the engine's stdin, sends SIGTERM, waits up to 10 s (its ordered shutdown takes at most about
+/// 3 s), then SIGKILL. Blocks; not tied to the main actor, so it can run on a background queue.
+private func stopEngineProcess(_ process: Process?, input: Pipe?) {
+    try? input?.fileHandleForWriting.close()
+    guard let process = process, process.isRunning else { return }
+    process.terminate()  // SIGTERM: the server saves, removes instance.json and exits
+    let deadline = Date().addingTimeInterval(10)
+    while process.isRunning && Date() < deadline { usleep(20_000) }
+    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
 }
 
 /// Base URL + API token of the bundled server, readable from any thread

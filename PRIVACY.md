@@ -234,7 +234,8 @@ On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
 
 The bundle's `PrivacyInfo.xcprivacy` declares the same: no tracking, no
 collected data; file timestamps, user defaults and disk space are only used
-to show and manage your files.
+to show and manage your files, and the time since the Mac started only to
+measure time inside the app.
 
 ## Deleting everything
 
