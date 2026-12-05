@@ -19,8 +19,10 @@ import (
 // (or the folder of the logs when there is no Downloads), and returns its
 // path. The file stays on this Mac; the owner decides whether to send it.
 //
-// In it: summary.txt (version, system, locations), the log files (tokens
-// redacted, the home folder written as ~) and messages.txt (what the window
+// In it: summary.txt (version, system, locations), status.json (the
+// engine's state as GET /api/diagnostics?redact=1 reports it: stores, lock
+// owner, jobs, last errors, degraded parts; paths and names replaced), the
+// log files (tokens redacted, the home folder written as ~) and messages.txt (what the window
 // showed: errors and notices, sent by the page). No file contents, no
 // settings, no keys, nothing from Strom Mind's index.
 
@@ -117,6 +119,7 @@ func (a *API) diagnosticsExport(w http.ResponseWriter, r *http.Request) {
 	}
 	sum.WriteString("\nIn this file: the log files (tokens removed, your home folder written as ~) and the messages the\nwindow showed. File names and folder names can appear in them; file contents never do.\n")
 	add("summary.txt", sum.String())
+	add("status.json", a.diagStatusJSON()) // GET /api/diagnostics?redact=1
 
 	logs := 0
 	for i := 0; i < appdirs.LogKeep; i++ {

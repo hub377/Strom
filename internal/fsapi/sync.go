@@ -372,7 +372,7 @@ func (a *API) syncRun(w http.ResponseWriter, r *http.Request) {
 		}
 		spec.steps = append(spec.steps, syncStep{Rel: rel, Op: it.Op})
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := a.jobContext()
 	label := "Synchronizing “" + filepath.Base(left) + "” and “" + filepath.Base(right) + "”"
 	j := &job{a: a, req: jobReq{Kind: "sync", Dest: right, Conflict: policyReplace}, ctx: ctx, cancel: cancel,
 		doneCh: make(chan struct{}), decide: make(chan jobDecision, 1), kind: "sync", label: label,

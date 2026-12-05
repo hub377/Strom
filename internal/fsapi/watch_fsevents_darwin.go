@@ -72,6 +72,8 @@ import (
 	"strings"
 	"sync"
 	"unsafe"
+
+	"strom/internal/safego"
 )
 
 // fseventsLatency coalesces events: at most one delivery per second, however
@@ -128,7 +130,7 @@ func newEditWatcher(emit func(string)) editWatcher {
 	fseventsNext++
 	fseventsWatches[w.id] = w
 	fseventsMu.Unlock()
-	go w.loop()
+	safego.Go("watch.fsevents", w.loop)
 	return w
 }
 

@@ -95,16 +95,25 @@ func (a *API) startFinderPoller(st *finderState) {
 	st.pollOnce.Do(func() {
 		last := st.svc.FavoritesStamp()
 		interval := finderPollInterval // read here, not in the goroutine
-		go func() {
+		done := a.Context().Done()
+		a.goSafe("finder.poller", func() {
 			t := time.NewTimer(interval)
 			defer t.Stop()
 			for {
-				<-t.C
+				select {
+				case <-t.C:
+				case <-done:
+					return
+				}
 				if a.closing.Load() {
 					return
 				}
 				if active, wake := a.watchHub().activity(); !active {
-					<-wake
+					select {
+					case <-wake:
+					case <-done:
+						return
+					}
 				}
 				if a.closing.Load() {
 					return
@@ -116,7 +125,7 @@ func (a *API) startFinderPoller(st *finderState) {
 				}
 				t.Reset(interval)
 			}
-		}()
+		})
 	})
 }
 

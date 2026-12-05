@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"strom/internal/safego"
 )
 
 const inotifyMask = syscall.IN_CREATE | syscall.IN_DELETE | syscall.IN_MOVED_FROM |
@@ -37,7 +39,7 @@ func newWatchBackend(emit func(string)) watchBackend {
 	}
 	b := &inotifyBackend{fd: fd, f: os.NewFile(uintptr(fd), "inotify"), emit: emit,
 		done: make(chan struct{}), wds: map[int32][]string{}, dirs: map[string]int32{}}
-	go b.loop()
+	safego.Go("watch.inotify", b.loop)
 	return b
 }
 

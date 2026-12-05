@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"strom/internal/safego"
 )
 
 type pollSig struct {
@@ -42,7 +44,7 @@ func newDirPoller(emit func(string), maxEntries int, interval time.Duration) *di
 	p := &dirPoller{sigs: map[string]pollSig{}, maxEntries: maxEntries, emit: emit,
 		stop: make(chan struct{}), done: make(chan struct{})}
 	if interval > 0 {
-		go p.loop(interval)
+		safego.Go("watch.poll", func() { p.loop(interval) })
 	} else {
 		p.onDemand = true
 		close(p.done)

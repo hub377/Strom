@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"strom/internal/safego"
 	"strom/internal/store"
 )
 
@@ -463,7 +464,7 @@ func (m *Mind) learnSpotlight(dir string) {
 		run()
 		return
 	}
-	go run()
+	safego.Go("mind.learn", run)
 }
 
 // pruneLearnLocked drops old signals, empty folders and stale removals.
@@ -1149,7 +1150,7 @@ func (m *Mind) applyWatchFolder(p *Proposal, opt AcceptOptions) (AcceptResult, e
 		n := queue()
 		res.Result = sprintf("Strom Mind now watches %s (%d %s queued for indexing)", m.tilde(dir), n, plural(n, "file", "files"))
 	} else {
-		go queue()
+		safego.Go("mind.queue", func() { queue() })
 		res.Result = sprintf("Strom Mind now watches %s — indexing in the background", m.tilde(dir))
 	}
 	return res, nil

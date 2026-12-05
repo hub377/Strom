@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"strom/internal/platform"
+	"strom/internal/safego"
 )
 
 // treeScanLimit is the max number of entries inspected for hasChildren.
@@ -70,12 +71,12 @@ func (a *API) places(w http.ResponseWriter, r *http.Request) {
 	var pwg sync.WaitGroup
 	for i, pin := range pins {
 		pwg.Add(1)
-		go func(i int, pin Pin) { // a pin on a dead share must not stall the sidebar
+		safego.Detached("places.pin", func() { // a pin on a dead share must not stall the sidebar
 			defer pwg.Done()
 			fi, err := statBounded(r.Context(), pin.Path, platform.ExecTimeout("volume-probe"))
 			pinned[i] = place{Name: pin.Name, Path: pin.Path, Icon: "folder", Pinned: true,
 				Missing: err != nil || !fi.IsDir(), Unreachable: err == errVolumeStalled}
-		}(i, pin)
+		})
 	}
 	pwg.Wait()
 	quick = append(quick, pinned...)
@@ -125,7 +126,7 @@ func listVolumes(dir string) []place {
 	var wg sync.WaitGroup
 	for i := range cand {
 		wg.Add(1)
-		go func(i int) {
+		safego.Detached("places.volume", func() {
 			defer wg.Done()
 			type r struct{ ok, eject bool }
 			v, err := runBounded(context.Background(), platform.ExecTimeout("volume-probe"), func() (r, error) {
@@ -142,7 +143,7 @@ func listVolumes(dir string) []place {
 				probes[i] = probe{ok: true}
 				cand[i].Ejectable = v.eject
 			}
-		}(i)
+		})
 	}
 	wg.Wait()
 	for i, c := range cand {

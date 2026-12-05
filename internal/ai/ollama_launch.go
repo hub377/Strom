@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"strom/internal/execx"
+	"strom/internal/safego"
 )
 
 // OllamaInstall describes a detected Ollama installation.
@@ -480,7 +481,8 @@ func (m *ollamaManager) start(manual bool, reason string) (<-chan struct{}, erro
 	ch := m.done
 	m.mu.Unlock()
 	m.emit()
-	go m.run(inst, set.Providers[ProvOllama].BaseURL, ch)
+	baseURL := set.Providers[ProvOllama].BaseURL
+	safego.Go("ai.ollama", func() { m.run(inst, baseURL, ch) })
 	return ch, nil
 }
 
@@ -806,5 +808,5 @@ func (s *Service) AutoStartOllama() {
 	if !ModelsAllowed() {
 		return
 	}
-	go s.ollama.ensureOnce("mind")
+	safego.Detached("ai.ollama.start", func() { s.ollama.ensureOnce("mind") })
 }

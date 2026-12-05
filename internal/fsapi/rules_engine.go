@@ -140,8 +140,9 @@ type rulesEngine struct {
 }
 
 func (a *API) rulesEngine() *rulesEngine {
+	root := a.Context() // outside State's lock (State is not reentrant)
 	return a.State("rules", func() any {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(root)
 		e := &rulesEngine{a: a, debounce: rulesDebounce, scanEvery: rulesScanInterval,
 			stableWait: rulesStableWait, loopGuard: rulesLoopGuard, ctx: ctx, cancel: cancel,
 			base: map[string]*ruleBaseline{}, timers: map[string]*time.Timer{},
@@ -302,7 +303,8 @@ func (e *rulesEngine) arm() {
 		e.ticking = true
 		e.stopTick = make(chan struct{})
 		e.wg.Add(1)
-		go e.ticker(e.stopTick)
+		stop := e.stopTick
+		e.a.goSafe("rules.ticker", func() { e.ticker(stop) })
 	}
 	if len(enabled) == 0 && e.ticking {
 		e.ticking = false

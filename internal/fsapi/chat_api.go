@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"strom/internal/mind"
+	"strom/internal/safego"
 )
 
 func init() {
@@ -181,7 +182,7 @@ func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 	sw := &sseWriter{w: w, rc: http.NewResponseController(w)}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	go sw.pinger(ctx, 15*time.Second)
+	safego.Detached("chat.pinger", func() { sw.pinger(ctx, 15*time.Second) })
 	done, err := m.Chat(ctx, creq, mind.ChatEvents{
 		Sources: func(ev mind.SourcesEvent) {
 			ev.Sources = a.fillSources(r, ev.Sources)

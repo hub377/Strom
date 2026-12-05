@@ -4,7 +4,6 @@ package fsapi
 // the background work for copy / move / trash / extract / compress.
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -100,7 +99,7 @@ func (a *API) newJob(req jobReq) (*job, error) {
 	default:
 		return nil, badRequest("Invalid job kind: %s (copy, move, trash, extract, compress)", req.Kind)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := a.jobContext() // derived from the root context: shutdown cancels it
 	j := &job{a: a, req: req, ctx: ctx, cancel: cancel, doneCh: make(chan struct{}),
 		decide: make(chan jobDecision, 1), kind: req.Kind, label: label, state: jobQueued,
 		policy: req.Conflict, results: []JobResult{}}

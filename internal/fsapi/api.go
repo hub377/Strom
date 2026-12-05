@@ -140,7 +140,7 @@ func New(opts Options) *API {
 		opts.ConfigDir = DefaultConfigDir()
 	}
 	a := &API{opts: opts, mux: &routeMux{ServeMux: http.NewServeMux()}}
-	go SweepOpenTemps("", openTempMaxAge) // leftovers of earlier runs (QA2-19)
+	a.goSafe("temps.sweep", func() { SweepOpenTemps("", openTempMaxAge) }) // leftovers of earlier runs (QA2-19)
 	get := func(p string, h http.HandlerFunc) { a.mux.HandleFunc(p, method(http.MethodGet, h)) }
 	post := func(p string, h http.HandlerFunc) { a.mux.HandleFunc(p, method(http.MethodPost, h)) }
 	get("/api/ping", a.ping)

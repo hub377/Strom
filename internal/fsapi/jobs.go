@@ -358,16 +358,18 @@ func (m *jobManager) schedule() {
 		j := m.queue[idx]
 		m.queue = append(m.queue[:idx], m.queue[idx+1:]...)
 		m.running++
-		go m.runJob(j)
+		j.a.goSafe("jobs.worker", func() { m.runJob(j) })
 	}
 }
 
 func (m *jobManager) runJob(j *job) {
+	defer func() { // also after a panic (goSafe logs it): free the slot
+		m.mu.Lock()
+		m.running--
+		m.mu.Unlock()
+		m.schedule()
+	}()
 	j.execute()
-	m.mu.Lock()
-	m.running--
-	m.mu.Unlock()
-	m.schedule()
 }
 
 func (m *jobManager) dequeue(j *job) bool {

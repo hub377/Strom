@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"strom/internal/safego"
 	"strom/internal/store"
 )
 
@@ -299,7 +300,7 @@ func (g *Gardener) Start() (GardenRun, error) {
 	g.wg.Add(1)
 	g.mu.Unlock()
 	g.s.emit(map[string]any{"type": "mind", "what": "garden", "run": view})
-	go func() {
+	safego.Go("ai.gardener", func() {
 		defer g.wg.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
@@ -319,7 +320,7 @@ func (g *Gardener) Start() (GardenRun, error) {
 		view := *r
 		g.mu.Unlock()
 		g.s.emit(map[string]any{"type": "mind", "what": "garden", "run": view})
-	}()
+	})
 	return view, nil
 }
 

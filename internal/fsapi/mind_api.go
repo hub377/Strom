@@ -10,6 +10,7 @@ package fsapi
 // clustering, proposals). SSE: {"type":"mind","what":"progress|proposals|graph",…}.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,6 +102,7 @@ func (a *API) Mind() *mind.Mind {
 	// (nothing is scanned, nothing derived is purged) until the owner
 	// restores them or starts over (POST /api/stores/reset).
 	privacyClosed := a.aiService().Privacy.FailClosed()
+	root := a.Context()
 	ms := a.State("mind", func() any {
 		m, err := mind.New(mind.Options{
 			Dir:        a.mindDir(),
@@ -139,6 +141,7 @@ func (a *API) Mind() *mind.Mind {
 		} else {
 			m.Start()
 		}
+		context.AfterFunc(root, func() { m.Close() }) // Strom Mind derives from the root context (§12.4)
 		return &mindState{m: m}
 	}).(*mindState)
 	return ms.m

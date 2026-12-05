@@ -29,6 +29,7 @@ package fsapi
 // raw change. Folders watched only internally produce no SSE "changed".
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -128,6 +129,7 @@ func init() {
 }
 
 func (a *API) watchHub() *watchHub {
+	l := a.life() // outside State's lock (State is not reentrant)
 	return a.State("watch", func() any {
 		h := &watchHub{a: a, pages: map[string]*watchPage{}, union: map[string]bool{},
 			internal: map[string]*watchInternal{}, intDirs: map[string]bool{},
@@ -136,7 +138,8 @@ func (a *API) watchHub() *watchHub {
 			h.volumes = filepath.Clean(volumesRoot)
 		}
 		h.backend = watchBackendFactory(h.emit)
-		go h.sweeper()
+		l.group.Go("watch.sweeper", h.sweeper)
+		context.AfterFunc(l.root, h.close) // the watchers derive from the root context
 		return h
 	}).(*watchHub)
 }

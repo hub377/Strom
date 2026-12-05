@@ -30,6 +30,7 @@ import (
 
 	"strom/internal/appdirs"
 	"strom/internal/execx"
+	"strom/internal/safego"
 )
 
 // AppVersion and AppBuild are reported by /api/system (main sets them).
@@ -292,10 +293,10 @@ func (a *API) quitHandler(w http.ResponseWriter, r *http.Request) {
 	if fl, ok := w.(http.Flusher); ok {
 		fl.Flush()
 	}
-	go func() {
+	safego.Detached("quit", func() { // not joined: f runs the shutdown that joins
 		time.Sleep(100 * time.Millisecond) // let the response reach the client
 		f()
-	}()
+	})
 }
 
 // windowLauncher opens a new UI window (set by main unless --no-browser).
@@ -335,6 +336,6 @@ func (a *API) launchWindow() bool {
 		return true
 	}
 	l.last = time.Now()
-	go l.f()
+	safego.Detached("window.launch", l.f)
 	return true
 }

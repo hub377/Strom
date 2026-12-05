@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"strom/internal/safego"
 	"strom/internal/store"
 )
 
@@ -227,7 +228,7 @@ func (s *Service) saveLocked(next Settings) error {
 		return err
 	}
 	s.settings = next
-	go s.Garden.reschedule()
+	safego.Detached("ai.garden.reschedule", s.Garden.reschedule)
 	return nil
 }
 

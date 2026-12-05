@@ -26,7 +26,6 @@ import (
 	"runtime"
 	"strings"
 	"strom/internal/ai"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -37,6 +36,7 @@ import (
 	"strom/internal/fsapi"
 	"strom/internal/mcp"
 	"strom/internal/platform"
+	"strom/internal/safego"
 	"strom/web"
 )
 
@@ -181,8 +181,12 @@ func main() {
 	var logFile *appdirs.LogWriter
 	logger, logFile = openLogger(dirs.LogFile(), logger)
 	if logFile != nil {
-		defer logFile.Close()
+		// fatal runtime errors land in strom.log too (in the app stderr goes nowhere)
+		crashToLog(dirs.LogFile(), logger)
+		logFile.OnRotate = func() { crashToLog(dirs.LogFile(), logger) }
 	}
+	log.SetOutput(logger.Writer()) // stray log.Printf / log.Fatal output, too
+	safego.SetLogger(logger.Printf)
 	logger.Printf("Strom %s (build %s) starting", version, build)
 	fsapi.AppVersion, fsapi.AppBuild = version, build
 	fsapi.SetAppLogger(logger)
@@ -271,10 +275,11 @@ func main() {
 	mux.Handle("/api/", api)
 	mux.Handle("/", staticHandler(static, creds, startDir))
 
-	srv := &http.Server{
-		Handler:           fsapi.GuardWith(creds, actualPort, mux),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	// the root context: jobs, Strom Mind and the watchers derive from it (§12.4)
+	rootCtx, cancelRoot := context.WithCancel(context.Background())
+	api.SetRootContext(rootCtx)
+	srv := newHTTPServer(fsapi.GuardWith(creds, actualPort, mux), logger)
+	eng := newEngine(logger, srv, api, cancelRoot)
 
 	if startEvent != nil {
 		api.QueueEvent(startEvent)
@@ -286,27 +291,17 @@ func main() {
 	if _, err := cli.WriteIfFree(configDir, cli.Instance{Port: actualPort, Token: creds.Client, PID: pid, Headless: *headless}, time.Second); err != nil {
 		logger.Printf("instance file: %v", err)
 	}
-	var cleanupOnce sync.Once
-	// save, then remove instance.json, then give up the data folder
-	cleanup := func() { cleanupOnce.Do(func() { api.Close(); cli.Remove(configDir, pid); lock.Release() }) }
-	defer cleanup()
-	// "Quit Strom" in the UI (App Review 2.4.5(iii)): stop immediately.
+	// step 5 of the shutdown (release), in order: instance.json, then the data folder (AD-2)
+	eng.release = append(eng.release, func() { cli.Remove(configDir, pid) }, lock.Release)
+
+	// "Quit Strom" in the UI (App Review 2.4.5(iii)): the same ordered shutdown.
 	api.SetQuitHandler(func() {
 		logger.Printf("quit requested, exiting")
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		srv.Shutdown(ctx) // open SSE streams are cut after 1 s
-		cancel()
-		cleanup()
-		os.Exit(0)
+		eng.requestStop("quit requested", 0)
 	})
-	sigs := make(chan os.Signal, 1)
+	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	go func() {
-		s := <-sigs
-		logger.Printf("received %v, exiting", s)
-		cleanup()
-		os.Exit(0)
-	}()
+	eng.handleSignals(sigs)
 
 	// The launch URL carries the launch key (?k=): only a page loaded with it gets the uiToken.
 	// stdout reaches only whoever started us (the Swift shell's pipe, the MCP server, a test,
@@ -320,27 +315,27 @@ func main() {
 
 	if *headless {
 		// AD-2: the Strom app takes the data folder over (POST /api/handover).
+		// The ordered shutdown (§12.4) saves, removes instance.json and then
+		// releases strom.lock, so the app's engine can take it.
 		api.SetHandoverHandler(func() {
 			logger.Printf("handing the data folder over to the Strom app, exiting")
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			srv.Shutdown(ctx)
-			cancel()
-			cleanup()
-			os.Exit(0)
+			eng.requestStop("handover to the Strom app", 0)
 		})
 		// The agent's MCP server holds our stdin pipe: exit when it goes away.
 		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeNamedPipe != 0 {
-			go func() {
+			safego.Detached("stdin", func() {
 				_, _ = io.Copy(io.Discard, os.Stdin)
 				logger.Printf("the agent closed the pipe, exiting")
-				cleanup()
-				os.Exit(0)
-			}()
+				eng.requestStop("the agent closed the pipe", 0)
+			})
 		}
 	}
 
 	if *idle > 0 {
-		go watchIdle(*idle, &lastPing, &pinged, logger, func() bool { return api.EventClients() > 0 }, func() { cleanup(); os.Exit(0) })
+		safego.Detached("idle", func() {
+			watchIdle(*idle, &lastPing, &pinged, logger, func() bool { return api.EventClients() > 0 },
+				func() { eng.requestStop("idle", 0) })
+		})
 	}
 
 	if *shell {
@@ -351,14 +346,13 @@ func main() {
 			fmt.Fprintln(os.Stdout, "STROM_SHOW")
 			os.Stdout.Sync()
 		})
-		go func() {
+		safego.Detached("stdin", func() {
 			in := bufio.NewReaderSize(os.Stdin, 4096)
 			readShellHandshake(in, creds, logger)
 			_, _ = io.Copy(io.Discard, in)
 			logger.Printf("native app closed the pipe, exiting")
-			cleanup()
-			os.Exit(0)
-		}()
+			eng.requestStop("native app closed the pipe", 0)
+		})
 	}
 
 	if !*noBrowser {
@@ -368,17 +362,18 @@ func main() {
 				logger.Printf("could not open browser: %v", err)
 			}
 		})
-		go func() {
+		safego.Detached("browser", func() {
 			if err := platform.LaunchBrowser(browserURL(), logger); err != nil {
 				logger.Printf("could not open browser: %v (open the STROM_URL printed on stdout manually)", err)
 			}
-		}()
+		})
 	}
 
-	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-		cleanup()
-		logger.Fatalf("serve: %v", err)
+	code := eng.run(func() error { return srv.Serve(ln) })
+	if logFile != nil {
+		logFile.Close()
 	}
+	os.Exit(code)
 }
 
 // openLogger switches logging to the rotating log file (§12.1: 1 MB × 3,
@@ -394,6 +389,7 @@ func openLogger(path string, fallback *log.Logger) (*log.Logger, *appdirs.LogWri
 	if fi, err := os.Stderr.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
 		w = io.MultiWriter(lw, appdirs.RedactWriter{W: os.Stderr})
 	}
+	w = io.MultiWriter(w, safego.LogTap{}) // error lines → last errors (/api/diagnostics)
 	return log.New(w, "", log.LstdFlags), lw
 }
 

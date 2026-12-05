@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"strom/internal/safego"
 )
 
 // TreeNode is one node of the meaning tree.
@@ -474,7 +476,7 @@ func (m *Mind) Link(from, to, label, typ string) (EdgeView, error) {
 	}
 	m.recordChangeLocked(Change{Time: now, Op: "linked", Path: f.Path, ID: f.ID})
 	m.dirty = true
-	go m.emit("graph", nil)
+	safego.Detached("mind.emit", func() { m.emit("graph", nil) })
 	return EdgeView{Kind: e.Kind, From: e.From, To: e.To, Other: m.briefLocked(t), Outgoing: true, Weight: e.Weight, Source: e.Source,
 		Label: e.Label, Updated: e.Updated, Why: m.whyEdgeLocked(e, f.ID), Evidence: cloneEvidence(e.Evidence)}, nil
 }
@@ -509,7 +511,7 @@ func (m *Mind) Unlink(from, to, kind string) (int, error) {
 	}
 	if n > 0 {
 		m.dirty = true
-		go m.emit("graph", nil)
+		safego.Detached("mind.emit", func() { m.emit("graph", nil) })
 	}
 	return n, nil
 }
@@ -540,7 +542,7 @@ func (m *Mind) SetPinned(id string, pinned bool) (TreeNode, error) {
 		}
 	}
 	m.dirty = true
-	go m.emit("graph", nil)
+	safego.Detached("mind.emit", func() { m.emit("graph", nil) })
 	return m.treeNodeLocked(n, nil), nil
 }
 
@@ -554,7 +556,7 @@ func (m *Mind) SetHidden(id string, hidden bool) (TreeNode, error) {
 	}
 	n.Hidden = hidden
 	m.dirty = true
-	go m.emit("graph", nil)
+	safego.Detached("mind.emit", func() { m.emit("graph", nil) })
 	return m.treeNodeLocked(n, nil), nil
 }
 
@@ -585,7 +587,7 @@ func (m *Mind) Rename(id, name string) (TreeNode, error) {
 		m.g.indexNode(n)
 	}
 	m.dirty = true
-	go m.emit("graph", nil)
+	safego.Detached("mind.emit", func() { m.emit("graph", nil) })
 	return m.treeNodeLocked(n, nil), nil
 }
 

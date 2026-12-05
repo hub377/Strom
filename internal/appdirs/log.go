@@ -42,6 +42,9 @@ type LogWriter struct {
 	Path    string
 	MaxSize int64
 	Keep    int
+	// OnRotate, if set, is called after each rotation, outside the lock
+	// (main points the runtime's crash output at the new file).
+	OnRotate func()
 
 	mu   sync.Mutex
 	f    *os.File
@@ -97,20 +100,28 @@ func (w *LogWriter) rotate() error {
 func (w *LogWriter) Write(p []byte) (int, error) {
 	n := len(p)
 	clean := []byte(Redact(string(p)))
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.f == nil {
-		if err := w.open(); err != nil {
-			return 0, err
+	rotated := false
+	err := func() error {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if w.f == nil {
+			if err := w.open(); err != nil {
+				return err
+			}
 		}
-	}
-	if w.MaxSize > 0 && w.size > 0 && w.size+int64(len(clean)) > w.MaxSize {
-		if err := w.rotate(); err != nil {
-			return 0, err
+		if w.MaxSize > 0 && w.size > 0 && w.size+int64(len(clean)) > w.MaxSize {
+			if err := w.rotate(); err != nil {
+				return err
+			}
+			rotated = true
 		}
+		m, err := w.f.Write(clean)
+		w.size += int64(m)
+		return err
+	}()
+	if rotated && w.OnRotate != nil {
+		w.OnRotate()
 	}
-	m, err := w.f.Write(clean)
-	w.size += int64(m)
 	if err != nil {
 		return 0, err
 	}

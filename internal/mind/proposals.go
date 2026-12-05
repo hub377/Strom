@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"strom/internal/safego"
 )
 
 // Proposal kinds.
@@ -429,7 +431,8 @@ func (m *Mind) AddProposals(ps []Proposal, createdBy string) ([]Proposal, error)
 		}
 	}
 	if len(out) > 0 {
-		go m.emit("proposals", map[string]any{"open": len(m.openLocked())})
+		open := len(m.openLocked())
+		safego.Detached("mind.emit", func() { m.emit("proposals", map[string]any{"open": open}) })
 	}
 	if len(out) == 0 && len(errs) > 0 {
 		return nil, errBad("%s", strings.Join(errs, "; "))

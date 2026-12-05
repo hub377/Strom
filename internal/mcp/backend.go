@@ -24,6 +24,7 @@ import (
 
 	"strom/internal/cli"
 	"strom/internal/execx"
+	"strom/internal/safego"
 	"strom/internal/store"
 )
 
@@ -260,7 +261,7 @@ func (ib *instanceBackend) find(ctx context.Context) (*httpBackend, error) {
 	// The child prints STROM_URL=… once it listens; its stdout must never
 	// reach ours (our stdout is the MCP channel).
 	ready := make(chan bool, 1)
-	go func() {
+	safego.Detached("mcp.engine.stdout", func() {
 		defer stdout.Close()
 		sc := bufio.NewScanner(stdout)
 		ok := false
@@ -273,7 +274,7 @@ func (ib *instanceBackend) find(ctx context.Context) (*httpBackend, error) {
 		if !ok {
 			ready <- false
 		}
-	}()
+	})
 	select {
 	case ok := <-ready:
 		if !ok {
@@ -298,7 +299,8 @@ func (ib *instanceBackend) find(ctx context.Context) (*httpBackend, error) {
 			ib.mu.Lock()
 			if ib.pingCh == nil && !ib.stopped {
 				ib.pingCh = make(chan struct{})
-				go ib.keepAlive(ib.pingCh)
+				ch := ib.pingCh
+				safego.Detached("mcp.keepalive", func() { ib.keepAlive(ch) })
 			}
 			ib.mu.Unlock()
 			return b, nil

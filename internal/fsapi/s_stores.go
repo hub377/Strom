@@ -6,6 +6,7 @@ package fsapi
 
 import (
 	"net/http"
+	"strom/internal/safego"
 	"sync"
 	"time"
 
@@ -122,8 +123,8 @@ func (a *API) handoverHandler(w http.ResponseWriter, r *http.Request) {
 	if fl, ok := w.(http.Flusher); ok {
 		fl.Flush()
 	}
-	go func() {
+	safego.Detached("handover", func() {
 		time.Sleep(50 * time.Millisecond) // let the response reach the client
 		f()
-	}()
+	})
 }

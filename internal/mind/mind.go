@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"strom/internal/safego"
 	"strom/internal/store"
 )
 
@@ -242,11 +243,12 @@ func (m *Mind) Start() {
 		return
 	}
 	m.wg.Add(5)
-	go m.passageLoop()
-	go m.passageMaintLoop()
-	go m.workerLoop()
-	go m.maintenanceLoop()
-	go m.saverLoop()
+	// each loop is protected (§12.4): a panic is logged and stops only that loop
+	safego.Go("mind.passages", m.passageLoop)
+	safego.Go("mind.passages.maintenance", m.passageMaintLoop)
+	safego.Go("mind.worker", m.workerLoop)
+	safego.Go("mind.maintenance", m.maintenanceLoop)
+	safego.Go("mind.saver", m.saverLoop)
 }
 
 // Close stops the loops and writes a final snapshot.

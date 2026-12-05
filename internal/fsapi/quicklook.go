@@ -23,6 +23,7 @@ import (
 
 	"strom/internal/execx"
 	"strom/internal/platform"
+	"strom/internal/safego"
 )
 
 var (
@@ -151,9 +152,9 @@ func (a *API) quicklookExtract(p string) (string, error) {
 		os.RemoveAll(dir)
 		return "", errArchive(err)
 	}
-	go func() {
+	safego.Detached("quicklook.cleanup", func() {
 		time.Sleep(24 * time.Hour)
 		os.RemoveAll(dir)
-	}()
+	})
 	return target, nil
 }
