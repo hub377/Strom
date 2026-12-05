@@ -239,7 +239,13 @@ func runGoExtractor(ctx context.Context, path, kind string) (Extracted, error) {
 		err  error
 	}
 	ch := make(chan res, 1)
+	select { // a free extractor slot (WP G: timed-out work cannot pile up)
+	case goExtractSlots <- struct{}{}:
+	case <-ctx.Done():
+		return Extracted{}, errors.New("extraction timed out")
+	}
 	go func() {
+		defer func() { <-goExtractSlots }()
 		defer func() {
 			if r := recover(); r != nil {
 				ch <- res{err: fmt.Errorf("extractor failed: %v", r)}

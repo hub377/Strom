@@ -104,6 +104,9 @@ func (a *API) aiSettingsView() map[string]any {
 		"defaults":  def,
 		"keysStore": s.KeysKind(),
 		"tier":      s.Tier(),
+		// saved Claude model names that Anthropic retired or deprecated:
+		// shown as warnings, never used silently (1.2.0, ai/g_models.go)
+		"modelWarnings": ai.ModelWarnings(s.Settings()),
 	}
 }
 

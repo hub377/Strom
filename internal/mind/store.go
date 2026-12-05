@@ -54,6 +54,9 @@ type snapshot struct {
 	LastCluster int64            `json:"lastCluster"`
 	LastScan    int64            `json:"lastScan"`
 	LastPropose int64            `json:"lastPropose"`
+	// Retry: files waiting for another model attempt (WP G; absent in
+	// snapshots written before 1.2.0, which load unchanged).
+	Retry map[string]retryEntry `json:"retry,omitempty"`
 }
 
 // writeFileAtomic and writeStreamAtomic write durably (temp file, fsync,
@@ -105,6 +108,12 @@ func (m *Mind) Save() error {
 	}
 	for k, v := range m.never {
 		snap.Never[k] = v
+	}
+	if len(m.rob.retry) > 0 {
+		snap.Retry = make(map[string]retryEntry, len(m.rob.retry))
+		for k, v := range m.rob.retry {
+			snap.Retry[k] = v
+		}
 	}
 	var vecs map[string]Vec
 	if m.vecDirty {
@@ -228,6 +237,12 @@ func (m *Mind) load() error {
 	if snap.Never != nil {
 		m.never = snap.Never
 	}
+	for id, e := range snap.Retry {
+		if n := g.Nodes[id]; n != nil && n.Kind == KindFile {
+			m.rob.retry[id] = e
+		}
+	}
+	m.pruneStoresLocked() // caps and expiry (WP G, g_caps.go)
 	m.nextProp, m.nextClus = snap.NextProp, snap.NextCluster
 	if m.pruneUndoLocked() {
 		m.dirty = true

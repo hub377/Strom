@@ -412,11 +412,12 @@ func (m *Mind) ReconcilePassages() int {
 	}
 	m.mu.RUnlock()
 	sort.Slice(cands, func(i, j int) bool { return cands[i].path < cands[j].path })
-	models := m.getModels()
+	// privacy is decided on the real file too: a link, or a folder on the
+	// way, into an Off folder makes the file Off (B2-03, through allowedReal)
+	real := m.newRealAllower()
 	allowed := map[string]bool{}
 	for _, c := range cands {
-		ai, _ := models.Allowed(c.path)
-		allowed[c.path] = ai && m.InScope(c.path)
+		allowed[c.path] = real.allowed(c.path) && m.InScope(c.path)
 	}
 	ps.mu.Lock()
 	var stale []string
@@ -432,7 +433,7 @@ func (m *Mind) ReconcilePassages() int {
 		} else if !ok && live[p] {
 			stale = append(stale, p) // no longer extractable / in scope
 		} else if !ok {
-			if ai, _ := models.Allowed(p); !ai {
+			if !real.allowed(p) {
 				stale = append(stale, p)
 			}
 		}
@@ -447,7 +448,7 @@ func (m *Mind) ReconcilePassages() int {
 		}
 		if !live[p] && ps.isExtraLocked(p) { // on-demand file outside the watched folders: keep while it exists and isn't off
 			if _, err := os.Stat(p); err == nil {
-				if ai, _ := models.Allowed(p); ai {
+				if real.allowed(p) {
 					continue
 				}
 			}
@@ -479,8 +480,9 @@ func (m *Mind) ReconcilePassages() int {
 		}
 		queue = append(queue, c.path)
 	}
-	for _, c := range cands { // files indexed on demand without vectors
-		if meta := ps.files[c.path]; allowed[c.path] && meta != nil && meta.NoVec && meta.Mtime == c.mtime && meta.Size == c.size {
+	paused := m.modelPaused() // vectors wait while model calls are paused (WP G)
+	for _, c := range cands { // files indexed on demand without vectors, or whose model failed
+		if meta := ps.files[c.path]; !paused && allowed[c.path] && meta != nil && meta.NoVec && meta.Mtime == c.mtime && meta.Size == c.size {
 			queue = append(queue, c.path)
 		}
 	}
@@ -489,6 +491,7 @@ func (m *Mind) ReconcilePassages() int {
 	for _, p := range queue {
 		ps.q.push(p, PriorityBacklog)
 	}
+	m.sweepOrphanPassages(false) // passage files no index entry points to (WP G)
 	return len(queue)
 }
 
@@ -712,13 +715,14 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	}
 	ps.uncache(path)
 	var vecs *FileVecs
+	embedFailed := false
 	if embed {
-		vecs = m.embedPassages(ctx, path, passes)
+		vecs, embedFailed = m.embedPassagesTry(ctx, path, passes)
 	}
 	ps.mu.Lock()
 	ps.bm.Add(path, passageTexts(passes))
 	ps.files[path] = &PassageFileMeta{Path: path, Key: key, Mtime: mtime, Size: size, N: len(passes), Bytes: x.Len(),
-		Method: x.Method, At: m.nowMs(), Truncated: x.Truncated, NoVec: !embed && len(passes) > 0}
+		Method: x.Method, At: m.nowMs(), Truncated: x.Truncated, NoVec: (!embed && len(passes) > 0) || embedFailed}
 	if vecs != nil {
 		ps.vecs[path] = vecs
 	} else {
@@ -746,8 +750,19 @@ func (ps *passageStore) trimFailedLocked() {
 // embedPassages computes model vectors (nil when the embed chain only
 // gives lexical vectors or fails).
 func (m *Mind) embedPassages(ctx context.Context, path string, passes []Passage) *FileVecs {
+	v, _ := m.embedPassagesTry(ctx, path, passes)
+	return v
+}
+
+// embedPassagesTry is embedPassages that also reports a model failure (or a
+// call skipped during a model pause, WP G): the caller marks the file NoVec,
+// so the vectors are added once the model answers again.
+func (m *Mind) embedPassagesTry(ctx context.Context, path string, passes []Passage) (*FileVecs, bool) {
 	if len(passes) == 0 {
-		return nil
+		return nil, false
+	}
+	if m.modelPaused() {
+		return nil, true
 	}
 	ctx, cancel := context.WithTimeout(ctx, FileTimeout)
 	defer cancel()
@@ -757,13 +772,18 @@ func (m *Mind) embedPassages(ctx context.Context, path string, passes []Passage)
 	for i := 0; i < n; i += embedBatch {
 		batch := passageTexts(passes[i:min(n, i+embedBatch)])
 		vs, model, err := models.Embed(ctx, path, batch)
-		if err != nil || len(vs) != len(batch) || strings.HasPrefix(model, "lexical") {
-			return nil
+		if isModelFailure(err) {
+			m.modelFailed()
+			return nil, true
 		}
+		if err != nil || len(vs) != len(batch) || strings.HasPrefix(model, "lexical") {
+			return nil, false
+		}
+		m.modelOK()
 		if out.Model == "" {
 			out.Model = model
 		} else if out.Model != model {
-			return nil // the chain switched models mid-file
+			return nil, false // the chain switched models mid-file
 		}
 		for _, v := range vs {
 			s, q := quantize(v)
@@ -771,7 +791,7 @@ func (m *Mind) embedPassages(ctx context.Context, path string, passes []Passage)
 			out.V = append(out.V, q)
 		}
 	}
-	return out
+	return out, false
 }
 
 // ------------------------------------------------------------- status / lookup

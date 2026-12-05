@@ -248,6 +248,9 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 		done.Level = m.answerLevel(req.Scope, done.Sources)
 		if conv != nil {
 			done.Turn = m.chatHist.appendTurns(conv, req.Scope, done, m.nowMs(), m.keepChatHistory())
+			if done.Turn == 1 {
+				m.chatHist.prune() // a new conversation: keep the store within its cap (WP G)
+			}
 		}
 		return done, nil
 	}
@@ -808,6 +811,7 @@ func (c *chatStore) appendTurns(cv *Conversation, sc ChatScope, d ChatDone, now 
 		Turn{Role: "assistant", Text: d.Answer, Time: now, Sources: srcs, Citations: d.Citations, Model: d.Model,
 			Provider: d.Provider, Extractive: d.Extractive, Skipped: &sk, Note: d.Note, Level: d.Level})
 	cv.Updated = now
+	capTurns(cv) // WP G: bounded conversations
 	if keep {
 		if err := os.MkdirAll(c.dir, 0o700); err == nil {
 			excludeFromBackup(c.dir)

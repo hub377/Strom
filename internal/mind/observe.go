@@ -77,13 +77,16 @@ func (m *Mind) Scan() {
 func (m *Mind) scanTree(root string, s Settings, initial, full bool) {
 	fi, err := os.Stat(root)
 	if err != nil || !fi.IsDir() {
-		if full {
+		// an unplugged drive or unmounted share keeps what was learned
+		// there; only a removed folder is forgotten (WP G)
+		if full && (err == nil || !rootOffline(root, err)) {
 			m.mu.Lock()
 			m.markGoneUnderLocked(root, nil)
 			m.mu.Unlock()
 		}
 		return
 	}
+	walkRoot, inFrame := walkTarget(root) // a symlinked root is walked at its target (WP G)
 	sc := &scanCtx{s: s, seen: map[string]bool{}, initial: initial}
 	type item struct {
 		p  string
@@ -106,7 +109,8 @@ func (m *Mind) scanTree(root string, s Settings, initial, full bool) {
 	if limit <= 0 {
 		limit = 200000
 	}
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	filepath.WalkDir(walkRoot, func(wp string, d fs.DirEntry, err error) error {
+		p := inFrame(wp)
 		if m.stopped() {
 			return filepath.SkipAll
 		}
@@ -173,6 +177,9 @@ func (m *Mind) rescanDir(dir string) {
 	}
 	des, err := os.ReadDir(dir)
 	if err != nil {
+		if m.underOfflineRoot(dir) {
+			return // its drive is not there: keep what was learned (WP G)
+		}
 		m.mu.Lock()
 		if n := m.g.byPathNode(dir); n != nil {
 			m.markGoneUnderLocked(dir, nil)
@@ -483,6 +490,7 @@ func (m *Mind) ObserveOp(op string, paths []string) {
 func (m *Mind) ObserveDirs(dirs []string) {
 	var in []string
 	for _, d := range dirs {
+		d = m.toRootFrame(d) // the real spelling of a symlinked root (WP G)
 		if m.InScope(d) {
 			in = append(in, d)
 		}

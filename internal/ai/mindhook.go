@@ -65,6 +65,9 @@ func (x *MindModels) Embed(ctx context.Context, path string, texts []string) ([]
 		return mind.Lexical{}.Embed(ctx, path, texts)
 	}
 	if err != nil {
+		if modelFailed(err) {
+			return nil, "", &mindModelError{err} // Mind tries again later (WP G)
+		}
 		return nil, "", fmt.Errorf("%w: %v", mind.ErrNoModel, err)
 	}
 	return vecs, meta.Provider + ":" + meta.Model, nil
@@ -95,6 +98,9 @@ func (x *MindModels) ExtractJSONPaths(ctx context.Context, paths []string, task,
 	raw, _, err := x.S.ChatJSON(ctx, ChatRequestSpec{Task: task, Paths: paths, System: system, User: user,
 		Schema: sc, SchemaName: task, MaxTokens: 1024})
 	if err != nil {
+		if modelFailed(err) {
+			return &mindModelError{err} // Mind tries again later (WP G)
+		}
 		if errors.Is(err, ErrNoModel) {
 			return fmt.Errorf("%w: %v", mind.ErrNoModel, err)
 		}

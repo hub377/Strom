@@ -169,6 +169,10 @@ func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		done.Sources = a.fillSources(r, done.Sources)
+		if agent {
+			writeJSON(w, http.StatusOK, agentChatAnswer(done))
+			return
+		}
 		writeJSON(w, http.StatusOK, done)
 		return
 	}
@@ -294,8 +298,31 @@ func (a *API) mindPassages(w http.ResponseWriter, r *http.Request) {
 		mindFail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"question": strings.TrimSpace(req.Question), "passages": a.fillSources(r, res.Sources),
-		"skipped": res.Skipped, "terms": res.Terms})
+	out := map[string]any{"question": strings.TrimSpace(req.Question), "passages": a.fillSources(r, res.Sources)}
+	if !IsMCPRequest(r) {
+		// the tallies count files an agent may not see (Local/Off folders):
+		// only the owner gets them; they are never built for an agent
+		out["skipped"], out["terms"] = res.Skipped, res.Terms
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// agentChatAnswer is the answer an agent gets: what was found in the files
+// shared with agents, without anything that counts or names hidden content
+// (skipped tallies, notes and explanations quoting them, search terms,
+// targets, on-demand indexing, the conversation). Built at the source, so
+// nothing depends on the MCP response filter removing it afterwards.
+func agentChatAnswer(d mind.ChatDone) map[string]any {
+	answer := d.Answer
+	if len(d.Sources) == 0 {
+		answer = "I couldn't find this in the files shared with agents."
+	}
+	cit := d.Citations
+	if cit == nil {
+		cit = []int{}
+	}
+	return map[string]any{"question": d.Question, "answer": answer, "sources": d.Sources, "citations": cit,
+		"model": d.Model, "provider": d.Provider, "extractive": d.Extractive, "turn": d.Turn, "elapsedMs": d.ElapsedMs}
 }
 
 func (a *API) mindChats(w http.ResponseWriter, r *http.Request) {

@@ -114,6 +114,7 @@ type Mind struct {
 	chatHist    *chatStore
 	keepHistory func() bool
 	ps          *passageStore // §20.2 passages + BM25 (own lock)
+	rob         *robustState  // WP G: model retries (g_retry.go)
 
 	mu                                            sync.RWMutex
 	g                                             *Graph
@@ -197,11 +198,12 @@ func New(opts Options) (*Mind, error) {
 	m := &Mind{opts: opts, dir: opts.Dir, now: opts.Now, models: Lexical{}, policy: alwaysPolicy{},
 		g: newGraph(), vecs: map[string]Vec{}, postings: map[string]map[string]struct{}{},
 		stems: map[string]map[string]struct{}{}, stats: map[string]*Stat{}, rejected: map[string]int64{},
-		never: map[string]bool{}, q: newWorkQueue(), wake: make(chan struct{}, 1), stop: make(chan struct{}), lastEmit: map[string]time.Time{}}
+		never: map[string]bool{}, rob: newRobustState(), q: newWorkQueue(), wake: make(chan struct{}, 1), stop: make(chan struct{}), lastEmit: map[string]time.Time{}}
 	m.settings = m.loadSettings()
 	m.loadLearn()
 	m.ps = newPassageStore(filepath.Join(opts.Dir, "passages"))
 	m.chatHist = newChatStore(filepath.Join(opts.Dir, "chats"))
+	m.chatHist.prune() // caps of the stored conversations, applied on load (WP G)
 	m.evlog = &eventLog{path: filepath.Join(opts.Dir, "events.log"), max: eventLogMax}
 	if err := m.load(); err != nil {
 		logf("mind: load: %v (starting empty)", err)
@@ -680,6 +682,12 @@ type Status struct {
 	LastScan    int64          `json:"lastScan"`
 	LastCluster int64          `json:"lastCluster"`
 	AI          map[string]any `json:"ai,omitempty"`
+	// WP G: watched roots on a drive that is not there right now (kept),
+	// files waiting for another model attempt, and the end of a pause of
+	// model calls after failures (unix ms).
+	OfflineRoots     []string `json:"offlineRoots,omitempty"`
+	RetryPending     int      `json:"retryPending,omitempty"`
+	ModelPausedUntil int64    `json:"modelPausedUntil,omitempty"`
 }
 
 // QueueStatus describes the inference queue.
@@ -691,7 +699,8 @@ type QueueStatus struct {
 
 // Status returns indexing progress and graph counts.
 func (m *Mind) Status() Status {
-	st := Status{Roots: m.Roots(), EmbedModels: map[string]int{}}
+	st := Status{Roots: m.Roots(), EmbedModels: map[string]int{}, OfflineRoots: m.OfflineRoots()}
+	st.RetryPending, st.ModelPausedUntil = m.RetryStatus()
 	m.mu.RLock()
 	st.Running = m.started && !m.closed && !m.opts.NoWatch
 	for _, n := range m.g.Nodes {

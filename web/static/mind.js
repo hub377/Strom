@@ -1645,6 +1645,10 @@
       }
       if (p.key) ctl.push(keyField(k, p, !!pc.hasKey));
       out.push(row(p === PROVIDERS[0] ? 'Providers:' : '', ...ctl));
+      // saved model names the provider retired or deprecated (1.2.0): a warning, not silent use
+      for (const w of ((d && Array.isArray(d.modelWarnings)) ? d.modelWarnings : []).filter((x) => x && x.provider === p.id)) {
+        out.push(row('', h('div', { class: 'set-note mind-network-note mind-model-warning', role: 'note', 'data-field': w.field || '', text: w.message || ('Outdated model: ' + w.model) })));
+      }
       if (p.url && p.id !== 'ollama' && provLocality(p.id) === 'network') out.push(row('', h('div', { class: 'set-note mind-network-note', id: 'mind-network-' + p.id, text: NETWORK_NOTE })));
     }
     out.push(row('', note('Cloud providers are used only for tasks you route to them and only for folders whose privacy is set to Cloud.')));

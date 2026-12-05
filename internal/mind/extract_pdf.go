@@ -12,13 +12,10 @@ package mind
 
 import (
 	"bytes"
-	"compress/flate"
-	"compress/zlib"
 	"context"
 	"encoding/ascii85"
 	"encoding/hex"
 	"errors"
-	"io"
 	"regexp"
 	"sort"
 	"strconv"
@@ -32,9 +29,10 @@ type pdfObj struct {
 }
 
 type pdfDoc struct {
-	objs  map[int]*pdfObj
-	fonts map[int]*pdfFont
-	ctx   context.Context
+	objs     map[int]*pdfObj
+	fonts    map[int]*pdfFont
+	ctx      context.Context
+	inflated int64 // bytes inflated so far (bounded by MaxDecompressed, g_bounds.go)
 }
 
 var (
@@ -276,7 +274,7 @@ func (d *pdfDoc) decodeStream(o *pdfObj) []byte {
 		var err error
 		switch f {
 		case "FlateDecode", "Fl":
-			data, err = inflate(data)
+			data, err = d.inflateBudget(data)
 			if err == nil {
 				if p := dictInt(o.dict, "Predictor"); p >= 10 {
 					data = pngUnpredict(data, max(dictInt(o.dict, "Columns"), 1))
@@ -311,21 +309,6 @@ func pdfFilters(dict string) []string {
 		}
 	}
 	return out
-}
-
-// inflate decodes zlib data, tolerating truncated streams and raw deflate.
-func inflate(b []byte) ([]byte, error) {
-	r, err := zlib.NewReader(bytes.NewReader(b))
-	if err != nil {
-		fr := flate.NewReader(bytes.NewReader(b))
-		out, err2 := io.ReadAll(io.LimitReader(fr, 64<<20))
-		return out, err2
-	}
-	out, err := io.ReadAll(io.LimitReader(r, 64<<20))
-	if err != nil && len(out) > 0 {
-		return out, nil
-	}
-	return out, err
 }
 
 func pngUnpredict(b []byte, cols int) []byte {

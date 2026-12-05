@@ -320,21 +320,43 @@ func (m *Mind) processFile(ctx context.Context, id string) {
 	if ai && size > 0 && Extractable(ext, richText) {
 		text, _ = m.opts.Metadata.Text(ctx, path, MaxText)
 	}
+	// WP G: while model calls are paused after a failure, none is made; a
+	// failed call is retried later (g_retry.go). Either way the file gets
+	// what is available now (lexical vector, rules).
+	paused := ai && m.modelPaused()
+	attempted, failed, answered := false, false, false
 	var vec *Vec
 	if ai {
 		input := embedInput(name, folder, text)
-		vs, model, err := models.Embed(ctx, path, []string{input})
+		var vs [][]float32
+		var model string
+		err := ErrModelFailed
+		if !paused {
+			vs, model, err = models.Embed(ctx, path, []string{input})
+		}
 		if err != nil || len(vs) != 1 || len(vs[0]) == 0 {
+			if isModelFailure(err) {
+				failed, attempted = true, !paused
+			}
 			vs, model, _ = Lexical{}.Embed(ctx, path, []string{input})
+		} else if model != LexicalModelID {
+			answered = true
 		}
 		vec = &Vec{Model: model, V: vs[0]}
 	}
 	var ex extraction
 	llm := ""
-	if ai && text != "" {
+	if ai && text != "" && !failed {
 		if err := models.ExtractJSON(ctx, path, "extract", extractSystem, extractUser(name, path, text), ExtractSchema, &ex); err == nil {
-			llm = "model"
+			llm, answered = "model", true
+		} else if isModelFailure(err) {
+			failed, attempted = true, true
 		}
+	}
+	if attempted {
+		m.modelFailed()
+	} else if answered {
+		m.modelOK()
 	}
 	// The folder may have been set to Off while the models worked: then
 	// nothing derived from the content is stored (B3-09).
@@ -363,12 +385,18 @@ func (m *Mind) processFile(ctx context.Context, id string) {
 	}
 	if llm != "" {
 		m.applyExtractionLocked(n, ex, now)
+		m.dropStaleModelEdgesLocked(n.ID, now) // facts no longer decay: replace the model's old ones
 	}
 	m.applyRulesLocked(n, m.GetSettings())
 	m.similarLocked(n)
 	m.versionsLocked(n)
 	m.deriveFromWhereLocked(n)
 	n.IdxAt, n.IdxMtime, n.IdxSize = now, mtime, size
+	if failed && ai {
+		m.noteRetryLocked(id, attempted)
+	} else {
+		m.clearRetryLocked(id)
+	}
 	m.dirty = true
 }
 
@@ -391,7 +419,7 @@ func (m *Mind) applyExtractionLocked(n *Node, ex extraction, now int64) {
 	cnt := 0
 	for _, x := range ex.Entities {
 		name := strings.TrimSpace(x.Name)
-		if name == "" || len(name) > 80 || !validEntityType(x.Type) || x.Type == TypeYear || x.Type == TypeDoctype || cnt >= 10 {
+		if name == "" || len(name) > 80 || !validEntityType(x.Type) || x.Type == TypeYear || x.Type == TypeDoctype || isBareYear(name) || cnt >= 10 {
 			continue
 		}
 		e := m.g.ensureEntity(x.Type, name, "llm", now)

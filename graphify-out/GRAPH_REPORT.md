@@ -1,17 +1,17 @@
 # Graph Report - wt-next3  (2026-12-05)
 
 ## Corpus Check
-- 392 files · ~688,793 words
+- 408 files · ~699,437 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 9 file(s) not represented in the graph (top: (none) 6, .pbxproj 1, .xcworkspacedata 1)
 
 ## Summary
-- 6739 nodes · 24864 edges · 254 communities (200 shown, 54 thin omitted)
-- Extraction: 80% EXTRACTED · 20% INFERRED · 0% AMBIGUOUS · INFERRED: 4990 edges (avg confidence: 0.85)
+- 6842 nodes · 25959 edges · 240 communities (194 shown, 46 thin omitted)
+- Extraction: 80% EXTRACTED · 20% INFERRED · 0% AMBIGUOUS · INFERRED: 5293 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `c9a0c0b3`
+- Built from commit: `a36fa16a`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -26,50 +26,49 @@
 - platform.go
 - go_pkg_strings
 - newFix
-- AppDelegate
 - .GetSettings
 - chat.js
-- Mind
+- Proposal
 - job
 - Usage
-- API
+- Command
 - String
 - app.js
-- entrySorter
+- Entry
 - smoke.py
 - mac-check.sh
 - passageStore
 - .Chat
 - Visible
 - tools.go
-- Credentials
+- time.Time
 - Run
 - main
 - run
-- go_pkg_errors
+- sprintf
 - Service
 - frame
 - Strom user guide
 - newRulesFix
 - NativeChrome
-- NativeExtractBridge
-- ollama_launch_test.go
+- os.FileInfo
+- badRequest
 - StromWebView
 - ExtractPDFBytes
 - NewService
 - mcp_filter.go
 - Fold
 - invalidate
-- newMindFix
+- mindFixtureFiles
 - Test
 - Segment
 - toast
 - mustSettings
 - AppleModelBridge
 - QuickLookController
-- parseTIFFExif
+- AppDelegate
 - downscale
-- PowerState
+- go_pkg_errors
 - open_chat
 - StaleError
 - Service
@@ -77,7 +76,7 @@
 - StromNotifier
 - attach
 - .actionsRun
-- syncTree
+- .archLookup
 - context.Context
 - updateChrome
 - tools.js
@@ -98,9 +97,9 @@
 - look.test.js
 - Strom
 - native.js
-- keyed.go
+- bplist.go
 - watch_test.go
-- NewTest
+- extractWith
 - sync.Mutex
 - main
 - os.FileInfo
@@ -115,40 +114,40 @@
 - openRules
 - FileKeys
 - badRequest
-- docs_screenshots.py
+- closeMenus
 - main
 - tree.js
 - Strom — Explorer-style file manager for macOS
 - newMCPFixture
 - api
 - ai/settings.go
-- New
+- .genMergesLocked
 - Changelog
 - Runner
-- Server
-- newChatFix
+- Intents.swift
+- claimDataFolder
 - fmtSize
 - icon
 - treecam.js
 - archIndex
 - bplist.go
-- favorites.go
+- .processFile
 - OllamaInstall
-- mind/chat_test.go
-- defaultsStore
+- TestExtractOffice
+- .Launch
 - fakeFS
 - PullRegistry
 - extractKind
 - rename_mask.go
 - metaData
 - os.FileInfo
-- TestReadGateEverySiteDataless
-- privacy_test.go
+- defaultsStore
+- Privacy
 - session
 - Building and releasing Strom
 - claimDataFolder
 - cmpItem
-- Command
+- Credentials
 - FakeOllama
 - session
 - previewEntry
@@ -156,34 +155,35 @@
 - build
 - TestE2EHandoverToApp
 - Pilot
-- log.Logger
-- mcp/schema.go
+- Report
+- ParsePlist
 - fixture
-- auth.test.js
+- openRowMenu
 - animTo
 - mask.test.js
-- mcpGuards
+- UID
 - TransLog
-- fsapi/settings.go
-- thumbState
-- MindAsk
-- smoke.py
+- Settings
+- auth.test.js
+- newMindFix
+- TestForgetFolder
 - LogWriter
 - Strom — reimplementation plan after the 1.1.2 review
 - time.Duration
 - Strom privacy statement
 - El
-- 20.8 Backend as built (internal/mind extract*/passages*/bm25/retrieve/chat, internal/ai chat, internal/fsapi chat_api.go + native_api.go, internal/mcp)
-- t_mind_undo
+- mask.test.js
+- Overview
 - sseWriter
 - fatmerge/main.go
+- ParseBookmark
 - Contributing to Strom
 - openRename
 - Experimental features
 - 11. v0.5 — "Feels like part of macOS": system language + Finder setup
-- 10. Automation
-- dirPoller
-- t_mind_data
+- StromConflictPolicy
+- TransLog
+- .ServeHTTP
 - theme.js
 - live.js
 - treeview.js
@@ -193,37 +193,36 @@
 - dictValue
 - copyTree
 - watchHub
-- finder/xattr_linux.go
+- 4. API contract (JSON)
 - ExitError
-- .eval
+- decodeCharset
 - run
 - LoadPolicy
-- nonTestAPI
-- jsNum
-- 8. Strom Mind
-- maskCtx
-- isMissingRoute
+- TestE2EHandoverToApp
+- fix
+- Dirs
+- t_mind_undo
+- t_mind_data
 - Security policy
-- 20. v1.1 — Chat with your files (grounded answers with sources)
+- v08_test.go
 - Load
 - watchBackend
 - openConnect
-- t_mind_undo
-- plistFragment
-- 20.8 Backend as built (internal/mind extract*/passages*/bm25/retrieve/chat, internal/ai chat, internal/fsapi chat_api.go + native_api.go, internal/mcp)
+- 21.6 File operations (internal/fsapi, internal/platform, internal/finder)
+- api
+- SaveJSON
 - ParsePlist
-- ChunkSegments
+- MinimalEnv
 - mkicon.go
 - Agents (MCP)
 - StromDev
 - stromFSEvents
-- metaData
 - makeBigDir
 - .close
 - redirectTransport
-- NormalizePrefs
-- .undo
-- Save
+- finder/xattr_darwin.go
+- finder/xattr_linux.go
+- ExitError
 - usage-check.sh
 - diag.js
 - ChainError
@@ -231,12 +230,9 @@
 - routeMux
 - WriteError
 - readError
-- pathGate
 - UnreadableError
 - abortError
 - TargetExistsError
-- SetXattr
-- main.go
 - fetch-sparkle.sh
 - homebrew-cask.sh
 - install-cli.sh
@@ -245,12 +241,12 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `API` - 308 edges
-2. `Mind` - 205 edges
+2. `Mind` - 274 edges
 3. `main()` - 181 edges
 4. `writeJSON()` - 131 edges
-5. `newFixture()` - 120 edges
+5. `newFixture()` - 121 edges
 6. `fail()` - 108 edges
-7. `newFix()` - 91 edges
+7. `newFix()` - 100 edges
 8. `AppDelegate` - 88 edges
 9. `badRequest()` - 79 edges
 10. `h()` - 76 edges
@@ -258,99 +254,95 @@
 ## Surprising Connections (you probably didn't know these)
 - `9.2 Archive virtual paths` --references--> `Entry`  [INFERRED]
   docs/DESIGN.md → internal/fsapi/entry.go
+- `19.18 Learned working folders (1.1.2, internal/mind/learn.go)` --references--> `navigate()`  [INFERRED]
+  docs/DESIGN.md → web/static/app.js
 - `9.7 Frontend module split and hook interface (v0.3)` --references--> `actionsFor()`  [INFERRED]
   docs/DESIGN.md → web/static/tools.js
 - `15.3 macOS integration` --references--> `recentServers()`  [INFERRED]
   docs/DESIGN.md → web/static/tools.js
-- `19.18 Learned working folders (1.1.2, internal/mind/learn.go)` --references--> `navigate()`  [INFERRED]
-  docs/DESIGN.md → web/static/app.js
-- `19.15 MCP as built (internal/mcp, internal/fsapi/mcp_filter.go)` --references--> `API`  [INFERRED]
-  docs/DESIGN.md → internal/fsapi/api.go
+- `Routes (token-protected; JSON; errors `{"error": msg}` with 400/404/409/502)` --references--> `GardenRun`  [INFERRED]
+  docs/DESIGN.md → internal/ai/gardener.go
 
 ## Import Cycles
 - 2-file cycle: `internal/fsapi/p1_canary_test.go -> internal/mcp/mcp_test.go -> internal/fsapi/p1_canary_test.go`
 
-## Communities (254 total, 54 thin omitted)
+## Communities (240 total, 46 thin omitted)
 
 ### Community 0 - "go_pkg_time"
 Cohesion: 0.10
-Nodes (15): exitErr, HTTPError, Runner, RejectedError, codedError, License, pickTree, treeFile (+7 more)
+Nodes (15): brResult, bxBR, claudeResp, cmpReq, credKey, diagReq, errResp, Handshake (+7 more)
 
 ### Community 1 - "main"
 Cohesion: 0.03
 Nodes (80): main(), close_extra_tabs(), cmd(), finder_route(), focus_list(), _icons_view(), mind_reload(), mind_status() (+72 more)
 
 ### Community 2 - "RegisterExtension"
-Cohesion: 0.04
-Nodes (44): agentPackEntry, ChangeHook, Extension, SysRunner, sysRunnerBox, treeLearned, treeSlot, EnsurePrivateDir() (+36 more)
+Cohesion: 0.03
+Nodes (41): agentPackEntry, API, ChangeHook, finderState, Options, Pin, pinsDoc, pinsResp (+33 more)
 
 ### Community 3 - "net/http.Request"
 Cohesion: 0.09
-Nodes (25): tagsReq, allow(), init(), decode(), decodeLimit(), fail(), method(), queryBool() (+17 more)
+Nodes (29): allow(), init(), decode(), decodeLimit(), fail(), queryBool(), withErrCode(), writeErr() (+21 more)
 
 ### Community 4 - "bxNew"
-Cohesion: 0.04
-Nodes (112): 3. Unfinished parts: finish or remove, bxExit, bxRun, bxSSE, codeResp, TestStopExternalNeverKillsByNameB11(), TestActionsSelectFromStdout(), bxFind() (+104 more)
+Cohesion: 0.03
+Nodes (123): bxActions, bxExit, bxFix, bxRun, bxSSE, codeResp, TestStopExternalNeverKillsByNameB11(), parseExtList() (+115 more)
 
 ### Community 5 - "mind.js"
-Cohesion: 0.06
-Nodes (108): 20.9 Frontend as built (1.1, web UI), addToClaudeDesktop(), afterDataChange(), aiOf(), aiSettings(), applyBarFilter(), applyPull(), ask() (+100 more)
+Cohesion: 0.05
+Nodes (123): 20.1 Full-text extraction (internal/mind/extract*), 20.2 Passages and index, 20.3 Answering, 20.4 API, 20.5 UI, 20.6 Native, 20.7 Tests, 20.8 Backend as built (internal/mind extract*/passages*/bm25/retrieve/chat, internal/ai chat, internal/fsapi chat_api.go + native_api.go, internal/mcp) (+115 more)
 
 ### Community 6 - "newFixture"
 Cohesion: 0.04
-Nodes (114): arcEnt, errResp, jobStart, aiChatSpec(), TestAIAppleBridgeRoutes(), TestAISettingsRoute(), setBsdtarPath(), TestBsdtarBackedArchive() (+106 more)
+Nodes (107): arcEnt, aiChatSpec(), TestAIAppleBridgeRoutes(), TestAIOllamaStartStopRoutes(), TestAISettingsRoute(), setBsdtarPath(), TestBsdtarBackedArchive(), decodeCP437() (+99 more)
 
 ### Community 7 - "platform.go"
-Cohesion: 0.14
-Nodes (28): ckResult, createReq, httpError, opResp, opResult, pickRoots, place, section (+20 more)
+Cohesion: 0.13
+Nodes (35): branchEntry, ckResult, createReq, httpError, listResp, opResp, opResult, pickRoots (+27 more)
 
 ### Community 8 - "go_pkg_strings"
 Cohesion: 0.17
-Nodes (19): jsonMember, linkReq, rootsResp, detectIndent(), insertMember(), lineDiff(), marshalIndented(), mergeClaudeConfig() (+11 more)
+Nodes (24): jsonMember, linkReq, rootsResp, detectIndent(), insertMember(), lineDiff(), marshalIndented(), mergeClaudeConfig() (+16 more)
 
 ### Community 9 - "newFix"
-Cohesion: 0.03
-Nodes (105): chatModelsWith(), TestChatSuggestionsGenericThenLearned(), TestEmptyResultExplanations(), TestFileNameTargeting(), TestOnDemandBoundedAndPrivacy(), TestOnDemandIndexOutsideWatchedFolders(), folders(), TestLearnAcceptAddsLearnedRootAndQueuesIndexing() (+97 more)
-
-### Community 10 - "AppDelegate"
-Cohesion: 0.05
-Nodes (4): AppDelegate, .appVersion, .logPath, Info
+Cohesion: 0.04
+Nodes (102): TestLogListsSourceFoldersB09(), chatModelsWith(), TestChatSuggestionsGenericThenLearned(), TestEmptyResultExplanations(), TestFileNameTargeting(), TestOnDemandBoundedAndPrivacy(), TestOnDemandIndexOutsideWatchedFolders(), TestBareYears() (+94 more)
 
 ### Community 11 - ".GetSettings"
-Cohesion: 0.04
-Nodes (32): mindState, transferLabel(), plural(), containsStr(), walkSkipped(), PassageExtractable(), decayWeight(), nameHash() (+24 more)
+Cohesion: 0.05
+Nodes (23): commonDir(), containsStr(), countUnder(), walkSkipped(), rootOffline(), rootReachable(), decayWeight(), nameHash() (+15 more)
 
 ### Community 12 - "chat.js"
 Cohesion: 0.08
 Nodes (82): actionsEl(), agentsRows(), answerPlain(), ask(), attachLabelOf(), attachPaths(), attachScope(), attachSelection() (+74 more)
 
-### Community 13 - "Mind"
-Cohesion: 0.07
-Nodes (25): cloneNode(), cloneProposal(), copyEdge(), IsAgentSource(), outProposal(), SourceLabel(), undoableLocked(), undoKind() (+17 more)
+### Community 13 - "Proposal"
+Cohesion: 0.06
+Nodes (27): 21.5 Proposal safety (internal/mind proposals, m_*.go), transferLabel(), plural(), cloneProposal(), copyEdge(), IsAgentSource(), outProposal(), SourceLabel() (+19 more)
 
 ### Community 14 - "job"
-Cohesion: 0.08
-Nodes (33): job, JobCounts, jobDecision, jobManager, JobResult, jobUndo, placeCtx, placeResult (+25 more)
+Cohesion: 0.04
+Nodes (59): job, JobConflict, JobCounts, jobDecision, jobManager, JobResult, jobStart, jobUndo (+51 more)
 
 ### Community 15 - "Usage"
 Cohesion: 0.05
-Nodes (24): Anthropic, Apple, AppleBridge, AppleRequest, AppleResult, autoOllama, ChatMsg, ChatRequest (+16 more)
+Nodes (25): Apple, AppleBridge, AppleRequest, AppleResult, autoOllama, ChatMsg, ChatRequest, ChatResponse (+17 more)
 
-### Community 16 - "API"
-Cohesion: 0.05
-Nodes (41): API, brItem, finderState, movePair, Pin, pinsDoc, pinsResp, replacedItem (+33 more)
+### Community 16 - "Command"
+Cohesion: 0.27
+Nodes (8): Spec, qlState, Command(), ProcessGroup(), syscallKillGroup(), TestQuicklookDarwin(), headlessStarter(), keepPipe()
 
 ### Community 17 - "String"
-Cohesion: 0.10
-Nodes (29): AppIntents, AddTagsWithStromIntent, CompressFilesWithStromIntent, CopyFilesWithStromIntent, ExtractArchiveWithStromIntent, FindFilesWithStromIntent, GetCurrentFolderInStromIntent, GetSelectedFilesInStromIntent (+21 more)
+Cohesion: 0.19
+Nodes (6): StromAPI, StromIntentError, .errorDescription, StromPage, stromTagErrors(), stromTagNames()
 
 ### Community 18 - "app.js"
 Cohesion: 0.06
 Nodes (69): ancestors(), applyThumb(), buildNav(), cancelAddress(), canDropInto(), clearNativeDrag(), closeInfo(), collapseNode() (+61 more)
 
-### Community 19 - "entrySorter"
-Cohesion: 0.08
-Nodes (32): branchEntry, Entry, entrySorter, FinderSavedSearch, infoResp, listResp, SmartFolder, smartMatcher (+24 more)
+### Community 19 - "Entry"
+Cohesion: 0.09
+Nodes (28): Entry, entrySorter, FinderSavedSearch, infoResp, SmartFolder, smartMatcher, smartResp, isArchiveEntry() (+20 more)
 
 ### Community 20 - "smoke.py"
 Cohesion: 0.05
@@ -362,27 +354,27 @@ Nodes (54): die(), say(), build-strom.sh script, bad(), ok(), check.sh script, s
 
 ### Community 22 - "passageStore"
 Cohesion: 0.06
-Nodes (25): bm25Tokens(), NewBM25(), sortHits(), newWorkQueue(), newPassageStore(), passageKey(), passageTexts(), quantize() (+17 more)
+Nodes (30): NewBM25(), sortHits(), TestBM25(), TestChunkSegments(), normalizeText(), newWorkQueue(), ChunkSegments(), newPassageStore() (+22 more)
 
 ### Community 23 - ".Chat"
 Cohesion: 0.06
-Nodes (41): 21.7 Window (web/static), Chat history, Shared shapes, chatBody, chatPrompt(), chatPromptFor(), cloneSources(), containsInt() (+33 more)
+Nodes (42): Chat history, Shared shapes, chatBody, agentChatAnswer(), TestAgentChatAnswerShape(), chatPrompt(), chatPromptFor(), cloneSources() (+34 more)
 
 ### Community 24 - "Visible"
-Cohesion: 0.05
-Nodes (33): 19.13 Mind core as built (internal/mind, internal/fsapi/mind_api.go), OpObserver, RegisterOpObserver(), cloneEvidence(), ctxRank(), nameOf(), round3(), typeRank() (+25 more)
+Cohesion: 0.07
+Nodes (26): 19.13 Mind core as built (internal/mind, internal/fsapi/mind_api.go), OpObserver, RegisterOpObserver(), containsFold(), cloneEvidence(), cloneNode(), ctxRank(), nameOf() (+18 more)
 
 ### Community 25 - "tools.go"
-Cohesion: 0.16
-Nodes (26): withIdempotencyKey(), resourceURI(), allPaths(), asObject(), chatScopeArg(), compactPassages(), entityNames(), fileFrom() (+18 more)
+Cohesion: 0.06
+Nodes (56): maskVector, maskVectorMeta, isMissingRoute(), isNotFound(), withIdempotencyKey(), TestHTTPBackendErrors(), TestSchemaValidate(), resourceErr() (+48 more)
 
-### Community 26 - "Credentials"
-Cohesion: 0.09
-Nodes (25): authSetup, Credential, Credentials, credInfo, GuardWith(), NewCredentials(), NewSecret(), authAllowed() (+17 more)
+### Community 26 - "time.Time"
+Cohesion: 0.07
+Nodes (13): walkTarget(), decaying(), edgeKey(), srcRank(), symmetric(), TestUndoLinkToExistingEntityRestoresPrevious(), applyPattern(), Graph (+5 more)
 
 ### Community 27 - "Run"
-Cohesion: 0.09
-Nodes (25): 21.6 File operations (internal/fsapi, internal/platform, internal/finder), Result, Spec, buildEnv(), Find(), find(), isExecutable(), MinimalEnv() (+17 more)
+Cohesion: 0.13
+Nodes (9): 20.10 Native as built (macos/Sources/PDFText.swift, MainMenu.swift, Automation.swift, AppDelegate.swift), StromServerInfo, .current, Collector, .isFinished, ExtractJob, NativeExtractBridge, Outcome (+1 more)
 
 ### Community 28 - "main"
 Cohesion: 0.17
@@ -392,97 +384,97 @@ Nodes (20): main(), archive(), close_tree(), clusters(), context_menu(), dual(),
 Cohesion: 0.13
 Nodes (37): 15.1 Clipboard and drag & drop with other apps (native app; browser mode keeps today's behaviour), 15.2 Live refresh (backend + frontend, both modes), 15.3 macOS integration, 15.4 Spotlight search, 15.5 Native bridge protocol (native.js ↔ Swift), 15.6 As built / review notes (v0.6.0), 15. v0.6 — "Part of macOS": clipboard & drag between apps, live refresh, system integration, Spotlight, afterMutation() (+29 more)
 
-### Community 30 - "go_pkg_errors"
-Cohesion: 0.13
-Nodes (13): RuleMatch, RulePlanEntry, ruleTestResp, savedSearch, getxattr(), mapXattrErr(), removexattr(), setxattr() (+5 more)
+### Community 30 - "sprintf"
+Cohesion: 0.07
+Nodes (26): bg(), fileKindFor(), humanSize(), renderContextMD(), sanitizePackName(), uniqueDir(), uniqueName(), sprintf() (+18 more)
 
 ### Community 31 - "Service"
-Cohesion: 0.06
-Nodes (28): AskQuery, AskVocabulary, ChatRequestSpec, healthCache, Meta, Provider, ProviderHealth, RecommendedModel (+20 more)
+Cohesion: 0.08
+Nodes (25): AskQuery, AskVocabulary, ChatRequestSpec, Hardware, HardwareProbe, Meta, Provider, Service (+17 more)
 
 ### Community 32 - "frame"
 Cohesion: 0.17
 Nodes (19): applyShape(), content(), depth(), flyBy(), frame(), inView(), L(), lim() (+11 more)
 
 ### Community 33 - "Strom user guide"
-Cohesion: 0.12
-Nodes (16): 11. macOS integration, 12. Command line, 13. Settings, 14. Permissions and data, 15. Keyboard shortcuts, 16. Troubleshooting and known limitations, 1. The window, 2. Browsing (+8 more)
+Cohesion: 0.09
+Nodes (22): 10. Automation, 11. macOS integration, 12. Command line, 13. Settings, 14. Permissions and data, 15. Keyboard shortcuts, 16. Troubleshooting and known limitations, 1. The window (+14 more)
 
 ### Community 34 - "newRulesFix"
-Cohesion: 0.09
-Nodes (38): rulesFix, TestFRuleCloudOnlyCompressExtract(), TestFRuleCloudOnlyHandledAfterDownload(), TestRuleProposePlace(), TestQA2QuarantineBsdtarAndOpen(), cond(), newRulesFix(), newRulesFixIn() (+30 more)
+Cohesion: 0.06
+Nodes (47): rulesFix, TestFCloudOnlyNeverRead(), findResult(), TestFRuleCloudOnlyCompressExtract(), TestFRuleCloudOnlyHandledAfterDownload(), TestCloudField(), TestRuleProposePlace(), cond() (+39 more)
 
 ### Community 35 - "NativeChrome"
-Cohesion: 0.09
+Cohesion: 0.08
 Nodes (12): FlippedView, .isFlipped, Glass, liquid, off, vibrancy, Look, classic (+4 more)
 
-### Community 36 - "NativeExtractBridge"
-Cohesion: 0.13
-Nodes (9): 20.10 Native as built (macos/Sources/PDFText.swift, MainMenu.swift, Automation.swift, AppDelegate.swift), StromServerInfo, .current, Collector, .isFinished, ExtractJob, NativeExtractBridge, Outcome (+1 more)
+### Community 36 - "os.FileInfo"
+Cohesion: 0.08
+Nodes (29): brPlan, ruleSig, linkInfo(), linkInfo(), actPermProblem(), actScriptBlocked(), cloudOnlyPath(), contentReadable() (+21 more)
 
-### Community 37 - "ollama_launch_test.go"
-Cohesion: 0.15
-Nodes (26): fakeLauncher, fakeProc, ollamaAt, OllamaStatus, testClock, sysLocaleCache, freeAddr(), launchService() (+18 more)
+### Community 37 - "badRequest"
+Cohesion: 0.05
+Nodes (55): brItem, CloseHook, Extension, jobReq, mindOps, actPathsFromText(), badRequest(), codeForStatus() (+47 more)
 
 ### Community 38 - "StromWebView"
-Cohesion: 0.11
+Cohesion: 0.13
 Nodes (3): 20.11 1.1.1 fixes (user reports: Examplecorp example question, drag & drop, "found nothing", Ollama chat), StromWebView, .pendingDragPaths
 
 ### Community 39 - "ExtractPDFBytes"
-Cohesion: 0.13
-Nodes (20): applyDifferences(), ascii85Decode(), beInt(), dictInt(), ExtractPDFBytes(), glyphRune(), inflate(), intBE() (+12 more)
+Cohesion: 0.08
+Nodes (30): applyDifferences(), ascii85Decode(), asciiHex(), beInt(), dictInt(), dictValue(), ExtractPDFBytes(), glyphRune() (+22 more)
 
 ### Community 40 - "NewService"
-Cohesion: 0.14
-Nodes (17): darwinSvc(), probeHome(), TestFFavoritesMissingFolderReported(), TestFFavoritesNewestDecodableWins(), TestFFavoritesRenamedFileListed(), TestFFavoritesUndecodableAndPermission(), TestFWriterOffUntilReadWorked(), NewService() (+9 more)
+Cohesion: 0.15
+Nodes (18): darwinSvc(), probeHome(), TestFCandidateNames(), TestFFavoritesMissingFolderReported(), TestFFavoritesNewestDecodableWins(), TestFFavoritesRenamedFileListed(), TestFFavoritesUndecodableAndPermission(), TestFWriterOffUntilReadWorked() (+10 more)
 
 ### Community 41 - "mcp_filter.go"
-Cohesion: 0.08
-Nodes (30): 19.15 MCP as built (internal/mcp, internal/fsapi/mcp_filter.go), 3. Security, MCPPolicy, mcpScope, authorize(), CredentialOf(), credentialsOf(), forceAgent() (+22 more)
+Cohesion: 0.10
+Nodes (21): 19.15 MCP as built (internal/mcp, internal/fsapi/mcp_filter.go), MCPPolicy, mcpScope, TestChatMCPScope(), TestAgentAnswersCarryNoHiddenCounts(), init(), withMCPHeader(), LevelFromMap() (+13 more)
 
 ### Community 42 - "Fold"
-Cohesion: 0.04
-Nodes (50): allDigits(), containsWord(), extensionTokens(), fileNameBoost(), hasExtension(), isWordByte(), levenshtein1(), namedFiles() (+42 more)
+Cohesion: 0.06
+Nodes (42): Implementation notes, deviations and tests, bm25Tokens(), HighlightTerms(), allDigits(), containsWord(), extensionTokens(), fileNameBoost(), hasExtension() (+34 more)
 
 ### Community 43 - "invalidate"
 Cohesion: 0.14
 Nodes (39): applyQuery(), branchBy(), classicList(), endMorph(), fileOnto(), fire(), forget(), invalidate() (+31 more)
 
-### Community 44 - "newMindFix"
-Cohesion: 0.08
-Nodes (25): canaryFix, mindFix, p1Agent, p1Exchange, p1Session, TestNativePDFBridge(), TestLearnedFoldersAPI(), has() (+17 more)
+### Community 44 - "mindFixtureFiles"
+Cohesion: 0.09
+Nodes (25): fakeServer, mindGarden, MindModels, recorded, modelFailed(), TestMindModelsReportFailures(), TestModelFailedClassification(), MindAsk() (+17 more)
 
 ### Community 45 - "Test"
 Cohesion: 0.06
-Nodes (19): fakePlatform, finderLikePlatform, nonRestorable, nonTestPlatform, Options, replaceResult, pathPresent(), finderTrash() (+11 more)
+Nodes (25): fakePlatform, finderLikePlatform, nonRestorable, nonTestPlatform, replaceResult, SetAppLogger(), SetLogger(), appExists() (+17 more)
 
 ### Community 46 - "Segment"
-Cohesion: 0.15
-Nodes (21): ctlReader, readCloser, readTagger, toolsCtxReader, attr(), docxXML(), drawingText(), extractDocx() (+13 more)
+Cohesion: 0.11
+Nodes (31): ctlReader, readCloser, readTagger, toolsCtxReader, collapseSpace(), emlBody(), extractEML(), headingLoc() (+23 more)
 
 ### Community 47 - "toast"
 Cohesion: 0.17
 Nodes (25): check(), fallbackToast(), field(), fmtDate(), has(), hook(), openHistory(), doUndo() (+17 more)
 
 ### Community 48 - "mustSettings"
-Cohesion: 0.08
-Nodes (50): fakeServer, recorded, collectOllama(), TestChatStreamOllamaNotRunning(), TestOllamaChatOptions(), TestOllamaStreamParserEdgeCases(), TestStreamFirstTokenAndIdleTimeouts(), streamLines() (+42 more)
+Cohesion: 0.13
+Nodes (37): collectOllama(), TestChatStreamOllamaNotRunning(), TestOllamaChatOptions(), TestOllamaStreamParserEdgeCases(), TestStreamFirstTokenAndIdleTimeouts(), streamLines(), TestChatServiceRoutingPrivacyLog(), mustSettings() (+29 more)
 
 ### Community 49 - "AppleModelBridge"
-Cohesion: 0.11
-Nodes (12): Foundation, FoundationModels, AppleJob, AppleModelBridge, AppleOnDeviceModel, BridgeError, .errorDescription, timeout (+4 more)
+Cohesion: 0.12
+Nodes (10): FoundationModels, AppleJob, AppleModelBridge, AppleOnDeviceModel, BridgeError, .errorDescription, timeout, unavailable (+2 more)
 
-### Community 51 - "parseTIFFExif"
-Cohesion: 0.17
-Nodes (12): exifInfo, tiffBO, tiffBuilder, tiffEntry, tiffReader, tiffTag, parseExifTime(), parseTIFFExif() (+4 more)
+### Community 51 - "AppDelegate"
+Cohesion: 0.06
+Nodes (4): AppDelegate, .appVersion, .logPath, Info
 
 ### Community 52 - "downscale"
-Cohesion: 0.33
-Nodes (5): downscale(), encodeThumb(), newRowConverter(), orient(), thumbDims()
+Cohesion: 0.12
+Nodes (23): downscale(), encodeThumb(), jpegOrientation(), newRowConverter(), orient(), thumbDims(), tiffOrientation(), decodeResp() (+15 more)
 
-### Community 53 - "PowerState"
-Cohesion: 0.33
-Nodes (6): PowerState, staticPower, SystemPower, ParsePower(), runOut(), TestLoadPolicy()
+### Community 53 - "go_pkg_errors"
+Cohesion: 0.15
+Nodes (4): ArchivedObject, MutableData, UUIDBytes, tagsReq
 
 ### Community 54 - "open_chat"
 Cohesion: 0.12
@@ -490,15 +482,15 @@ Nodes (32): a11y(), ai_save(), ai_settings(), ask_chat(), chat_ready(), japi(), 
 
 ### Community 55 - "StaleError"
 Cohesion: 0.06
-Nodes (22): 21.1 Tooling (scripts), 21.5 Proposal safety (internal/mind proposals, m_*.go), 21.8 Verification and what moved to 1.2.0, 21.9 Strom Mind data controls (internal/mind/o_datacontrols.go, o_backup.go, internal/fsapi/mind_data.go), 21. v1.1.3 — Safety release (review of 1.1.2), jaccard(), mergeableNames(), mergeKey() (+14 more)
+Nodes (25): dirPoller, editWatcher, fseventsBatch, fseventsWatcher, inotifyBackend, kqueueBackend, pollBackend, pollSig (+17 more)
 
 ### Community 56 - "Service"
-Cohesion: 0.09
-Nodes (18): FavCandidate, FavDiag, Options, Prefs, Runner, Service, Snapshot, candidateNames() (+10 more)
+Cohesion: 0.06
+Nodes (43): FavCandidate, FavDiag, FixtureItem, Options, Prefs, rawFavorite, Runner, Service (+35 more)
 
 ### Community 57 - "time.Time"
-Cohesion: 0.05
-Nodes (32): parentEntry, compiledRule, ruleCond, bg(), fileKindFor(), humanSize(), renderContextMD(), sanitizePackName() (+24 more)
+Cohesion: 0.11
+Nodes (12): aliasKey(), extFamily(), sizeClose(), versionStem(), chooseKeep(), itoa64(), sortedKeys(), logit() (+4 more)
 
 ### Community 58 - "StromNotifier"
 Cohesion: 0.16
@@ -509,16 +501,16 @@ Cohesion: 0.12
 Nodes (27): attach(), endDrag(), endSession(), gChange(), gStart(), idle(), loc(), measure() (+19 more)
 
 ### Community 60 - ".actionsRun"
-Cohesion: 0.08
-Nodes (28): Action, actRun, bxActions, actArgBytes(), actEnv(), actExec(), actInterpreter(), actLookPath() (+20 more)
+Cohesion: 0.09
+Nodes (22): Action, actRun, actArgBytes(), actExec(), actInterpreter(), actLookPath(), actExisting(), actMergeSelect() (+14 more)
 
-### Community 61 - "syncTree"
-Cohesion: 0.19
-Nodes (20): 12.1 Settings — Apple HIG, TestPrivacyRecoversFromBackup(), IssueOf(), BackupPath(), corruptCopies(), corruptKey(), decodeInto(), DropCopies() (+12 more)
+### Community 61 - ".archLookup"
+Cohesion: 0.14
+Nodes (11): errArchive(), extOf(), TestKinds(), looksBinary(), openRegular(), RawContentType(), trimPartialRune(), thumbFromReader() (+3 more)
 
 ### Community 62 - "context.Context"
-Cohesion: 0.04
-Nodes (33): MindModels, ModelInfo, Streamer, Implementation notes, deviations and tests, recModels, ExecRunner(), execStdin(), pathsOf() (+25 more)
+Cohesion: 0.05
+Nodes (33): ModelInfo, Result, bxDup, dupFile, dupGroup, recModels, ExecRunner(), execStdin() (+25 more)
 
 ### Community 63 - "updateChrome"
 Cohesion: 0.09
@@ -529,12 +521,12 @@ Cohesion: 0.10
 Nodes (41): actionIcon(), actionsFor(), applicable(), applyMask(), blockedReason(), closeModal(), computeRename(), confirmDlg() (+33 more)
 
 ### Community 65 - ".archLookup"
-Cohesion: 0.14
-Nodes (11): errArchive(), extOf(), looksBinary(), openRegular(), RawContentType(), trimPartialRune(), thumbFromReader(), init() (+3 more)
+Cohesion: 0.20
+Nodes (22): ollamaAt, testClock, freeAddr(), launchService(), serveOllamaAt(), TestOllamaConcurrentCallersOneStart(), TestOllamaLaunchVerifies(), TestOllamaLazyStartOnConnectionRefused() (+14 more)
 
 ### Community 66 - "21. v1.1.3 — Safety release (review of 1.1.2)"
-Cohesion: 0.11
-Nodes (14): 21.2 Privacy evaluator and provider locality (internal/ai), max64(), dateOf(), newProvenance(), trimEntity(), migrateSnapshot(), DigestCluster, DigestDecision (+6 more)
+Cohesion: 0.14
+Nodes (12): 21.2 Privacy evaluator and provider locality (internal/ai), max64(), dateOf(), newProvenance(), trimEntity(), DigestCluster, DigestDecision, DigestFolder (+4 more)
 
 ### Community 67 - "17. v0.8 — Shortcuts, native Quick Look, history, workspaces, smart folders, sync, disk map, metadata, accessibility"
 Cohesion: 0.14
@@ -550,15 +542,15 @@ Nodes (22): cancelConflictJob(), cfCard(), closeConflict(), conflictKeydown(), e
 
 ### Community 70 - "Gardener"
 Cohesion: 0.14
-Nodes (11): countingSource, GardenEntity, Gardener, GardenProposal, GardenRun, GardenSource, GardenSummary, Routes (token-protected; JSON; errors `{"error": msg}` with 400/404/409/502) (+3 more)
+Nodes (10): countingSource, GardenEntity, Gardener, GardenProposal, GardenRun, GardenSource, GardenSummary, gardenProblem() (+2 more)
 
 ### Community 71 - "ollamaManager"
-Cohesion: 0.09
-Nodes (4): validEntityType(), extraction, scanCtx, TreeNode
+Cohesion: 0.04
+Nodes (36): mindState, init(), ForDir(), PassageExtractable(), newRobustState(), newGraph(), equalStrings(), keepIn() (+28 more)
 
 ### Community 72 - "instanceBackend"
-Cohesion: 0.17
-Nodes (8): p1Backend, idempotencyKey(), isConnErr(), releasePipe(), fakeCall, fakeMind, httpBackend, instanceBackend
+Cohesion: 0.09
+Nodes (16): idempotencyKey(), isConnErr(), releasePipe(), TestBackendResponseCap(), Main(), startSession(), NewServer(), Backend (+8 more)
 
 ### Community 73 - "bindPane"
 Cohesion: 0.16
@@ -569,8 +561,8 @@ Cohesion: 0.21
 Nodes (31): copyText(), h(), maybe(), openAbout(), fill(), openSettings(), checkbox(), copyable() (+23 more)
 
 ### Community 75 - "normalizeSmart"
-Cohesion: 0.13
-Nodes (14): init(), normalizeSmart(), smartKindKnown(), validateSmartSetting(), TestSmartAndWorkspaceJSONStable(), cleanJSONErr(), dropNulls(), jsonConvert() (+6 more)
+Cohesion: 0.21
+Nodes (17): Workspace, WorkspacePane, WorkspaceTab, wsResp, normalizeSmart(), smartKindKnown(), validateSmartSetting(), TestSmartAndWorkspaceJSONStable() (+9 more)
 
 ### Community 76 - "displayName"
 Cohesion: 0.10
@@ -581,8 +573,8 @@ Cohesion: 0.14
 Nodes (23): buildLayout(), byUse(), favorites(), fmtDate(), fold(), fullName(), generate(), hay() (+15 more)
 
 ### Community 78 - "Tag"
-Cohesion: 0.24
-Nodes (19): tagsResp, FuzzBplist(), TestReadWriteTags(), TestTagCodec(), xattrDir(), ChangeTags(), colorIndex(), colorName() (+11 more)
+Cohesion: 0.21
+Nodes (21): Tag, finderResp, tagsResp, FuzzBplist(), TestKnownTags(), TestReadWriteTags(), TestTagCodec(), xattrDir() (+13 more)
 
 ### Community 79 - "look.test.js"
 Cohesion: 0.09
@@ -596,33 +588,33 @@ Nodes (14): Contributing, Documentation, Experimental features, Features, Instal
 Cohesion: 0.11
 Nodes (12): call(), editable(), importFromiPhone(), key(), openWorkspace(), run(), sendAppearance(), sendLook() (+4 more)
 
-### Community 82 - "keyed.go"
-Cohesion: 0.13
-Nodes (18): ArchivedObject, bmReader, BookmarkURL, kaDecoder, MutableData, URLString, UUIDBytes, plistDate() (+10 more)
+### Community 82 - "bplist.go"
+Cohesion: 0.21
+Nodes (15): Dict, Set, encCount(), encInt(), encString(), encUint(), IsBplist(), MarshalBplist() (+7 more)
 
 ### Community 83 - "watch_test.go"
 Cohesion: 0.17
 Nodes (18): watchTest, TestWatchInternalSubscription(), openFDs(), TestWatchInotifyReleasesWatches(), changedFor(), countType(), newWatchTest(), TestWatchActivity() (+10 more)
 
-### Community 84 - "NewTest"
-Cohesion: 0.08
-Nodes (23): bxFix, TestActionsShortcuts(), newFFixture(), noTemps(), TestFReplaceJournalsRestorableTrash(), TestFReplaceKeepsOldWhenCopyFails(), TestFReplaceKeepsOldWhenTrashFails(), TestFTrashThroughFinderIsUndoable() (+15 more)
+### Community 84 - "extractWith"
+Cohesion: 0.06
+Nodes (39): extractKind(), extractWith(), normalizeSegments(), extractOffice(), readLimited(), runGoExtractor(), segsLen(), stripXML() (+31 more)
 
 ### Community 85 - "sync.Mutex"
-Cohesion: 0.07
-Nodes (24): fakeRun, actShortcutsCache, evHub, handoverState, openTemps, qlState, stallMap, thumbEntry (+16 more)
+Cohesion: 0.10
+Nodes (13): LoadPolicy, fakeRun, actShortcutsCache, evHub, handoverState, openTemps, stallMap, thumbEntry (+5 more)
 
 ### Community 86 - "main"
-Cohesion: 0.10
-Nodes (28): privateConfigDir(), resolveConfigDir(), TestResolveConfigDir(), FinderNewWindowFunc, ExpandPath(), TestMain(), DefaultConfigDir(), NewSettings() (+20 more)
+Cohesion: 0.11
+Nodes (24): privateConfigDir(), resolveConfigDir(), TestResolveConfigDir(), FinderNewWindowFunc, ExpandPath(), TestMain(), DefaultConfigDir(), RegisterFinderNewWindow() (+16 more)
 
 ### Community 87 - "os.FileInfo"
-Cohesion: 0.09
-Nodes (27): brPlan, ruleSig, ruleWalkItem, actPermProblem(), actScriptBlocked(), cloudOnlyPath(), contentReadable(), pathContentReadable() (+19 more)
+Cohesion: 0.11
+Nodes (25): fakeFS, fakeInfo, fnode, TestPrivacyHardLinkDoesNotLeak(), NewPrivacy(), BenchmarkPrivacyLevel5000(), fakePrivacy(), itoa() (+17 more)
 
 ### Community 88 - ".replaceInto"
-Cohesion: 0.18
-Nodes (19): TestRestoreFromTrashRemovesTrashinfo(), forceCrossDevice(), fread(), fwrite(), TestFCleanupFailedCopyKeepsExisting(), TestFCrossDeviceMoveExistingTargetSurvives(), TestFCrossDeviceMoveRaceKeepsForeignTarget(), TestFFinderTrashFailureFallsBackToHomeTrash() (+11 more)
+Cohesion: 0.22
+Nodes (8): copyFile(), copyTree(), CopyTreeReport(), topExists(), unwrapAbort(), CopyXattrs(), CopyControl, copyState
 
 ### Community 89 - "ref_node_assert"
 Cohesion: 0.10
@@ -641,8 +633,8 @@ Cohesion: 0.14
 Nodes (14): 19.10 HTTP API (internal, token-protected like the rest), 19.11 iPhone (Continuity), 19.12 Release quality bar (1.0), 19.18 Learned working folders (1.1.2, internal/mind/learn.go), 19.1 Data model (internal/mind), 19.2 Observation (what feeds the graph), 19.3 Understanding (inference pipeline, background, budgeted), 19.4 Proposals, learning, explanation (+6 more)
 
 ### Community 94 - "Privacy"
-Cohesion: 0.17
-Nodes (6): nativeBridge, NativeJob, NativeResult, Segment, fakeNative, NativePDF
+Cohesion: 0.20
+Nodes (4): nativeBridge, NativeJob, NativeResult, fakeNative
 
 ### Community 95 - "openUsage"
 Cohesion: 0.26
@@ -653,16 +645,16 @@ Cohesion: 0.25
 Nodes (23): openRules(), actRow(), changed(), condRow(), confirmDiscard(), ensureIphoneInbox(), load(), newFrom() (+15 more)
 
 ### Community 97 - "FileKeys"
-Cohesion: 0.07
-Nodes (20): FileKeys, Hardware, HardwareProbe, Keychain, KeyStore, Options, PowerProbe, StaticProbe (+12 more)
+Cohesion: 0.12
+Nodes (10): FileKeys, Keychain, KeyStore, StdinRunner, addCommand(), NewKeychain(), securityQuote(), validKey() (+2 more)
 
 ### Community 98 - "badRequest"
-Cohesion: 0.16
-Nodes (12): jobReq, mindOps, badRequest(), requireDir(), validName(), guardWritable(), isVirtualPath(), validateServerURL() (+4 more)
-
-### Community 99 - "docs_screenshots.py"
 Cohesion: 0.19
-Nodes (15): actionsSub(), canPaste(), checkPasteboard(), copyPathSub(), externalPasteboardFiles(), openBackgroundMenu(), openRowMenu(), openWith() (+7 more)
+Nodes (23): Instance, TestPrivateConfigPlainLaunchForwards(), TestShellModeHonoursStromConfig(), Forward(), NewClient(), Path(), pidAlive(), Read() (+15 more)
+
+### Community 99 - "closeMenus"
+Cohesion: 0.10
+Nodes (33): applyIconSize(), applySettings(), closeMenu(), closeMenus(), closeSub(), fillMenu(), finderPref(), loadSettings() (+25 more)
 
 ### Community 100 - "main"
 Cohesion: 0.18
@@ -673,36 +665,36 @@ Cohesion: 0.07
 Nodes (47): ago(), anchor(), bigIcon(), branchAt(), carryClaim(), fileById(), fillCard(), fillWhy() (+39 more)
 
 ### Community 102 - "Strom — Explorer-style file manager for macOS"
-Cohesion: 0.14
-Nodes (14): 12.2 Security — Apple best practices, 12. Revised plan (supersedes parts of §10–§11), 13. Quality bar for this run: "App Store-level quality, distributed directly", 14. v0.5 — Native macOS app (Swift shell), 18. (dropped) Expected Files, 1. Goals, 2. Architecture, 6. Build, run, test (+6 more)
+Cohesion: 0.07
+Nodes (30): 11.1 System language (i18n), 11.2 Finder setup adoption, 11. v0.5 — "Feels like part of macOS": system language + Finder setup, 12.2 Security — Apple best practices, 12. Revised plan (supersedes parts of §10–§11), 13. Quality bar for this run: "App Store-level quality, distributed directly", 14. v0.5 — Native macOS app (Swift shell), 16.1 URL scheme `strom://` (native app; `CFBundleURLTypes`) (+22 more)
 
 ### Community 103 - "newMCPFixture"
-Cohesion: 0.11
-Nodes (16): 21.4 Agent boundary (internal/fsapi/mcp_filter.go, mind_api.go, internal/mcp), mcpFixture, mcpRoute, claudeFixture(), TestClaudeDesktopCreate(), TestClaudeDesktopInvalid(), TestMCPScopeForUI(), mcpRouteFor() (+8 more)
+Cohesion: 0.09
+Nodes (26): base_config(), free_port(), host_has_ollama(), kill_fakes(), kill_pid(), calls_of(), iapi(), instance() (+18 more)
 
 ### Community 104 - "api"
 Cohesion: 0.17
 Nodes (26): api(), entryIcon(), lsSet(), openChecksum(), compute(), loadSumFiles(), parseHash(), runVerify() (+18 more)
 
 ### Community 105 - "ai/settings.go"
-Cohesion: 0.25
-Nodes (14): ChatSettings, GardenerSettings, LoadPolicySettings, MCPSettings, ModelOverrides, ProviderConfig, Route, Settings (+6 more)
+Cohesion: 0.11
+Nodes (20): anthropicLifecycle, ChatSettings, GardenerSettings, LoadPolicySettings, MCPSettings, ModelOverrides, ModelWarning, ProviderConfig (+12 more)
 
-### Community 106 - "New"
-Cohesion: 0.07
-Nodes (19): init(), ForDir(), newGraph(), New(), TestEventLogRotation(), TestInitHook(), TestVectorsFileFormat(), RegisterInitHook() (+11 more)
+### Community 106 - ".genMergesLocked"
+Cohesion: 0.29
+Nodes (6): jaccard(), mergeableNames(), mergeKey(), mergeTokens(), splitLegal(), TestM_MergeableNames()
 
 ### Community 107 - "Changelog"
 Cohesion: 0.10
 Nodes (21): 0.1.0, 0.2.0, 0.3.0 — "Commander", 0.4.0 — Polish & robustness, 0.5.0 — Native app, 0.6.0 — macOS integration, 0.7.0 — Automation, 0.8.0 — Shortcuts, Quick Look, history, workspaces, smart folders, sync, disk map (+13 more)
 
-### Community 109 - "Server"
-Cohesion: 0.16
-Nodes (11): maskVector, maskVectorMeta, TestReadLineLimits(), decodeParams(), errf(), readLine(), validID(), inMsg (+3 more)
+### Community 109 - "Intents.swift"
+Cohesion: 0.25
+Nodes (16): AppIntents, AddTagsWithStromIntent, CompressFilesWithStromIntent, CopyFilesWithStromIntent, ExtractArchiveWithStromIntent, FindFilesWithStromIntent, GetCurrentFolderInStromIntent, GetSelectedFilesInStromIntent (+8 more)
 
-### Community 110 - "newChatFix"
-Cohesion: 0.13
-Nodes (15): sseFrame, streamingOllama, fakeOllama(), TestAIGardenRouteAndMCPPolicy(), TestAIModelsAndPullRoutes(), TestAIPrivacyAndLogRoutes(), newChatFix(), newStreamingOllama() (+7 more)
+### Community 110 - "claimDataFolder"
+Cohesion: 0.15
+Nodes (16): Client, AcquireLock(), LockHeld(), LockOwner(), TestLockExclusiveAndReleased(), TestLockReleasedOnProcessExit(), claimDataFolder(), httpClient() (+8 more)
 
 ### Community 111 - "fmtSize"
 Cohesion: 0.17
@@ -717,88 +709,88 @@ Cohesion: 0.22
 Nodes (14): basis(), bring(), clamp(), clampState(), depthOf(), dot(), fly(), keepInView() (+6 more)
 
 ### Community 114 - "archIndex"
-Cohesion: 0.06
-Nodes (34): archCache, archIndex, archNode, archRef, bsdtarReader, capReader, mtreeEntry, archiveFormatOf() (+26 more)
+Cohesion: 0.17
+Nodes (7): archNode, archVPath(), extractPerm(), skipOnExtract(), skippable(), archParent(), nonRegular()
 
 ### Community 115 - "bplist.go"
-Cohesion: 0.16
-Nodes (18): bpReader, Dict, Set, encCount(), encInt(), encString(), encUint(), IsBplist() (+10 more)
+Cohesion: 0.18
+Nodes (8): AVFoundation, Carbon.HIToolbox, Cocoa, TitleBarDoubleClick, Quartz, UniformTypeIdentifiers, Vision, WebKit
 
-### Community 116 - "favorites.go"
-Cohesion: 0.17
-Nodes (22): FixtureItem, rawFavorite, finderResp, fileURLPath(), BuildFavoritesSFL(), classify(), classifyAll(), field() (+14 more)
+### Community 116 - ".processFile"
+Cohesion: 0.12
+Nodes (8): backoff(), isModelFailure(), TestBackoff(), embedInput(), extractUser(), Extractable(), QueueStatus, Status
 
 ### Community 117 - "OllamaInstall"
 Cohesion: 0.07
-Nodes (15): noLauncher, OllamaInstall, OllamaLauncher, ollamaManager, OllamaProcess, sysProcess, SystemLauncher, isDefaultOllamaHost() (+7 more)
+Nodes (15): fakeLauncher, fakeProc, noLauncher, OllamaInstall, OllamaLauncher, ollamaManager, OllamaProcess, OllamaStatus (+7 more)
 
-### Community 118 - "mind/chat_test.go"
-Cohesion: 0.09
-Nodes (33): chatFixAt(), TestBM25(), TestChatExtractiveAndFallbacks(), TestChatModelCloudGatingAndHistory(), TestChunkSegments(), TestPassageIndexRetrieveAndPrivacy(), TestPassagesNativeTruncated(), TestRetrieveVectorsAndDeterminism() (+25 more)
+### Community 118 - "TestExtractOffice"
+Cohesion: 0.53
+Nodes (6): docxFixture(), odfFixture(), pptxFixture(), TestExtractOffice(), writeZip(), xlsxFixture()
 
-### Community 119 - "defaultsStore"
-Cohesion: 0.31
-Nodes (4): defaultsError, defaultsStore, settingsSortedKeys(), isDefaultsNotFound()
+### Community 119 - ".Launch"
+Cohesion: 0.19
+Nodes (8): SystemLauncher, isDefaultOllamaHost(), ollamaHost(), serveDetached(), TestOllamaDetectMatrix(), TestOllamaHostAndAppLaunch(), TestVerifyOwned(), VerifyOwned()
 
 ### Community 120 - "fakeFS"
-Cohesion: 0.10
-Nodes (33): applyIconSize(), applySettings(), closeMenu(), closeMenus(), closeSub(), fillMenu(), finderPref(), loadSettings() (+25 more)
+Cohesion: 0.18
+Nodes (6): ChatModels, ChatStep, extractModels, fakeChat, histModels, testModels
 
 ### Community 121 - "PullRegistry"
-Cohesion: 0.24
-Nodes (7): pull, PullProgress, PullRegistry, PullView, newPullRegistry(), pullErrMessage(), validPullName()
+Cohesion: 0.28
+Nodes (6): pull, PullRegistry, PullView, newPullRegistry(), pullErrMessage(), validPullName()
 
 ### Community 122 - "extractKind"
-Cohesion: 0.12
-Nodes (20): charsetReader(), collapseSpace(), consume(), cp1252Rune(), decodeCharset(), decodeCP1252(), decodeText(), decodeUTF16() (+12 more)
+Cohesion: 0.83
+Nodes (4): mtreeUnvis(), parseMtree(), TestParseMtree(), FuzzMtree()
 
 ### Community 123 - "rename_mask.go"
-Cohesion: 0.18
-Nodes (22): maskEntry, MaskOptions, maskResult, MaskRow, compileFind(), computeMask(), jsCased(), jsCaseIgnorable() (+14 more)
+Cohesion: 0.11
+Nodes (30): jsNum, maskEntry, MaskOptions, maskResult, MaskRow, compileFind(), computeMask(), jsCased() (+22 more)
 
 ### Community 124 - "metaData"
-Cohesion: 0.17
-Nodes (8): AVFoundation, Carbon.HIToolbox, Cocoa, TitleBarDoubleClick, Quartz, UniformTypeIdentifiers, Vision, WebKit
+Cohesion: 0.26
+Nodes (10): fakeCall, fakeRunner, appleScriptString(), nonTestAPI(), TestCloudEndpoint(), TestConnect(), TestEject(), TestPlacesEjectable() (+2 more)
 
 ### Community 125 - "os.FileInfo"
-Cohesion: 0.06
-Nodes (32): CloseHook, Rule, RuleAction, ruleBaseline, RuleCondition, ruleExec, RuleLogEntry, RuleResult (+24 more)
+Cohesion: 0.11
+Nodes (14): compiledRule, Rule, ruleBaseline, RuleLogEntry, RuleMatch, RulePlanEntry, ruleRunOut, rulesDoc (+6 more)
 
-### Community 126 - "TestReadGateEverySiteDataless"
+### Community 126 - "defaultsStore"
 Cohesion: 0.17
-Nodes (17): extractOffice(), readLimited(), cleanText(), DefaultMetadata(), extOf(), DefaultMetadata(), readPlain(), TestReadPlainText() (+9 more)
+Nodes (10): defaultsError, defaultsStore, marshalPlistXML(), parsePlistXML(), plistEscape(), plistFragment(), writePlistValue(), defaultsWriteArgs() (+2 more)
 
-### Community 127 - "privacy_test.go"
-Cohesion: 0.06
-Nodes (41): fakeFS, fakeInfo, fnode, folderID, FolderLevel, fsOps, match, pathGate (+33 more)
+### Community 127 - "Privacy"
+Cohesion: 0.11
+Nodes (16): folderID, FolderLevel, fsOps, match, parentEntry, pathGate, Privacy, PrivacyInfo (+8 more)
 
 ### Community 128 - "session"
-Cohesion: 0.24
-Nodes (10): writeFileAtomic(), keepCopy(), writeStreamAtomic(), syncDir(), WriteAtomic(), writeAtomic(), WriteStreamAtomic(), pruneCorrupt() (+2 more)
+Cohesion: 0.12
+Nodes (27): TestCrossDeviceMoveChecks(), TestRestoreFromTrashRemovesTrashinfo(), forceCrossDevice(), fread(), fwrite(), TestFCleanupFailedCopyKeepsExisting(), TestFCrossDeviceMoveExistingTargetSurvives(), TestFCrossDeviceMoveRaceKeepsForeignTarget() (+19 more)
 
 ### Community 129 - "Building and releasing Strom"
 Cohesion: 0.18
 Nodes (11): Architecture, Build and install on a Mac, Build variants, Building and releasing Strom, Checks, Development server, Documentation screenshots, Publishing a release (+3 more)
 
 ### Community 130 - "claimDataFolder"
-Cohesion: 0.24
-Nodes (8): engineRole, Client, AcquireLock(), LockOwner(), TestLockExclusiveAndReleased(), TestLockReleasedOnProcessExit(), claimDataFolder(), Lock
+Cohesion: 0.17
+Nodes (10): bsdtarReader, capReader, bsdtarError(), bsdtarExtract(), bsdtarExtractCtx(), bsdtarOpen(), bsdtarPath(), globEscape() (+2 more)
 
 ### Community 131 - "cmpItem"
-Cohesion: 0.17
-Nodes (12): bxCmp, cmpItem, cmpState, TestFCloudOnlyNeverRead(), buildSyncPlan(), syncDecide(), syncEntrySize(), ckNewHash() (+4 more)
+Cohesion: 0.12
+Nodes (20): bxCmp, cmpItem, cmpState, SyncItem, syncPair, syncPlanResp, syncPlans, syncSnapshot (+12 more)
 
-### Community 132 - "Command"
-Cohesion: 0.25
-Nodes (10): Command(), ProcessGroup(), gone(), TestContextCancelKillsProcessGroup(), TestDetachedSurvivesContext(), TestSecretNotInArgv(), headlessStarter(), keepPipe() (+2 more)
+### Community 132 - "Credentials"
+Cohesion: 0.08
+Nodes (27): authSetup, Credential, Credentials, credInfo, GuardWith(), NewCredentials(), NewSecret(), authAllowed() (+19 more)
 
 ### Community 133 - "FakeOllama"
 Cohesion: 0.12
 Nodes (7): FakeOllama, walk(), _chunk(), do_GET(), do_POST(), _grounded(), _json()
 
 ### Community 134 - "session"
-Cohesion: 0.25
-Nodes (6): startSession(), NewServer(), Backend, resp, session, toolResult
+Cohesion: 0.26
+Nodes (8): exifInfo, tiffEntry, tiffReader, parseExifTime(), parseTIFFExif(), readJPEGExif(), readLocalMetaGated(), TestExifReader()
 
 ### Community 135 - "previewEntry"
 Cohesion: 0.13
@@ -813,84 +805,92 @@ Cohesion: 0.31
 Nodes (15): api(), btn(), build(), addRow(), addTyped(), chosen(), close(), onKey() (+7 more)
 
 ### Community 138 - "TestE2EHandoverToApp"
-Cohesion: 0.23
-Nodes (11): e2eEnv(), startMCP(), stromBinary(), TestE2EAgainstRunningServer(), TestE2EStartsHeadlessServer(), testHome(), pidAlive(), TestE2EHandoverToApp() (+3 more)
+Cohesion: 0.13
+Nodes (14): metaData, MetaItem, metaResp, ruleItem, pathContentReadable(), parseMdlsPlist(), plistNum(), plistStr() (+6 more)
 
-### Community 140 - "log.Logger"
-Cohesion: 0.15
-Nodes (9): validSecret(), SetAppLogger(), SetLogger(), appExists(), launchDarwin(), LaunchBrowser(), readShellHandshake(), TestWatchIdleSSELiveness() (+1 more)
-
-### Community 141 - "mcp/schema.go"
+### Community 140 - "Report"
 Cohesion: 0.23
-Nodes (12): TestSchemaValidate(), arr(), boolp(), enum(), integer(), intp(), nonEmpty(), num() (+4 more)
+Nodes (9): Clear(), key(), ReadOnly(), Report(), shortName(), TestReportAndClear(), entry, Issue (+1 more)
+
+### Community 141 - "ParsePlist"
+Cohesion: 0.20
+Nodes (14): URLString, TestParseFavoritesLegacyObjects(), FuzzKeyedArchive(), FuzzXMLPlist(), DecodeKeyedArchive(), NewKeyedArchiver(), TestKeyedArchiveRoundtrip(), TestKeyedArchiveXMLAndUnknownClass() (+6 more)
 
 ### Community 142 - "fixture"
-Cohesion: 0.09
-Nodes (18): fixture, JobConflict, JobView, searchResp, textResp, undoResp, expandRuleTokens(), startOfDay() (+10 more)
+Cohesion: 0.33
+Nodes (5): archCache, archIndex, archRef, newArchIndex(), parseArchive()
 
-### Community 143 - "auth.test.js"
-Cohesion: 0.14
-Nodes (5): assert, fs, path, STATIC, test
+### Community 143 - "openRowMenu"
+Cohesion: 0.19
+Nodes (15): actionsSub(), canPaste(), checkPasteboard(), copyPathSub(), externalPasteboardFiles(), openBackgroundMenu(), openRowMenu(), openWith() (+7 more)
 
 ### Community 144 - "animTo"
 Cohesion: 0.20
 Nodes (16): animTo(), copyState(), findContent(), fit(), frameLeaf(), frameLeaves(), frameRelated(), frameTopic() (+8 more)
 
 ### Community 145 - "mask.test.js"
-Cohesion: 0.18
-Nodes (8): assert, fs, page, path, sink(), test, { vectors }, vm
+Cohesion: 0.11
+Nodes (18): 21.4 Agent boundary (internal/fsapi/mcp_filter.go, mind_api.go, internal/mcp), 3. Unfinished parts: finish or remove, mcpFixture, mcpRoute, TestRoutesWithNoCaller(), claudeFixture(), TestClaudeDesktopCreate(), TestClaudeDesktopInvalid() (+10 more)
 
-### Community 146 - "mcpGuards"
-Cohesion: 0.16
-Nodes (4): CapBuffer, mcpGuards, mcpIdemEntry, mcpRecorder
+### Community 146 - "UID"
+Cohesion: 0.50
+Nodes (4): KeyedArchiver, UID, sortedKeys(), toAny()
 
 ### Community 147 - "TransLog"
-Cohesion: 0.31
-Nodes (6): LogEntry, LogFilter, TransLog, under(), TestTransLogForgetUnder(), NewTransLog()
-
-### Community 148 - "fsapi/settings.go"
-Cohesion: 0.13
-Nodes (11): fileStore, settingKind, Settings, settingSpec, SettingsStore, checkUnknownValue(), effectiveSettings(), normalizeSetting() (+3 more)
-
-### Community 149 - "thumbState"
-Cohesion: 0.11
-Nodes (14): SyncItem, syncPair, syncPlanResp, syncPlans, syncSnapshot, syncSpec, syncStamp, syncStep (+6 more)
-
-### Community 150 - "MindAsk"
 Cohesion: 0.24
-Nodes (7): mindGarden, MindAsk(), newPathGate(), uniquePaths(), TestOffFolderNamesNeverInPromptsB03(), QueueStatus, Status
+Nodes (7): bmReader, BookmarkURL, kaDecoder, plistDate(), asUID(), formatUUID(), uidOf()
 
-### Community 151 - "smoke.py"
-Cohesion: 0.09
-Nodes (26): base_config(), free_port(), host_has_ollama(), kill_fakes(), kill_pid(), calls_of(), iapi(), instance() (+18 more)
+### Community 148 - "Settings"
+Cohesion: 0.10
+Nodes (17): fileStore, settingKind, Settings, settingSpec, SettingsStore, checkUnknownValue(), effectiveSettings(), NewSettings() (+9 more)
+
+### Community 149 - "auth.test.js"
+Cohesion: 0.14
+Nodes (5): assert, fs, path, STATIC, test
+
+### Community 150 - "newMindFix"
+Cohesion: 0.05
+Nodes (43): canaryFix, mindFix, p1Agent, p1Backend, p1Exchange, p1Session, sseFrame, streamingOllama (+35 more)
+
+### Community 151 - "TestForgetFolder"
+Cohesion: 0.18
+Nodes (13): gone(), script(), TestContextCancelKillsProcessGroup(), TestDetachedSurvivesContext(), TestOutputCap(), TestRunExitAndStdin(), TestSecretNotInArgv(), TestTimeoutKillsProcessGroup() (+5 more)
 
 ### Community 152 - "LogWriter"
-Cohesion: 0.16
-Nodes (8): LogWriter, RedactWriter, TestLogWriterRotation(), TestRedact(), OpenLog(), Redact(), actReadCapped(), openLogger()
+Cohesion: 0.15
+Nodes (9): LogWriter, RedactWriter, TestLogWriterRotation(), TestRedact(), OpenLog(), Redact(), actReadCapped(), openRegular() (+1 more)
 
 ### Community 153 - "Strom — reimplementation plan after the 1.1.2 review"
 Cohesion: 0.15
 Nodes (12): 21.3 Content gates (internal/platform, internal/mind), 0. Status, 1.1.3 — Safety (no Swift change, so the Mac build cannot break), 1.2.0 — Trust (security and architecture; small Swift changes), 1.3.0 — Native services and search by meaning, 1.4.0 — Connections, 1. Architecture decisions (AD), 2. Releases and work packages (+4 more)
 
 ### Community 154 - "time.Duration"
-Cohesion: 0.08
-Nodes (24): httpBase, TimeoutError, bxDup, dupFile, dupGroup, NewAnthropic(), TestChatStreamProviders(), NewOllama() (+16 more)
+Cohesion: 0.10
+Nodes (21): Anthropic, httpBase, OpenAI, Options, PowerProbe, TimeoutError, NewAnthropic(), TestChatStreamProviders() (+13 more)
 
 ### Community 155 - "Strom privacy statement"
 Cohesion: 0.18
 Nodes (11): Agents (MCP), Deleting everything, Diagnostics export, Experimental features: not in a normal build, Network, Strom Mind, Strom privacy statement, Tree (+3 more)
 
-### Community 157 - "20.8 Backend as built (internal/mind extract*/passages*/bm25/retrieve/chat, internal/ai chat, internal/fsapi chat_api.go + native_api.go, internal/mcp)"
-Cohesion: 0.29
-Nodes (7): 20.8 Backend as built (internal/mind extract*/passages*/bm25/retrieve/chat, internal/ai chat, internal/fsapi chat_api.go + native_api.go, internal/mcp), Index, MCP tools (15 tools now; the two new ones are listed after `strom_open`), Native PDF bridge (for the Swift shell; mirrors the Apple bridge), `POST /api/mind/chat`, `POST /api/mind/passages`, Settings added to `ai-settings.json` (`GET/POST /api/mind/settings`)
+### Community 157 - "mask.test.js"
+Cohesion: 0.18
+Nodes (8): assert, fs, page, path, sink(), test, { vectors }, vm
 
-### Community 158 - "t_mind_undo"
-Cohesion: 0.48
-Nodes (5): t_mind_undo(), accept(), click(), wait(), why()
+### Community 158 - "Overview"
+Cohesion: 0.10
+Nodes (18): healthCache, PowerState, ProviderHealth, RecommendedModel, Schema, staticPower, SystemPower, ParsePower() (+10 more)
+
+### Community 159 - "sseWriter"
+Cohesion: 0.22
+Nodes (9): 9.1 Feature set and rationale, 9.2 Archive virtual paths, 9.3 New endpoints (backend), 9.4 Actions (automation) format, 9.5 CLI / remote control, 9.6 UI contract additions (frontend), 9.7 Frontend module split and hook interface (v0.3), 9.8 As-built notes (v0.3 integration) (+1 more)
 
 ### Community 160 - "fatmerge/main.go"
 Cohesion: 0.27
 Nodes (5): bytesReaderAt, slice, main(), roundUp(), run()
+
+### Community 161 - "ParseBookmark"
+Cohesion: 0.16
+Nodes (4): CapBuffer, mcpGuards, mcpIdemEntry, mcpRecorder
 
 ### Community 162 - "Contributing to Strom"
 Cohesion: 0.29
@@ -905,16 +905,20 @@ Cohesion: 0.29
 Nodes (7): Agents (MCP), Ask, context packs and the gardener, Build an experimental Strom, Chat with your files, Experimental features, Language models, Privacy levels with models
 
 ### Community 165 - "11. v0.5 — "Feels like part of macOS": system language + Finder setup"
-Cohesion: 0.19
-Nodes (12): bmWriter, BookmarkSpec, BuildBookmark(), ParseBookmark(), TestBookmarkCorrupt(), TestBookmarkRelativeURL(), TestBookmarkRoundtrip(), FuzzBookmark() (+4 more)
+Cohesion: 0.31
+Nodes (8): bmWriter, BookmarkSpec, BuildBookmark(), ParseBookmark(), TestBookmarkCorrupt(), TestBookmarkRelativeURL(), TestBookmarkRoundtrip(), FuzzBookmark()
 
-### Community 166 - "10. Automation"
-Cohesion: 0.33
-Nodes (6): 10. Automation, Actions, Apple Shortcuts, Folder rules, Links, Local API for scripts
+### Community 166 - "StromConflictPolicy"
+Cohesion: 0.24
+Nodes (7): StromConflictPolicy, keepBoth, replace, skip, StromSearchScope, contents, names
 
-### Community 167 - "dirPoller"
-Cohesion: 0.06
-Nodes (25): dirPoller, editWatcher, fseventsBatch, fseventsWatcher, inotifyBackend, kqueueBackend, pollBackend, pollSig (+17 more)
+### Community 167 - "TransLog"
+Cohesion: 0.31
+Nodes (6): LogEntry, LogFilter, TransLog, under(), TestTransLogForgetUnder(), NewTransLog()
+
+### Community 168 - ".ServeHTTP"
+Cohesion: 0.36
+Nodes (8): 3. Security, authorize(), CredentialOf(), credentialsOf(), forceAgent(), RouteClass(), concrete(), TestRouteCredentialTableComplete()
 
 ### Community 169 - "theme.js"
 Cohesion: 0.33
@@ -928,169 +932,137 @@ Nodes (6): clickAt(), note(), pilot(), send(), toPaths(), wheel()
 Cohesion: 0.33
 Nodes (7): addButton(), ask(), btn(), inApp(), onKey(), open(), shut()
 
-### Community 172 - "api"
-Cohesion: 0.33
-Nodes (5): api(), ApiError, checkRestart(), quitApp(), serverRestarted()
-
 ### Community 173 - "Read"
-Cohesion: 0.14
-Nodes (30): Instance, TestPrivateConfigPlainLaunchForwards(), TestShellModeHonoursStromConfig(), Forward(), NewClient(), Path(), pidAlive(), Read() (+22 more)
+Cohesion: 0.31
+Nodes (4): mtreeEntry, errTooManyEntries(), normalizeMemberName(), TestNormalizeMemberName()
 
 ### Community 174 - "compileCondition"
-Cohesion: 0.22
-Nodes (9): 9.1 Feature set and rationale, 9.2 Archive virtual paths, 9.3 New endpoints (backend), 9.4 Actions (automation) format, 9.5 CLI / remote control, 9.6 UI contract additions (frontend), 9.7 Frontend module split and hook interface (v0.3), 9.8 As-built notes (v0.3 integration) (+1 more)
+Cohesion: 0.29
+Nodes (7): usageCache, usageCacheEntry, UsageNode, usageResp, usageResult, usageWalker, computeUsage()
 
 ### Community 175 - "dictValue"
-Cohesion: 0.18
-Nodes (10): asciiHex(), dictValue(), isDelim(), isHex(), pdfLength(), readValue(), skipString(), streamStart() (+2 more)
+Cohesion: 0.33
+Nodes (9): maskCtx, formatDuration(), applyMask(), maskMetaToken(), maskMetaValue(), maskToken(), pad2(), substrSpec() (+1 more)
 
 ### Community 176 - "copyTree"
-Cohesion: 0.13
-Nodes (16): TestCrossDeviceMoveChecks(), TestFCrossDeviceMoveVerifiesAndKeepsMtime(), binaryFallback(), TempSibling(), CheckRemovable(), copyFile(), copyTree(), CopyTreeReport() (+8 more)
+Cohesion: 0.33
+Nodes (6): 10.1 Scope, 10.2 Jobs API (backend), 10.3 Thumbnails & Quick Look (backend), 10.4 Settings (backend), 10.5 UI contract additions, 10. v0.4 — "Polish & robustness"
 
 ### Community 177 - "watchHub"
 Cohesion: 0.29
 Nodes (7): 8. Strom Mind, Forget a folder, delete Strom Mind data, Learned working folders, Meaning in the sidebar, Privacy per folder, Proposals inbox, Related and Why
 
-### Community 178 - "finder/xattr_linux.go"
-Cohesion: 0.70
-Nodes (4): getxattr(), mapXattrErr(), removexattr(), setxattr()
+### Community 178 - "4. API contract (JSON)"
+Cohesion: 0.22
+Nodes (9): 4. API contract (JSON), `/api/system`: apiVersion and capabilities, Endpoints, Entry object, Error codes, Platform layer, Process flags, fullDiskAccess() (+1 more)
 
-### Community 180 - ".eval"
-Cohesion: 0.42
-Nodes (3): ruleItem, ruleNumMatch(), ruleStrMatch()
+### Community 179 - "ExitError"
+Cohesion: 0.24
+Nodes (10): ruleCond, RuleCondition, compileCondition(), compileRule(), parseRuleDay(), parseRuleDays(), parseRuleSize(), ruleGlobOK() (+2 more)
+
+### Community 180 - "decodeCharset"
+Cohesion: 0.28
+Nodes (9): charsetReader(), consume(), cp1252Rune(), decodeCharset(), decodeCP1252(), decodeText(), decodeUTF16(), init() (+1 more)
 
 ### Community 181 - "run"
 Cohesion: 0.31
 Nodes (5): run(), ck(), finish(), step(), sleep()
 
-### Community 182 - "LoadPolicy"
+### Community 183 - "TestE2EHandoverToApp"
+Cohesion: 0.20
+Nodes (14): e2eEnv(), startMCP(), stromBinary(), TestE2EAgainstRunningServer(), TestE2EStartsHeadlessServer(), newSessionWith(), testHome(), TestToolsNothingShared() (+6 more)
+
+### Community 185 - "fix"
+Cohesion: 0.05
+Nodes (23): chatFixAt(), TestChatExtractiveAndFallbacks(), TestChatModelCloudGatingAndHistory(), TestPassageIndexRetrieveAndPrivacy(), TestPassagesNativeTruncated(), pdfFixture(), TestExtractNativeAndFallbacks(), openOfKind() (+15 more)
+
+### Community 186 - "Dirs"
 Cohesion: 0.29
-Nodes (4): Default(), Resolve(), TestResolve(), TestSystemEndpoint()
+Nodes (5): Dirs, Default(), Resolve(), TestResolve(), TestSystemEndpoint()
 
-### Community 183 - "nonTestAPI"
-Cohesion: 0.26
-Nodes (10): fakeCall, fakeRunner, appleScriptString(), nonTestAPI(), TestCloudEndpoint(), TestConnect(), TestEject(), TestPlacesEjectable() (+2 more)
-
-### Community 185 - "jsNum"
-Cohesion: 0.18
-Nodes (8): jsNum, jsNumberString(), jn(), sp(), TestComputeMaskConflicts(), TestComputeMaskTable(), TestMaskRename(), TestJSNumberString()
-
-### Community 186 - "8. Strom Mind"
-Cohesion: 0.25
-Nodes (8): 16.1 URL scheme `strom://` (native app; `CFBundleURLTypes`), 16.2 Finder Service "Open in Strom", 16.3 Shortcuts actions (App Intents), 16.4 Folder rules (backend engine + Tools UI), 16.5 Dock menu, global hotkey, Finder folder, 16.6 Actions improvements + server-side rename mask, 16.7 As built (v0.7.0), 16. v0.7 — Automation: Shortcuts, Finder Services, URL scheme, folder rules
-
-### Community 187 - "maskCtx"
-Cohesion: 0.25
-Nodes (11): maskCtx, formatDuration(), parseDurationValue(), applyMask(), maskMetaToken(), maskMetaValue(), maskToken(), pad2() (+3 more)
-
-### Community 188 - "isMissingRoute"
-Cohesion: 0.27
-Nodes (9): isMissingRoute(), isNotFound(), TestHTTPBackendErrors(), resourceErr(), limitArg(), mindGet(), toolErrText(), Tool (+1 more)
+### Community 187 - "t_mind_undo"
+Cohesion: 0.48
+Nodes (5): t_mind_undo(), accept(), click(), wait(), why()
 
 ### Community 189 - "Security policy"
 Cohesion: 0.50
 Nodes (4): Reporting a vulnerability, Scope and design, Security policy, Supported versions
 
-### Community 190 - "20. v1.1 — Chat with your files (grounded answers with sources)"
-Cohesion: 0.25
-Nodes (8): 20.1 Full-text extraction (internal/mind/extract*), 20.2 Passages and index, 20.3 Answering, 20.4 API, 20.5 UI, 20.6 Native, 20.7 Tests, 20. v1.1 — Chat with your files (grounded answers with sources)
-
-### Community 191 - "Load"
-Cohesion: 0.40
-Nodes (9): cleanTemps(), errText(), Load(), loadBackup(), parse(), Peek(), readSmall(), Result (+1 more)
+### Community 190 - "v08_test.go"
+Cohesion: 0.05
+Nodes (42): fixture, savedSearch, searchResp, textResp, tiffBO, tiffBuilder, tiffTag, undoListResp (+34 more)
 
 ### Community 192 - "watchBackend"
-Cohesion: 0.18
-Nodes (4): LoadPolicy, alwaysPolicy, LoadPolicy, LoadPolicyFunc
+Cohesion: 0.25
+Nodes (3): alwaysPolicy, LoadPolicy, LoadPolicyFunc
 
 ### Community 193 - "openConnect"
 Cohesion: 0.62
 Nodes (7): normalizeServerURL(), openConnect(), connect(), renderRecent(), showError(), recentServers(), saveRecentServers()
 
-### Community 194 - "t_mind_undo"
-Cohesion: 0.29
-Nodes (7): usageCache, usageCacheEntry, UsageNode, usageResp, usageResult, usageWalker, computeUsage()
+### Community 194 - "21.6 File operations (internal/fsapi, internal/platform, internal/finder)"
+Cohesion: 0.18
+Nodes (14): 21.1 Tooling (scripts), 21.6 File operations (internal/fsapi, internal/platform, internal/finder), 21.7 Window (web/static), 21.8 Verification and what moved to 1.2.0, 21.9 Strom Mind data controls (internal/mind/o_datacontrols.go, o_backup.go, internal/fsapi/mind_data.go), 21. v1.1.3 — Safety release (review of 1.1.2), Find(), find() (+6 more)
 
-### Community 195 - "plistFragment"
+### Community 195 - "api"
 Cohesion: 0.33
-Nodes (7): marshalPlistXML(), parsePlistXML(), plistEscape(), plistFragment(), writePlistValue(), defaultsWriteArgs(), TestPlistRoundTrip()
+Nodes (5): api(), ApiError, checkRestart(), quitApp(), serverRestarted()
 
-### Community 196 - "20.8 Backend as built (internal/mind extract*/passages*/bm25/retrieve/chat, internal/ai chat, internal/fsapi chat_api.go + native_api.go, internal/mcp)"
-Cohesion: 0.24
-Nodes (9): Schema, GardenSchema(), TestSchemaValidate(), contains(), extractJSONText(), F(), MarshalSchema(), ParseSchema() (+1 more)
+### Community 196 - "SaveJSON"
+Cohesion: 0.10
+Nodes (41): 12.1 Settings — Apple HIG, writeFileAtomicMode(), writeStreamAtomic(), cleanTemps(), syncDir(), WriteAtomic(), writeAtomic(), WriteStreamAtomic() (+33 more)
 
 ### Community 197 - "ParsePlist"
-Cohesion: 0.22
-Nodes (11): KeyedArchiver, UID, TestKeyedArchiveXMLAndUnknownClass(), TestXMLPlist(), ParsePlist(), ParseXMLPlist(), xmlText(), xmlValue() (+3 more)
+Cohesion: 0.48
+Nodes (5): xmlText(), xmlValue(), plistNext(), plistText(), plistValue()
 
-### Community 198 - "ChunkSegments"
+### Community 198 - "MinimalEnv"
 Cohesion: 0.40
-Nodes (6): breakPoint(), ChunkSegments(), chunkText(), isSpaceByte(), overlapStart(), skipSpace()
+Nodes (5): buildEnv(), MinimalEnv(), TestMinimalEnv(), actEnv(), actPath()
 
 ### Community 199 - "mkicon.go"
-Cohesion: 0.60
-Nodes (5): main(), render(), roundRect(), shade(), rgba
+Cohesion: 0.50
+Nodes (4): BenchmarkList20k(), BenchmarkListDir20k(), makeBigDir(), TestListLargeDirUnderOneSecond()
 
 ### Community 200 - "Agents (MCP)"
 Cohesion: 0.50
 Nodes (4): Agents (MCP), Choose what agents can see, Set it up, What agents can do
 
-### Community 203 - "metaData"
-Cohesion: 0.16
-Nodes (10): metaData, MetaItem, metaResp, parseMdlsPlist(), plistNum(), plistStr(), readLocalMeta(), maskSplitName() (+2 more)
+### Community 208 - "finder/xattr_darwin.go"
+Cohesion: 0.70
+Nodes (4): getxattr(), mapXattrErr(), removexattr(), setxattr()
 
-### Community 206 - ".close"
-Cohesion: 0.33
-Nodes (6): 10.1 Scope, 10.2 Jobs API (backend), 10.3 Thumbnails & Quick Look (backend), 10.4 Settings (backend), 10.5 UI contract additions, 10. v0.4 — "Polish & robustness"
-
-### Community 208 - "NormalizePrefs"
-Cohesion: 0.50
-Nodes (5): boolPref(), DefaultPrefs(), NormalizePrefs(), TestNormalizePrefs(), targetPath()
-
-### Community 209 - ".undo"
-Cohesion: 0.22
-Nodes (9): 4. API contract (JSON), `/api/system`: apiVersion and capabilities, Endpoints, Entry object, Error codes, Platform layer, Process flags, fullDiskAccess() (+1 more)
-
-### Community 210 - "Save"
-Cohesion: 0.50
-Nodes (4): copyFile(), indent(), keepBackup(), Save()
+### Community 209 - "finder/xattr_linux.go"
+Cohesion: 0.70
+Nodes (4): getxattr(), mapXattrErr(), removexattr(), setxattr()
 
 ### Community 211 - "usage-check.sh"
 Cohesion: 0.83
 Nodes (3): n(), pct(), usage-check.sh script
 
-### Community 219 - "pathGate"
-Cohesion: 0.50
-Nodes (4): 11.1 System language (i18n), 11.2 Finder setup adoption, 11. v0.5 — "Feels like part of macOS": system language + Finder setup, Bookmark
-
-### Community 223 - "SetXattr"
-Cohesion: 0.50
-Nodes (4): 5. UI design, Behaviour, Element IDs (contract for smoke tests — must exist), Keyboard map (Ctrl and ⌘ both accepted)
-
-### Community 226 - "main.go"
-Cohesion: 0.09
-Nodes (20): brResult, bxBR, claudeResp, cmpReq, credKey, diagReq, Handshake, pathResp (+12 more)
+### Community 215 - "routeMux"
+Cohesion: 0.10
+Nodes (15): exitErr, HTTPError, Runner, RejectedError, codedError, pickTree, treeFile, treePlace (+7 more)
 
 ## Knowledge Gaps
 - **32 isolated node(s):** `.appVersion`, `.logPath`, `AVFoundation`, `Vision`, `AppIntents` (+27 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 869 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **54 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 851 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **46 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `19. v1.0 — Strom Mind: a self-evolving meaning layer, LLM-native` connect `go_pkg_errors` to `Strom — Explorer-style file manager for macOS`, `mcp_filter.go`, `Visible`, `StromNotifier`, `Service`, `updateChrome`?**
-  _High betweenness centrality (0.148) - this node is a cross-community bridge._
+  _High betweenness centrality (0.125) - this node is a cross-community bridge._
 - **What connects `.appVersion`, `.logPath`, `AVFoundation` to the rest of the system?**
   _32 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `go_pkg_time` be split into smaller, more focused modules?**
-  _Cohesion score 0.09599048589874278 - nodes in this community are weakly interconnected._
-- **Why does `19.16 Frontend as built (v1.0, web UI)` connect `updateChrome` to `run`, `displayName`, `FakeOllama`, `go_pkg_errors`?**
-  _High betweenness centrality (0.116) - this node is a cross-community bridge._
+  _Cohesion score 0.09973045822102426 - nodes in this community are weakly interconnected._
+- **Why does `Strom — Explorer-style file manager for macOS` connect `Strom — Explorer-style file manager for macOS` to `21.6 File operations (internal/fsapi, internal/platform, internal/finder)`, `17. v0.8 — Shortcuts, native Quick Look, history, workspaces, smart folders, sync, disk map, metadata, accessibility`, `mind.js`, `.ServeHTTP`, `copyTree`, `4. API contract (JSON)`, `README.md`, `go_pkg_errors`, `run`, `sseWriter`?**
+  _High betweenness centrality (0.090) - this node is a cross-community bridge._
 - **Should `main` be split into smaller, more focused modules?**
   _Cohesion score 0.031246094238220223 - nodes in this community are weakly interconnected._
-- **Why does `FakeOllama` connect `FakeOllama` to `smoke.py`, `main`, `smoke.py`, `updateChrome`?**
-  _High betweenness centrality (0.103) - this node is a cross-community bridge._
+- **Why does `19.16 Frontend as built (v1.0, web UI)` connect `updateChrome` to `run`, `displayName`, `FakeOllama`, `go_pkg_errors`?**
+  _High betweenness centrality (0.089) - this node is a cross-community bridge._
 - **Should `RegisterExtension` be split into smaller, more focused modules?**
-  _Cohesion score 0.03518518518518519 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.033161290322580646 - nodes in this community are weakly interconnected._

@@ -24,11 +24,24 @@ func extractOffice(ctx context.Context, p, kind string) ([]Segment, error) {
 	if _, err := checkReadable(p); err != nil {
 		return nil, err
 	}
-	zr, err := zip.OpenReader(p)
+	// opened like every other content read (no FIFO swapped in after the
+	// check can block), and bounded before anything is decompressed (WP G)
+	f, err := openRegular(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	zr, err := zip.NewReader(f, fi.Size())
 	if err != nil {
 		return nil, fmt.Errorf("not a valid %s file (zip): %v", kind, err)
 	}
-	defer zr.Close()
+	if err := zipWithinCaps(zr); err != nil {
+		return nil, err
+	}
 	files := map[string]*zip.File{}
 	for _, f := range zr.File {
 		files[f.Name] = f

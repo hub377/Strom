@@ -379,6 +379,7 @@ func (p *Privacy) Effective(path string) PrivacyInfo {
 	}
 	var m match
 	var ok bool
+	var target os.FileInfo // the file itself, for the hard-link cap
 	parent := filepath.Dir(path)
 	if parent == path {
 		m, ok = p.chain(sn, path)
@@ -389,7 +390,9 @@ func (p *Privacy) Effective(path string) PrivacyInfo {
 			m, ok = p.parentMatch(sn, parent)
 		case fi.Mode()&os.ModeSymlink != 0:
 			m, ok = p.chain(sn, path)
+			target, _ = p.fs.stat(path)
 		default:
+			target = fi
 			if f, hit := sn.matchFI(fi, p.fs.sameFile); hit {
 				m, ok = match{level: f.level, source: f.path, explicit: true}, true
 			} else {
@@ -404,6 +407,17 @@ func (p *Privacy) Effective(path string) PrivacyInfo {
 			m = moreRestrictive(m, nm)
 		} else {
 			m, ok = nm, true
+		}
+	}
+	// a file with several hard links is capped at the most restrictive
+	// level of its volume (g_hardlink.go)
+	if hm, hok := hardLinkCap(sn, target); hok {
+		cur := DefaultLevel
+		if ok {
+			cur = m.level
+		}
+		if levelRank(hm.level) < levelRank(cur) {
+			m, ok = hm, true
 		}
 	}
 	if !ok {

@@ -79,7 +79,10 @@ Every folder has a privacy level; subfolders inherit it.
 
 * The level follows the real file. Another spelling of the path (upper and
   lower case, accents) or a link placed in a different folder does not
-  change it.
+  change it. A file with more than one hard link (the same file under
+  several names) gets at most the strictest level set for any folder on its
+  drive, because its other names cannot be seen from one path: a hard link
+  in a Cloud folder never sends a file of an Off or Local folder anywhere.
 * "On this Mac" means a model server at `localhost` / `127.0.0.1`, or Apple's
   on-device model. A model server on another computer is treated like a
   cloud model.
@@ -105,6 +108,9 @@ Every folder has a privacy level; subfolders inherit it.
   month's cloud token count and the gardener's schedule; the folder choice
   is reset, so Strom reads no folder until you choose again. Your files are
   not touched.
+* A watched folder on a drive that is unplugged, or a network share that is
+  not connected, is kept as it was until the drive is back; what Strom Mind
+  knows about it is forgotten only when the folder itself is removed.
 * Files that exist only in the cloud (iCloud or OneDrive placeholders) are
   not downloaded by Strom Mind, thumbnails, Duplicates, Compare, checksums or
   preview. They are read when you open or download them yourself.
@@ -159,7 +165,9 @@ index never do. Strom does not send the file anywhere: it stays on this Mac unti
 
 An agent you connect gets 15 tools. It reads only files in folders it may
 see (the table above), never hidden files or folders (names that start with
-a dot), and it gets no counts, names or settings from other folders.
+a dot), and it gets no counts, names or settings from other folders. Its
+search and chat answers are built without them: no "files skipped" counts,
+and no hint that a file it may not see matched.
 
 An agent cannot change, move or delete anything. It can queue a proposal,
 which you accept or reject in Strom, and it can ask Strom to show a file.

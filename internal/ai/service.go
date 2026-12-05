@@ -420,6 +420,10 @@ var ErrNoModel = errors.New("no model available")
 type ChainError struct {
 	Task  string
 	Steps []string
+	// Failed: a configured model was asked (or held back by the budget) and
+	// did not answer; the same request may succeed later (WP G). False when
+	// no step had a model to ask (none configured, privacy, models off).
+	Failed bool
 }
 
 func (e *ChainError) Error() string {
@@ -537,6 +541,7 @@ func (s *Service) ChatJSON(ctx context.Context, rq ChatRequestSpec) (json.RawMes
 		}
 		if err := s.budgetOK(set, st); err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+			cerr.Failed = true
 			continue
 		}
 		p, err := s.provider(set, st.Provider)
@@ -552,6 +557,7 @@ func (s *Service) ChatJSON(ctx context.Context, rq ChatRequestSpec) (json.RawMes
 			return nil, Meta{}, ctx.Err()
 		}
 		cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+		cerr.Failed = true
 	}
 	return nil, Meta{}, cerr
 }
@@ -628,6 +634,7 @@ func (s *Service) Embed(ctx context.Context, paths []string, texts []string) ([]
 		}
 		if err := s.budgetOK(set, st); err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+			cerr.Failed = true
 			continue
 		}
 		p, err := s.provider(set, st.Provider)
@@ -650,6 +657,7 @@ func (s *Service) Embed(ctx context.Context, paths []string, texts []string) ([]
 			return nil, Meta{}, ctx.Err()
 		}
 		cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+		cerr.Failed = true
 	}
 	return nil, Meta{}, cerr
 }

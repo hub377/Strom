@@ -132,6 +132,7 @@ func (m *Mind) maintain(lastMeta *time.Time, watched *[]string) {
 	if idle && needPropose && pol.MayRun(PriorityMaintenance) {
 		m.GenerateProposals()
 	}
+	m.requeueRetries() // files whose model calls failed earlier (WP G)
 }
 
 // updateWatch subscribes the watched roots and the most recently changed

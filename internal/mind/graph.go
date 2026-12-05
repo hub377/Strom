@@ -399,16 +399,23 @@ func (g *Graph) rekey(old, nu string) {
 	}
 }
 
-// decay applies the half-life to observed/inferred/llm edges older than
-// their last update and prunes edges below pruneBelow. Structural "in"
-// edges and user edges never decay. Returns the number of pruned edges.
+// decaying reports whether edges of kind fade without reinforcement: only
+// habits (opened together, moved alike). What was learned from the files
+// themselves (about, similar, version_of, derived_from, linked) is a fact
+// while the files are there: it is replaced when a file is indexed again
+// and removed with the file, never decayed away (WP G).
+func decaying(kind string) bool { return kind == EdgeCoUsed || kind == EdgeMovedLike }
+
+// decay applies the half-life to habit edges (decaying) older than their
+// last update and prunes edges below pruneBelow. User edges never decay.
+// Returns the number of pruned edges.
 func (g *Graph) decay(now time.Time, halfLife time.Duration, lastRun time.Time) int {
 	if lastRun.IsZero() || !now.After(lastRun) {
 		return 0
 	}
 	pruned := 0
 	for k, e := range g.Edges {
-		if e.Source == SrcUser || e.Kind == EdgeIn || e.Kind == EdgeBelongs {
+		if e.Source == SrcUser || !decaying(e.Kind) {
 			continue
 		}
 		// decay only the part of the elapsed interval after the last update
@@ -454,6 +461,9 @@ func (g *Graph) ensureEntity(t, name, origin string, now int64) *Node {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil
+	}
+	if t != TypeYear && isBareYear(name) {
+		t = TypeYear // "2024" is the year, whatever type was asked for
 	}
 	if id, ok := g.alias[aliasKey(name)]; ok {
 		if n := g.Nodes[id]; n != nil && (n.Type == t || n.Confirmed) {

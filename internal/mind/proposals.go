@@ -505,6 +505,9 @@ func (m *Mind) validateExternalLocked(p *Proposal) error {
 		if p.Entity == nil || !m.validEntityRef(p.Entity) {
 			return errors.New("entity needs {name,type}")
 		}
+		if isBareYear(p.Entity.Name) {
+			return errors.New("a year is not a new entity: years are linked automatically")
+		}
 		for _, id := range ids {
 			if m.g.Nodes[id].Kind != KindFile {
 				return errors.New("targets must be files")
@@ -572,6 +575,9 @@ func (m *Mind) validEntityRef(e *EntityRef) bool {
 			return true
 		}
 		return false
+	}
+	if isBareYear(e.Name) {
+		e.Type = TypeYear // a bare year is the year entity (g_years.go)
 	}
 	return e.Name != "" && len(e.Name) <= 80 && validEntityType(e.Type)
 }
