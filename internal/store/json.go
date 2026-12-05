@@ -411,6 +411,19 @@ func globEscape(p string) string {
 	return r.Replace(p)
 }
 
+// DropCopies deletes a store's previous generation (.bak) and quarantined
+// copies, keeping the store itself: after "Forget this folder" no older
+// copy may bring back what was forgotten when it is restored.
+func DropCopies(path string) error {
+	var first error
+	for _, p := range append([]string{BackupPath(path)}, corruptCopies(path)...) {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
 // Remove deletes a store with its previous generation and quarantined
 // copies (for "Delete Strom Mind data": nothing of it may stay behind) and
 // forgets its issue.

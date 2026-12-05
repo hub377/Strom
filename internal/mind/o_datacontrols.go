@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"strom/internal/store"
 )
 
 // ForgetResult is the answer of ForgetFolder.
@@ -94,8 +95,14 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	}
 	m.cfgMu.Unlock()
 	if changed {
-		if err := writeFileAtomic(filepath.Join(m.dir, "roots.json"), mustJSON(s), 0o600); err != nil {
+		rp := filepath.Join(m.dir, "roots.json")
+		if err := store.SaveJSON(rp, rootsSpec, s); err != nil {
 			return res, err
+		}
+		// the previous generation still watches (or does not ignore) the
+		// folder: restoring it would read the folder again
+		if err := store.DropCopies(rp); err != nil {
+			logf("mind: forget: old copies of roots.json: %v", err)
 		}
 		m.learnSettingsChanged(old, s)
 		// no purgeOutOfScopeLocked: everything that left the scope lies inside dir, and PurgeDerived
@@ -133,6 +140,13 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 
 	if err := m.Save(); err != nil {
 		logf("mind: forget: save: %v", err)
+	}
+	// damaged copies of the index and of what the folder learner noticed,
+	// set aside by internal/store, still hold the folder's files
+	for _, n := range []string{"graph.json.gz", "learn.json"} {
+		if err := store.DropCopies(filepath.Join(m.dir, n)); err != nil {
+			logf("mind: forget: old copies of %s: %v", n, err)
+		}
 	}
 	if changed {
 		m.requestScan()

@@ -73,7 +73,8 @@ func (m *Mind) excludeDerived() {
 			excludeFromBackup(p)
 		}
 	}
-	if copies, _ := filepath.Glob(filepath.Join(m.dir, "graph.json.gz.*")); len(copies) > 0 {
+	for _, pat := range []string{"graph.json.gz.*", "learn.json.*"} { // kept and quarantined copies
+		copies, _ := filepath.Glob(filepath.Join(m.dir, pat))
 		for _, c := range copies {
 			excludeFromBackup(c)
 		}

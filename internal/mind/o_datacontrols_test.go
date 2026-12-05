@@ -365,3 +365,44 @@ func TestIndexExcludedFromTimeMachine(t *testing.T) {
 		t.Error("a user file was excluded from Time Machine")
 	}
 }
+
+// "Forget this folder" leaves no older copy that would bring the folder back:
+// roots.json's previous generation (internal/store keeps one on every save)
+// still lacks the ignore entry, and quarantined copies of the index and of
+// learn.json still hold the folder's files.
+func TestForgetFolderDropsOldCopies(t *testing.T) {
+	f := newFix(t)
+	vault := filepath.Join(f.docs, "Vault")
+	f.write("Documents/Vault/a.txt", "A vault memo.", 0)
+	f.index()
+	// two saves, so roots.json.bak exists and names no ignore
+	if _, err := f.m.UpdateSettings(SettingsPatch{Ignores: []string{"*.tmp"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.UpdateSettings(SettingsPatch{Ignores: []string{"*.tmp", "*.bak"}}); err != nil {
+		t.Fatal(err)
+	}
+	roots := filepath.Join(f.dir, "roots.json")
+	if _, err := os.Stat(roots + ".bak"); err != nil {
+		t.Fatalf("setup: no previous generation of roots.json: %v", err)
+	}
+	planted := []string{roots + ".corrupt-20261201-101010", filepath.Join(f.dir, "graph.json.gz.corrupt-20261201-101010"),
+		filepath.Join(f.dir, "learn.json.corrupt-20261201-101010")}
+	for _, p := range planted {
+		if err := os.WriteFile(p, []byte(vault), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := f.m.ForgetFolder(vault); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append(planted, roots+".bak") {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s survived Forget", filepath.Base(p))
+		}
+	}
+	b, err := os.ReadFile(roots)
+	if err != nil || !strings.Contains(string(b), vault+"/**") || !strings.Contains(string(b), `"version"`) {
+		t.Errorf("roots.json after Forget: %s %v (want the ignore entry and a version)", b, err)
+	}
+}
