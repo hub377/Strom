@@ -19,7 +19,7 @@ model at all. English-only UI. No update notifications. Speculative features are
 | 1.1.3 Safety | delivered: WPs T, P1, P2a, P2b, M, F, U, D merged and verified (DESIGN §21). Review F (measured quality) was stopped by a usage limit; its checks (race detector on every package, full suite with a symlinked temp folder) ran as part of the release verification instead |
 | 1.1.4 | delivered: Tree and Net in the white look, folder choice, tests in the build |
 | 1.2.0 | delivered with a different scope: date sorting, dark mode, native Mac look, in-app updates (Sparkle), quieter in the background (CHANGELOG). The Trust work packages below were **not** part of it |
-| Trust (WPs S, L, C, X, G, O, N, A, H) | in progress for the next release (update of 2026-12-05 below): O, H and undo for Mind accepts (from G) are done; S, L, C, X and the rest of G are in work; then N, A and an independent Swift review |
+| Trust (WPs S, L, C, X, G, O, N, A, H) | in progress for the next release (update of 2026-12-05 below): O, H, C and undo for Mind accepts (from G) are done; S, L, X and the rest of G are in work; then N, A and an independent Swift review |
 | 1.3.0, 1.4.0 | as planned below; 1.4.0 (local connections) has the owner's yes (comment in the plan document, 2026-11-26) and follows 1.3.0 |
 
 **Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan):
@@ -30,7 +30,9 @@ model at all. English-only UI. No update notifications. Speculative features are
   `capabilities` in `/api/system` (WP H).
 * Update, later on 2026-12-05 (unreleased, CHANGELOG): done since then are "Forget this folder", "Delete Strom
   Mind data" and the index excluded from Time Machine (WP O, E7; DESIGN §21.9), `apiVersion`, `capabilities`,
-  error codes and the mask parity vectors (WP H; DESIGN §4), and undo for Mind accepts. Whether Time Machine
+  error codes and the mask parity vectors (WP H; DESIGN §4), undo for Mind accepts, and the three credentials
+  (WP C, AD-1; DESIGN §3): the token is no longer in a page opened without a launch key. The Swift half of the
+  handshake (the shell sends its own shellToken and launch key) is part of WP N and needs a Mac. Whether Time Machine
   honours the exclusion still needs a check on a Mac.
 * Already shipped ahead of plan: FSEvents instead of polling (G2-17, planned for 1.3.0) and in-app updates
   (Sparkle; they ask before the first check, so the "no update notifications" principle is kept as far as

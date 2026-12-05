@@ -16,6 +16,16 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   error. The normal-build smoke test checks the menus, the command palette and
   the Proposals window.
 
+* **The access token no longer reaches other programs.** The window's token
+  is only in the page when it was opened with a launch key: the app's own
+  link, or the `STROM_URL=…?k=` link the engine prints in the terminal. A
+  browser window the engine opens gets a key that works once and for 2
+  minutes. Opened any other way, the page asks you to open Strom from the app.
+  `instance.json` now holds only a separate key for the command line and
+  agents (MCP), which reaches the command-line and agent routes and nothing
+  else. **Changed:** scripts can no longer call the rest of the local API
+  with the token from `instance.json`; use the Shortcuts actions instead
+  ([user guide](docs/USER_GUIDE.md)).
 * **Undo for Strom Mind accepts.** An accepted link, new entity, merge,
   cluster or watched folder can be undone from the toast and from the
   Proposals window, once. Undo reverts exactly what that accept changed:
