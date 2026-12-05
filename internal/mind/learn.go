@@ -27,6 +27,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"strom/internal/store"
 )
 
 // Learner tunables — the one place for the defaults (tests lower them).
@@ -86,18 +88,17 @@ func (m *Mind) learnPath() string { return filepath.Join(m.dir, "learn.json") }
 
 func (m *Mind) loadLearn() {
 	st := newLearnState()
-	if b, err := os.ReadFile(m.learnPath()); err == nil {
-		var f learnState
-		if json.Unmarshal(b, &f) == nil {
-			for k, v := range f.Folders {
-				if v != nil && filepath.IsAbs(k) {
-					st.Folders[filepath.Clean(k)] = v
-				}
-			}
-			for k, v := range f.Removed {
-				st.Removed[k] = v
-			}
+	var f learnState
+	if _, err := store.LoadJSON(m.learnPath(), learnSpec, &f); err != nil {
+		logf("mind: learn.json: %v", err)
+	}
+	for k, v := range f.Folders {
+		if v != nil && filepath.IsAbs(k) {
+			st.Folders[filepath.Clean(k)] = v
 		}
+	}
+	for k, v := range f.Removed {
+		st.Removed[k] = v
 	}
 	m.learnMu.Lock()
 	m.learn = st
@@ -115,7 +116,7 @@ func (m *Mind) saveLearn() error {
 	b, _ := json.Marshal(m.learn)
 	m.learnDirty = false
 	m.learnMu.Unlock()
-	if err := writeFileAtomic(m.learnPath(), b, 0o600); err != nil {
+	if err := store.Save(m.learnPath(), learnSpec, b); err != nil {
 		m.learnMu.Lock()
 		m.learnDirty = true
 		m.learnMu.Unlock()

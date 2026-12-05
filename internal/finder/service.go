@@ -20,6 +20,7 @@ import (
 
 	"strom/internal/execx"
 	"strom/internal/platform"
+	"strom/internal/store"
 )
 
 // lookPath finds a system tool (execx.Tool: fixed folders, never $PATH;
@@ -637,11 +638,7 @@ func writeJSONFile(p string, v any) error {
 	if err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return store.WriteAtomic(p, append(data, '\n'), 0o600)
 }
 
 // ---------------------------------------------------------------- fixtures

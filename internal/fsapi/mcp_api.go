@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"strom/internal/mind"
+	"strom/internal/store"
 )
 
 func init() {
@@ -201,27 +202,9 @@ func (a *API) mcpClaudeDesktop(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "path": path, "backup": backup, "unchanged": false})
 }
 
+// writeFileAtomicMode writes durably with the given mode (store.WriteAtomic).
 func writeFileAtomicMode(path string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".strom-claude-*.json")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	_, werr := f.Write(data)
-	cerr := f.Close()
-	if werr == nil {
-		werr = cerr
-	}
-	if werr == nil {
-		werr = os.Chmod(tmp, mode)
-	}
-	if werr == nil {
-		werr = os.Rename(tmp, path)
-	}
-	if werr != nil {
-		os.Remove(tmp)
-	}
-	return werr
+	return store.WriteAtomic(path, data, mode)
 }
 
 // jsonMember is a key of a JSON object and the byte range of its value.

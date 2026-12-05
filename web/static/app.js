@@ -132,6 +132,58 @@
     document.body.append(b);
     b.querySelector('button').focus();
   }
+  // AD-3: problems with Strom's data files (GET /api/stores): a file saved by a newer Strom (read-only), a damaged
+  // file restored from its previous copy or reset, privacy settings that could not be read (Strom Mind paused,
+  // agents see nothing). One banner per problem; dismissed for this window session.
+  let storeIssuesBusy = null;
+  function showStoreIssues() {   // one request at a time; a call during one runs once more afterwards
+    if (storeIssuesBusy) { storeIssuesBusy.again = true; return; }
+    storeIssuesBusy = { again: false };
+    renderStoreIssues().finally(() => { const again = storeIssuesBusy.again; storeIssuesBusy = null; if (again) showStoreIssues(); });
+  }
+  async function renderStoreIssues() {
+    let d;
+    try { d = await apiGet('/api/stores'); } catch (e) { return; }
+    const issues = (d && Array.isArray(d.issues)) ? d.issues : [];
+    let seen = {};
+    try { seen = JSON.parse(sessionStorage.getItem('strom.storeIssues') || '{}') || {}; } catch (e) { seen = {}; }
+    document.querySelectorAll('.store-banner').forEach((b) => b.remove());
+    let top = 12;
+    for (const is of issues) {
+      const id = is.file + ':' + is.kind + ':' + is.at;
+      if (seen[id] && is.kind !== 'failClosed') continue;
+      const b = document.createElement('div');
+      b.className = 'store-banner';
+      b.dataset.file = is.file; b.dataset.kind = is.kind;
+      b.setAttribute('role', 'alert');
+      b.style.top = top + 'px';
+      const span = document.createElement('span');
+      span.textContent = is.message || (is.file + ': ' + is.kind);
+      b.append(span);
+      if (is.kind === 'failClosed') {
+        const reset = document.createElement('button');
+        reset.type = 'button'; reset.className = 'btn'; reset.textContent = 'Start Over…';
+        reset.addEventListener('click', async () => {
+          const ok = await strConfirm({ title: 'Start the privacy settings over?', danger: true, okLabel: 'Start Over',
+            text: 'Every folder returns to the default level (Local), so Strom Mind may read folders you had set to Off. Set them to Off again afterwards. The damaged file stays next to the new one.' });
+          if (!ok) return;
+          try { await apiPost('/api/stores/reset', { file: is.file }); toast('Privacy settings started over'); } catch (e) { toast(e.message); }
+          showStoreIssues();
+        });
+        b.append(reset);
+      }
+      const close = document.createElement('button');
+      close.type = 'button'; close.className = 'btn primary'; close.textContent = 'OK';
+      close.addEventListener('click', () => {
+        seen[id] = 1;
+        try { sessionStorage.setItem('strom.storeIssues', JSON.stringify(seen)); } catch (e) { /* private mode */ }
+        b.remove();
+      });
+      b.append(close);
+      document.body.append(b);
+      top += b.offsetHeight + 8;
+    }
+  }
   // probe the server: when it answers again but no longer knows this window's token, it was restarted
   async function checkRestart() {
     try {
@@ -5973,6 +6025,7 @@
       else if (m.type === 'settings') { reloadSettings(); loadWorkspaces(); loadSmart(); }
       else if (m.type === 'open' && m.path) remoteOpen(m.path);
       else if (m.type === 'mind') document.dispatchEvent(new CustomEvent('strom:mind', { detail: m }));   // §19.10
+      else if (m.type === 'stores') showStoreIssues();   // AD-3: a data file problem found after the window opened
       else if (m.type === 'reveal' && m.path) { try { window.focus(); } catch (e) { /* ignore */ } reveal(m.path); }
     };
   }
@@ -6273,6 +6326,7 @@
     loadWorkspaces();
     await Promise.race([loadSmart(), new Promise((r) => setTimeout(r, 1500))]);   // a restored smart-folder tab needs the list
     restoreTabs();
+    showStoreIssues();   // AD-3 banners (after the first stores were read)
     AP = inS = 0;
     applyDualLayout();
     renderTabs();

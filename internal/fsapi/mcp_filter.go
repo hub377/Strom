@@ -41,6 +41,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/store"
 )
 
 // MCPClientHeader / MCPClientValue mark requests made by the MCP server.
@@ -119,8 +121,10 @@ func (a *API) MCPPolicy() MCPPolicy {
 // ConfigDir/mind: roots.json {"roots":[…]} (default ~/Documents,
 // ~/Desktop, ~/Downloads), privacy.json {"folders":{path: level}}
 // (default level "local") and ai-settings.json
-// {"mcp":{"allowLocalOnlyForMCP":bool}} (default false). Missing or
-// corrupt files yield the defaults, so the result fails closed.
+// {"mcp":{"allowLocalOnlyForMCP":bool}} (default false). Missing files
+// yield the defaults. privacy.json that exists but can't be used (and has
+// no usable previous copy, privacy.json.bak) fails closed (AD-3): no roots,
+// every path Off, so agents see nothing.
 func (a *API) mcpFallbackPolicy() MCPPolicy {
 	home := a.opts.Home
 	dir := filepath.Join(a.opts.ConfigDir, "mind")
@@ -142,7 +146,17 @@ func (a *API) mcpFallbackPolicy() MCPPolicy {
 		Folders map[string]string `json:"folders"`
 	}
 	levels := map[string]string{}
-	if readJSONFile(filepath.Join(dir, "privacy.json"), &priv) {
+	privPath := filepath.Join(dir, "privacy.json")
+	exists, ok := store.Peek(privPath, store.Spec{Version: 1}, func(b []byte) error {
+		priv.Folders = nil
+		return json.Unmarshal(b, &priv)
+	})
+	if is, bad := store.IssueOf(privPath); (exists && !ok) || (bad && is.Kind == store.KindFailClosed) {
+		pol.Roots, pol.Folders = []string{}, nil
+		pol.Level = func(string) string { return PrivacyOff }
+		return pol
+	}
+	if ok {
 		for k, v := range priv.Folders {
 			if filepath.IsAbs(k) && (v == PrivacyOff || v == PrivacyLocal || v == PrivacyCloud) {
 				levels[filepath.Clean(k)] = v

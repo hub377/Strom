@@ -2,7 +2,6 @@ package ai
 
 import (
 	"container/list"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/store"
 )
 
 // Privacy levels (§19.8).
@@ -93,6 +94,9 @@ type Privacy struct {
 	snap *privSnap
 	fs   fsOps
 	gen  uint64 // bumped by Set; guards the parent cache
+	// failClosed: privacy.json could not be read (AD-3). Every path is Off
+	// and Set is refused until ResetFailClosed.
+	failClosed bool
 
 	cmu    sync.Mutex
 	cache  map[string]*list.Element
@@ -120,16 +124,22 @@ func NewPrivacy(path string) *Privacy { return newPrivacy(path, osFS()) }
 func newPrivacy(path string, ops fsOps) *Privacy {
 	p := &Privacy{path: path, fs: ops, cache: map[string]*list.Element{}, lru: list.New()}
 	folders := map[string]string{}
-	if b, err := os.ReadFile(path); err == nil {
-		var f struct {
-			Folders map[string]string `json:"folders"`
-		}
-		if json.Unmarshal(b, &f) == nil {
-			for k, v := range f.Folders {
-				if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
-					folders[filepath.Clean(k)] = v
-				}
-			}
+	var f struct {
+		Folders map[string]string `json:"folders"`
+	}
+	if _, err := store.LoadJSON(path, privacySpec, &f); err != nil {
+		// AD-3: privacy settings that can't be read (damaged with no usable
+		// previous copy, unreadable, or newer and unusable) must not fall
+		// back to the default level: that would show Off folders to Strom
+		// Mind and agents. Fail closed until the owner decides.
+		p.failClosed = true
+		store.Report(path, privacySpec.Name, true, store.Issue{Kind: store.KindFailClosed,
+			Message: "Strom Mind is paused and agents see nothing: the privacy settings (privacy.json) could not be read. " +
+				"Restore the file from a backup, or start over with every folder at the default level (Local)."})
+	}
+	for k, v := range f.Folders {
+		if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
+			folders[filepath.Clean(k)] = v
 		}
 	}
 	p.snap = p.buildSnap(folders)
@@ -357,6 +367,9 @@ func (sn *privSnap) stringRule(path string) PrivacyInfo {
 // Effective returns the level of p (inherited).
 func (p *Privacy) Effective(path string) PrivacyInfo {
 	path = filepath.Clean(path)
+	if p.FailClosed() {
+		return PrivacyInfo{Path: path, Level: LevelOff, Source: "unreadable"}
+	}
 	sn := p.snapshot()
 	if len(sn.folders) == 0 {
 		return PrivacyInfo{Path: path, Level: DefaultLevel, Source: "default"}
@@ -457,6 +470,9 @@ func (p *Privacy) Set(path, level string) error {
 	default:
 		return fmt.Errorf("level must be off, local, cloud or inherit")
 	}
+	if p.FailClosed() {
+		return fmt.Errorf("the privacy settings could not be read; restore privacy.json or start over first")
+	}
 	old := p.Level(path)
 	p.mu.Lock()
 	next := make(map[string]string, len(p.snap.folders)+1)
@@ -468,8 +484,7 @@ func (p *Privacy) Set(path, level string) error {
 	} else {
 		next[path] = level
 	}
-	b, _ := json.MarshalIndent(map[string]any{"folders": next}, "", "  ")
-	err := writeFileAtomic(p.path, b)
+	err := store.SaveJSON(p.path, privacySpec, map[string]any{"folders": next})
 	if err == nil {
 		p.snap = p.buildSnap(next)
 		p.clearCache()
@@ -540,4 +555,37 @@ func (p *Privacy) ScopePaths(roots []string) []string {
 		}
 	}
 	return out
+}
+
+// privacySpec is privacy.json as a versioned store (AD-3). Its previous
+// generation (privacy.json.bak) is what a damaged file falls back to.
+var privacySpec = store.Spec{Name: "Privacy settings", Version: 1, Indent: true}
+
+// FailClosed reports whether the privacy settings could not be read: every
+// path is Off, Strom Mind is paused and agents see nothing.
+func (p *Privacy) FailClosed() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.failClosed
+}
+
+// ResetFailClosed starts the privacy settings over (the owner chose so):
+// empty settings are written, so every folder is at the default level.
+// A no-op when they were readable.
+func (p *Privacy) ResetFailClosed() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.failClosed {
+		return nil
+	}
+	store.Clear(p.path)
+	if err := store.SaveJSON(p.path, privacySpec, map[string]any{"folders": map[string]string{}}); err != nil {
+		store.Report(p.path, privacySpec.Name, true, store.Issue{Kind: store.KindFailClosed,
+			Message: "Strom Mind is paused and agents see nothing: the privacy settings could not be written (" + err.Error() + ")."})
+		return err
+	}
+	p.failClosed = false
+	p.snap = p.buildSnap(map[string]string{})
+	p.clearCache()
+	return nil
 }

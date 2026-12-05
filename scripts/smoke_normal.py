@@ -162,6 +162,40 @@ def main():
                 assert page.evaluate("stromPilot.toggle(true) === false && !stromPilot.isOn()"), "the Pilot started"
             check("the tree (Tree and Net) opens white with the files, passes its self-test, has no Pilot, Esc closes it", t_tree)
 
+            def t_one_engine():
+                # AD-2: instance.json carries v and headless; a second engine on the same data folder never runs beside it
+                inst = json.loads((base / "config" / "instance.json").read_text())
+                assert inst.get("v") == 1 and inst.get("headless") is False and inst.get("pid") == proc.pid, inst
+                for extra in (["--no-browser"], ["--headless"]):
+                    r = subprocess.run([binary, "--test", "--idle", "0", "--port", "0"] + extra, env=env, input="",
+                                       capture_output=True, text=True, timeout=30)
+                    assert r.returncode == 1 and "another Strom engine" in r.stderr, (extra, r.returncode, r.stderr[-300:])
+                assert json.loads((base / "config" / "instance.json").read_text()).get("pid") == proc.pid, "instance.json clobbered"
+            check("one engine per data folder: a second one is refused, instance.json has v and headless", t_one_engine)
+
+            def t_store_banner():
+                # AD-3: a damaged pins.json is moved aside, the previous copy (.bak) is used and a banner says so
+                docs, desk = str(home / "Documents"), str(home / "Desktop")
+                assert api("POST", "/api/pins", {"pins": [{"name": "Documents", "path": docs}]})["ok"]
+                assert api("POST", "/api/pins", {"pins": [{"name": "Desktop", "path": desk}]})["ok"]
+                cfg = base / "config"
+                assert json.loads((cfg / "pins.json").read_text()).get("version") == 1
+                (cfg / "pins.json").write_text('{"pins": [')
+                page.reload()
+                page.wait_for_selector(".row", timeout=15000)
+                page.wait_for_selector('.store-banner[data-kind="recovered"][data-file$="pins.json"]', timeout=8000)
+                r = api("GET", "/api/pins")
+                assert r["ok"] and [p["path"] for p in r["r"]["pins"]] == [docs], r
+                assert list(cfg.glob("pins.json.corrupt-*")), "the damaged file was not kept"
+                page.click('.store-banner[data-kind="recovered"] .btn.primary')
+                page.wait_for_timeout(200)
+                assert page.locator(".store-banner").count() == 0, "the banner stayed after OK"
+                page.reload()
+                page.wait_for_selector(".row", timeout=15000)
+                page.wait_for_timeout(800)
+                assert page.locator(".store-banner").count() == 0, "a dismissed banner came back"
+            check("a damaged data file: moved aside, previous copy used, a banner says so, OK dismisses it", t_store_banner)
+
             def t_mind_undo():
                 # proposals need no model: a link proposal made through the API, accepted in the inbox, undone from the
                 # toast; a second one undone from the inbox's Undo row; a second undo is refused

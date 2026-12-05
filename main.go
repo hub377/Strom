@@ -72,6 +72,7 @@ func main() {
 	shell := flag.Bool("shell", false, "run as the server of the native Strom.app window: no browser, stable port, exit when stdin closes")
 	reveal := flag.Bool("reveal", false, "CLI: show the given file selected in the running Strom window")
 	mcpMode := flag.Bool("mcp", false, "run as an MCP server on stdio for Claude and other agents (DESIGN §19.7)")
+	headless := flag.Bool("headless", false, "run without a window for an agent (started by --mcp): the Strom app takes the data folder over; exits when its stdin pipe closes")
 	flag.Usage = func() {
 		fmt.Fprintf(flag.CommandLine.Output(), "usage: strom [flags] [--reveal] [path]\n\n"+
 			"With a path (or --reveal) an already running Strom opens it in a new tab;\n"+
@@ -113,6 +114,10 @@ func main() {
 	if *shell {
 		// The native app (Strom.app/Contents/MacOS/Strom) owns the window and
 		// our lifetime: no browser, no idle exit, quit when its pipe closes.
+		*noBrowser = true
+		*headless = false
+	}
+	if *headless {
 		*noBrowser = true
 	}
 	if *noBrowser && !idleSet {
@@ -209,6 +214,25 @@ func main() {
 		}
 	}
 
+	// AD-2: one engine owns the data folder (strom.lock for our lifetime).
+	lock, err := claimDataFolder(configDir, engineRole{headless: *headless, window: *shell || !*noBrowser}, startDir, logger)
+	if errors.Is(err, errActivated) {
+		logger.Printf("Strom already runs on this data folder: it opened %s", startDir)
+		if *shell {
+			fmt.Fprintln(os.Stdout, "STROM_ACTIVATED")
+			os.Stdout.Sync()
+		}
+		return
+	}
+	if err != nil {
+		logger.Printf("not starting: %v", err)
+		fmt.Fprintf(os.Stderr, "strom: %v\n", err)
+		if logFile != nil {
+			logFile.Close()
+		}
+		os.Exit(1)
+	}
+
 	// AD-1: uiToken (page), clientToken (instance.json), shellToken (stdin handshake, --shell only).
 	creds := fsapi.NewCredentials(*shell)
 
@@ -259,11 +283,12 @@ func main() {
 	// instance.json lets `strom <path>` and `strom --mcp` talk to this server. It holds only the
 	// clientToken, which reaches the CLI and agent routes and nothing else (AD-1).
 	pid := os.Getpid()
-	if _, err := cli.WriteIfFree(configDir, cli.Instance{Port: actualPort, Token: creds.Client, PID: pid}, time.Second); err != nil {
+	if _, err := cli.WriteIfFree(configDir, cli.Instance{Port: actualPort, Token: creds.Client, PID: pid, Headless: *headless}, time.Second); err != nil {
 		logger.Printf("instance file: %v", err)
 	}
 	var cleanupOnce sync.Once
-	cleanup := func() { cleanupOnce.Do(func() { api.Close(); cli.Remove(configDir, pid) }) }
+	// save, then remove instance.json, then give up the data folder
+	cleanup := func() { cleanupOnce.Do(func() { api.Close(); cli.Remove(configDir, pid); lock.Release() }) }
 	defer cleanup()
 	// "Quit Strom" in the UI (App Review 2.4.5(iii)): stop immediately.
 	api.SetQuitHandler(func() {
@@ -292,6 +317,27 @@ func main() {
 	// A browser gets its URL on its command line, which other programs can read in the process
 	// list: each window the engine opens gets its own single-use key.
 	browserURL := func() string { return url + "?k=" + creds.MintLaunchKey() }
+
+	if *headless {
+		// AD-2: the Strom app takes the data folder over (POST /api/handover).
+		api.SetHandoverHandler(func() {
+			logger.Printf("handing the data folder over to the Strom app, exiting")
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			srv.Shutdown(ctx)
+			cancel()
+			cleanup()
+			os.Exit(0)
+		})
+		// The agent's MCP server holds our stdin pipe: exit when it goes away.
+		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeNamedPipe != 0 {
+			go func() {
+				_, _ = io.Copy(io.Discard, os.Stdin)
+				logger.Printf("the agent closed the pipe, exiting")
+				cleanup()
+				os.Exit(0)
+			}()
+		}
+	}
 
 	if *idle > 0 {
 		go watchIdle(*idle, &lastPing, &pinged, logger, func() bool { return api.EventClients() > 0 }, func() { cleanup(); os.Exit(0) })

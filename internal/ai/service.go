@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/store"
 )
 
 // Options configure a Service (all optional except Dir).
@@ -94,9 +96,7 @@ func New(o Options) *Service {
 		Apple:   NewAppleBridge(),
 	}
 	s.settings = loadSettings(s.settingsPath())
-	if b, err := os.ReadFile(filepath.Join(o.Dir, "ai-usage.json")); err == nil {
-		json.Unmarshal(b, &s.usage)
-	}
+	_, _ = store.LoadJSON(filepath.Join(o.Dir, "ai-usage.json"), usageSpec, &s.usage)
 	if o.Launcher == nil {
 		o.Launcher = DefaultOllamaLauncher()
 	}
@@ -223,8 +223,7 @@ func (s *Service) ResetSettings() error {
 }
 
 func (s *Service) saveLocked(next Settings) error {
-	b, _ := json.MarshalIndent(next, "", "  ")
-	if err := writeFileAtomic(s.settingsPath(), b); err != nil {
+	if err := store.SaveJSON(s.settingsPath(), aiSettingsSpec, next); err != nil {
 		return err
 	}
 	s.settings = next
@@ -467,8 +466,7 @@ func (s *Service) addUsage(st step, u Usage, bytes int) {
 		s.usage = usage{Month: m}
 	}
 	s.usage.Tokens += n
-	b, _ := json.Marshal(s.usage)
-	writeFileAtomic(filepath.Join(s.dir, "ai-usage.json"), b)
+	_ = store.SaveJSON(filepath.Join(s.dir, "ai-usage.json"), usageSpec, s.usage)
 }
 
 // CloudUsage returns this month's cloud tokens.

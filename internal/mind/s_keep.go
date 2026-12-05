@@ -14,6 +14,8 @@ import (
 	"io"
 	"os"
 	"sync"
+
+	"strom/internal/store"
 )
 
 // passageMigrations[n] converts an index of format n to format n+1.
@@ -33,21 +35,14 @@ func keepCopy(path, tag string) (string, error) {
 		return "", err
 	}
 	defer src.Close()
-	out, err := os.OpenFile(dst+".tmp", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	err = store.WriteStreamAtomic(dst, 0o600, func(w io.Writer) error {
+		_, err := io.Copy(w, src)
+		return err
+	})
 	if err != nil {
 		return "", err
 	}
-	if _, err = io.Copy(out, src); err == nil {
-		err = out.Sync()
-	}
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		os.Remove(dst + ".tmp")
-		return "", err
-	}
-	return dst, os.Rename(dst+".tmp", dst)
+	return dst, nil
 }
 
 // migratePassageIndex brings d up to passageStoreVersion step by step.

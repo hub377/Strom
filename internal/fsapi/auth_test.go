@@ -27,7 +27,7 @@ var authTable = map[string]string{
 /api/mind/pull /api/mind/pull/ /api/mind/query /api/mind/reindex /api/mind/rename /api/mind/roots /api/mind/settings
 /api/mind/status /api/mind/test/learn /api/mind/tree /api/mind/unlink /api/mkdir /api/move /api/newfile /api/open
 /api/pins /api/places /api/quicklook /api/quit /api/raw /api/rename /api/rename/mask /api/reveal /api/rules
-/api/rules/log /api/rules/run /api/rules/test /api/settings /api/smart /api/smart/run /api/sync/plan /api/sync/run
+/api/rules/log /api/rules/run /api/rules/test /api/settings /api/smart /api/smart/run /api/stores /api/stores/reset /api/sync/plan /api/sync/run
 /api/system /api/tags /api/tags/set /api/terminal /api/thumb /api/trash /api/tree /api/tree/data /api/tree/learned
 /api/undo /api/usage /api/watch /api/workspaces`,
 	RouteAgent: `
@@ -37,12 +37,12 @@ var authTable = map[string]string{
 	RouteShell: `
 /api/mind/apple /api/mind/apple/next /api/mind/apple/result /api/mind/native /api/mind/native/next
 /api/mind/native/result`,
-	RouteClient: `/api/ping /api/remote`,
+	RouteClient: `/api/handover /api/ping /api/remote`,
 }
 
-// authFuture are classified routes that need not be registered yet
-// (/api/handover arrives with the single-engine lock, AD-2).
-var authFuture = map[string]bool{"/api/handover": true}
+// authFuture are classified routes that need not be registered yet (none
+// now: /api/handover came with the single-engine lock, AD-2).
+var authFuture = map[string]bool{}
 
 // concrete turns a subtree pattern ("/api/jobs/") into a path under it.
 func concrete(p string) string {

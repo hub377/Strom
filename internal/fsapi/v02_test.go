@@ -474,10 +474,20 @@ func TestPins(t *testing.T) {
 	if code := f.post("/api/pins", map[string]any{"pins": []Pin{}}, &r); code != 200 || r.Pins == nil || len(r.Pins) != 0 {
 		t.Errorf("clear: %d %+v", code, r)
 	}
-	// corrupt file → no pins, no error
+	// corrupt file → moved aside, the previous generation (pins.json.bak:
+	// the 50 pins before the clear) is used (AD-3); no error
 	os.WriteFile(filepath.Join(cfg, "pins.json"), []byte("{garbage"), 0o600)
-	if code := f.get("/api/pins", nil, &r); code != 200 || len(r.Pins) != 0 {
+	if code := f.get("/api/pins", nil, &r); code != 200 || len(r.Pins) != 50 {
 		t.Errorf("corrupt: %d %+v", code, r)
+	}
+	if m, _ := filepath.Glob(filepath.Join(cfg, "pins.json.corrupt-*")); len(m) != 1 {
+		t.Errorf("damaged file not kept: %v", m)
+	}
+	// no usable previous copy either → no pins, no error
+	os.WriteFile(filepath.Join(cfg, "pins.json"), []byte("{garbage"), 0o600)
+	os.WriteFile(filepath.Join(cfg, "pins.json.bak"), []byte("{garbage"), 0o600)
+	if code := f.get("/api/pins", nil, &r); code != 200 || len(r.Pins) != 0 {
+		t.Errorf("corrupt, no backup: %d %+v", code, r)
 	}
 	if rec := f.do("DELETE", "/api/pins", nil, nil); rec.Code != 405 {
 		t.Errorf("delete: %d", rec.Code)

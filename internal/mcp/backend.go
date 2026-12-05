@@ -24,6 +24,7 @@ import (
 
 	"strom/internal/cli"
 	"strom/internal/execx"
+	"strom/internal/store"
 )
 
 // Backend performs a request against Strom's HTTP API. query may be nil;
@@ -231,6 +232,13 @@ func (ib *instanceBackend) find(ctx context.Context) (*httpBackend, error) {
 	if ib.start == nil || ib.configDir == "" {
 		return nil, errors.New("Strom is not running (no instance.json in " + ib.configDir + ")")
 	}
+	// AD-2: never start an engine while one owns the data folder (it may be
+	// starting up, or handing over to the Strom app): wait for it instead.
+	if b, waited := ib.waitForOwner(ctx, ownerWait); b != nil {
+		return b, nil
+	} else if waited {
+		return nil, errors.New("Strom is running but does not answer (data folder locked)")
+	}
 	ib.stopChild()
 	ib.logger.Printf("no running Strom found, starting a headless one")
 	cmd, stdout, err := ib.start()
@@ -244,7 +252,7 @@ func (ib *instanceBackend) find(ctx context.Context) (*httpBackend, error) {
 		ib.child, ib.childDone = cmd, done
 	}
 	ib.mu.Unlock()
-	go func() { _ = cmd.Wait(); close(done) }()
+	go func() { _ = cmd.Wait(); releasePipe(cmd); close(done) }()
 	if stopped {
 		_ = cmd.Process.Kill()
 		return nil, errors.New("shutting down")
@@ -269,6 +277,11 @@ func (ib *instanceBackend) find(ctx context.Context) (*httpBackend, error) {
 	select {
 	case ok := <-ready:
 		if !ok {
+			// another engine took the data folder first (a second agent, or
+			// the Strom app starting at the same moment): use it
+			if b, _ := ib.waitForOwner(ctx, ownerWait); b != nil {
+				return b, nil
+			}
 			return nil, errors.New("could not start Strom: it exited before listening")
 		}
 	case <-time.After(20 * time.Second):
@@ -293,6 +306,36 @@ func (ib *instanceBackend) find(ctx context.Context) (*httpBackend, error) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	return nil, errors.New("could not start Strom: no instance.json")
+}
+
+// ownerWait bounds how long find waits for an engine that holds the data
+// folder lock to answer (tests shorten it).
+var ownerWait = 12 * time.Second
+
+// waitForOwner waits while another engine holds the data folder lock until
+// it answers through instance.json. waited is false when the lock was free
+// at once (nobody owns the folder: starting an engine is fine).
+func (ib *instanceBackend) waitForOwner(ctx context.Context, max time.Duration) (b *httpBackend, waited bool) {
+	deadline := time.Now().Add(max)
+	free := 0
+	for time.Now().Before(deadline) {
+		if b := ib.fromInstanceFile(); b != nil {
+			return b, waited
+		}
+		if store.LockHeld(ib.configDir) {
+			waited, free = true, 0
+		} else if free++; free >= 3 {
+			// free three times in a row (a handover takes the lock again
+			// within one poll): nobody owns the folder
+			return nil, false
+		}
+		select {
+		case <-ctx.Done():
+			return nil, waited
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return nil, waited
 }
 
 // fromInstanceFile reads instance.json and pings the instance.
@@ -360,6 +403,7 @@ func (ib *instanceBackend) stopChild() {
 	if c == nil || c.Process == nil {
 		return
 	}
+	releasePipe(c) // EOF on its stdin: it saves and exits
 	_ = c.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-done:
@@ -374,17 +418,25 @@ func (ib *instanceBackend) stopChild() {
 // passed through.
 func headlessStarter(exe string, testMode bool, env []string) func() (*exec.Cmd, io.ReadCloser, error) {
 	return func() (*exec.Cmd, io.ReadCloser, error) {
-		args := []string{"--no-browser", "--idle", "60s"}
+		args := []string{"--headless", "--no-browser", "--idle", "60s"}
 		if testMode {
 			args = append(args, "--test")
+		}
+		// The child exits when this pipe closes, i.e. when we exit, however
+		// we exit (AD-2). Its write end is ours for the rest of our life.
+		in, inW, err := os.Pipe()
+		if err != nil {
+			return nil, nil, err
 		}
 		// Strom's own executable: it keeps Strom's environment (STROM_*
 		// settings) and process group (a Ctrl-C reaches both), through
 		// internal/execx like every other child.
 		cmd, err := execx.Command(context.Background(), execx.Spec{
-			Name: exe, Args: args, ExactEnv: env, SameGroup: true, Stderr: os.Stderr,
+			Name: exe, Args: args, ExactEnv: env, SameGroup: true, Stdin: in, Stderr: os.Stderr,
 		})
 		if err != nil {
+			in.Close()
+			inW.Close()
 			return nil, nil, err
 		}
 		pr, pw, err := os.Pipe()
@@ -394,10 +446,37 @@ func headlessStarter(exe string, testMode bool, env []string) func() (*exec.Cmd,
 		cmd.Stdout = pw
 		err = cmd.Start()
 		pw.Close() // the child holds its own copy; EOF when it exits
+		in.Close()
 		if err != nil {
 			pr.Close()
+			inW.Close()
 			return nil, nil, err
 		}
+		keepPipe(cmd, inW)
 		return cmd, pr, nil
+	}
+}
+
+// stdin pipes of the headless engines we started: open while the child
+// runs, so it sees EOF when we go away (however we exit) or stop it.
+var (
+	pipesMu sync.Mutex
+	pipes   = map[*exec.Cmd]*os.File{}
+)
+
+func keepPipe(c *exec.Cmd, f *os.File) {
+	pipesMu.Lock()
+	pipes[c] = f
+	pipesMu.Unlock()
+}
+
+// releasePipe closes the stdin pipe of c (the child exits on EOF).
+func releasePipe(c *exec.Cmd) {
+	pipesMu.Lock()
+	f := pipes[c]
+	delete(pipes, c)
+	pipesMu.Unlock()
+	if f != nil {
+		f.Close()
 	}
 }

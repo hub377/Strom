@@ -97,6 +97,10 @@ func (a *API) mindDir() string { return filepath.Join(a.opts.ConfigDir, "mind") 
 // when its store can't be created.
 func (a *API) Mind() *mind.Mind {
 	nb := a.nativeBridge() // outside State's lock (State is not reentrant)
+	// AD-3: privacy settings that could not be read keep Strom Mind paused
+	// (nothing is scanned, nothing derived is purged) until the owner
+	// restores them or starts over (POST /api/stores/reset).
+	privacyClosed := a.aiService().Privacy.FailClosed()
 	ms := a.State("mind", func() any {
 		m, err := mind.New(mind.Options{
 			Dir:        a.mindDir(),
@@ -130,7 +134,11 @@ func (a *API) Mind() *mind.Mind {
 			return &mindState{err: err}
 		}
 		m.SetNativePDF(nb) // §20.6 PDFKit bridge (used only while the shell polls)
-		m.Start()
+		if privacyClosed {
+			appLog("mind: paused, the privacy settings could not be read")
+		} else {
+			m.Start()
+		}
 		return &mindState{m: m}
 	}).(*mindState)
 	return ms.m

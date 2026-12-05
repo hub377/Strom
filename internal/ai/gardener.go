@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/store"
 )
 
 // GardenProposal is one proposal returned by the garden model (§19.4
@@ -129,13 +130,11 @@ const (
 
 func newGardener(s *Service) *Gardener {
 	g := &Gardener{s: s, now: s.now}
-	if b, err := os.ReadFile(g.statePath()); err == nil {
-		var st struct {
-			LastRun int64 `json:"lastRun"`
-		}
-		if json.Unmarshal(b, &st) == nil {
-			g.lastRun = st.LastRun
-		}
+	var st struct {
+		LastRun int64 `json:"lastRun"`
+	}
+	if _, err := store.LoadJSON(g.statePath(), gardenSpec, &st); err == nil {
+		g.lastRun = st.LastRun
 	}
 	return g
 }
@@ -313,8 +312,7 @@ func (g *Gardener) Start() (GardenRun, error) {
 		g.lastAttempt = now
 		if res.State == StateDone {
 			g.lastRun, g.failures = now, 0
-			b, _ := json.Marshal(map[string]int64{"lastRun": now})
-			writeFileAtomic(g.statePath(), b)
+			_ = store.SaveJSON(g.statePath(), gardenSpec, map[string]int64{"lastRun": now})
 		} else {
 			g.failures++
 		}

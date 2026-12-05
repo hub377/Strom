@@ -21,6 +21,7 @@ import (
 	"strom/internal/appdirs"
 	"strom/internal/execx"
 	"strom/internal/platform"
+	"strom/internal/store"
 )
 
 // SettingsStore persists the raw preference values.
@@ -60,28 +61,31 @@ func (s *fileStore) Load() (map[string]any, error) {
 }
 
 func (s *fileStore) loadLocked() (map[string]any, error) {
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]any{}, nil
+	var m map[string]any
+	_, err := store.Load(s.path, settingsFileSpec, func(body []byte) error {
+		v, err := decodeJSONObject(body)
+		if err == nil {
+			m = v
+		}
+		return err
+	})
+	if err != nil && !errors.Is(err, store.ErrNewer) {
+		// A damaged file must not brick the app: it was moved aside (the
+		// previous copy is used when there is one); start with defaults.
+		settingsLog("settings file %s: %v", s.path, err)
 	}
-	if err != nil {
-		return nil, err
-	}
-	m, err := decodeJSONObject(data)
-	if err != nil {
-		// A corrupt file must not brick the app: start over with defaults.
-		settingsLog("settings file %s is not valid JSON (%v); ignoring it", s.path, err)
-		return map[string]any{}, nil
+	if m == nil {
+		m = map[string]any{}
 	}
 	return m, nil
 }
 
 func (s *fileStore) save(m map[string]any) error {
-	data, err := json.MarshalIndent(m, "", "  ")
+	data, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	return appdirs.WriteFileAtomic(s.path, append(data, '\n'))
+	return store.Save(s.path, settingsFileSpec, data)
 }
 
 func (s *fileStore) Apply(set map[string]any, del []string) error {

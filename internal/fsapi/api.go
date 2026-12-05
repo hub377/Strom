@@ -323,6 +323,7 @@ const (
 	CodeNotInBuild   = "not_in_build"       // 404 (403 for agents): the feature is not part of this build
 	CodeMethod       = "method_not_allowed" // 405
 	CodeConflict     = "conflict"           // 409: the state does not allow it now (not empty, in use, stale)
+	CodeNotHeadless  = "not_headless"       // 409: POST /api/handover to an engine with a window (it keeps its data folder)
 	CodeExists       = "exists"             // 409: an item with that name already exists
 	CodeNotLocal     = "not_downloaded"     // 409: the file is in the cloud and not downloaded
 	CodeTooLarge     = "too_large"          // 413

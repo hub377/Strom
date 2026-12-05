@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/store"
 )
 
 // FileOps performs file operations for accepted proposals through Strom's
@@ -303,12 +305,20 @@ func (m *Mind) DefaultSettings() Settings { return m.defaultSettings() }
 
 func (m *Mind) loadSettings() Settings {
 	s := m.defaultSettings()
-	b, err := os.ReadFile(filepath.Join(m.dir, "roots.json"))
-	if err != nil {
-		return s
-	}
 	var f Settings
-	if json.Unmarshal(b, &f) != nil {
+	var b []byte
+	res, err := store.Load(filepath.Join(m.dir, "roots.json"), rootsSpec, func(body []byte) error {
+		var x Settings
+		if err := json.Unmarshal(body, &x); err != nil {
+			return err
+		}
+		f, b = x, body
+		return nil
+	})
+	if err != nil {
+		logf("mind: roots.json: %v", err)
+	}
+	if !res.Found || b == nil {
 		return s
 	}
 	if f.Roots != nil {
@@ -498,7 +508,7 @@ func (m *Mind) UpdateSettings(p SettingsPatch) (Settings, error) {
 	old := m.settings
 	m.settings = s
 	m.cfgMu.Unlock()
-	if err := writeFileAtomic(filepath.Join(m.dir, "roots.json"), mustJSON(s), 0o600); err != nil {
+	if err := store.SaveJSON(filepath.Join(m.dir, "roots.json"), rootsSpec, s); err != nil {
 		return s, err
 	}
 	m.learnSettingsChanged(old, s)

@@ -1026,6 +1026,15 @@ html.no-access #no-access p { margin: 8px 0 0; }
   background: var(--menu-bg); color: var(--text); border: 1px solid var(--menu-border); border-left: 3px solid #E0A320;
   border-radius: 10px; box-shadow: var(--shadow-menu); font-size: 13px;
 }
+/* data file problems (AD-3): newer version, restored, privacy unreadable */
+.store-banner {
+  position: fixed; left: 50%; top: 12px; z-index: 3990; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; max-width: min(720px, calc(100vw - 32px)); padding: 10px 10px 10px 16px;
+  background: var(--menu-bg); color: var(--text); border: 1px solid var(--menu-border); border-left: 3px solid #E0A320;
+  border-radius: 10px; box-shadow: var(--shadow-menu); font-size: 13px;
+}
+.store-banner > span { flex: 1 1 auto; }
+.store-banner > .btn { flex: none; }
 #modal-root input:focus-visible, #modal-root select:focus-visible, #modal-root textarea:focus-visible, #modal-root button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #toast .t-action { flex: none; margin-left: 4px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--field-border); background: var(--field); color: var(--accent); font-weight: 500; }
 #toast .t-action:hover { background: var(--hover); }

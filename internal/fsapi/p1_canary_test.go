@@ -439,7 +439,8 @@ var p1DeniedRoutes = strings.Fields(`
 /api/mind/test/learn /api/mind/tree /api/mind/unlink /api/mkdir /api/move /api/newfile /api/open /api/pins /api/places
 /api/quicklook /api/quit /api/raw /api/rename /api/rename/mask /api/reveal /api/rules /api/rules/log /api/rules/run
 /api/rules/test /api/settings /api/smart /api/smart/run /api/sync/plan /api/sync/run /api/system /api/tags /api/tags/set
-/api/terminal /api/thumb /api/trash /api/tree /api/undo /api/usage /api/watch /api/workspaces`)
+/api/terminal /api/thumb /api/trash /api/tree /api/undo /api/usage /api/watch /api/workspaces
+/api/handover /api/stores /api/stores/reset`)
 
 func p1IsAgentRoute(r string) bool {
 	if strings.HasSuffix(r, "/") {

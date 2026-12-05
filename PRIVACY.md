@@ -206,6 +206,21 @@ folders, chat conversations and the model request log in `mind/`), because it ho
 files and can be rebuilt from them. Strom marks these items the way `tmutil addexclusion` does. Strom Mind's
 settings in the same folder (privacy levels, the folder choice, model settings) stay in the backup.
 
+Next to some of these files Strom keeps its own safety copies, in the same
+folders and readable only by you: `<name>.bak`, the version before the last
+change (pinned folders, rules, settings files, privacy levels, watched folders,
+model settings), and `<name>.corrupt-<date>`, a damaged file Strom moved aside
+(at most three per file). Strom Mind's learning file and your API key file keep
+no `.bak`, so nothing learned from a folder outlives setting it to Off. Only
+one copy of Strom works on these folders at a time (`strom.lock`; the file
+holds the process number of the copy that has it).
+
+If your privacy levels (`mind/privacy.json`) can't be read and no usable
+safety copy exists, Strom does not guess: Strom Mind stays paused, no model is
+asked anything and agents see nothing until you restore the file or choose
+**Start Over…** in the notice Strom shows (every folder then returns to the
+default level, Local).
+
 On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
 `~/.local/state/strom/`.
 
