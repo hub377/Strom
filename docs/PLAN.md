@@ -19,7 +19,7 @@ model at all. English-only UI. No update notifications. Speculative features are
 | 1.1.3 Safety | delivered: WPs T, P1, P2a, P2b, M, F, U, D merged and verified (DESIGN §21). Review F (measured quality) was stopped by a usage limit; its checks (race detector on every package, full suite with a symlinked temp folder) ran as part of the release verification instead |
 | 1.1.4 | delivered: Tree and Net in the white look, folder choice, tests in the build |
 | 1.2.0 | delivered with a different scope: date sorting, dark mode, native Mac look, in-app updates (Sparkle), quieter in the background (CHANGELOG). The Trust work packages below were **not** part of it |
-| Trust (WPs S, L, C, X, G, O, N, A, H) | engine side done for the next release (update of 2026-12-05 below): S, L, C, X, G, O and H. Open: N (the Swift half, listed under 1.2.0), A (Apple build) and an independent Swift review |
+| Trust (WPs S, L, C, X, G, O, N, A, H) | engine side done for the next release (update of 2026-12-05 below): S, L, C, X, G, O and H. N and A: the Swift half and the code items of A are written but not yet built (no Mac; see "Swift changes handed back" under 1.2.0). Open: the Mac build and test, the rest of N and A listed there, and an independent Swift review |
 | 1.3.0, 1.4.0 | as planned below; 1.4.0 (local connections) has the owner's yes (comment in the plan document, 2026-11-26) and follows 1.3.0 |
 
 **Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan):
@@ -206,8 +206,16 @@ named `<wp>_*.go` there. No Swift, no version bump, no DESIGN.md edits (the orch
 
 Order: S → L → C (all touch start-up) ∥ G, O, X; then N and A; then an independent Swift review.
 
-**Swift changes handed back by the engine work packages** (WP N; all in `macos/Sources/AppDelegate.swift`, none made
-yet, each needs a Mac to build and test; the engine already works with today's shell):
+**Swift changes handed back by the engine work packages** (WP N; all in `macos/Sources/AppDelegate.swift`).
+**Update 2026-12-05: all four are written** (branch `claude/swift-shell`; DESIGN §3, §12.4, §14). They were written
+without a Swift compiler or a Mac, so they are **untested and need a Mac build** (`check-strom.sh --full`, then the
+manual checks that `scripts/mac-check.sh` prints). As written: the shell waits for both `STROM_URL=` and
+`STROM_HANDSHAKE=ok` before it loads the page with its own key (the engine accepts that key only after it has read
+the handshake); the restart after an unexpected exit is guarded by an engine generation counter; an exit with status
+0 before any URL counts as `STROM_ACTIVATED` (its line can arrive after the exit); the quit check reads
+`GET /api/jobs` with `StromServerInfo`'s token (open to the shellToken and the uiToken: route class "ui"). With
+WP A's code items (engine QoS, bridge origin check, secure restorable state, privacy manifest) and WP N's
+notification delegate. Original hand-back text:
 
 * *Credentials (C).* In `startServer()`, right after the process starts: make a shellToken and a launch key (32
   random bytes each, `SecRandomCopyBytes`, hex) and write `{"v":1,"shellToken":"…","launchKey":"…"}` plus a newline
@@ -224,6 +232,17 @@ yet, each needs a Mac to build and test; the engine already works with today's s
   `GET /api/jobs` (about 1 s) and confirm when operations are still running. Use the shellToken once (C) lands.
 * *Private configuration (F).* With `STROM_CONFIG` set, use non-persistent web data and no frame autosave, so the
   window checks of `scripts/mac-check.sh` can run again.
+
+*Still open in WP N and WP A after the update of 2026-12-05:* the standard Edit menu (⌘C/⌘X/⌘V in native text
+fields), menu validation and the iPhone import menu (their review notes, `docs/review/`, are not in the repository,
+and menu routing cannot be checked without a Mac); Hardened Runtime on every build with `STROM_HARDENED=0` and the
+signature gates in `scripts/build-mac.sh` (an ad-hoc signature with the hardened runtime may refuse to load the
+Sparkle framework and needs the Apple Events entitlement too: to be tried on a Mac); no entitlements on the Go
+binary (today `sign` gives it the shell's); Full Disk Access guidance that does not depend on the deep link.
+Done in code besides the four items: engine `qualityOfService = .utility`; bridge messages only from the main
+frame on the engine's origin; external URLs were already limited to `http`, `https`, `mailto` and
+`x-apple.systempreferences`; `applicationSupportsSecureRestorableState`; privacy manifest declares SystemBootTime
+(35F9.1); the Apple Events usage text no longer claims the sidebar favorites; a notification-center delegate.
 
 ### 1.3.0 — Native services and search by meaning
 
