@@ -1,0 +1,438 @@
+# Strom user guide
+
+This guide covers every feature of a normal Strom build (the one Homebrew installs). Features that exist only in
+an experimental build are described in [Experimental features](EXPERIMENTAL.md).
+
+The examples and screenshots use a demo home folder with made-up files.
+
+**Contents**
+
+1. [The window](#1-the-window)
+2. [Browsing](#2-browsing)
+3. [Working with files](#3-working-with-files)
+4. [Archives](#4-archives)
+5. [Multi-Rename](#5-multi-rename)
+6. [Compare and sync folders](#6-compare-and-sync-folders)
+7. [Disk usage](#7-disk-usage)
+8. [Strom Mind](#8-strom-mind)
+9. [Tree and Net](#9-tree-and-net)
+10. [Automation](#10-automation)
+11. [macOS integration](#11-macos-integration)
+12. [Command line](#12-command-line)
+13. [Settings](#13-settings)
+14. [Permissions and data](#14-permissions-and-data)
+15. [Keyboard shortcuts](#15-keyboard-shortcuts)
+16. [Troubleshooting and known limitations](#16-troubleshooting-and-known-limitations)
+
+---
+
+## 1. The window
+
+![Strom's main window with the preview pane open](images/main-window.png)
+
+| Area | What it does |
+|---|---|
+| **Sidebar** | Quick access (pinned folders), Workspaces, Smart Folders, **Meaning** (Strom Mind), This Mac (the folder tree, volumes) and Tags. Every section can be collapsed or hidden (Settings › Sidebar) |
+| **Toolbar** | Back, Forward, Enclosing Folder, Refresh, the breadcrumb path and the search field. On the right: the Proposals inbox and the **Tree** button |
+| **Command bar** | New folder or file, Cut, Copy, Paste, Rename, Move to Trash, Undo, Sort, View, Preview pane, Dual pane, and the ⋯ menu for everything else |
+| **File list** | The current folder in details, list or icons view |
+| **Preview pane** | Text, images and file details of the selection (Space toggles it) |
+| **Status bar** | Item count, selection size and the result of the last operation |
+
+### Look and appearance
+
+Settings › General › **Look**: **Mac** (the default) looks like a macOS 26 app, with a glass sidebar, the
+toolbar in the title bar and system symbols. **Classic** is Strom's original window, with tabs on top and a
+labelled command bar. **Appearance** is System (follows the Mac), Light or Dark, and applies at once to the
+whole window, including menus, tools, Tree and Net, and Quick Look.
+
+![Strom in dark mode with two panes](images/dual-pane-dark.png)
+
+---
+
+## 2. Browsing
+
+- **Folder tree and breadcrumbs.** The tree expands to the current folder. Click a breadcrumb segment, or its
+  arrow, to jump to a parent or a sibling folder.
+- **Tabs.** ⌘T opens a new tab; middle-click a folder to open it in a new tab. **Workspaces** save a named set
+  of tabs (sidebar › Workspaces).
+- **Views.** Details, list and icons, with thumbnails for images and documents.
+- **Sorting.** The Sort menu sorts by name, date modified, kind or size. **Keep Folders on Top** is on by
+  default; turn it off to sort folders and files together, so that Date modified shows the newest item first,
+  whether it is a folder or a file.
+- **Quick filter** (`/`) narrows the current folder as you type. **Select by typing** jumps to the first name
+  that starts with the letters you type.
+- **Search.** The search field searches the current folder and its subfolders with Spotlight, by name or, with
+  the Contents scope, by file contents. Results show where each file lives.
+
+![Searching the Documents folder for "invoice"](images/search.png)
+
+- **Smart folders** save a search as a folder in the sidebar. Finder's saved searches appear there too.
+- **Hidden files** are shown or hidden from the ⋯ menu.
+
+![Icons view with image thumbnails](images/icons-view.png)
+
+---
+
+## 3. Working with files
+
+- **Copy, move, duplicate, rename, new folder (F7), Move to Trash (⌦ or F8).** Large operations run as
+  background jobs with progress. Name conflicts ask whether to replace, keep both or skip.
+- **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**.
+- **Undo.** Every operation can be undone with ⌘Z. The history (⋯ › History) lists past operations.
+- **Dual pane.** The Dual pane button shows two folders side by side. ⇥ switches between panes, **F5** copies
+  and **F6** moves the selection to the other pane.
+
+![Two panes: a project folder and its backup](images/dual-pane.png)
+
+- **Context menu.** Right-click (or ⌃-click) for Open, Open With, Quick Look, Get Info, Show in Finder, Tags,
+  Actions, Compress to ZIP, Checksums, Copy path and the Strom Mind commands.
+
+![The context menu of a PDF](images/context-menu.png)
+
+- **Duplicates** (⋯ › Tools) finds identical files by content. **Checksums** computes MD5, SHA-1 and SHA-256.
+- **Tags and favorites.** Finder tags and Finder's favorites work both ways: what you set in Strom appears in
+  Finder, and the other way round.
+- **Command palette** (⌘⇧P) runs any command by name.
+
+![The command palette filtered to commands about folders](images/command-palette.png)
+
+---
+
+## 4. Archives
+
+Double-click a **zip, tar, tar.gz, 7z or rar** archive to open it like a folder. You can preview the files
+inside, copy them out, and use Quick Look, without extracting the archive first. Archives are read-only;
+**Compress to ZIP** and **Extract here** are in the context menu.
+
+![Inside a zip archive: folders and files, read-only](images/archive.png)
+
+---
+
+## 5. Multi-Rename
+
+Select files and press **⌃M** (or ⋯ › Multi-Rename). Build the new names from a mask with tokens, find and
+replace (with regular expressions), change case and set the counter. The preview shows every old and new name
+before anything changes, and the whole rename is one undo step.
+
+![Renaming twelve photos to "Trip 2026 - 01.png" and so on](images/multi-rename.png)
+
+| Token | Meaning |
+|---|---|
+| `[N]` | the name without extension; `[N1-3]` characters 1 to 3 (also `[N2-]`, `[N-3-]`, `[N2,4]`) |
+| `[E]` | the original extension (in the Extension field) |
+| `[C]` | a counter (start, step and digits are set beside the mask) |
+| `[YMD]`, `[hms]` | date and time modified (also `[Y]` `[M]` `[D]`, `[h]` `[m]` `[s]`) |
+| `[P]` | the name of the enclosing folder |
+| `[T]` | date taken, from photo metadata; falls back to the date modified (also `[TY]` `[TM]` `[TD]` …) |
+| `[W]x[H]` | image or video width × height in pixels |
+| `[Dur]` | duration of audio or video |
+| `[Cam]` | camera model (also `[Artist]` `[Title]` `[Album]` for music) |
+
+---
+
+## 6. Compare and sync folders
+
+**⋯ › Compare folders** (or the Compare tool with two panes open) compares two folders by name, date and size,
+or by content (SHA-256). Filters show what is newer on either side, only on one side, different or
+identical. Copy single items across, or press **Synchronize…** to plan a sync:
+
+| Mode | What it does |
+|---|---|
+| **Mirror** | makes the right side an exact copy of the left; items only on the right go to the Trash |
+| **Update** | copies new and newer items in one direction |
+| **Two-way** | copies the newer item in both directions |
+
+The plan is shown before it runs. Each pair is checked again just before it is copied, so a file that changed
+in the meantime is never overwritten by mistake.
+
+![Comparing a project folder with its backup](images/compare.png)
+
+---
+
+## 7. Disk usage
+
+**⋯ › Tools › Disk Usage** maps what takes up space in a folder. Click a block to go deeper, or select it
+and use **Reveal in Strom**, **Quick Look** or **Move to Trash**. The legend colours files by kind.
+
+![Disk usage map of a home folder](images/disk-usage.png)
+
+---
+
+## 8. Strom Mind
+
+Strom Mind is a meaning layer over your files. It works on your Mac, without any language model, and **reads no
+folder until you choose**: on the first start Strom asks which folders it may read. You can change the choice at
+any time in Settings › Intelligence › Index › Choose….
+
+Inside the chosen folders, Strom Mind builds a graph: files, the **entities** they are about (clients, projects,
+people, years, document types) and how files relate (used together, versions, derived from, similar, moved
+together). It learns from what you do and from the suggestions you accept or reject, and forgets connections you
+no longer use.
+
+### Meaning in the sidebar
+
+The **Meaning** section is a computed tree of **clusters** (groups of files that belong together, such as a
+project), years and document types. A file can appear under several topics while existing once on disk. You can
+pin, rename or hide branches. Click a cluster or an entity to see its files as a virtual folder, with a month
+timeline and filters by document type.
+
+![The Website Redesign cluster](images/clusters.png)
+
+### Related and Why
+
+- **Related** (⌥⌘R): what the selected file belongs to, its versions, what it came from and what you use with
+  it, each with **Why?**
+- **Why Is This Here?** explains why a file or folder is where it is, and what Strom Mind knows about it.
+
+### Proposals inbox
+
+Strom Mind suggests links, new projects, better names, better places and version clean-ups. Suggestions arrive in
+the inbox (the tray button in the toolbar). **Nothing changes until you accept a suggestion**, and every accepted
+change can be undone. Reject a suggestion, or choose "Never for this folder", and Strom adjusts what it suggests.
+
+### Learned working folders
+
+Strom notices folders outside the chosen ones where you really work, for example folders you open on several days
+or where you create and rename files, and asks in the inbox whether to include them, with the evidence. It never
+adds a folder by itself and never suggests system, hidden, app or cache folders.
+
+### Privacy per folder
+
+Every folder has a privacy level that its subfolders inherit. **Off** makes the folder invisible to Strom Mind:
+its file names never reach search by meaning, the Tree or Net, and anything already derived from it is deleted at
+once. The file manager still lists the files as usual. Details: [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
+
+---
+
+## 9. Tree and Net
+
+**View › Tree** (⌥⌘T), or the **Tree** button, shows up to 1,500 of the most recently changed files of the
+folders you chose. Switch between **Folders**, **Tree** and **Net** at the top right (⌥⌘1, ⌥⌘2, ⌥⌘3). Esc,
+when nothing else is open, returns to Folders.
+
+![Tree: time as the trunk, folders as branches, most used files highlighted](images/tree.png)
+
+- **Tree.** The trunk is time (today at the top), a branch is a folder, a Finder tag or a kind of file (chosen
+  on the left), a leaf is a file at the height of its date, and the roots are the places (Documents, Desktop,
+  Downloads).
+- **Net.** The same files without a trunk, around the centre. The more a file is used, the nearer the centre it
+  sits.
+- **It learns from use.** The way to a much-used file becomes a highway and the way to a favorite is amber.
+  Files opened in the same sitting are linked, and a way you stop using fades over weeks.
+- **Your Files** on the right: most used files and favorites for today, this week or all time, and your recent
+  **Sessions** (files opened together).
+- **A place is kept.** A branch keeps its side and a file its spot, so the picture does not shift when files
+  come and go.
+- **Hands on the trackpad.** Two fingers turn the tree and climb through time, a pinch brings the file under
+  your fingers closer, and a click goes there. With Reduce Motion turned on in macOS, the tree moves without
+  animation.
+
+![Net: the most used files nearest the centre, files opened together linked](images/net.png)
+
+The tree never changes files: it opens them and shows them in Folders. What it learns stays on your Mac, and
+**Forget what I did here** deletes it.
+
+---
+
+## 10. Automation
+
+### Folder rules
+
+**Tools › Folder Rules…** watches folders while Strom is running and handles new files: move or copy (for
+example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}.{ext}` or Multi-Rename tokens), add
+or remove tags, extract, compress, run a shortcut or an action script, or move to the Trash.
+
+- **Test** shows what the rule would do right now, without changing anything.
+- **Run Now** applies the rule to existing items too.
+- Every run can be undone with ⌘Z and is listed in the rule's **Log**.
+- A new rule starts disabled: turn it on after checking it.
+
+Rules are stored in `~/Library/Application Support/Strom/rules.json`.
+
+### Actions
+
+Every executable file (or `*.sh`, `*.zsh`, `*.py` script) in the actions folder
+`~/Library/Application Support/Strom/actions/` appears in the **Actions** context menu and the command palette.
+**Show Actions Folder** creates the folder with a README and a sample script. Configure an action in its first
+20 lines:
+
+```sh
+#!/bin/zsh
+# strom-name: Resize images to 1600 px
+# strom-applies: files          # files | folders | any | none
+# strom-ext: jpg,jpeg,png,heic  # optional
+# strom-icon: image             # optional
+for f in "$@"; do sips -Z 1600 "$f" --out "${f%.*}-1600.${f##*.}"; done
+```
+
+| Item | Value |
+|---|---|
+| Arguments | the selected paths |
+| Working directory | the current folder |
+| Environment | `STROM_DIR`, `STROM_SELECTION` (newline-separated); `PATH` includes `/opt/homebrew/bin:/usr/local/bin` |
+| Limits | 120 s, output capped at 64 KiB |
+| Keys | ⌃⌥1 … ⌃⌥9 run the first nine actions |
+| Result | paths the script prints (one per line) are selected when it finishes |
+
+**Safety rules.** A script runs only if the script and the actions folder are owned by you and not writable by
+group or others (symlinks are checked at their target). Otherwise the action is listed as blocked, with the
+reason; fix it with `chmod go-w`. Strom never downloads or installs code. **Remove quarantine** always asks for
+confirmation.
+
+Built-in actions: Remove quarantine, Convert to JPEG and Resize images to 1600 px. Open in VS Code and Git status
+are included as examples, off by default.
+
+### Apple Shortcuts
+
+All your shortcuts are listed in the Actions menu (refreshed every 60 seconds; can be turned off in Settings ›
+Advanced). Shortcuts whose names start with `Strom:` come first. Selected files are passed as input.
+
+To open a folder in Strom from a shortcut or a Finder Quick Action, add **Run Shell Script** with input passed
+as arguments:
+
+```sh
+/Applications/Strom.app/Contents/MacOS/strom-cli "$1"
+```
+
+### Links
+
+| Link | Effect |
+|---|---|
+| `strom://open?path=~/Downloads` | opens the folder in a new tab (for a file: its folder, with the file selected) |
+| `strom://reveal?path=/path/to/file` | shows the item in its folder |
+| `strom://search?path=~/Documents&q=invoice&contents=1` | searches (names, or contents with `contents=1`) |
+
+Use them from Shortcuts (**Open URLs**), launchers, notes or `open "strom://…"` in Terminal. A link can only
+open, reveal or search: it never runs an action or changes files.
+
+### Local API for scripts
+
+`POST /api/rename/mask` renames with the Multi-Rename syntax (preview, or `"apply": true` for an atomic rename
+with one undo step). The local API listens on 127.0.0.1 only and needs the token from
+`~/Library/Application Support/Strom/instance.json`.
+
+---
+
+## 11. macOS integration
+
+- Copy and paste, and drag and drop of files, with Finder and every other app; ⌥-drag copies instead of moving.
+- **Quick Look** (⌘Y), **Open With**, **Share** (AirDrop, Mail and more), **Eject** (⌘E), **Connect to
+  Server** (⌘K), iCloud Drive status, and live refresh when files change outside Strom.
+- Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
+  The preview shows a **Download** button instead.
+- Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›
+  Keyboard › Keyboard Shortcuts › Services.
+- **Dock menu:** New Tab, Open Finder's Folder, pinned and recent folders.
+- **Go › Open Finder's Folder** (⇧⌘F) opens the folder of the front Finder window.
+- **Global shortcut** (Settings › Advanced; ⌃⌥⌘S, ⌃⌥⌘F or ⌃⌥⌘O, off by default) brings Strom to the front from
+  any app; add ⇧ to open the front Finder window's folder.
+- **Import from iPhone:** take a photo or scan a document straight into a folder.
+- **Updates.** Strom from the GitHub releases can update itself: **Strom › Check for Updates…**, or once a day
+  if you allow it when Strom asks on its second start. Builds made with Homebrew update with `brew upgrade`.
+
+---
+
+## 12. Command line
+
+Homebrew installs the `strom` command. For a build from source:
+
+```sh
+scripts/install-cli.sh              # → ~/.local/bin/strom, or /opt/homebrew/bin/strom if writable
+scripts/install-cli.sh --system     # → /usr/local/bin/strom (asks for sudo only if needed)
+```
+
+```sh
+strom                               # opens the current folder
+strom ~/Projects                    # opens the folder in a new tab of the running window
+strom --reveal invoice.pdf          # goes to the folder and selects the file
+```
+
+If Strom is running, the request goes to that window. If not, a new window starts in that folder.
+
+---
+
+## 13. Settings
+
+Open with ⌘, or **Strom › Settings…**.
+
+![Settings › General](images/settings.png)
+
+| Pane | Contains |
+|---|---|
+| **General** | Appearance, Look, New windows open, Default view, sorting, opening with a single click, Trash confirmation |
+| **Sidebar** | which sections are shown, and their order |
+| **Advanced** | global shortcut, Shortcuts list, and more |
+| **Privacy & Security** | macOS permissions (with Full Disk Access status), reset all settings |
+| **Intelligence** | **Index** (which folders Strom reads, what is indexed) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
+
+---
+
+## 14. Permissions and data
+
+macOS asks once for each protected location when you first open it: Desktop, Documents, Downloads, removable and
+network volumes. Because moving to the Trash goes through Finder (so that **Put Back** works), macOS also asks once
+whether Strom may control Finder. To browse everything without prompts, grant **Full Disk Access** in System
+Settings › Privacy & Security. Strom's Settings › Privacy & Security shows the current status and links there. A
+"Permission denied" error means one of these permissions is missing.
+
+Where Strom keeps its settings, index, caches and logs, and how to remove all of it, is described in
+[PRIVACY.md](../PRIVACY.md#what-strom-stores-and-where).
+
+**Help › Export Diagnostics** writes a zip file to your Downloads folder with the version, logs and recent
+messages, with tokens removed. It is never sent anywhere.
+
+---
+
+## 15. Keyboard shortcuts
+
+Press **F1** or **?** in Strom for the complete list.
+
+| Navigation | | Files | |
+|---|---|---|---|
+| ↵ | Open the selected item | F2 | Rename |
+| ⌫ | Enclosing folder | ⌃M | Multi-Rename |
+| ⇥ | Switch panes (dual pane) | F5 / F6 | Copy / move to the other pane |
+| ⌘T | New tab | F7 | New folder |
+| ⇧⌘F | Open Finder's folder | ⌦ / F8 | Move to Trash |
+| ⌘K | Connect to Server | ⌘D | Duplicate |
+| ⌘E | Eject | ⌘Z | Undo |
+
+| View | | Tools | |
+|---|---|---|---|
+| Space | Preview pane | ⌘⇧P | Command palette |
+| ⌘Y | Quick Look | ⌘, | Settings |
+| ⌘I | Get Info | ⌥⌘R | Related files |
+| / | Quick filter | ⌃⌥1 … 9 | Run action 1 to 9 |
+| ⌥⌘T | Tree and Net | F1 / ? | Keyboard shortcuts |
+
+| Mouse | |
+|---|---|
+| Middle-click a folder | open it in a new tab |
+| ⌘-click / ⇧-click | add to the selection / select a range |
+| Drag on empty space | select with a rectangle |
+| ⌥-drag | copy instead of moving |
+| Drag a folder to Quick access | pin it |
+
+---
+
+## 16. Troubleshooting and known limitations
+
+**Strom does not open the first time.** A build that is not notarized is blocked once: try to open it, then
+choose System Settings › Privacy & Security › **Open Anyway**.
+
+**"Permission denied".** macOS has not given Strom access to that location. See [Permissions and
+data](#14-permissions-and-data).
+
+**Finder favorites are missing.** Finder favorites may not be readable on macOS 27. Settings shows the reason under
+"Why are my Finder favorites missing?", with a **Copy details** button.
+
+**Known limitations**
+
+- Another program running on this Mac can read the engine's access token from its start page and then use
+  Strom's access to your files. A web page cannot. A fix is planned (see [PLAN.md](PLAN.md), credentials).
+- A build made with the Command Line Tools (including Homebrew) runs the app window on Apple silicon only; the
+  engine inside is universal. An Intel build needs full Xcode.
+- Shortcuts actions (App Intents) need a build with full Xcode.
+
+To report a problem, use **Help › Export Diagnostics** and [open an issue](https://github.com/hub377/Strom/issues).
