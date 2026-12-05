@@ -21,7 +21,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -30,7 +29,7 @@ import (
 	"time"
 
 	"strom/internal/appdirs"
-	"strom/internal/platform"
+	"strom/internal/execx"
 )
 
 // AppVersion and AppBuild are reported by /api/system (main sets them).
@@ -116,11 +115,8 @@ func (a *API) systemLocale() (locale, region string) {
 	c := a.State("system.locale", func() any { return &sysLocaleCache{} }).(*sysLocaleCache)
 	c.once.Do(func() {
 		if systemGOOS == "darwin" && !a.actTestMode() {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, settingsDefaultsBin, "read", "-g", "AppleLocale")
-			platform.ProcessGroup(cmd)
-			if out, err := cmd.Output(); err == nil {
+			if out, err := execx.Output(context.Background(), execx.Spec{Name: settingsDefaultsBin,
+				Args: []string{"read", "-g", "AppleLocale"}, Timeout: 3 * time.Second}); err == nil {
 				c.locale = strings.TrimSpace(string(out))
 			}
 		}

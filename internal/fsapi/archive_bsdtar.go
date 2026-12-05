@@ -13,19 +13,18 @@ package fsapi
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"strom/internal/execx"
 	"strom/internal/platform"
 )
 
@@ -37,14 +36,10 @@ var (
 	bsdtarCached   string
 )
 
+// findBsdtar looks for bsdtar in the system folders (never $PATH).
 func findBsdtar() string {
-	if fi, err := os.Stat("/usr/bin/bsdtar"); err == nil && fi.Mode().IsRegular() {
-		return "/usr/bin/bsdtar"
-	}
-	if p, err := exec.LookPath("bsdtar"); err == nil {
-		return p
-	}
-	return ""
+	p, _ := execx.Tool("bsdtar")
+	return p
 }
 
 // bsdtarPath returns the bsdtar executable ("" when unavailable).
@@ -221,10 +216,11 @@ func (ix *archIndex) parseBsdtar() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), bsdtarListTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-cf", "-", "--format=mtree", "@"+ix.ref.Archive)
-	platform.ProcessGroup(cmd)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	stderr := &execx.CapBuffer{Max: 64 << 10}
+	cmd, err := execx.Command(ctx, execx.Spec{Name: bin, Args: []string{"-cf", "-", "--format=mtree", "@" + ix.ref.Archive}, Stderr: stderr})
+	if err != nil {
+		return err
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
@@ -291,7 +287,7 @@ func bsdtarError(err error, stderr string) error {
 type bsdtarReader struct {
 	cmd    *exec.Cmd
 	out    io.ReadCloser
-	stderr *bytes.Buffer
+	stderr *execx.CapBuffer
 	cap    *capReader
 	done   bool
 	cancel context.CancelFunc // ends the timeout context
@@ -327,10 +323,12 @@ func bsdtarOpen(archive, inner string) (io.ReadCloser, error) {
 		return nil, errUnsupportedArchive(archive)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), platform.ExecTimeout("bsdtar-member"))
-	cmd := exec.CommandContext(ctx, bin, "-xOqf", archive, "--", globEscape(inner))
-	platform.ProcessGroup(cmd)
-	stderr := &bytes.Buffer{}
-	cmd.Stderr = stderr
+	stderr := &execx.CapBuffer{Max: 64 << 10}
+	cmd, err := execx.Command(ctx, execx.Spec{Name: bin, Args: []string{"-xOqf", archive, "--", globEscape(inner)}, Stderr: stderr})
+	if err != nil {
+		cancel()
+		return nil, err
+	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
@@ -363,18 +361,18 @@ func bsdtarExtractCtx(ctx context.Context, archive, inner, dir string) error {
 	if inner != "" {
 		args = append(args, "--", globEscape(inner))
 	}
-	ctx, cancelTO := context.WithTimeout(ctx, platform.ExecTimeout("bsdtar-extract"))
-	defer cancelTO()
-	cmd := exec.CommandContext(ctx, bin, args...)
-	platform.ProcessGroup(cmd)
-	out, err := cmd.CombinedOutput()
+	res, err := execx.Run(ctx, execx.Spec{Name: bin, Args: args, Timeout: platform.ExecTimeout("bsdtar-extract")})
 	if err != nil {
+		var te *execx.TimeoutError
+		if errors.As(err, &te) {
+			return context.DeadlineExceeded
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
-			return bsdtarError(err, string(out))
+			return bsdtarError(err, string(res.Combined()))
 		}
 		return err
 	}

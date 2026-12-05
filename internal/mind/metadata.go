@@ -7,13 +7,14 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"strom/internal/execx"
 )
 
 // MaxText is the maximum number of text bytes read per file.
@@ -39,32 +40,11 @@ type Metadata interface {
 // runner executes a command (tests replace it).
 type runner func(ctx context.Context, name string, args ...string) ([]byte, error)
 
+// execRunner runs a tool through internal/execx (absolute path, minimal
+// environment, process group killed on timeout, stdout capped at 4 MB).
 func execRunner(ctx context.Context, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	var out bytes.Buffer
-	cmd.Stdout = &limitWriter{w: &out, n: 4 << 20}
-	err := cmd.Run()
-	return out.Bytes(), err
-}
-
-type limitWriter struct {
-	w io.Writer
-	n int
-}
-
-func (l *limitWriter) Write(p []byte) (int, error) {
-	if l.n <= 0 {
-		return len(p), nil
-	}
-	q := p
-	if len(q) > l.n {
-		q = q[:l.n]
-	}
-	l.n -= len(q)
-	l.w.Write(q)
-	return len(p), nil
+	res, err := execx.Run(ctx, execx.Spec{Name: name, Args: args, Timeout: 15 * time.Second, MaxStdout: 4 << 20})
+	return res.Stdout, err
 }
 
 // plainTextExts can be read directly.
@@ -271,7 +251,7 @@ func (x mdlsMeta) Text(ctx context.Context, path string, max int) (string, error
 		if s != "" && s != "(null)" {
 			return cleanText([]byte(s[:min(len(s), max)]), "txt", max), nil
 		}
-		if p, err := exec.LookPath("pdftotext"); err == nil {
+		if p, err := execx.Find("pdftotext"); err == nil { // Homebrew's poppler; never $PATH
 			b, err := x.run(ctx, p, "-l", "5", "-q", path, "-")
 			if err != nil && len(b) == 0 {
 				return "", err

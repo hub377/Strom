@@ -27,7 +27,10 @@ if you want.
 Strom's engine listens on `127.0.0.1` only, needs a random per-launch credential for every request, and rejects
 requests from web pages. It reads only the folders you choose, installs no code except signed updates you
 allow, and runs your action scripts only when they and their folder belong to you and are not writable by
-others. What Strom stores, and where, is described in [PRIVACY.md](PRIVACY.md).
+others. The programs it starts come from fixed system locations (never found through `PATH`), get a minimal
+environment, are stopped with everything they started when they time out, and never get an API key or a password
+on their command line, where other programs could read it. What Strom stores, and where, is described in
+[PRIVACY.md](PRIVACY.md).
 
 The engine has three credentials, one per job ([PLAN.md](docs/PLAN.md) AD-1, [DESIGN.md](docs/DESIGN.md) §3):
 

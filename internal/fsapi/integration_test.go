@@ -18,6 +18,7 @@ type fakeCall struct {
 	timeout time.Duration
 	name    string
 	args    []string
+	stdin   string
 }
 
 type fakeRunner struct {
@@ -26,9 +27,9 @@ type fakeRunner struct {
 	fail  func(name string, args []string) ([]byte, error)
 }
 
-func (r *fakeRunner) run(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
+func (r *fakeRunner) run(ctx context.Context, timeout time.Duration, stdin []byte, name string, args ...string) ([]byte, error) {
 	r.mu.Lock()
-	r.calls = append(r.calls, fakeCall{timeout, name, append([]string(nil), args...)})
+	r.calls = append(r.calls, fakeCall{timeout, name, append([]string(nil), args...), string(stdin)})
 	r.mu.Unlock()
 	if r.fail != nil {
 		return r.fail(name, args)
@@ -200,6 +201,15 @@ func TestConnect(t *testing.T) {
 		if len(c) != 1 || c[0].name != "open" || len(c[0].args) != 1 || c[0].args[0] != u {
 			t.Errorf("connect %s: calls %+v", u, c)
 		}
+	}
+	// A password never goes into argv: osascript reads it from stdin (AD-9).
+	out = nil
+	if code := f.post("/api/connect", map[string]string{"url": "smb://person-a:secret@nas/share"}, &out); code != 200 || out["ok"] != true {
+		t.Errorf("connect with password: %d %v", code, out)
+	}
+	if c := r.take(); len(c) != 1 || c[0].name != "/usr/bin/osascript" || strings.Join(c[0].args, " ") != "-" ||
+		c[0].stdin != "open location \"smb://person-a:secret@nas/share\"\n" || appleScriptString(`a"b\c`) != `"a\"b\\c"` {
+		t.Errorf("connect with password: calls %+v", c)
 	}
 	out = nil
 	f.post("/api/connect", map[string]string{"url": "  SMB://Nas/Share  "}, &out)

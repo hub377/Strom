@@ -2,17 +2,17 @@ package platform
 
 // WP F (A-11, H-13): every external command of this package runs under a
 // context timeout and is killed as a process group. One table, one place.
+// The commands themselves run through internal/execx (AD-9).
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
-	"syscall"
 	"time"
+
+	"strom/internal/execx"
 )
 
 // ExecTimeouts is the ONE table of timeouts for external tools (binding
@@ -50,54 +50,25 @@ func ExecTimeout(tool string) time.Duration {
 
 func execTimeout(tool string) time.Duration { return ExecTimeout(tool) }
 
-// ProcessGroup makes cmd start in its own process group and kills the whole
-// group when its context ends.
-func ProcessGroup(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return nil
-		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
-	cmd.WaitDelay = 2 * time.Second
-}
-
 // runTool runs name under the timeout of the table key tool and returns
 // its combined output. A timeout is reported as such.
 func runTool(tool, name string, args ...string) ([]byte, error) {
-	timeout := execTimeout(tool)
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	ProcessGroup(cmd)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
-	err := cmd.Run()
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return out.Bytes(), fmt.Errorf("%s timed out after %s", name, timeout)
-	}
-	return out.Bytes(), err
+	res, err := execx.Run(context.Background(), execx.Spec{Name: name, Args: args, Timeout: execTimeout(tool)})
+	return res.Combined(), err
 }
 
 // osascriptRun runs osascript with argv (a seam: tests replace it, since
 // the Finder script itself can only run on a Mac).
 var osascriptRun = func(args ...string) ([]byte, error) {
-	timeout := execTimeout("osascript")
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "osascript", args...)
-	ProcessGroup(cmd)
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	err := cmd.Run()
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return nil, fmt.Errorf("osascript timed out after %s", timeout)
+	res, err := execx.Run(context.Background(), execx.Spec{Name: "/usr/bin/osascript", Args: args, Timeout: execTimeout("osascript")})
+	var te *execx.TimeoutError
+	if errors.As(err, &te) {
+		return nil, err
 	}
-	if err != nil && strings.TrimSpace(errb.String()) != "" {
-		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(errb.String()))
+	if err != nil && strings.TrimSpace(string(res.Stderr)) != "" {
+		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(res.Stderr)))
 	}
-	return out.Bytes(), err
+	return res.Stdout, err
 }
 
 // finderTrashScript asks Finder to delete the item named by argv[1] and

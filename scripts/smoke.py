@@ -4,7 +4,7 @@ drives the UI with Playwright (Chrome) and checks the core flows.
 
 Usage: python3 scripts/smoke.py [--shots DIR] [--binary PATH]
 """
-import argparse, os, re, shutil, subprocess, sys, tempfile, time, json
+import argparse, os, re, shlex, shutil, subprocess, sys, tempfile, time, json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -357,8 +357,9 @@ def base_config(home):
 
 
 # ---------------------------------------------------------------- Ollama auto-start (§19.14 1.0.1)
-# Extra Strom instances whose PATH starts with a temp bin dir holding a fake `ollama` executable: `ollama serve`
-# runs scripts/fake_ollama.py on $OLLAMA_HOST, writes a pid file and logs every start (calls file).
+# Extra Strom instances whose $STROM_OLLAMA_CLI names a fake `ollama` executable in a temp bin dir (Strom never
+# searches $PATH, AD-9): `ollama serve` runs scripts/fake_ollama.py on $OLLAMA_HOST, writes a pid file and logs
+# every start (calls file). Children get a minimal environment, so the fake's settings are written into it.
 def free_port():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -367,10 +368,11 @@ def free_port():
     return port
 
 
-def make_fake_ollama_bin(d: Path):
+def make_fake_ollama_bin(d: Path, env=None):
     d.mkdir(parents=True, exist_ok=True)
     exe = d / "ollama"
-    exe.write_text("#!/bin/sh\nexec %s -I %s \"$@\"\n" % (json.dumps(sys.executable), json.dumps(str(ROOT / "scripts" / "fake_ollama.py"))))
+    exports = "".join("export %s=%s\n" % (k, shlex.quote(str(v))) for k, v in (env or {}).items())
+    exe.write_text("#!/bin/sh\n%sexec %s -I %s \"$@\"\n" % (exports, shlex.quote(sys.executable), shlex.quote(str(ROOT / "scripts" / "fake_ollama.py"))))
     os.chmod(exe, 0o755)
     return d
 
@@ -422,13 +424,12 @@ def kill_pid(pid):
 
 
 def host_has_ollama(path):
-    """Whether this machine has a real Ollama that Strom would detect with this PATH (check (d) then can't run)."""
-    if shutil.which("ollama", path=path):
-        return True
+    """Whether this machine has a real Ollama that Strom would detect (check (d) then can't run). Strom looks only in
+    fixed places, never in $PATH (AD-9)."""
     if sys.platform == "darwin":
         return any(os.path.exists(x) for x in ["/Applications/Ollama.app", os.path.expanduser("~/Applications/Ollama.app"),
                                                  "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"])
-    return False
+    return any(os.path.exists(x) for x in ["/usr/local/bin/ollama", "/usr/bin/ollama"])
 
 
 def start_strom(server_cmd, env, start_dir):
@@ -1952,7 +1953,6 @@ def main():
 
             # ---------------- 1.0.1: Ollama auto-start / stop, "Use AI models" off ----------------
             obase = base / "ollama"
-            fakebin = make_fake_ollama_bin(obase / "bin")
             emptybin = obase / "empty"; emptybin.mkdir(parents=True, exist_ok=True)
             pidfiles = []
             CLEANUP_END.append(lambda: [kill_fakes(pf, pf.with_suffix(".calls")) for pf in pidfiles])
@@ -1969,10 +1969,14 @@ def main():
                 (cfg / "mind" / "ai-settings.json").write_text(json.dumps(settings))
                 pf, calls = obase / (name + ".pid"), obase / (name + ".calls")
                 pidfiles.append(pf)
-                path = os.pathsep.join([str(d) for d in (path_dirs or [fakebin])] + ["/usr/bin", "/bin"])
-                ienv = dict(env, STROM_CONFIG=str(cfg), PATH=path, FAKE_OLLAMA_PIDFILE=str(pf), FAKE_OLLAMA_CALLS=str(calls),
-                            FAKE_OLLAMA_MODELS=",".join(models))
+                fenv = dict(FAKE_OLLAMA_PIDFILE=str(pf), FAKE_OLLAMA_CALLS=str(calls), FAKE_OLLAMA_MODELS=",".join(models))
+                dirs = path_dirs or [make_fake_ollama_bin(obase / ("fake-" + name) / "bin", fenv)]
+                path = os.pathsep.join([str(d) for d in dirs] + ["/usr/bin", "/bin"])
+                ienv = dict(env, STROM_CONFIG=str(cfg), PATH=path, **fenv)
                 ienv.pop("STROM_OLLAMA_LAUNCH", None)
+                ienv.pop("STROM_OLLAMA_CLI", None)
+                if not path_dirs:
+                    ienv["STROM_OLLAMA_CLI"] = str(dirs[0] / "ollama")
                 proc_i, url_i = start_strom(o_cmd, ienv, docs)
                 CLEANUP_END.append(lambda: stop_strom(proc_i))
                 ictx = browser.new_context(viewport={"width": 1280, "height": 780}, bypass_csp=True)

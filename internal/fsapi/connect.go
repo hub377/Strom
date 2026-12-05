@@ -62,6 +62,11 @@ func validateServerURL(raw string) (string, error) {
 	return scheme + s[len(u.Scheme):], nil
 }
 
+// appleScriptString quotes s as an AppleScript string literal.
+func appleScriptString(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
 func (a *API) connectHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		URL string `json:"url"`
@@ -75,7 +80,17 @@ func (a *API) connectHandler(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	noop, err := a.runSys(r.Context(), "Connect", connectTimeout, "open", u)
+	name, args, stdin := "open", []string{u}, []byte(nil)
+	if pu, err := url.Parse(u); err == nil && pu.User != nil {
+		if _, has := pu.User.Password(); has {
+			// A password in the address never goes into argv, where other
+			// processes can read it (AD-9): osascript reads `open location`
+			// (what `open` does with a URL) from stdin.
+			name, args = "/usr/bin/osascript", []string{"-"}
+			stdin = []byte("open location " + appleScriptString(u) + "\n")
+		}
+	}
+	noop, err := a.runSysInput(r.Context(), "Connect", connectTimeout, stdin, name, args...)
 	if err != nil {
 		fail(w, err)
 		return

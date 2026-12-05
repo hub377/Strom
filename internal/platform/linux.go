@@ -6,11 +6,12 @@ import (
 	"log"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"strom/internal/execx"
 )
 
 // Linux is the freedesktop implementation (used on every non-darwin OS).
@@ -23,14 +24,8 @@ func (l *Linux) Reveal(p string) error { return start("xdg-open", filepath.Dir(p
 
 func (l *Linux) Terminal(p string) error {
 	for _, t := range []string{"x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal", "xterm"} {
-		if _, err := exec.LookPath(t); err == nil {
-			cmd := exec.Command(t)
-			cmd.Dir = p
-			if err := cmd.Start(); err != nil {
-				return err
-			}
-			go cmd.Wait()
-			return nil
+		if bin, err := execx.Find(t); err == nil {
+			return startIn(p, bin)
 		}
 	}
 	return fmt.Errorf("No terminal app found")
@@ -74,12 +69,12 @@ func LaunchBrowser(url string, logger *log.Logger) error {
 		return launchDarwin(url, logger)
 	}
 	for _, b := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"} {
-		if _, err := exec.LookPath(b); err == nil {
+		if bin, err := execx.Find(b, append(append([]string(nil), execx.SystemDirs...), "/usr/local/bin", "/snap/bin")...); err == nil {
 			args := append([]string{"--app=" + url, "--window-size=1280,800"}, ChromeQuietFlags...)
 			if cfg, err := os.UserConfigDir(); err == nil {
 				args = append(args, "--user-data-dir="+filepath.Join(cfg, "strom", "browser"))
 			}
-			if err := start(b, args...); err == nil {
+			if err := start(bin, args...); err == nil {
 				return nil
 			} else {
 				logger.Printf("launching %s failed: %v", b, err)

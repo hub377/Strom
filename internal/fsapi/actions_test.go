@@ -417,7 +417,10 @@ echo "$*" >> `+logf+`
 for last; do :; done
 case "$last" in *clean*) echo "xattr: $last: No such xattr: com.apple.quarantine" >&2; exit 1;; esac
 `), 0o755)
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	// Tools are found in fixed folders, never through $PATH (AD-9).
+	oldDirs := actToolDirs
+	actToolDirs = append([]string{bin}, oldDirs...)
+	defer func() { actToolDirs = oldDirs }()
 	oldOS := actGOOS
 	actGOOS = "darwin"
 	defer func() { actGOOS = oldOS }()

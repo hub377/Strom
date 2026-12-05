@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"strom/internal/execx"
 	"strom/internal/platform"
 )
 
@@ -118,9 +119,11 @@ func (a *API) quicklookHandler(w http.ResponseWriter, r *http.Request) {
 		real = append(real, rp)
 	}
 	qctx, qcancel := context.WithTimeout(context.Background(), platform.ExecTimeout("qlmanage-panel"))
-	cmd := exec.CommandContext(qctx, quicklookBin, append([]string{"-p"}, real...)...)
-	platform.ProcessGroup(cmd)
-	if err := cmd.Start(); err != nil {
+	cmd, err := execx.Command(qctx, execx.Spec{Name: quicklookBin, Args: append([]string{"-p"}, real...)})
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
 		qcancel()
 		writeErr(w, http.StatusInternalServerError, "Quick Look could not be started: "+err.Error())
 		return

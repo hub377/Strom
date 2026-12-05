@@ -116,8 +116,9 @@ Every folder has a privacy level; subfolders inherit it.
   whether it left this Mac) is recorded on your Mac in Settings ›
   Intelligence › Log.
 * API keys are stored in the macOS Keychain (service `cz.strom.ai`). A key
-  is visible in the process list for the moment it is saved; a fix is
-  planned.
+  is never put on a command line, so it does not show up in the process
+  list, not even while it is saved. The tools Strom runs get a minimal
+  environment, so nothing Strom was started with is passed on to them.
 
 ## Tree
 

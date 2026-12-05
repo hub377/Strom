@@ -13,13 +13,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 
 	"strom/internal/appdirs"
+	"strom/internal/execx"
 	"strom/internal/platform"
 )
 
@@ -140,15 +140,10 @@ type defaultsStore struct {
 func (s *defaultsStore) Kind() string { return "defaults" }
 
 func (s *defaultsStore) run(args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), settingsDefaultsTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, s.bin, args...)
-	platform.ProcessGroup(cmd)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	res, err := execx.Run(context.Background(), execx.Spec{Name: s.bin, Args: args, Timeout: settingsDefaultsTimeout})
+	out := res.Stdout
 	if err != nil {
-		msg := strings.TrimSpace(stderr.String())
+		msg := strings.TrimSpace(string(res.Stderr))
 		if msg == "" {
 			msg = err.Error()
 		}

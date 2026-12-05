@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"strom/internal/cli"
+	"strom/internal/execx"
 )
 
 // Backend performs a request against Strom's HTTP API. query may be nil;
@@ -377,10 +378,15 @@ func headlessStarter(exe string, testMode bool, env []string) func() (*exec.Cmd,
 		if testMode {
 			args = append(args, "--test")
 		}
-		cmd := exec.Command(exe, args...)
-		cmd.Env = env
-		cmd.Stdin = nil
-		cmd.Stderr = os.Stderr
+		// Strom's own executable: it keeps Strom's environment (STROM_*
+		// settings) and process group (a Ctrl-C reaches both), through
+		// internal/execx like every other child.
+		cmd, err := execx.Command(context.Background(), execx.Spec{
+			Name: exe, Args: args, ExactEnv: env, SameGroup: true, Stderr: os.Stderr,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
 		pr, pw, err := os.Pipe()
 		if err != nil {
 			return nil, nil, err

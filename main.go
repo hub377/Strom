@@ -19,7 +19,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path"
 	"path/filepath"
@@ -34,6 +33,7 @@ import (
 
 	"strom/internal/appdirs"
 	"strom/internal/cli"
+	"strom/internal/execx"
 	"strom/internal/fsapi"
 	"strom/internal/mcp"
 	"strom/internal/platform"
@@ -149,7 +149,7 @@ func main() {
 		// (macOS passes the folder to it) instead of a browser window.
 		if !*shell && !*testMode && !privateConfig {
 			if bundle := nativeBundle(); bundle != "" {
-				if err := exec.Command("open", "-a", bundle, target).Run(); err == nil {
+				if _, err := execx.Run(context.Background(), execx.Spec{Name: "/usr/bin/open", Args: []string{"-a", bundle, target}, Timeout: platform.ExecTimeout("open")}); err == nil {
 					return
 				}
 			}
