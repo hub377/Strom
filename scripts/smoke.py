@@ -1476,6 +1476,8 @@ def main():
                 page.screenshot(path=str(shots / "19-smart.png"))
                 page.click("#smart-save")
                 page.locator(".smart-item", has_text="Faktury smart").wait_for(timeout=4000)
+                # the live search results also hold this row: wait for the saved Smart Folder's own view
+                wait_fn(page, "document.querySelector('#breadcrumb').innerText.includes('Faktury smart') && document.querySelectorAll('#file-list .row').length === 2", timeout=6000)
                 page.wait_for_selector(f'.row[data-path="{docs}/Faktury/2026/faktura-2026-11.pdf"]', timeout=6000)
                 paths = page.locator("#file-list .row").evaluate_all("els => els.map(e => e.dataset.path)")
                 assert len(paths) == 2 and all(p.endswith(".pdf") for p in paths), paths
