@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "scripts/smoke_normal.py": {
-    "mtime": 1796495461.9106386,
-    "seen": 1796497230.3752491,
-    "ast_hash": "e024e162a171eaa6fdf423fc8defeca9",
+    "mtime": 1796498905.9983618,
+    "seen": 1796499296.3007164,
+    "ast_hash": "d41fafbe552bfd574ba9dcced3db6a4d",
     "semantic_hash": ""
   },
   "scripts/uismoke-driver.js": {
@@ -1836,9 +1836,9 @@
     "semantic_hash": ""
   },
   "web/static/app.js": {
-    "mtime": 1796496252.7858696,
-    "seen": 1796497230.3752651,
-    "ast_hash": "6a7c10108b8c6a5f4acad99f0776ca5c",
+    "mtime": 1796498928.0990148,
+    "seen": 1796499296.3007271,
+    "ast_hash": "8fbb989761514df3b0cbf8c25358772d",
     "semantic_hash": ""
   },
   "web/static/chat.js": {
@@ -1872,9 +1872,9 @@
     "semantic_hash": ""
   },
   "web/static/mind.js": {
-    "mtime": 1796495461.9143372,
-    "seen": 1796497230.375277,
-    "ast_hash": "bc50f2cb946ac17f89599b0c12de0bec",
+    "mtime": 1796498928.0990148,
+    "seen": 1796499296.3007348,
+    "ast_hash": "a5587cb0705c16a40eb2418a1d635e22",
     "semantic_hash": ""
   },
   "web/static/native.js": {
@@ -1962,9 +1962,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796498002.9295456,
-    "seen": 1796498010.1535108,
-    "ast_hash": "2a93e073b8cb4c1695958efeb0ce385d",
+    "mtime": 1796499291.8122368,
+    "seen": 1796499296.3007503,
+    "ast_hash": "a84abb4365b0637cef68feb3c536b3e6",
     "semantic_hash": ""
   },
   "PRIVACY.md": {
@@ -1974,8 +1974,8 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796498002.929144,
-    "seen": 1796498010.1535153,
+    "mtime": 1796498799.2584565,
+    "seen": 1796499296.3007538,
     "ast_hash": "525a7e4ec4e1b1a3bd4675c4bdae3029",
     "semantic_hash": ""
   },
@@ -1992,9 +1992,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN.md": {
-    "mtime": 1796497587.125646,
-    "seen": 1796497711.7519135,
-    "ast_hash": "91cdf92475365e37d4d1cec34c970346",
+    "mtime": 1796499291.811803,
+    "seen": 1796499296.3007598,
+    "ast_hash": "524b8ac1e04792334ddcd5bae7371d6a",
     "semantic_hash": ""
   },
   "internal/fsapi/legal/go-LICENSE.txt": {

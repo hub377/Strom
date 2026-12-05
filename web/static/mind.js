@@ -737,7 +737,7 @@
   function navMenu(el, x, y) {
     if (!has('menu')) return;
     if (el.dataset.mindKey === 'inbox') {
-      S().menu([{ action: 'inbox', label: 'Open Inbox', icon: 'i-inbox' }].concat(st.noModels ? [] : [{ action: 'garden', label: 'Run Gardener Now', icon: 'i-mind' }]), x, y, (it) => (it.action === 'inbox' ? openInbox() : runGardener()));
+      S().menu([{ action: 'inbox', label: 'Open Inbox', icon: 'i-inbox' }].concat(!modelsOn() ? [] : [{ action: 'garden', label: 'Run Gardener Now', icon: 'i-mind' }]), x, y, (it) => (it.action === 'inbox' ? openInbox() : runGardener()));
       return;
     }
     if (el.dataset.mindKey === 'chat') {
@@ -756,7 +756,7 @@
     } else {
       items.push({ action: 'open', label: 'Open', icon: n.kind === 'cluster' ? 'i-cluster' : 'i-entity' },
         { action: 'open-tab', label: 'Open in new tab', icon: 'i-tab' },
-        st.noModels ? null : { action: 'pack', label: 'Make Context Pack…', icon: 'i-pack' },
+        !modelsOn() ? null : { action: 'pack', label: 'Make Context Pack…', icon: 'i-pack' },
         { sep: true },
         { action: 'pin', label: n.pinned ? 'Unpin' : 'Pin (keep as it is)', icon: n.pinned ? 'i-unpin' : 'i-pin' });
       if (n.kind === 'cluster' || n.kind === 'entity') items.push({ action: 'rename', label: 'Rename…', icon: 'i-rename', key: 'F2' });
@@ -950,7 +950,7 @@
     }
     const packBtn = h('button', { type: 'button', class: 'mind-btn', id: 'mind-bar-pack', title: 'Make a context pack for an LLM from these files' }, sv('i-pack'), h('span', { text: 'Context Pack' }));
     packBtn.addEventListener('click', () => openPack({ source: spec.kind === 'entity' ? { entity: spec.entityName, name: spec.name } : spec.kind === 'cluster' ? { cluster: spec.clusterId, name: spec.name } : { ask: spec.q, name: spec.q, paths: all.map((e) => e.path) } }));
-    bar.appendChild(h('div', { class: 'mind-bar-end' }, packBtn));
+    if (modelsOn()) bar.appendChild(h('div', { class: 'mind-bar-end' }, packBtn));
     pane.insertBefore(bar, $('.qf-bar', pane) || list);
   }
   function applyBarFilter() {
@@ -1139,7 +1139,7 @@
     const kit = K();
     if (!kit) return;
     if (!available()) { toast('Strom Mind isn’t available', 'error'); return; }
-    const garden = kit.btn('Run Gardener Now', { id: 'mind-garden-run', icon: 'refresh' });
+    const garden = modelsOn() ? kit.btn('Run Gardener Now', { id: 'mind-garden-run', icon: 'refresh' }) : null;
     st.staleNote = null;
     const ctx = kit.openModal({ name: 'mind-inbox', title: 'Proposals', icon: 'inbox', size: 'lg', headExtra: garden });
     if (!ctx) return;
@@ -1148,7 +1148,7 @@
     const list = h('div', { class: 'mind-props', role: 'list', 'aria-label': 'Open proposals' });
     ctx.body.append(status, list);
     ctx.foot.append(h('span', { class: 'tl-hint mind-foot-hint', text: 'Accepting changes the meaning graph, or moves/renames files with Undo. Nothing changes until you accept.' }), kit.btn('Done', { primary: true, onClick: () => ctx.close() }));
-    garden.addEventListener('click', async () => { garden.disabled = true; await runGardener(status); garden.disabled = false; });
+    if (garden) garden.addEventListener('click', async () => { garden.disabled = true; await runGardener(status); garden.disabled = false; });
     const draw = () => {
       if (!kit.isActive(ctx)) return;
       list.textContent = '';
@@ -1311,6 +1311,7 @@
     return card;
   }
   async function runGardener(statusEl) {
+    if (!modelsOn()) return;
     if (!available()) { toast('Strom Mind isn’t available', 'error'); return; }
     const before = st.proposals.length;
     if (statusEl) statusEl.textContent = 'The gardener is reviewing the graph…';
@@ -1343,8 +1344,12 @@
   }
 
   // ------------------------------------------------------------------ Context pack (§19.6)
+  // Context packs and the gardener exist only in a build with models (STROM_EXPERIMENTAL=1). Until /api/system has
+  // answered, they count as missing, so a normal build never shows them, not even for a moment.
+  function modelsOn() { return st.noModels === false; }
   function openPack(opts) {
     opts = opts || {};
+    if (!modelsOn()) { toast('Context packs are for agents, which this version of Strom doesn’t have', 'info'); return; }
     const kit = K();
     if (!kit) return;
     const v = has('virtual') ? S().virtual() : null;
@@ -1884,8 +1889,8 @@
       case 'related': toggleRelated(); break;
       case 'inbox': openInbox(); break;
       case 'ask': if (!available()) { toast('Ask needs Strom Mind', 'error'); break; } if (has('focusSearch')) S().focusSearch('ask'); break;
-      case 'pack': if (st.noModels) { toast('Context packs are for agents, which this version of Strom doesn’t have', 'info'); break; } openPack({ entries: ctx.entries }); break;
-      case 'garden': if (st.noModels) { toast('The gardener needs a language model, which this version of Strom doesn’t have', 'info'); break; } runGardener(); break;
+      case 'pack': if (!modelsOn()) { toast('Context packs are for agents, which this version of Strom doesn’t have', 'info'); break; } openPack({ entries: ctx.entries }); break;
+      case 'garden': if (!modelsOn()) { toast('The gardener needs a language model, which this version of Strom doesn’t have', 'info'); break; } runGardener(); break;
       case 'settings': if (has('openTool')) S().openTool('settings', { pane: 'intelligence' }); break;
       case 'why': openWhy(ctx.entries); break;
       case 'reindex': reindex(); break;
@@ -1943,7 +1948,7 @@
   window.StromMind = {
     available, navSection, navActivate, navKey, navMenu, command, ask, restore, settingsPane,
     openEntity, openCluster, openInbox, openPack, openWhy, toggleRelated, runGardener, toEntry, renderSection,
-    models: () => st.models, loadModels,
+    models: () => st.models, loadModels, hasModels: modelsOn,
     // for the chat model chip: 'running' | 'installed' | 'missing' | 'unreachable' | 'off' | …, and whether a model is downloaded
     ollamaState: () => { try { return ollamaUIState(modelsInfo()); } catch (_) { return 'unknown'; } },
     modelInstalled: (name) => { try { const mi = modelsInfo(); return mi.installedModels.some((x) => x.name === name || x.name === name + ':latest'); } catch (_) { return true; } },

@@ -3,6 +3,14 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Unreleased
+
+* **Fixed: experimental controls in a normal build.** Make Context Pack…, the
+  Context Pack button, Run Gardener Now, Chat with Your Files and Open Chat no
+  longer appear in a build without language models, where they only led to an
+  error. The normal-build smoke test checks the menus, the command palette and
+  the Proposals window.
+
 ## Unreleased — Documentation
 
 * **New documentation.** A new README with screenshots, a complete

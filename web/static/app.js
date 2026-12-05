@@ -3031,8 +3031,8 @@
     if (onDisk && window.StromMind && StromMind.available && StromMind.available()) {   // §19.5/§19.6
       items.push({ sep: true },
         { action: 'mind-related', label: 'Show Related', icon: 'i-mind', key: '⌥⌘R' },
-        { action: 'mind-why', label: 'Why Is This Here?', icon: 'i-info', disabled: !single },
-        { action: 'mind-pack', label: 'Make Context Pack…', icon: 'i-pack' });
+        { action: 'mind-why', label: 'Why Is This Here?', icon: 'i-info', disabled: !single });
+      if (StromMind.hasModels && StromMind.hasModels()) items.push({ action: 'mind-pack', label: 'Make Context Pack…', icon: 'i-pack' });
       if (window.StromChat && StromChat.available && StromChat.available()) items.push({ action: 'mind-chat-selection', label: sel.length > 1 ? 'Ask About These Files…' : 'Ask About This File…', icon: 'i-chat' });
     }
     const ctx = { pasteTarget: single && single.isDir ? single.path : null, target: single, entries: sel, x, y };
@@ -5982,6 +5982,9 @@
       id, label, shortcut: shortcut || '', icon, iconHtml: ui(icon), run: runFn, enabled: enabled || (() => true)
     });
     const R = (a, ctx) => () => run(a, ctx || {});
+    // Chat, context packs and the gardener exist only in a build with models (STROM_EXPERIMENTAL=1)
+    const models = !!(window.StromMind && StromMind.hasModels && StromMind.hasModels());
+    const chat = chatAvailable();
     return [
       c('open', 'Open', '↩', 'i-open', R('open'), () => sel().length > 0),
       c('new-folder', 'New folder', '⌘⇧N', 'i-new-folder', R('new-folder'), () => !ro()),
@@ -6048,10 +6051,14 @@
       c('mind-related', 'Related Items', '⌥⌘R', 'i-mind', R('mind-related')),
       c('mind-inbox', 'Proposals Inbox', '', 'i-inbox', R('mind-inbox')),
       c('mind-ask', 'Ask…', '⌘⇧Space', 'i-sparkle', R('mind-ask')),
-      c('mind-chat', 'Chat with Your Files', '⌥⌘J', 'i-chat', R('mind-chat')),
-      c('mind-chat-open', 'Open Chat', '', 'i-chat', R('mind-chat-open')),   // Dock menu: always opens (never toggles closed)
-      c('mind-pack', 'Make Context Pack…', '', 'i-pack', R('mind-pack')),
-      c('mind-garden', 'Run Gardener Now', '', 'i-mind', R('mind-garden')),
+      ...(chat ? [
+        c('mind-chat', 'Chat with Your Files', '⌥⌘J', 'i-chat', R('mind-chat')),
+        c('mind-chat-open', 'Open Chat', '', 'i-chat', R('mind-chat-open'))   // Dock menu: always opens (never toggles closed)
+      ] : []),
+      ...(models ? [
+        c('mind-pack', 'Make Context Pack…', '', 'i-pack', R('mind-pack')),
+        c('mind-garden', 'Run Gardener Now', '', 'i-mind', R('mind-garden'))
+      ] : []),
       c('mind-why', 'Why Is This Here?', '', 'i-info', R('mind-why'), () => sel().length > 0),
       c('mind-reindex', 'Reindex Meaning', '', 'i-refresh', R('mind-reindex')),
       c('mind-settings', 'Intelligence Settings…', '', 'i-gear', R('mind-settings')),

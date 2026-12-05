@@ -32,9 +32,10 @@ model at all. English-only UI. No update notifications. Speculative features are
   (Sparkle; they ask before the first check, so the "no update notifications" principle is kept as far as
   automatic checks go).
 * Found in this review:
-  * A normal build still offers **Make Context Pack…** (context menu), the **Context Pack** button (entity and
-    cluster views) and **Run Gardener Now** (command palette), although its engine refuses those routes (404).
-    Hide them when `experimental` is false.
+  * A normal build still offered **Make Context Pack…** (context menu), the **Context Pack** button (entity and
+    cluster views), **Run Gardener Now** (command palette, Proposals window) and **Chat with Your Files** / **Open
+    Chat** (command palette), although its engine refuses those routes (404). **Fixed:** they are hidden unless
+    `/api/system` reports models; `scripts/smoke_normal.py` checks it.
   * `scripts/smoke.py` on Linux/Chromium: 127 and 128 of 138 checks pass in two runs. Failing: the MCP smoke
     (2), the Ollama start/stop checks (5), "Use AI models off" (1), the iPhone Inbox rule template (1) and the
     WP U settings check (1; its locator now matches two open Settings windows). The folder rule with a "date
