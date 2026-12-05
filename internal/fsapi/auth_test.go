@@ -21,15 +21,15 @@ var authTable = map[string]string{
 /api/ /api/actions /api/actions/reveal-dir /api/actions/run /api/batchrename /api/checksum /api/cloud /api/compare
 /api/compress /api/connect /api/copy /api/diagnostics/export /api/duplicates /api/eject /api/events /api/extract
 /api/finder /api/finder/favorites /api/jobs /api/jobs/ /api/mcp/claude-desktop /api/mind/chat/attachment
-/api/mind/chat/suggestions /api/mind/chats /api/mind/chats/ /api/mind/digest /api/mind/garden /api/mind/hide
-/api/mind/index/folder /api/mind/index/rebuild /api/mind/index/status /api/mind/link /api/mind/log /api/mind/models
-/api/mind/ollama/start /api/mind/ollama/stop /api/mind/packs /api/mind/passage /api/mind/pin /api/mind/privacy
-/api/mind/pull /api/mind/pull/ /api/mind/query /api/mind/recluster /api/mind/reindex /api/mind/rename
-/api/mind/roots /api/mind/settings /api/mind/status /api/mind/test/learn /api/mind/tree /api/mind/unlink /api/mkdir
-/api/move /api/newfile /api/open /api/pins /api/places /api/quicklook /api/quit /api/raw /api/rename
-/api/rename/mask /api/reveal /api/rules /api/rules/log /api/rules/run /api/rules/test /api/settings /api/smart
-/api/smart/run /api/sync/plan /api/sync/run /api/system /api/tags /api/tags/set /api/terminal /api/thumb /api/trash
-/api/tree /api/tree/data /api/tree/learned /api/undo /api/usage /api/watch /api/workspaces`,
+/api/mind/chat/suggestions /api/mind/chats /api/mind/chats/ /api/mind/delete-all /api/mind/forget /api/mind/garden
+/api/mind/hide /api/mind/index/folder /api/mind/index/rebuild /api/mind/index/status /api/mind/link /api/mind/log
+/api/mind/models /api/mind/ollama/start /api/mind/ollama/stop /api/mind/passage /api/mind/pin /api/mind/privacy
+/api/mind/pull /api/mind/pull/ /api/mind/query /api/mind/reindex /api/mind/rename /api/mind/roots /api/mind/settings
+/api/mind/status /api/mind/test/learn /api/mind/tree /api/mind/unlink /api/mkdir /api/move /api/newfile /api/open
+/api/pins /api/places /api/quicklook /api/quit /api/raw /api/rename /api/rename/mask /api/reveal /api/rules
+/api/rules/log /api/rules/run /api/rules/test /api/settings /api/smart /api/smart/run /api/sync/plan /api/sync/run
+/api/system /api/tags /api/tags/set /api/terminal /api/thumb /api/trash /api/tree /api/tree/data /api/tree/learned
+/api/undo /api/usage /api/watch /api/workspaces`,
 	RouteAgent: `
 /api/info /api/list /api/mcp/recent /api/mcp/scope /api/meta /api/mind/ask /api/mind/changes /api/mind/chat
 /api/mind/clusters /api/mind/entities /api/mind/entity /api/mind/list /api/mind/node /api/mind/pack
