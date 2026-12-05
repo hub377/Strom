@@ -125,7 +125,7 @@ Yellow folder glyph like Windows. Inline SVG icons only — no external assets.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────┐
-│ ← → ↑ ⟳ │ 🖥 > Uživatelé > demo > Dokumenty >      │ 🔍 Hledat v Dok… │  toolbar
+│ ← → ↑ ⟳ │ 🖥 > Uživatelé > demo > Dokumenty >        │ 🔍 Hledat v Dok… │  toolbar
 ├──────────────────────────────────────────────────────────────────────────┤
 │ + Nový ▾ │ ✂ ⧉ 📋 ✎ 🗑 │ ⇅ Seřadit ▾ │ 👁 Skryté │ >_ Terminál │ Finder   │  command bar
 ├───────────────┬──────────────────────────────────────────────────────────┤
@@ -135,7 +135,7 @@ Yellow folder glyph like Windows. Inline SVG icons only — no external assets.
 │ 💻 Tento Mac  │ 📄 report.pdf      17.11.2026 10:40   Dokument PDF  2,1 MB│
 │ ▾ 💽 Macint.. │ 📝 poznamky.txt    16.11.2026 08:00   Textový dok.  4 kB  │
 │   ▾ Uživatelé │                                                          │
-│     ▾ demo ◀│  (current folder highlighted + auto-expanded)            │
+│       ▾ demo ◀│  (current folder highlighted + auto-expanded)            │
 │ 🔌 Svazky     │                                                          │
 ├───────────────┴──────────────────────────────────────────────────────────┤
 │ 4 položky │ vybrána 1 položka (2,1 MB)                                   │  status bar
