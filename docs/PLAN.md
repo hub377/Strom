@@ -19,7 +19,7 @@ model at all. English-only UI. No update notifications. Speculative features are
 | 1.1.3 Safety | delivered: WPs T, P1, P2a, P2b, M, F, U, D merged and verified (DESIGN §21). Review F (measured quality) was stopped by a usage limit; its checks (race detector on every package, full suite with a symlinked temp folder) ran as part of the release verification instead |
 | 1.1.4 | delivered: Tree and Net in the white look, folder choice, tests in the build |
 | 1.2.0 | delivered with a different scope: date sorting, dark mode, native Mac look, in-app updates (Sparkle), quieter in the background (CHANGELOG). The Trust work packages below were **not** part of it |
-| Trust (WPs S, L, C, X, G, O, N, A, H) | in progress for the next release (update of 2026-12-05 below): O, H, C and undo for Mind accepts (from G) are done; S, L, X and the rest of G are in work; then N, A and an independent Swift review |
+| Trust (WPs S, L, C, X, G, O, N, A, H) | engine side done for the next release (update of 2026-12-05 below): S, L, C, X, G, O and H. Open: N (the Swift half, listed under 1.2.0), A (Apple build) and an independent Swift review |
 | 1.3.0, 1.4.0 | as planned below; 1.4.0 (local connections) has the owner's yes (comment in the plan document, 2026-11-26) and follows 1.3.0 |
 
 **Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan):
@@ -32,7 +32,13 @@ model at all. English-only UI. No update notifications. Speculative features are
   Mind data" and the index excluded from Time Machine (WP O, E7; DESIGN §21.9), `apiVersion`, `capabilities`,
   error codes and the mask parity vectors (WP H; DESIGN §4), undo for Mind accepts, and the three credentials
   (WP C, AD-1; DESIGN §3): the token is no longer in a page opened without a launch key. The Swift half of the
-  handshake (the shell sends its own shellToken and launch key) is part of WP N and needs a Mac. Whether Time Machine
+  handshake (the shell sends its own shellToken and launch key) is part of WP N and needs a Mac.
+  Also done, engine side: one engine per data folder with handover and versioned, crash-safe stores (WP S;
+  DESIGN §12.1), the ordered shutdown, safeGo and `/api/diagnostics` (WP L; §12.4), every external process
+  through `internal/execx` (WP X; §21.6), Strom Mind robustness (WP G) and the file-operation items of the
+  backlog (folder rename race, cloud-only files in rule actions, one dataless helper, `STROM_CONFIG` in every
+  mode, Connect to Server schemes, iPhone Inbox, Last folder). Not done: C-15 (no description found), A-12 to
+  A-19 and the favorites JXA fallback (need the review documents and a macOS 27 Mac). Whether Time Machine
   honours the exclusion still needs a check on a Mac.
 * Already shipped ahead of plan: FSEvents instead of polling (G2-17, planned for 1.3.0) and in-app updates
   (Sparkle; they ask before the first check, so the "no update notifications" principle is kept as far as
@@ -200,6 +206,25 @@ named `<wp>_*.go` there. No Swift, no version bump, no DESIGN.md edits (the orch
 
 Order: S → L → C (all touch start-up) ∥ G, O, X; then N and A; then an independent Swift review.
 
+**Swift changes handed back by the engine work packages** (WP N; all in `macos/Sources/AppDelegate.swift`, none made
+yet, each needs a Mac to build and test; the engine already works with today's shell):
+
+* *Credentials (C).* In `startServer()`, right after the process starts: make a shellToken and a launch key (32
+  random bytes each, `SecRandomCopyBytes`, hex) and write `{"v":1,"shellToken":"…","launchKey":"…"}` plus a newline
+  to the engine's stdin. In `consume(_:)`: load `http://127.0.0.1:<port>/?k=<own launch key>`; on the line
+  `STROM_HANDSHAKE=ok` set `StromServerInfo` to the origin without a query and the shellToken, then start
+  `AppleModelBridge` and `NativeExtractBridge`; keep `fetchToken` only as a fallback after about 5 s. Until then,
+  scripts in Strom's own window can still reach the native bridge.
+* *One engine (S).* A second app copy (`open -n`) shows the existing window but then reports "server stopped
+  unexpectedly". Add `activatedElsewhere`; on the line `STROM_ACTIVATED` set it and quit; in `serverExited` quit
+  quietly when it is set.
+* *Lifecycle (L).* `stopServer()`: wait up to 10 s after SIGTERM, not 1.5 s, through `applicationShouldTerminate`
+  returning `.terminateLater`. `serverExited`: exit status 0 after a URL arrived means Quit Strom; anything else is
+  unexpected: restart once automatically, the second time ask (Restart / Show Log / Quit). Quit confirmation: ask
+  `GET /api/jobs` (about 1 s) and confirm when operations are still running. Use the shellToken once (C) lands.
+* *Private configuration (F).* With `STROM_CONFIG` set, use non-persistent web data and no frame autosave, so the
+  window checks of `scripts/mac-check.sh` can run again.
+
 ### 1.3.0 — Native services and search by meaning
 
 AD-7 services (trash, keychain, power, thumbnails, eject, iCloud); FSEvents instead of polling (G2-17);
@@ -223,13 +248,13 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 
 | Part | Decision |
 |---|---|
-| Settings › Max workers (no effect) | remove the control (key stays accepted) |
+| Settings › Max workers (no effect) | done: the control is gone (key stays accepted) |
 | Edit › Redo (no effect) | remove; real redo only if the owner asks |
-| New windows open › Last folder (no effect) | finish (1.1.3) |
-| Greyed AirDrop / Recents / Network in the sidebar | remove |
+| New windows open › Last folder (no effect) | done: the page saves the last folder and the next start opens it |
+| Greyed AirDrop / Recents / Network in the sidebar | done: left out of the sidebar |
 | Menu items never disabled | finish (1.2.0) |
 | Finder favorites: write "experimental", `move` missing | read-only until reading works on macOS 27; then finish |
-| Import from iPhone: no Inbox folder, no instructions | finish (1.2.0) |
+| Import from iPhone: no Inbox folder, no instructions | web side done: the rule template creates "Strom Inbox" in iCloud Drive and explains it; native instructions need Swift (WP N) |
 | Engine functions without UI (`mind/query`, link/unlink, ignores, max files per folder) | wire up in 1.3.0 (search by meaning, link, ignore list) |
 | Routes with no caller (`finder/prefs`, `mind/recluster`, `mind/proposals/run`, `packs`, `digest`) | done: `recluster`, `packs` and `digest` removed, `finder/prefs` already gone, `proposals/run` answers only in test mode; none reachable by agents (`TestRoutesWithNoCaller`) |
 | Undo for Mind accepts (link, entity, merge, cluster, watch folder) | done: from the toast and the Proposals window, kept 30 days / newest 50 (DESIGN §21.5) |

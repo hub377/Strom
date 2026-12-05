@@ -26,6 +26,42 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   else. **Changed:** scripts can no longer call the rest of the local API
   with the token from `instance.json`; use the Shortcuts actions instead
   ([user guide](docs/USER_GUIDE.md)).
+* **One engine per data folder.** A second Strom engine on the same data
+  folder no longer runs beside the first. Opening the app while an agent's
+  engine runs takes that engine's place; opening it twice shows the window
+  that is already open.
+* **Data files survive crashes and damage.** Every file Strom writes is
+  saved in a way a crash can't half-write, and each settings file keeps its
+  previous copy. A damaged file is set aside and the previous copy is used; a
+  file saved by a newer Strom is read but never overwritten. A banner says
+  what happened. If the privacy settings can't be read, Strom Mind stays
+  paused and agents see nothing, until you restore them or start over.
+* **Clean shutdown.** Quitting stops running copies (removing partly copied
+  files), saves everything and then exits, within about 3 seconds. A crash in
+  one background part is written to the log and no longer takes the whole
+  engine down. Help › Export Diagnostics now includes a redacted status
+  report.
+* **Programs Strom starts.** Strom starts other programs only from fixed
+  system locations, with a minimal environment, and stops each one together
+  with anything it started. API keys and passwords are never on a command
+  line, so they no longer show in the process list.
+* **Strom Mind is more robust.** When a model fails, files are indexed
+  without it and retried later, with growing pauses instead of retrying in a
+  loop. A watched folder on an unplugged drive or a disconnected share is
+  kept until it is back. Folders reached through a link work. Office files
+  and PDFs that unpack to huge sizes are refused. Old proposals, rejections
+  and chats are trimmed. A bare year like "2024" is always a year. Settings
+  warns about saved Claude model names that are retired.
+* **Agents see less.** Agent answers from chat and passages no longer include
+  counts of what was hidden from them. A file with several hard links gets the
+  strictest privacy level of its drive.
+* **File operations.** Renaming a folder can no longer replace a folder that
+  appears at the target at the same moment. Folder rules skip files that are
+  only in the cloud instead of downloading them, and try again once they are
+  downloaded. Connect to Server accepts only smb, afp and nfs. The iPhone
+  Inbox rule creates "Strom Inbox" in iCloud Drive. "New windows open › Last
+  folder" works. `STROM_CONFIG` now keeps everything in that folder however
+  Strom starts.
 * **Undo for Strom Mind accepts.** An accepted link, new entity, merge,
   cluster or watched folder can be undone from the toast and from the
   Proposals window, once. Undo reverts exactly what that accept changed:
