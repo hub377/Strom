@@ -157,10 +157,6 @@ Language models (Ollama, Apple's on-device model, cloud providers), **Chat with 
 
 ## Support
 
-Strom is free, open source and made in spare time. If it saves you time, you can support its development:
-
-<a href="https://buymeacoffee.com/hub377"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="48"></a>
-
 Found a bug or have an idea? [Open an issue](https://github.com/hub377/Strom/issues). For security issues,
 see [SECURITY.md](SECURITY.md).
 

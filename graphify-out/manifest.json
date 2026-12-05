@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "internal/ai/mindhook_test.go": {
-    "mtime": 1796497027.3409204,
-    "seen": 1796497230.374829,
-    "ast_hash": "0dee1ff15d1a9ae05c9ef75eb37b6ca2",
+    "mtime": 1796497682.8584166,
+    "seen": 1796497711.7516186,
+    "ast_hash": "3518a161a2b0d64d7232df0eaa7b9167",
     "semantic_hash": ""
   },
   "internal/ai/ollama.go": {
@@ -144,9 +144,9 @@
     "semantic_hash": ""
   },
   "internal/ai/p2a_graph_test.go": {
-    "mtime": 1796495461.8974354,
-    "seen": 1796497230.3748403,
-    "ast_hash": "0f894d6d6f6e8147c07a5a7b39c06959",
+    "mtime": 1796497587.0980027,
+    "seen": 1796497711.7516272,
+    "ast_hash": "2c9ee5f9aad38f61862ac157a46b76ab",
     "semantic_hash": ""
   },
   "internal/ai/p2a_ollama_test.go": {
@@ -420,9 +420,9 @@
     "semantic_hash": ""
   },
   "internal/fsapi/ai_api_test.go": {
-    "mtime": 1796497027.3412476,
-    "seen": 1796497230.374904,
-    "ast_hash": "646323087cfac75143a2c5d21332dcef",
+    "mtime": 1796497587.0983303,
+    "seen": 1796497711.7516704,
+    "ast_hash": "7503af52a7d4f63029b6361fba6fd200",
     "semantic_hash": ""
   },
   "internal/fsapi/api.go": {
@@ -1272,9 +1272,9 @@
     "semantic_hash": ""
   },
   "internal/mind/m_merge_test.go": {
-    "mtime": 1796497161.4101226,
-    "seen": 1796497230.375103,
-    "ast_hash": "6ea2dabb8a1376383f84c338907300e4",
+    "mtime": 1796497587.098627,
+    "seen": 1796497711.7517977,
+    "ast_hash": "901080a7335085d98b2ffe10aacf7a45",
     "semantic_hash": ""
   },
   "internal/mind/m_readable.go": {
@@ -1302,9 +1302,9 @@
     "semantic_hash": ""
   },
   "internal/mind/m_version_test.go": {
-    "mtime": 1796495461.9063373,
-    "seen": 1796497230.3751101,
-    "ast_hash": "2b85368b10db00a6fd844f936f4b8c33",
+    "mtime": 1796497587.0988443,
+    "seen": 1796497711.751802,
+    "ast_hash": "43187c0d72be50428954ea423575e82e",
     "semantic_hash": ""
   },
   "internal/mind/metadata.go": {
@@ -1332,9 +1332,9 @@
     "semantic_hash": ""
   },
   "internal/mind/mind_test.go": {
-    "mtime": 1796497161.412191,
-    "seen": 1796497230.3751168,
-    "ast_hash": "8e502488757566ddd99fb43fbd7756ba",
+    "mtime": 1796497593.3999405,
+    "seen": 1796497711.751806,
+    "ast_hash": "794d069df62e5f583033b9b3b89012ea",
     "semantic_hash": ""
   },
   "internal/mind/models.go": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "web/static/tools.js": {
-    "mtime": 1796495461.9143372,
-    "seen": 1796497230.3752868,
-    "ast_hash": "b08ce96e808d89d2ac9942155f59976b",
+    "mtime": 1796497587.116456,
+    "seen": 1796497711.7518947,
+    "ast_hash": "55b41ad247d6c9d79bb5ec91e39dada7",
     "semantic_hash": ""
   },
   "web/static/tree/live.js": {
@@ -1962,9 +1962,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796496984.6143916,
-    "seen": 1796497230.3753018,
-    "ast_hash": "65280805eee2375882664f921a6e837f",
+    "mtime": 1796498002.9295456,
+    "seen": 1796498010.1535108,
+    "ast_hash": "2a93e073b8cb4c1695958efeb0ce385d",
     "semantic_hash": ""
   },
   "PRIVACY.md": {
@@ -1974,15 +1974,15 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796496733.9743826,
-    "seen": 1796497230.375308,
-    "ast_hash": "33136e44f363ccdb71fee5d901b9ae9e",
+    "mtime": 1796498002.929144,
+    "seen": 1796498010.1535153,
+    "ast_hash": "525a7e4ec4e1b1a3bd4675c4bdae3029",
     "semantic_hash": ""
   },
   "docs/DESIGN.md": {
-    "mtime": 1796497027.338434,
-    "seen": 1796497230.375312,
-    "ast_hash": "312aff883d55cec4d4369fc5a0a57c45",
+    "mtime": 1796497693.0912023,
+    "seen": 1796497711.7519107,
+    "ast_hash": "44d9e7aa6f0df5a2353812f24c560b8c",
     "semantic_hash": ""
   },
   "docs/MCP.md": {
@@ -1992,9 +1992,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN.md": {
-    "mtime": 1796496974.8610528,
-    "seen": 1796497230.3753164,
-    "ast_hash": "8cb2e3804323d8c956f170b9101475dd",
+    "mtime": 1796497587.125646,
+    "seen": 1796497711.7519135,
+    "ast_hash": "91cdf92475365e37d4d1cec34c970346",
     "semantic_hash": ""
   },
   "internal/fsapi/legal/go-LICENSE.txt": {
@@ -2049,12 +2049,6 @@
     "mtime": 1796495461.880599,
     "seen": 1796497230.3753035,
     "ast_hash": "67d88e9d0760c3ba54c75dfd9551c1c5",
-    "semantic_hash": ""
-  },
-  ".github/FUNDING.yml": {
-    "mtime": 1796496941.5852556,
-    "seen": 1796497230.3747952,
-    "ast_hash": "2220d43eb08e42080b8b784716c25c57",
     "semantic_hash": ""
   },
   "scripts/docs_screenshots.py": {
