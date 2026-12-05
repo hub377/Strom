@@ -5,6 +5,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
+  contributed sort by date, dark mode and the native Mac look in 1.2.0.
+  They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
+  the Homebrew tap and install guide, hiding the Recovery and Preboot
+  volumes like Finder, and the code map (graphify).
 * **Fixed: experimental controls in a normal build.** Make Context Pack…, the
   Context Pack button, Run Gardener Now, Chat with Your Files and Open Chat no
   longer appear in a build without language models, where they only led to an
@@ -36,16 +41,19 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   is a folder or a file. Choosing Date modified starts with **Newest First**;
   the menu says Newest First / Oldest First instead of Ascending / Descending
   for dates. Items changed at the same moment are ordered by name.
+  Contributed by [@jvr-epiuse](https://github.com/jvr-epiuse).
 * **Dark mode.** Settings › General › **Appearance**: System (follows the
   Mac, the default), Light or Dark. It applies at once to the whole window,
   its menus, Settings, the tools, Strom Mind, Chat, Tree and Net, and to the
   title bar and Quick Look. It replaces 1.1.4's hidden `defaults write …
-  Appearance` key, whose value is taken over once.
+  Appearance` key, whose value is taken over once. Contributed by
+  [@jvr-epiuse](https://github.com/jvr-epiuse).
 * **A native Mac look.** Settings › General › **Look**: **Mac** (the default)
   looks like a Mac app of macOS 26, with a glass sidebar, the toolbar in the
   title bar and system symbols; **Classic** is Strom's window as before, with
   tabs on top and a labelled command bar. The switch applies live, and
-  Appearance works in both looks.
+  Appearance works in both looks. The native look was contributed by
+  [@jvr-epiuse](https://github.com/jvr-epiuse).
 * **Updates inside the app.** Strom from the GitHub releases can update
   itself: **Strom › Check for Updates…**, or once a day in the background if
   you allow it when Strom asks on its second start (nothing is checked before
@@ -54,7 +62,7 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Smoother Settings.** The Settings window opens and closes with a
   spring animation, and its height follows the pane you switch to instead
   of jumping. Each pane opens at its remembered size. All of it is off
-  with Reduce Motion.
+  with Reduce Motion. Contributed by [@schrfre](https://github.com/schrfre).
 * **Strom does much less while you're not using it.**
   * Strom Mind's duplicate check (every 15 minutes) no longer reads up to
     3,000 files (2 GB) again each time: it remembers each file's checksum
