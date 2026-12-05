@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="strom-token" content="">
 <meta name="strom-start" content="">
+<script src="auth.js"></script>
 <title>Strom</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M1 3.5C1 2.67 1.67 2 2.5 2h3.38c.4 0 .78.16 1.06.44L8 3.5h5.5c.83 0 1.5.67 1.5 1.5v7.5c0 .83-.67 1.5-1.5 1.5h-11C1.67 14 1 13.33 1 12.5z' fill='%23E2A31B'/%3E%3Cpath d='M1 6.2c0-.83.67-1.5 1.5-1.5h11c.83 0 1.5.67 1.5 1.5v6.3c0 .83-.67 1.5-1.5 1.5h-11C1.67 14 1 13.33 1 12.5z' fill='%23FFC83D'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="app.css">
@@ -16,6 +17,11 @@
 <script src="look.js"></script>
 </head>
 <body>
+<div id="no-access" role="alert">
+  <h1>Open Strom from the Strom app</h1>
+  <p>This page has no access to your files. Strom gives access only to the window it opened itself.</p>
+  <p>Open Strom from the Strom app, or open the link printed in the terminal (the line that starts with STROM_URL=).</p>
+</div>
 <div id="app">
   <div id="tabs" role="tablist" aria-label="Tabs">
     <div class="tab-list"></div>

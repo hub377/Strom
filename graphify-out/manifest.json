@@ -1,4188 +1,2330 @@
 {
   "Formula/strom-dev.rb": {
-<<<<<<< HEAD
-    "mtime": 1796502599.059644,
-    "seen": 1796502618.1115513,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2687218,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.2445824,
     "ast_hash": "7e108723fb030b261458708f1ca7ee94",
     "semantic_hash": ""
   },
   "build-strom.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0599375,
-    "seen": 1796502618.1115546,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2687242,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.244585,
     "ast_hash": "2711142614c808d15dc95b266e7f2d49",
     "semantic_hash": ""
   },
   "check-strom.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0599375,
-    "seen": 1796502618.1115565,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2687254,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.2445862,
     "ast_hash": "7a2fd991647b53e8c405e86e49dab255",
     "semantic_hash": ""
   },
   "check.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7239375,
-    "seen": 1796502618.1115582,
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.2445874,
     "ast_hash": "f52002781720c4d44331ffd5fb177195",
     "semantic_hash": ""
   },
   "go.mod": {
-    "mtime": 1796502599.0839376,
-    "seen": 1796502618.1115596,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2687266,
-    "ast_hash": "44769126fecb40f86c403ffc49b54ac5",
-    "semantic_hash": ""
-  },
-  "go.mod": {
-    "mtime": 1796501132.9318852,
-    "seen": 1796502569.2687275,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4119434,
+    "seen": 1796503606.244589,
     "ast_hash": "7d589900eea4ffa30fed488c9d8c4ffc",
     "semantic_hash": ""
   },
   "internal/ai/anthropic.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1161377,
-    "seen": 1796502618.1115613,
-=======
-    "mtime": 1796501132.9495182,
-    "seen": 1796502569.2687285,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273255,
+    "seen": 1796503606.2445905,
     "ast_hash": "472ee097f837ed2c21b697ca5c40c0b3",
     "semantic_hash": ""
   },
   "internal/ai/apple.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115627,
-=======
-    "mtime": 1796501132.9495182,
-    "seen": 1796502569.2687297,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244592,
     "ast_hash": "61cb93b8f746e6e2de0e0aac262afe98",
     "semantic_hash": ""
   },
   "internal/ai/ask.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115644,
-=======
-    "mtime": 1796501132.9495182,
-    "seen": 1796502569.2687304,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244593,
     "ast_hash": "f3bb6d3777b667381335c18709c83189",
     "semantic_hash": ""
   },
   "internal/ai/chat.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115656,
-=======
-    "mtime": 1796501132.9495182,
-    "seen": 1796502569.2687314,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2445939,
     "ast_hash": "f1af02a80281b72fc3c6d0919e5c7c64",
     "semantic_hash": ""
   },
   "internal/ai/chat_ollama_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.111567,
-=======
-    "mtime": 1796501132.9495182,
-    "seen": 1796502569.268732,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2445953,
     "ast_hash": "1ffbb976565d4c63eb80cad7e458a01a",
     "semantic_hash": ""
   },
   "internal/ai/chat_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115687,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687333,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244596,
     "ast_hash": "38e1f686793c84437ef96bf5dba1f49b",
     "semantic_hash": ""
   },
   "internal/ai/fakes_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.11157,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687342,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244597,
     "ast_hash": "86c9f9695c56db27a9fdf0e5afd5e30d",
     "semantic_hash": ""
   },
   "internal/ai/gardener.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115713,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687352,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244598,
     "ast_hash": "6f4370ff1923e5af4f62cbaf451b1bbb",
     "semantic_hash": ""
   },
   "internal/ai/hardware.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115725,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268736,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244599,
     "ast_hash": "010bc64314649fff0d738c830ba234f0",
     "semantic_hash": ""
   },
   "internal/ai/keys.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115735,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687368,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2445998,
     "ast_hash": "916284ca6d5ba95aa2112bcbb1b7e9fc",
     "semantic_hash": ""
   },
   "internal/ai/mindhook.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115754,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687376,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446008,
     "ast_hash": "3b3ef8dcfed7ac561a9389cae005e765",
     "semantic_hash": ""
   },
   "internal/ai/mindhook_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115766,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687385,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244602,
     "ast_hash": "3518a161a2b0d64d7232df0eaa7b9167",
     "semantic_hash": ""
   },
   "internal/ai/ollama.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115777,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687397,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244603,
     "ast_hash": "c88e661e05a42f3a0b3cc92f21e5aa3b",
     "semantic_hash": ""
   },
   "internal/ai/ollama_launch.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115792,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687407,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446039,
     "ast_hash": "66389e275c46ff7b923f9c6fbe9ed4cc",
     "semantic_hash": ""
   },
   "internal/ai/ollama_launch_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115808,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687418,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446048,
     "ast_hash": "3f60e92cf5760417b8e1f9cde618ff09",
     "semantic_hash": ""
   },
   "internal/ai/ollama_launch_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115828,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687428,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446058,
     "ast_hash": "0d1a325f9100e0ce138e6d0d8afd6ed2",
     "semantic_hash": ""
   },
   "internal/ai/ollama_launch_unix.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115844,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268744,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244607,
     "ast_hash": "0d3d05ee5c9e4fac8f126200cab42194",
     "semantic_hash": ""
   },
   "internal/ai/openai.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115859,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687447,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244608,
     "ast_hash": "60231a950547deeb31aed127fb630a73",
     "semantic_hash": ""
   },
   "internal/ai/p2a_gardener_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115873,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687454,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446089,
     "ast_hash": "b745eb000eb7409527276dfd0f7fc3be",
     "semantic_hash": ""
   },
   "internal/ai/p2a_graph_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115887,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687466,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446096,
     "ast_hash": "2c9ee5f9aad38f61862ac157a46b76ab",
     "semantic_hash": ""
   },
   "internal/ai/p2a_ollama_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115901,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687473,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446105,
     "ast_hash": "6661b2c572aea6d09757ff7d7b0f52fa",
     "semantic_hash": ""
   },
   "internal/ai/p2a_provider_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115913,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687483,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446115,
     "ast_hash": "1ed6b9437f8789cbbacc3ff2c9e1c32c",
     "semantic_hash": ""
   },
   "internal/ai/power.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.111593,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268749,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446127,
     "ast_hash": "77dc361ba966fcf8d8446480a1712a38",
     "semantic_hash": ""
   },
   "internal/ai/privacy.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.111594,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687502,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446134,
     "ast_hash": "02bb416b61fa1da86f648362ca1c9d2a",
     "semantic_hash": ""
   },
   "internal/ai/privacy_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115956,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687507,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446141,
     "ast_hash": "66a449053cd22819fe098fedd16a586c",
     "semantic_hash": ""
   },
   "internal/ai/provider.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115973,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687514,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446153,
     "ast_hash": "86028e4d45e23d525d17823da631e19d",
     "semantic_hash": ""
   },
   "internal/ai/providers_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1115987,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687523,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446165,
     "ast_hash": "40a4831e2944de46e1ca131fc92750d5",
     "semantic_hash": ""
   },
   "internal/ai/pull.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1116004,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268753,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446175,
     "ast_hash": "c660f5cd3f92b3008883c0dada77485f",
     "semantic_hash": ""
   },
   "internal/ai/schema.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1116018,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687542,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.2446182,
     "ast_hash": "6aee22fa5dec1b1e14e33f16b5822a9b",
     "semantic_hash": ""
   },
   "internal/ai/service.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1116033,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687597,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4273756,
+    "seen": 1796503606.244619,
     "ast_hash": "73f6e9e85723d8ec31e51073d0b2cbbb",
     "semantic_hash": ""
   },
   "internal/ai/service_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.111605,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687607,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4279435,
+    "seen": 1796503606.2446198,
     "ast_hash": "6252794cd288035326af2f3c2fee4855",
     "semantic_hash": ""
   },
   "internal/ai/settings.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1116064,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687616,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4279435,
+    "seen": 1796503606.2446208,
     "ast_hash": "6f6725eda9d0fe61e30f3057205dcebf",
     "semantic_hash": ""
   },
   "internal/ai/status.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1116076,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687624,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4279435,
+    "seen": 1796503606.2446215,
     "ast_hash": "5ee03264d92f644368be018cc2c23ea5",
     "semantic_hash": ""
   },
   "internal/ai/translog.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.111609,
-    "ast_hash": "328dad1d79fe4106e3694057447327d5",
-    "semantic_hash": ""
-  },
-  "internal/appdirs/appdirs.go": {
-    "mtime": 1796502599.116261,
-    "seen": 1796502618.1116107,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3934846,
+    "mtime": 1796502765.7759435,
+    "seen": 1796503606.2446227,
     "ast_hash": "aaea2fdaae0c883a9b2b7b70c563a192",
     "semantic_hash": ""
   },
   "internal/appdirs/appdirs.go": {
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268766,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4279435,
+    "seen": 1796503606.2446246,
     "ast_hash": "b029b0f5689e70602fa3b108697fe9f8",
     "semantic_hash": ""
   },
   "internal/appdirs/appdirs_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1188269,
-    "seen": 1796502618.111612,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687666,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "92e8a82f7a5b8ec2e6982f057efdce6d",
+    "mtime": 1796503586.1839728,
+    "seen": 1796503606.2446258,
+    "ast_hash": "3dba60423141354673f12e950c8ce12c",
     "semantic_hash": ""
   },
   "internal/appdirs/log.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1188269,
-    "seen": 1796502618.1116135,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687678,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "94788f398c67270688cc5afbc61aff42",
+    "mtime": 1796503586.1839728,
+    "seen": 1796503606.2446268,
+    "ast_hash": "7810c6227b9fab0ae11957111b6cee34",
     "semantic_hash": ""
   },
   "internal/cli/cli.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1188269,
-    "seen": 1796502618.111615,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687685,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "f42eb6aad8f3935489ecbf98cb6c708e",
+    "mtime": 1796503586.1839728,
+    "seen": 1796503606.244628,
+    "ast_hash": "c7ab72d59d9bc38cf9b47de48768ebbc",
     "semantic_hash": ""
   },
   "internal/cli/cli_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1190639,
-    "seen": 1796502618.1116164,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687693,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4289987,
+    "seen": 1796503606.2446287,
     "ast_hash": "600be29d9d67bdb4a73ac2a0b3acf864",
     "semantic_hash": ""
   },
   "internal/finder/bookmark.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1190639,
-    "seen": 1796502618.1116178,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.26877,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4289987,
+    "seen": 1796503606.2446296,
     "ast_hash": "486b0bf190b923802b513f9a2dd99ac1",
     "semantic_hash": ""
   },
   "internal/finder/bplist.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116195,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687712,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446306,
     "ast_hash": "3104f9c068fbe0b14633da347ef6f7b5",
     "semantic_hash": ""
   },
   "internal/finder/f_probe.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.111621,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268772,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446313,
     "ast_hash": "3fc086ac34a007e5b0614aba4afd11b6",
     "semantic_hash": ""
   },
   "internal/finder/f_probe_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116223,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687726,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.244632,
     "ast_hash": "426cbc32d40d6225b2cf0ecbe2321006",
     "semantic_hash": ""
   },
   "internal/finder/favorites.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116238,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687733,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446327,
     "ast_hash": "2019cf1b9337387bc99640a28a06b0c5",
     "semantic_hash": ""
   },
   "internal/finder/favorites_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116254,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268774,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446337,
     "ast_hash": "9e75e535ebe87fa6e3a9aa41268ff54e",
     "semantic_hash": ""
   },
   "internal/finder/fuzz_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116269,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268775,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446344,
     "ast_hash": "458553ae5aa3dc5bd8346fd8ff803ac8",
     "semantic_hash": ""
   },
   "internal/finder/jxa.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116283,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687757,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.244635,
     "ast_hash": "006a68a8e2ba256099280c07dcd0d7c1",
     "semantic_hash": ""
   },
   "internal/finder/keyed.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116295,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687767,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446778,
     "ast_hash": "908d8538d65009a5320a08d300e75c74",
     "semantic_hash": ""
   },
   "internal/finder/plist_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.111631,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687774,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446797,
     "ast_hash": "5e04a748428b5c5bfd9d2011da09422b",
     "semantic_hash": ""
   },
   "internal/finder/prefs.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116323,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687783,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446804,
     "ast_hash": "afcb37667c322d51e003ac385ac1aa0b",
     "semantic_hash": ""
   },
   "internal/finder/prefs_tags_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.111634,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687793,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446818,
     "ast_hash": "d84114c9f28a6dde5288fb7ac7d02cc7",
     "semantic_hash": ""
   },
   "internal/finder/service.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116354,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.26878,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446826,
     "ast_hash": "c8df77af4bc9021eb73f75cb2041e379",
     "semantic_hash": ""
   },
   "internal/finder/service_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116369,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.268781,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446833,
     "ast_hash": "1c500779209936b106343da604a4dba6",
     "semantic_hash": ""
   },
   "internal/finder/tags.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.111639,
-=======
-    "mtime": 1796501132.9518852,
-    "seen": 1796502569.2687817,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.244684,
     "ast_hash": "9fb32a27b056185a2c3bf184a95a12fe",
     "semantic_hash": ""
   },
   "internal/finder/xattr_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116402,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687824,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446852,
     "ast_hash": "0706d00b164c57220995cf7fedc372a4",
     "semantic_hash": ""
   },
   "internal/finder/xattr_linux.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.1116416,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.268783,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.244686,
     "ast_hash": "40d9dfafb06b6d90b21de5a89fad9f8f",
     "semantic_hash": ""
   },
   "internal/finder/xattr_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.119284,
-    "seen": 1796502618.111643,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.268784,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446866,
     "ast_hash": "31cd1e7db2e9d499eb10eebe85ce533a",
     "semantic_hash": ""
   },
   "internal/finder/xmlplist.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1199377,
-    "seen": 1796502618.1116445,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.268785,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446876,
     "ast_hash": "14256ec960b3a8b84504e0b4a366dda0",
     "semantic_hash": ""
   },
   "internal/fsapi/actions.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.111646,
+    "mtime": 1796502765.4290879,
+    "seen": 1796503606.2446887,
     "ast_hash": "4fd2b04169edb019cadf7347fdb40324",
     "semantic_hash": ""
   },
   "internal/fsapi/actions_builtin.go": {
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116471,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687857,
-    "ast_hash": "005ec75e2a61eb6192b7dd3fcf86fe42",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/actions_builtin.go": {
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687864,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446897,
     "ast_hash": "8e880f224aa2994be351d29a5a589e28",
     "semantic_hash": ""
   },
   "internal/fsapi/actions_readme.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116488,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687874,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446907,
     "ast_hash": "881b3cb2f7a0f03a9e7acee57d568318",
     "semantic_hash": ""
   },
   "internal/fsapi/actions_safety.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.11165,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687883,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446914,
     "ast_hash": "9413cc4a72448ede499c7cc1d5e3ce6b",
     "semantic_hash": ""
   },
   "internal/fsapi/actions_select_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116514,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687895,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446923,
     "ast_hash": "7c637310ce8628b79be1b2c881b8d10c",
     "semantic_hash": ""
   },
   "internal/fsapi/actions_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1116529,
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446933,
     "ast_hash": "fd612d88ce0bd621eeaa4adf389aa646",
     "semantic_hash": ""
   },
   "internal/fsapi/ai_api.go": {
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.111654,
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244694,
     "ast_hash": "44187dd234c462260769dcd1bb1ebfc3",
     "semantic_hash": ""
   },
   "internal/fsapi/ai_api_test.go": {
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116555,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687902,
-    "ast_hash": "83869245d795d1657c5bf752ca78dcef",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/ai_api.go": {
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687912,
-    "ast_hash": "01246849cd339f9d5ba6dd1a949ec776",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/ai_api_test.go": {
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687922,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244695,
     "ast_hash": "7503af52a7d4f63029b6361fba6fd200",
     "semantic_hash": ""
   },
   "internal/fsapi/api.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.111657,
-    "ast_hash": "8cbb51fd3b953671c476b47f48619331",
+    "mtime": 1796503599.2077827,
+    "seen": 1796503606.244696,
+    "ast_hash": "0b72fa476eaf6b591539ee09b0245b3b",
     "semantic_hash": ""
   },
   "internal/fsapi/appearance_test.go": {
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.111658,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687929,
-    "ast_hash": "223a1144259da8d0ddee48e41d45ee90",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/appearance_test.go": {
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687938,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446966,
     "ast_hash": "71e85da0edd996a29e3fb022fbbbfb5c",
     "semantic_hash": ""
   },
   "internal/fsapi/archive.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1116593,
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446978,
     "ast_hash": "2019ec7ae705a4d64d2b497aa3b8d0aa",
     "semantic_hash": ""
   },
   "internal/fsapi/archive_bsdtar.go": {
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116607,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687945,
-    "ast_hash": "9542967078d70c969bc97da7d836f26e",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/archive_bsdtar.go": {
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.268796,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446985,
     "ast_hash": "5c3b861c3f7d6d7fec4bd64d358ab8a9",
     "semantic_hash": ""
   },
   "internal/fsapi/archive_bsdtar_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116621,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687967,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2446995,
     "ast_hash": "daa85e767a7189cc66b986dd88cfe5e6",
     "semantic_hash": ""
   },
   "internal/fsapi/archive_extract.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.111663,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687974,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447004,
     "ast_hash": "2e3ef35d2fc86f65496be09a7f36fa84",
     "semantic_hash": ""
   },
   "internal/fsapi/archive_fuzz_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116645,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687984,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447011,
     "ast_hash": "27225cdc11999c4d0654cf021572e20e",
     "semantic_hash": ""
   },
   "internal/fsapi/archive_handlers.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116657,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2687998,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244702,
     "ast_hash": "fdc77f61b5bfe80bf1efe8bbd680ac8b",
     "semantic_hash": ""
   },
   "internal/fsapi/archive_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116672,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688007,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244703,
     "ast_hash": "0c0be98db7db65ff3686d89c437da617",
     "semantic_hash": ""
   },
   "internal/fsapi/chat_api.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1116686,
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447054,
     "ast_hash": "702f6a16df073dd25e8d9fbbce486e3b",
     "semantic_hash": ""
   },
   "internal/fsapi/chat_api_test.go": {
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116698,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688017,
-    "ast_hash": "6f43c9a1f722d38cbc7f3dd2de12b18c",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/chat_api_test.go": {
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688026,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447064,
     "ast_hash": "f4744155923699dd69ec11ebff1d68e5",
     "semantic_hash": ""
   },
   "internal/fsapi/chat_ondemand_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.111671,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688036,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244707,
     "ast_hash": "54e3a337d005a0083662d9217eb18e8e",
     "semantic_hash": ""
   },
   "internal/fsapi/cloud.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116726,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688043,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447078,
     "ast_hash": "c5121bbad3dbd72f8e192ee68562bc53",
     "semantic_hash": ""
   },
   "internal/fsapi/cloud_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.111674,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688057,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447085,
     "ast_hash": "63017aeb5dcac569fd195c008bb8a870",
     "semantic_hash": ""
   },
   "internal/fsapi/cloud_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116755,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688067,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447097,
     "ast_hash": "47cdd40e05c0651a5e9ee3444bac34b6",
     "semantic_hash": ""
   },
   "internal/fsapi/compress.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116767,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688074,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447104,
     "ast_hash": "b127fb8713303cec0ab8cdc2958b2190",
     "semantic_hash": ""
   },
   "internal/fsapi/compress_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116776,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688084,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447112,
     "ast_hash": "01546eeadbfc95630921bcce5381ba40",
     "semantic_hash": ""
   },
   "internal/fsapi/connect.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.111679,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688093,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244712,
     "ast_hash": "aeb07bc336c1bd5aa990339805dd3d42",
     "semantic_hash": ""
   },
   "internal/fsapi/core.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116817,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.26881,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447143,
     "ast_hash": "5858fcfe889ca61a7f576b133fefa626",
     "semantic_hash": ""
   },
   "internal/fsapi/diagnostics.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116831,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.268811,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244715,
     "ast_hash": "b4a053562932cef016283cb7c468c267",
     "semantic_hash": ""
   },
   "internal/fsapi/diagnostics_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116843,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688117,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447157,
     "ast_hash": "0f8e0d31e6f00ab9e3cf057af2f74439",
     "semantic_hash": ""
   },
   "internal/fsapi/entry.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116855,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688127,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244717,
     "ast_hash": "1d953f872cf15711f85e7f41c8383fbd",
     "semantic_hash": ""
   },
   "internal/fsapi/events.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.111687,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688134,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447176,
     "ast_hash": "33cd07ede88a48b60c1b4e0272655170",
     "semantic_hash": ""
   },
   "internal/fsapi/events_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116881,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688143,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447183,
     "ast_hash": "3db9f05b3dcd630643418bd17b125183",
     "semantic_hash": ""
   },
   "internal/fsapi/f_cloudgate.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116898,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.268815,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244719,
     "ast_hash": "3dca9244aa45eab7eebadc199e2e57d3",
     "semantic_hash": ""
   },
   "internal/fsapi/f_ops_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116915,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688162,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447202,
     "ast_hash": "abb8916183e133d6770d44fd19e5d241",
     "semantic_hash": ""
   },
   "internal/fsapi/f_replace.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116931,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688172,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244721,
     "ast_hash": "70a51a1ee6e1c326d7dc1f4c15d74eb3",
     "semantic_hash": ""
   },
   "internal/fsapi/f_syncguard.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116943,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.268818,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244722,
     "ast_hash": "c680c78885836f7e1457d8c47a8e42a8",
     "semantic_hash": ""
   },
   "internal/fsapi/f_volume.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116958,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688186,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447226,
     "ast_hash": "faa3a29a9c15c1fe89e382e8692de884",
     "semantic_hash": ""
   },
   "internal/fsapi/finder_api.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.120964,
-    "seen": 1796502618.1116977,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688196,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447236,
     "ast_hash": "b9bc64eeebf5f2a9bafae02dbacea149",
     "semantic_hash": ""
   },
   "internal/fsapi/finder_api_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1116993,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688205,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447245,
     "ast_hash": "2aa944f34576d6994203b437a3ff51b4",
     "semantic_hash": ""
   },
   "internal/fsapi/fsapi_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117013,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2688212,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447255,
     "ast_hash": "02644f824150ff2f5731a10a4f07ecf9",
     "semantic_hash": ""
   },
   "internal/fsapi/handlers.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1117027,
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447264,
     "ast_hash": "0c4ac34d6f255c1fa2461be6238475d2",
     "semantic_hash": ""
   },
   "internal/fsapi/info.go": {
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117043,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268822,
-    "ast_hash": "585aceac85975660933718cee8a111b7",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/info.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688231,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447274,
     "ast_hash": "e41bb48061759ba099f034c384a91563",
     "semantic_hash": ""
   },
   "internal/fsapi/integration_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117058,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688239,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244728,
     "ast_hash": "38d12f49765c078825513bd4b92f0429",
     "semantic_hash": ""
   },
   "internal/fsapi/jobs.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117072,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688246,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244729,
     "ast_hash": "bed92086eb2165d675423ca287b21c8e",
     "semantic_hash": ""
   },
   "internal/fsapi/jobs_run.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117086,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688253,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447298,
     "ast_hash": "df4f37d55193ad3d92cd5126ba742275",
     "semantic_hash": ""
   },
   "internal/fsapi/jobs_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117098,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688265,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447307,
     "ast_hash": "3c9fdb1ce2ae70c7011804feb9c4d832",
     "semantic_hash": ""
   },
   "internal/fsapi/learn_api_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117117,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688272,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447314,
     "ast_hash": "1f425a0356d01c7e10f2b77206d9ec89",
     "semantic_hash": ""
   },
   "internal/fsapi/look_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.111713,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688282,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447321,
     "ast_hash": "719fe40f9080fe09ccf840a53a64a69a",
     "semantic_hash": ""
   },
   "internal/fsapi/main_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117144,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688289,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244733,
     "ast_hash": "4351bdcc21bc68bac8dc6dd82908bec0",
     "semantic_hash": ""
   },
   "internal/fsapi/mcp_api.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117156,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.26883,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244734,
     "ast_hash": "cf8c65913b77f18057f28926a01b63c0",
     "semantic_hash": ""
   },
   "internal/fsapi/mcp_api_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117167,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688308,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447348,
     "ast_hash": "4ee2a77a817afb79fd2d345584b72baa",
     "semantic_hash": ""
   },
   "internal/fsapi/mcp_filter.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1117182,
-    "ast_hash": "43318807cc96dc6b1bf449ccfe74b7fe",
+    "mtime": 1796503586.1839728,
+    "seen": 1796503606.2447357,
+    "ast_hash": "1d75a4834e5bb1b3518af2cf993680f0",
     "semantic_hash": ""
   },
   "internal/fsapi/mcp_filter_test.go": {
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117194,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688315,
-    "ast_hash": "5b8826bed8a55069f7dbe96f1a8b2733",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/mcp_filter_test.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688324,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447364,
     "ast_hash": "1202a68031b41712d0dae339e08d3b89",
     "semantic_hash": ""
   },
   "internal/fsapi/mcp_symlinkroot_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117206,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688334,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447374,
     "ast_hash": "eb3de2508c61f49c0e26d3a2f8802797",
     "semantic_hash": ""
   },
   "internal/fsapi/meta.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.111722,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688344,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.244738,
     "ast_hash": "91e3f28c9128e0f847d01789d9f69f31",
     "semantic_hash": ""
   },
   "internal/fsapi/meta_exif.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117232,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268835,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447388,
     "ast_hash": "9b0bd53e6d584151b323160d24a3b26d",
     "semantic_hash": ""
   },
   "internal/fsapi/mind_api.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1117246,
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447395,
     "ast_hash": "d948e427417d08bdc4dc02f2eb29f5ed",
     "semantic_hash": ""
   },
   "internal/fsapi/mind_api_test.go": {
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1117258,
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447402,
     "ast_hash": "0efe617dfb62a5180bcc242fdca46f3b",
     "semantic_hash": ""
   },
   "internal/fsapi/models_off_test.go": {
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117268,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688358,
-    "ast_hash": "2a93a311791d4dffda0a5beb2b7a8c9e",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/mind_api_test.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268837,
-    "ast_hash": "296d28416387c8b95573156b94083fc7",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/models_off_test.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688396,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244743,
     "ast_hash": "6e2c1435d5c6e86376a4614ab1bc1955",
     "semantic_hash": ""
   },
   "internal/fsapi/native_api.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.111728,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688406,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447438,
     "ast_hash": "8a7c2bbb3612a8d26d161c26761de573",
     "semantic_hash": ""
   },
   "internal/fsapi/ops.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117291,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688413,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447448,
     "ast_hash": "9f12e16ffed884e5fda90f66f75acf53",
     "semantic_hash": ""
   },
   "internal/fsapi/p1_canary_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.11173,
-    "ast_hash": "8a2fb19c04b8d2851be24994f2148714",
+    "mtime": 1796502777.6044495,
+    "seen": 1796503606.2447457,
+    "ast_hash": "145f76293ba0aedff629afbe6288ec3f",
     "semantic_hash": ""
   },
   "internal/fsapi/pick_test.go": {
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117315,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.393574,
-    "ast_hash": "9e64b8f8e8b27947939b66a9b305a1c6",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/pick_test.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688427,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447464,
     "ast_hash": "0e7e80c19babb549d9db58274525da15",
     "semantic_hash": ""
   },
   "internal/fsapi/pins.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.111733,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688434,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447472,
     "ast_hash": "1e677059258f2f2312f9b4a3d6f0d06d",
     "semantic_hash": ""
   },
   "internal/fsapi/preview.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117346,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688444,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244748,
     "ast_hash": "456c8c35ca15ac095a5dfa3d5203a749",
     "semantic_hash": ""
   },
   "internal/fsapi/qa2_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117356,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268845,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447488,
     "ast_hash": "0bdeb0a1113fb20bf78896577a9c4115",
     "semantic_hash": ""
   },
   "internal/fsapi/quicklook.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1117368,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688458,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447495,
     "ast_hash": "99d107c3e2a217f42ee69f7f3f7931ff",
     "semantic_hash": ""
   },
   "internal/fsapi/rename_mask.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1117382,
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.24475,
     "ast_hash": "4d57ee452e60e3f5e7a3cbb34f6d9ebd",
     "semantic_hash": ""
   },
   "internal/fsapi/rename_mask_test.go": {
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117394,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688465,
-    "ast_hash": "18dc63c0199f0b461fac1f3b6f309bd9",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/rename_mask_test.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688477,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447507,
     "ast_hash": "427317f3fae0bba2eda3c6899de9cf8a",
     "semantic_hash": ""
   },
   "internal/fsapi/rules.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117423,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688482,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447526,
     "ast_hash": "6bb7db6a2c5153397b5a9c17d9005797",
     "semantic_hash": ""
   },
   "internal/fsapi/rules_engine.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117437,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688494,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447534,
     "ast_hash": "f08c8140033f316273011603f1f0120c",
     "semantic_hash": ""
   },
   "internal/fsapi/rules_exec.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.111745,
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244754,
     "ast_hash": "50e30327060dfad025ae0cfb050dd1bc",
     "semantic_hash": ""
   },
   "internal/fsapi/rules_stat_darwin.go": {
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117465,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.26885,
-    "ast_hash": "1e32787dd0d1047a9fe77ebd0c132d02",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/rules_stat_darwin.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688513,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244755,
     "ast_hash": "82953b1e1a058061c26dc280603dcd08",
     "semantic_hash": ""
   },
   "internal/fsapi/rules_stat_linux.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117477,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688522,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447557,
     "ast_hash": "bcebf479c4270a4264559ba97a28c800",
     "semantic_hash": ""
   },
   "internal/fsapi/rules_stat_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117494,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268853,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447565,
     "ast_hash": "7011564acb6b13c18c1f4e225d71ff0f",
     "semantic_hash": ""
   },
   "internal/fsapi/rules_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117506,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688537,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447572,
     "ast_hash": "9cc33f7dc52c07e8f5a94c0dfc5d7143",
     "semantic_hash": ""
   },
   "internal/fsapi/settings.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.111752,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688549,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447581,
     "ast_hash": "01eaa5155f509adc7a9cecdce3966e7d",
     "semantic_hash": ""
   },
   "internal/fsapi/settings_plist.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117532,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688556,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447586,
     "ast_hash": "93aef0a075caa1571c76553dfa3e4fde",
     "semantic_hash": ""
   },
   "internal/fsapi/settings_store.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117542,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688563,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447596,
     "ast_hash": "77a33e97a4876df7a735d409bf33989f",
     "semantic_hash": ""
   },
   "internal/fsapi/settings_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117558,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688572,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447603,
     "ast_hash": "7005698a9346924ee6dccce86f3f5e6a",
     "semantic_hash": ""
   },
   "internal/fsapi/smart.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.111757,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688582,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447608,
     "ast_hash": "8cdfc8a90331219c5ea3c222df931e9a",
     "semantic_hash": ""
   },
   "internal/fsapi/spotlight.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117582,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688591,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447617,
     "ast_hash": "aa8a3c463c2d77db8800ae1f1ca7e5af",
     "semantic_hash": ""
   },
   "internal/fsapi/spotlight_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117597,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.26886,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447624,
     "ast_hash": "1f903957e51bd72252ad59d2537b435b",
     "semantic_hash": ""
   },
   "internal/fsapi/sync.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117606,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688608,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447634,
     "ast_hash": "55e4e59cfc8e7694f5cadf45f52420ed",
     "semantic_hash": ""
   },
   "internal/fsapi/syscmd.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117616,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268862,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244764,
     "ast_hash": "cdec0aa6d77d14fa9ac149f1329852d7",
     "semantic_hash": ""
   },
   "internal/fsapi/system.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1117628,
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447653,
     "ast_hash": "8eedf59f12aa9fb8a7412b77d32c4964",
     "semantic_hash": ""
   },
   "internal/fsapi/system_test.go": {
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117637,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688627,
-    "ast_hash": "08a6b3e0de755d2bfc5b2ed3abf2c71c",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/system_test.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688634,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244766,
     "ast_hash": "5e28bc5e7e82de4aaed42c4f5b6cf0fe",
     "semantic_hash": ""
   },
   "internal/fsapi/thumbs.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.111765,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688644,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447667,
     "ast_hash": "539cfac00ff3737d352aebe846c2dad1",
     "semantic_hash": ""
   },
   "internal/fsapi/thumbs_image.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.111766,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2688653,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447677,
     "ast_hash": "20c6c950bed9131225ee9f5c71dd4c19",
     "semantic_hash": ""
   },
   "internal/fsapi/thumbs_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117673,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268866,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244769,
     "ast_hash": "80d278c44ecd8ea04a89030160e4cff2",
     "semantic_hash": ""
   },
   "internal/fsapi/tools_batchrename.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1117685,
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447698,
     "ast_hash": "0ec5823ea55bb6b614e11252239240ca",
     "semantic_hash": ""
   },
   "internal/fsapi/tools_checksum.go": {
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.11177,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268867,
-    "ast_hash": "9a7a54ef921906ae225d7696501a7ba1",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/tools_checksum.go": {
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688677,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447705,
     "ast_hash": "4bf3d2e07d543f0d84393b6a2cb56b17",
     "semantic_hash": ""
   },
   "internal/fsapi/tools_common.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.111771,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268869,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447712,
     "ast_hash": "f0b393bee0a43bc10a804afe792979dc",
     "semantic_hash": ""
   },
   "internal/fsapi/tools_compare.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117723,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688699,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447722,
     "ast_hash": "1401a10f209909b488bfc355a6e90a73",
     "semantic_hash": ""
   },
   "internal/fsapi/tools_duplicates.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117737,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688708,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244773,
     "ast_hash": "abeb02d6d68294f92b4da351cd1be97c",
     "semantic_hash": ""
   },
   "internal/fsapi/tools_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1279376,
-    "seen": 1796502618.1117747,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268872,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447739,
     "ast_hash": "105b2b85f01e5f670b5f50b6c5f9c7de",
     "semantic_hash": ""
   },
   "internal/fsapi/tree_api.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.111776,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688727,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447748,
     "ast_hash": "e38ca7b76be0f8eee0a16e770955fd80",
     "semantic_hash": ""
   },
   "internal/fsapi/tree_api_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117773,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688737,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447758,
     "ast_hash": "ae90e065d2345e5b0abee1cc12f7c1b5",
     "semantic_hash": ""
   },
   "internal/fsapi/undo_ops.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1117787,
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447765,
     "ast_hash": "7193efa5750d76d083a3f62317224bfe",
     "semantic_hash": ""
   },
   "internal/fsapi/undo_ops_test.go": {
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117802,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688746,
-    "ast_hash": "b3bf9abc691b320a2265f725faf695d4",
-    "semantic_hash": ""
-  },
-  "internal/fsapi/undo_ops_test.go": {
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688758,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447772,
     "ast_hash": "ce7e03147daf5c0c28096f61b9bc89c2",
     "semantic_hash": ""
   },
   "internal/fsapi/usage.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117816,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688768,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447782,
     "ast_hash": "9377c6577a2723b148f189a9efb93c68",
     "semantic_hash": ""
   },
   "internal/fsapi/usage_stat_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.111783,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688775,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244779,
     "ast_hash": "723c2c1416ab29b0d3f8f2f195d437df",
     "semantic_hash": ""
   },
   "internal/fsapi/usage_stat_unix.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117842,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688787,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.24478,
     "ast_hash": "35796b3508849fdd32fbe7cbe8ad4744",
     "semantic_hash": ""
   },
   "internal/fsapi/v02_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117854,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688794,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447808,
     "ast_hash": "3787a2434115a7d5e81fb91456f2b313",
     "semantic_hash": ""
   },
   "internal/fsapi/v08_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117866,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688801,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447817,
     "ast_hash": "fb0f1870a496cfe3d5066868caced5c0",
     "semantic_hash": ""
   },
   "internal/fsapi/volumes.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.111788,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688808,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447827,
     "ast_hash": "ae45bb2bdacce7cca6abaabcfdc84f4f",
     "semantic_hash": ""
   },
   "internal/fsapi/volumes_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.111789,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268882,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447834,
     "ast_hash": "6e73004a91c6559874b1a688388383a3",
     "semantic_hash": ""
   },
   "internal/fsapi/volumes_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117907,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688828,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447844,
     "ast_hash": "b8f414f1773f63caf1bd3c71c6e5d406",
     "semantic_hash": ""
   },
   "internal/fsapi/watch.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117918,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688835,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244785,
     "ast_hash": "53ac3a55b6979183e1460ed0dca41720",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.111793,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688842,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447863,
     "ast_hash": "0a10e0b304d947a537ed93f80da311ba",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_linux.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1118004,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688894,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244791,
     "ast_hash": "9d4b6b92f52cb965414a000fdf8c5e24",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_linux_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1118016,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688901,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447917,
     "ast_hash": "9af643e6476e236f8df384a539517eaa",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.111803,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688909,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447925,
     "ast_hash": "694d3a274c285815d8b08185297a56ae",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_poll.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1118045,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688916,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447934,
     "ast_hash": "0415a6734162aa4e8ac7b2d4c3b3ab32",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.111806,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688925,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447944,
     "ast_hash": "19f8053ab54b49a8143974a570919314",
     "semantic_hash": ""
   },
   "internal/fsapi/workspaces.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1118073,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688932,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244795,
     "ast_hash": "c70abb7c2c3ad319b04ad49a48a53f2b",
     "semantic_hash": ""
   },
   "internal/fsapi/xattr_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1118085,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268894,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447958,
     "ast_hash": "e0d6b19d62e630cdfa4a5c3ea0a5dde7",
     "semantic_hash": ""
   },
   "internal/mcp/backend.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1118097,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268895,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.244797,
     "ast_hash": "0594a0bdb1e790c929733f220735ee66",
     "semantic_hash": ""
   },
   "internal/mcp/chat_tools_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118112,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688956,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2447977,
     "ast_hash": "20f23f36c980b79282718afd36555e73",
     "semantic_hash": ""
   },
   "internal/mcp/e2e_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118124,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688966,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2447987,
     "ast_hash": "b343cfb301873bc364386cd9ef163ef0",
     "semantic_hash": ""
   },
   "internal/mcp/main.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118135,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688975,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2447994,
     "ast_hash": "f2853396ceaa140655f866d6b740dfa8",
     "semantic_hash": ""
   },
   "internal/mcp/mcp_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118152,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688982,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2448006,
     "ast_hash": "ab4efdfeef3f7809d884552258de1062",
     "semantic_hash": ""
   },
   "internal/mcp/p1_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118162,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268899,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2448013,
     "ast_hash": "1ca6f1d3bc5ae4ccd1201f883d51935c",
     "semantic_hash": ""
   },
   "internal/mcp/resources.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118178,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.244802,
     "ast_hash": "f77472d9969c8e5b3986baed11ab7e43",
     "semantic_hash": ""
   },
   "internal/mcp/schema.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.111819,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689009,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2448027,
     "ast_hash": "04685f91e7c7409eb3a1e581d3f9f901",
     "semantic_hash": ""
   },
   "internal/mcp/server.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118205,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689016,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.244804,
     "ast_hash": "31869fa5c168df8be29402f6432322de",
     "semantic_hash": ""
   },
   "internal/mcp/tools.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118224,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689023,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2448046,
     "ast_hash": "a8eeb16dbfd0b326d2c6c76acb33075e",
     "semantic_hash": ""
   },
   "internal/mind/bm25.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1359377,
-    "seen": 1796502618.1118236,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689033,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4362655,
+    "seen": 1796503606.2448053,
     "ast_hash": "247fe791d45e0d7a16ebb4ce6cf604e4",
     "semantic_hash": ""
   },
   "internal/mind/chat.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118248,
-    "ast_hash": "fb50f3b5994cd30cab11fe0153a23608",
-    "semantic_hash": ""
-  },
-  "internal/mind/chat_ondemand.go": {
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118262,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3936408,
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2448063,
     "ast_hash": "9e404e0e9d68a2f813a1c9ac88075357",
     "semantic_hash": ""
   },
   "internal/mind/chat_ondemand.go": {
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689052,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448072,
     "ast_hash": "a6090ab531f13d8b3844046653f43cf2",
     "semantic_hash": ""
   },
   "internal/mind/chat_ondemand_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118274,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689064,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244808,
     "ast_hash": "8653b8b7c718b34ab4e6bb114ee223c6",
     "semantic_hash": ""
   },
   "internal/mind/chat_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118288,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268907,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448087,
     "ast_hash": "c408634dd576e5ec5178f5a0077dbce3",
     "semantic_hash": ""
   },
   "internal/mind/cluster.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.11183,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268908,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448094,
     "ast_hash": "b12eaa1de14760c2a961be9bdc6b68af",
     "semantic_hash": ""
   },
   "internal/mind/digest.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118312,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689087,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448103,
     "ast_hash": "a1b2c780349e3d6c58be7cb6c07420cd",
     "semantic_hash": ""
   },
   "internal/mind/explain.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118324,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689095,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448113,
     "ast_hash": "a7c5a1de03ac4b0648f6e4a11ebdd2b1",
     "semantic_hash": ""
   },
   "internal/mind/extract.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118333,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689104,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244812,
     "ast_hash": "b1467e4703e0faf56353eb41fdef2cc6",
     "semantic_hash": ""
   },
   "internal/mind/extract_office.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.1118345,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689114,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448127,
     "ast_hash": "1ce24b0905fd8e7b25d09f8c1388e70a",
     "semantic_hash": ""
   },
   "internal/mind/extract_pdf.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1385424,
-    "seen": 1796502618.111836,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268912,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448137,
     "ast_hash": "74149b98dfff0749e7a3ea829132b92a",
     "semantic_hash": ""
   },
   "internal/mind/extract_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118371,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689133,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448144,
     "ast_hash": "3b27dfa90a4135130f79263b0d9ad93a",
     "semantic_hash": ""
   },
   "internal/mind/graph.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118386,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268914,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244815,
     "ast_hash": "84d5916f0ad004d3c25f8df603f73d75",
     "semantic_hash": ""
   },
   "internal/mind/ids_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118398,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689147,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244816,
     "ast_hash": "06e80b40bb3d5d8d422101fdb689b44b",
     "semantic_hash": ""
   },
   "internal/mind/ids_unix.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118407,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689157,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448165,
     "ast_hash": "45d30c260d4a6da980caeebc346fc57c",
     "semantic_hash": ""
   },
   "internal/mind/infer.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118424,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689164,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448177,
     "ast_hash": "283b83b34b04ea6d7473736672c93525",
     "semantic_hash": ""
   },
   "internal/mind/learn.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.2559376,
-    "seen": 1796502618.1118436,
-    "ast_hash": "be3da156f9eafa25e1608c854db35d9a",
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2448184,
+    "ast_hash": "ae41a891af0329d83156e50e128cd4e3",
     "semantic_hash": ""
   },
   "internal/mind/learn_test.go": {
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118448,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3936539,
-    "ast_hash": "4264702d7f1f93f279769f5fc7fb051d",
-    "semantic_hash": ""
-  },
-  "internal/mind/learn_test.go": {
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689183,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448192,
     "ast_hash": "2de9c72f2346db8a2eb35661e9754dba",
     "semantic_hash": ""
   },
   "internal/mind/lexical.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118464,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268919,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448199,
     "ast_hash": "e7bd73dbf6abf8728e7dc43f5f6286a2",
     "semantic_hash": ""
   },
   "internal/mind/loops.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118479,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689197,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448208,
     "ast_hash": "2fe6a0ded324d62ddd825ec6e907910a",
     "semantic_hash": ""
   },
   "internal/mind/m_entity_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.111849,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689211,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448215,
     "ast_hash": "c6837a10905fe740177e3b8d7ebd93ac",
     "semantic_hash": ""
   },
   "internal/mind/m_merge.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.2559376,
-    "seen": 1796502618.11185,
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448223,
     "ast_hash": "af5d0e3acd460fcdb70abf9fc5ff4016",
     "semantic_hash": ""
   },
   "internal/mind/m_merge_test.go": {
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.111851,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689219,
-    "ast_hash": "346ed15661ae8cb3d1f895b157710988",
-    "semantic_hash": ""
-  },
-  "internal/mind/m_merge_test.go": {
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689226,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244823,
     "ast_hash": "901080a7335085d98b2ffe10aacf7a45",
     "semantic_hash": ""
   },
   "internal/mind/m_readable.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118522,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689238,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448242,
     "ast_hash": "294768bfcc02eb78c3151f5309ee2c82",
     "semantic_hash": ""
   },
   "internal/mind/m_sig.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118534,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689245,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244825,
     "ast_hash": "9db1beb7f7692863eb305368df4da0e7",
     "semantic_hash": ""
   },
   "internal/mind/m_sig_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118546,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689254,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448256,
     "ast_hash": "4f5adbc245bbf62f210b89a15c9eab4a",
     "semantic_hash": ""
   },
   "internal/mind/m_verify.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118588,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689261,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448282,
     "ast_hash": "dc7f37bc2a71d06404f1cc8c3fb7e107",
     "semantic_hash": ""
   },
   "internal/mind/m_version_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.11186,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689269,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244829,
     "ast_hash": "43187c0d72be50428954ea423575e82e",
     "semantic_hash": ""
   },
   "internal/mind/metadata.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118612,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689278,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448297,
     "ast_hash": "b6efc869946d699e98f05a8ec594cd03",
     "semantic_hash": ""
   },
   "internal/mind/metadata_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118624,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.268929,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448304,
     "ast_hash": "ba377dd5b10faa0b6de40fcd8099b4ed",
     "semantic_hash": ""
   },
   "internal/mind/metadata_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1399376,
-    "seen": 1796502618.1118636,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2689297,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448316,
     "ast_hash": "1f1ec5feddb6278cce9e976ef9cb51e0",
     "semantic_hash": ""
   },
   "internal/mind/mind.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.2559376,
-    "seen": 1796502618.1118646,
-    "ast_hash": "4f392431ec36150de2123a3fee718830",
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2448323,
+    "ast_hash": "9902836501cbddfb8e1a5c137c0eaf56",
     "semantic_hash": ""
   },
   "internal/mind/mind_test.go": {
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118655,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3936672,
-    "ast_hash": "2312932c54a5313f54a71534cd3e5c26",
-    "semantic_hash": ""
-  },
-  "internal/mind/mind_test.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689316,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448332,
     "ast_hash": "794d069df62e5f583033b9b3b89012ea",
     "semantic_hash": ""
   },
   "internal/mind/models.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.111867,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689328,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244834,
     "ast_hash": "21cf288dd72a771a7ca56019b36da1e2",
     "semantic_hash": ""
   },
   "internal/mind/observe.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.111868,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689364,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244837,
     "ast_hash": "11b7e2c92cb52c114c4d8273cacccd85",
     "semantic_hash": ""
   },
   "internal/mind/p1_agentview.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118689,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689376,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448382,
     "ast_hash": "9b8cbc1e6f12af54c60392b1de080331",
     "semantic_hash": ""
   },
   "internal/mind/p2a_provenance.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118703,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689383,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244839,
     "ast_hash": "58760c276e42cbc7a11e2c688a47cdb3",
     "semantic_hash": ""
   },
   "internal/mind/p2b_chat_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118712,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268939,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448397,
     "ast_hash": "b3680e86c6ffd8d0ccf6ac3e35a21409",
     "semantic_hash": ""
   },
   "internal/mind/p2b_gate.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118724,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689397,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448404,
     "ast_hash": "1b3da743cf79c3c2bd0c86d4137c8405",
     "semantic_hash": ""
   },
   "internal/mind/p2b_gate_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118736,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689407,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448409,
     "ast_hash": "d29d75ad8cc1de77f3f166e60e210509",
     "semantic_hash": ""
   },
   "internal/mind/p2b_paths.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118748,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689416,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244842,
     "ast_hash": "44a6c8d3238f2f1e1f6982be50704010",
     "semantic_hash": ""
   },
   "internal/mind/p2b_purge.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.111876,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689424,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448428,
     "ast_hash": "f438e4b45d90811108447cc9b5973ed0",
     "semantic_hash": ""
   },
   "internal/mind/p2b_purge_back_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118772,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689428,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448435,
     "ast_hash": "c9de94775c8195757e6004919a4a0af8",
     "semantic_hash": ""
   },
   "internal/mind/p2b_purge_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118784,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689435,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448442,
     "ast_hash": "5fde8426d30eec425e741cc9975e32d3",
     "semantic_hash": ""
   },
   "internal/mind/pack.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118796,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689447,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448452,
     "ast_hash": "e1baa8cb76552046df61e310071b532e",
     "semantic_hash": ""
   },
   "internal/mind/passages.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.111881,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689455,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448459,
     "ast_hash": "1c4a462ce841dc4051c2320ef1a1ded1",
     "semantic_hash": ""
   },
   "internal/mind/passages_store.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118822,
-    "ast_hash": "804e9f6a8e6cacc44566370a6f2bc4fd",
-    "semantic_hash": ""
-  },
-  "internal/mind/proposals.go": {
-    "mtime": 1796502599.2559376,
-    "seen": 1796502618.1118832,
-    "ast_hash": "d474486b13913b15de106fc605480041",
-    "semantic_hash": ""
-  },
-  "internal/mind/retrieve.go": {
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118848,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.393683,
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2448468,
     "ast_hash": "f5034370417453506c41809e44f19492",
     "semantic_hash": ""
   },
   "internal/mind/proposals.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689474,
-    "ast_hash": "70934e58a0c8143d7e855dd9525e1b54",
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448475,
+    "ast_hash": "d474486b13913b15de106fc605480041",
     "semantic_hash": ""
   },
   "internal/mind/retrieve.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689483,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448485,
     "ast_hash": "6363cf40fecf07a201e8baf5175ea9d8",
     "semantic_hash": ""
   },
   "internal/mind/rules.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118858,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.268949,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448492,
     "ast_hash": "cd465db66da6593e4007cbea294db103",
     "semantic_hash": ""
   },
   "internal/mind/s_keep.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118872,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.26895,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448502,
     "ast_hash": "28445bb35b3f5bd7c6d7099056657d8a",
     "semantic_hash": ""
   },
   "internal/mind/s_keep_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1439376,
-    "seen": 1796502618.1118882,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689507,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448509,
     "ast_hash": "23ac3c78059bf9828d111f9b7d002fd2",
     "semantic_hash": ""
   },
   "internal/mind/s_offnames.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1479375,
-    "seen": 1796502618.1118891,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689517,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4399436,
+    "seen": 1796503606.2448518,
     "ast_hash": "46fc0377301ee3cc8bbd47e20edb9e45",
     "semantic_hash": ""
   },
   "internal/mind/store.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.2559376,
-    "seen": 1796502618.1118903,
-    "ast_hash": "757152d6c705fafe168bf680f8ecff13",
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2448525,
+    "ast_hash": "57d9c75a6240c3cfe571fbf427579b6c",
     "semantic_hash": ""
   },
   "internal/mind/views.go": {
-    "mtime": 1796502599.1479375,
-    "seen": 1796502618.1118917,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3936899,
-    "ast_hash": "d9460f27ad7068a9571d1c5c81dcc3c6",
-    "semantic_hash": ""
-  },
-  "internal/mind/views.go": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689536,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4399436,
+    "seen": 1796503606.2448533,
     "ast_hash": "aee064db64f04d00f35894c1e4079f35",
     "semantic_hash": ""
   },
   "internal/platform/darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1479375,
-    "seen": 1796502618.1118927,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2689543,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4399436,
+    "seen": 1796503606.244854,
     "ast_hash": "ad25d9428b5c228ec5ab4f216c54e69a",
     "semantic_hash": ""
   },
   "internal/platform/f_exec.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1118937,
-=======
-    "mtime": 1796501132.6798851,
-    "seen": 1796502569.2689552,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.244855,
     "ast_hash": "fb2ee6e7cc41c8e9553b67660942621f",
     "semantic_hash": ""
   },
   "internal/platform/f_ops_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.111895,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689562,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448559,
     "ast_hash": "5ef49bc17a85cac0048084ee131707b3",
     "semantic_hash": ""
   },
   "internal/platform/f_rename.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1118963,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268957,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448566,
     "ast_hash": "25dc09b2e004462fb0d00e17933692f9",
     "semantic_hash": ""
   },
   "internal/platform/f_rename_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1118972,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689576,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448573,
     "ast_hash": "1291cc9eb04fb6d404ad6a8067cc7944",
     "semantic_hash": ""
   },
   "internal/platform/linux.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1118987,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689586,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448583,
     "ast_hash": "bf1f4dd1906bcfe03a418c20c6013b9c",
     "semantic_hash": ""
   },
   "internal/platform/platform.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1118999,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689598,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.244859,
     "ast_hash": "a27d69f26ecf11a9312f13319ea64ae2",
     "semantic_hash": ""
   },
   "internal/platform/platform_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.111901,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689605,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.24486,
     "ast_hash": "2f60229aa37f8c25e52e553da08eff17",
     "semantic_hash": ""
   },
   "internal/platform/readable.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119022,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689614,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448606,
     "ast_hash": "def391c76f5b6c8c56d9d54d88828523",
     "semantic_hash": ""
   },
   "internal/platform/readable_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119032,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689624,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448614,
     "ast_hash": "d546d9a0c386594cb9f1532c7432e611",
     "semantic_hash": ""
   },
   "internal/platform/readable_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119041,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689633,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448623,
     "ast_hash": "3b3a6f9960c24f6b5875c36bdafd4bba",
     "semantic_hash": ""
   },
   "internal/platform/readable_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119056,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689643,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.244863,
     "ast_hash": "0f2013fc168a7c3cf4914a3114abbf0d",
     "semantic_hash": ""
   },
   "internal/platform/restore.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119068,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268965,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448637,
     "ast_hash": "828fc71dd2564f1b8e55d0a1ef2a18fe",
     "semantic_hash": ""
   },
   "internal/platform/restore_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.111908,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689662,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448645,
     "ast_hash": "9c6e4d4bb71f0a7a30e1d6644a2ab13e",
     "semantic_hash": ""
   },
   "internal/platform/xattr.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119092,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268967,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448652,
     "ast_hash": "27969760fc5fea351bf172ef2fd4d3d2",
     "semantic_hash": ""
   },
   "internal/platform/xattr_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.11191,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689676,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448661,
     "ast_hash": "011cb98b241b5793cf75ae79ecda0f3b",
     "semantic_hash": ""
   },
   "internal/platform/xattr_linux.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119115,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689688,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448668,
     "ast_hash": "4b8792717ce8b6c38a3b33600c7954e6",
     "semantic_hash": ""
   },
   "internal/platform/xattr_names.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.14967,
-    "seen": 1796502618.1119125,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689698,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448676,
     "ast_hash": "dd5cd62809806d8cb9988536654b57e9",
     "semantic_hash": ""
   },
   "internal/platform/xattr_other.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1519375,
-    "seen": 1796502618.1119134,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689707,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448683,
     "ast_hash": "dff332bf46acb1b356b86631cb128180",
     "semantic_hash": ""
   },
   "internal/platform/xattr_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1519375,
-    "seen": 1796502618.1119144,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689717,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4409263,
+    "seen": 1796503606.2448695,
     "ast_hash": "a85b8659295b0aaf3d83720993b4d25d",
     "semantic_hash": ""
   },
   "macos/Sources/AppDelegate.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1532602,
-    "seen": 1796502618.1119158,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689729,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.441342,
+    "seen": 1796503606.2448702,
     "ast_hash": "d25b53566c6de396ddcb4b977f6c5032",
     "semantic_hash": ""
   },
   "macos/Sources/AppleModel.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119168,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689736,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.244871,
     "ast_hash": "dcaeb45b6bb70824a4900285ac10e5dc",
     "semantic_hash": ""
   },
   "macos/Sources/Automation.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.111918,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689745,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448719,
     "ast_hash": "880c00eaa41255a415c517acd9cf4c6e",
     "semantic_hash": ""
   },
   "macos/Sources/Continuity.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119192,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689757,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448728,
     "ast_hash": "4d0772c2bd7dcf0a4b3914dab9c37103",
     "semantic_hash": ""
   },
   "macos/Sources/Intents.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119204,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689767,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448735,
     "ast_hash": "94f904a57872a03b05f1cd4e7212f143",
     "semantic_hash": ""
   },
   "macos/Sources/MainMenu.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119213,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689774,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448742,
     "ast_hash": "70a8fbb98cb27611ad77db7660076b5e",
     "semantic_hash": ""
   },
   "macos/Sources/Mind.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119227,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268978,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.244875,
     "ast_hash": "e921e27eb0dcf689aa5d33b5f8957e2c",
     "semantic_hash": ""
   },
   "macos/Sources/NativeLook.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119237,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689788,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448757,
     "ast_hash": "b223acf8a2f3245694cc07fe85962a34",
     "semantic_hash": ""
   },
   "macos/Sources/PDFText.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.111925,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689798,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448769,
     "ast_hash": "18f4dbfe636084897cb1d8a510ac5287",
     "semantic_hash": ""
   },
   "macos/Sources/Pilot.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.111926,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689805,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448776,
     "ast_hash": "08609fbb3f3213caea963dc50d1708fe",
     "semantic_hash": ""
   },
   "macos/Sources/QuickLook.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119273,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689815,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448783,
     "ast_hash": "793f4c846f1b666053883e0572635428",
     "semantic_hash": ""
   },
   "macos/Sources/StromWebView.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119282,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689824,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.244879,
     "ast_hash": "e558621c095b3edd1790c55ce9e4c9e2",
     "semantic_hash": ""
   },
   "macos/Sources/Updates.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119297,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689834,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.24488,
     "ast_hash": "46dd14793279c31970e7ae914329be75",
     "semantic_hash": ""
   },
   "macos/Sources/main.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1537752,
-    "seen": 1796502618.1119306,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689843,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4414866,
+    "seen": 1796503606.2448804,
     "ast_hash": "419d716ce1d350610fbe408fe2770b94",
     "semantic_hash": ""
   },
   "main.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.157668,
-    "seen": 1796502618.1119316,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268985,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "f586467613fb6e8758c462fced25f025",
+    "mtime": 1796503586.1879728,
+    "seen": 1796503606.2448812,
+    "ast_hash": "0aafda054f65cb02a44c2ed35db014b6",
     "semantic_hash": ""
   },
   "main_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.157668,
-    "seen": 1796502618.1119328,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689857,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "10a5948ab81419a7d1209d83c58492ec",
+    "mtime": 1796503586.1879728,
+    "seen": 1796503606.2448833,
+    "ast_hash": "f09982709fae85c9c9fa9646227d0572",
     "semantic_hash": ""
   },
   "scripts/build-mac.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.157668,
-    "seen": 1796502618.111934,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689874,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4422204,
+    "seen": 1796503606.244884,
     "ast_hash": "442e512ae0308b9aae526f9deff262a0",
     "semantic_hash": ""
   },
   "scripts/fake_ollama.py": {
-<<<<<<< HEAD
-    "mtime": 1796502599.159332,
-    "seen": 1796502618.1119366,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268989,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448857,
     "ast_hash": "ea2dd4fbeb089c64cc9732a70d2d86d3",
     "semantic_hash": ""
   },
   "scripts/fatmerge/main.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.159332,
-    "seen": 1796502618.1119378,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.26899,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448866,
     "ast_hash": "bf02f2030daa86cf03acdcbe40216ea3",
     "semantic_hash": ""
   },
   "scripts/fetch-sparkle.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.159332,
-    "seen": 1796502618.111939,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689908,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448874,
     "ast_hash": "570d663f5e478df0ad56de3dd5703e4a",
     "semantic_hash": ""
   },
   "scripts/generate-appcast.py": {
-<<<<<<< HEAD
-    "mtime": 1796502599.159332,
-    "seen": 1796502618.1119401,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689915,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448883,
     "ast_hash": "0dd0573d3535f40ae4d7d1f507f04680",
     "semantic_hash": ""
   },
   "scripts/homebrew-cask.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119413,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689924,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.244889,
     "ast_hash": "96407fedba3cd0415e764471b5e38df3",
     "semantic_hash": ""
   },
   "scripts/install-cli.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119423,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689934,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448902,
     "ast_hash": "c3c650881518e6b031d9f07da810ed57",
     "semantic_hash": ""
   },
   "scripts/lib-build.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119437,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268994,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.244891,
     "ast_hash": "6ebc3d9c6f47e9811d9f804f11f1ed71",
     "semantic_hash": ""
   },
   "scripts/mac-check.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.111945,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268995,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "73a507d8646e681c158be3833f019af1",
+    "mtime": 1796503586.1879728,
+    "seen": 1796503606.244892,
+    "ast_hash": "0ceb10f026ba40cc04bff08c3cdf88c7",
     "semantic_hash": ""
   },
   "scripts/mcp_smoke.py": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119463,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689958,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448926,
     "ast_hash": "7868299801c2f48e4792d3a7c16eb8ba",
     "semantic_hash": ""
   },
   "scripts/mkicon.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119473,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689967,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448936,
     "ast_hash": "986463902752deab5e6d0282755d22f0",
     "semantic_hash": ""
   },
   "scripts/release-mac.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119487,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689977,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448943,
     "ast_hash": "585f3008f3fbfc5a36de376e6d450917",
     "semantic_hash": ""
   },
   "scripts/smoke.py": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119502,
-=======
-    "mtime": 1796502627.3039386,
-    "seen": 1796502636.393732,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "2d8ec3b97630d98782f3efc7a4f6854a",
+    "mtime": 1796502991.6216633,
+    "seen": 1796503606.244895,
+    "ast_hash": "198e5995d31729c997164efb471401a0",
     "semantic_hash": ""
   },
   "scripts/smoke_build.py": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119514,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.268999,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "0daa02b51bf7f9e91c9ddde459ef8455",
+    "mtime": 1796503586.1879728,
+    "seen": 1796503606.244896,
+    "ast_hash": "f500b4afcf3d1526342988b0a65ffed2",
     "semantic_hash": ""
   },
   "scripts/smoke_normal.py": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1119525,
-    "ast_hash": "6b77a101a476ae5000bce151d64dd776",
+    "mtime": 1796502787.704009,
+    "seen": 1796503606.2448967,
+    "ast_hash": "d066506ef08181bb366a618d698f61e9",
     "semantic_hash": ""
   },
   "scripts/uismoke-driver.js": {
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.111954,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3937342,
-    "ast_hash": "4ad733bf1d42010e4662498b22bec27f",
-    "semantic_hash": ""
-  },
-  "scripts/uismoke-driver.js": {
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.269001,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448976,
     "ast_hash": "41986ec9eb36ad704a46292ff8ee9c42",
     "semantic_hash": ""
   },
   "scripts/uismoke.swift": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1599376,
-    "seen": 1796502618.1119552,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690015,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448983,
     "ast_hash": "4d64f453cdec0aa99aff30656b0a5d50",
     "semantic_hash": ""
   },
   "scripts/usage-check.sh": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1639376,
-    "seen": 1796502618.1119561,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690022,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.244899,
     "ast_hash": "4d6ccda5fc24366495d4c005c62f78e4",
     "semantic_hash": ""
   },
   "web/embed.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1639376,
-    "seen": 1796502618.1119576,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.269003,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.2448997,
     "ast_hash": "347dd167d31f256c08dd85fa27dc8da6",
     "semantic_hash": ""
   },
   "web/jstest/glass.test.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.16551,
-    "seen": 1796502618.1119587,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.269004,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4443884,
+    "seen": 1796503606.244902,
     "ast_hash": "1ccfcfc1abc54dd62b05abf7dfa22286",
     "semantic_hash": ""
   },
   "web/jstest/look.test.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1659243,
-    "seen": 1796502618.1119597,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690048,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4444284,
+    "seen": 1796503606.2449026,
     "ast_hash": "7b31fbcc3feaa2f296b8607c33c14850",
     "semantic_hash": ""
   },
   "web/jstest/pilot.test.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1659243,
-    "seen": 1796502618.1119637,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690055,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4444284,
+    "seen": 1796503606.2449052,
     "ast_hash": "3a26124b6bbba505dcca67be616acfea",
     "semantic_hash": ""
   },
   "web/jstest/sort.test.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1659243,
-    "seen": 1796502618.111965,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690063,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4444284,
+    "seen": 1796503606.244906,
     "ast_hash": "0f780478fbec1d9212013e4b47859dec",
     "semantic_hash": ""
   },
   "web/jstest/theme.test.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1659243,
-    "seen": 1796502618.1119661,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690072,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4444284,
+    "seen": 1796503606.244907,
     "ast_hash": "a08b36887ee41cb58ab932a23446c937",
     "semantic_hash": ""
   },
   "web/jstest/tree.test.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1659243,
-    "seen": 1796502618.1119673,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690082,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4444284,
+    "seen": 1796503606.2449079,
     "ast_hash": "7cbcd30fff232fcdee2a465920fb6f21",
     "semantic_hash": ""
   },
   "web/static/app.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1119695,
-    "ast_hash": "ce81e5607f7e593b9be334c7d34d5108",
+    "mtime": 1796503586.191973,
+    "seen": 1796503606.2449095,
+    "ast_hash": "e63fd81245083afde0551bec279530b3",
     "semantic_hash": ""
   },
   "web/static/chat.js": {
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.111972,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3937447,
-    "ast_hash": "20a45168b791e0955823057274ee0a81",
-    "semantic_hash": ""
-  },
-  "web/static/chat.js": {
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690115,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449124,
     "ast_hash": "c609ed305e7f3b412b3d3470b9571fbf",
     "semantic_hash": ""
   },
   "web/static/diag.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.1119733,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690122,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.244913,
     "ast_hash": "ff6f1770bb134e2a569c585be273bd48",
     "semantic_hash": ""
   },
   "web/static/glass.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.1119757,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690141,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449148,
     "ast_hash": "755bfb0b181551784de32788898506ef",
     "semantic_hash": ""
   },
   "web/static/icons.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.1119769,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690148,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449155,
     "ast_hash": "bc47310ae0bb926a077b6f2251ffa22f",
     "semantic_hash": ""
   },
   "web/static/look.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.111978,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690158,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449162,
     "ast_hash": "5049eb400c8b9b62aef06c17f223fa2e",
     "semantic_hash": ""
   },
   "web/static/mind.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.2599375,
-    "seen": 1796502618.111981,
-    "ast_hash": "c65a9e5f4461e2a8c26e612283f351bd",
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2449179,
+    "ast_hash": "769010b84f64328ae4aa51d3d8cdfcb0",
     "semantic_hash": ""
   },
   "web/static/native.js": {
-    "mtime": 1796502599.1719375,
-    "seen": 1796502618.111982,
-=======
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3937526,
-    "ast_hash": "5153204a681a454d8723e3dabc1cfb57",
-    "semantic_hash": ""
-  },
-  "web/static/native.js": {
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690184,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449186,
     "ast_hash": "1acf78631a4e1cfe6612d3c9ca34790d",
     "semantic_hash": ""
   },
   "web/static/pick.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1719375,
-    "seen": 1796502618.1119833,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690191,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449193,
     "ast_hash": "58a25d8b682319d0ec4ca5f4b345b413",
     "semantic_hash": ""
   },
   "web/static/pilot.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1719375,
-    "seen": 1796502618.1119847,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690198,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.24492,
     "ast_hash": "c8b3da2f86b29e48a8a5f023c5d458ac",
     "semantic_hash": ""
   },
   "web/static/sort.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1719375,
-    "seen": 1796502618.1119857,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690206,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449207,
     "ast_hash": "e564a2c1a7a21b0fbc56ad63c5da55b9",
     "semantic_hash": ""
   },
   "web/static/theme.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1719375,
-    "seen": 1796502618.1119869,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690215,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449217,
     "ast_hash": "787f5a259c5c5ee0ed5746330f371697",
     "semantic_hash": ""
   },
   "web/static/tools.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.7599375,
-    "seen": 1796502618.1119895,
+    "mtime": 1796502765.4479434,
+    "seen": 1796503606.2449234,
     "ast_hash": "bd0e210151ee8ba286637b66a48dfee1",
     "semantic_hash": ""
   },
   "web/static/tree/live.js": {
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.1119924,
-=======
-    "mtime": 1796502627.3079386,
-    "seen": 1796502636.3937585,
-    "ast_hash": "0490e1f3959f6335261989204f6d06d6",
-    "semantic_hash": ""
-  },
-  "web/static/tree/live.js": {
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690248,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.244925,
     "ast_hash": "7b8c9b1112cca4fbc9d51f3098b59c7c",
     "semantic_hash": ""
   },
   "web/static/tree/selftest.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.1119945,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690265,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.2449265,
     "ast_hash": "fe0c2aa028841746705041c558e6db8e",
     "semantic_hash": ""
   },
   "web/static/tree/strom-gestures.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.111996,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690275,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.2449272,
     "ast_hash": "12c296334ef8bb074f8264807f25f94b",
     "semantic_hash": ""
   },
   "web/static/tree/testflag.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.111997,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690284,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.244928,
     "ast_hash": "35d3c705a24a1cc4fd380e4b2cc8f510",
     "semantic_hash": ""
   },
   "web/static/tree/tree.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.1119978,
-=======
-    "mtime": 1796501132.819885,
-    "seen": 1796502569.2690291,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.2449288,
     "ast_hash": "a66ea78d99d4e3fbf5c708da58424461",
     "semantic_hash": ""
   },
   "web/static/tree/treecam.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.1119993,
-=======
-    "mtime": 1796501132.819885,
-    "seen": 1796502569.26903,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.2449296,
     "ast_hash": "b5ea17ac40b7af7524d61308e9f7adf8",
     "semantic_hash": ""
   },
   "web/static/tree/treedata.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1799376,
-    "seen": 1796502618.1120005,
-=======
-    "mtime": 1796501132.819885,
-    "seen": 1796502569.2690308,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.2449305,
     "ast_hash": "d37eba1646bd63e05740e66255e15780",
     "semantic_hash": ""
   },
   "web/static/treeview.js": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1799376,
-    "seen": 1796502618.1120014,
-=======
-    "mtime": 1796501132.819885,
-    "seen": 1796502569.2690318,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.2449312,
     "ast_hash": "f38fee7f3dfd455ee336f62280b11c5e",
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.059644,
-    "seen": 1796502618.1120028,
-=======
-    "mtime": 1796502627.2919385,
-    "seen": 1796502636.3937678,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "43281bb9356ffdce4caac3b4965754a5",
+    "mtime": 1796503078.3229506,
+    "seen": 1796503606.2449322,
+    "ast_hash": "64aaf042860e6bea000a2135b3917e06",
     "semantic_hash": ""
   },
   "PRIVACY.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.059644,
-    "seen": 1796502618.1120067,
-    "ast_hash": "872340baa8ffa4144d62254d5ad1b60d",
+    "mtime": 1796503586.135973,
+    "seen": 1796503606.2449346,
+    "ast_hash": "ca38c5bd3b291c60edc7c0639806da8f",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796502599.0599375,
-    "seen": 1796502618.1120076,
-=======
-    "mtime": 1796502627.3279386,
-    "seen": 1796502636.3937707,
-    "ast_hash": "f21bc8375fb311df7cf4982a7a8ead54",
-    "semantic_hash": ""
-  },
-  "README.md": {
-    "mtime": 1796502627.2919385,
-    "seen": 1796502636.393772,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.2449355,
     "ast_hash": "847d185a11828cf3ccc85450c91abe2d",
     "semantic_hash": ""
   },
   "docs/DESIGN.md": {
-<<<<<<< HEAD
-    "mtime": 1796502613.7318335,
-    "seen": 1796502618.1120114,
-    "ast_hash": "35a90d0bc8a653d3ea69c9d51f657f77",
+    "mtime": 1796503586.135973,
+    "seen": 1796503606.2449381,
+    "ast_hash": "4bb69096065dbb91edb48d72acf26e84",
     "semantic_hash": ""
   },
   "docs/MCP.md": {
-    "mtime": 1796502599.0609946,
-    "seen": 1796502618.1120138,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2690384,
-    "ast_hash": "44d9e7aa6f0df5a2353812f24c560b8c",
-    "semantic_hash": ""
-  },
-  "docs/MCP.md": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2690399,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3899355,
+    "seen": 1796503606.2449398,
     "ast_hash": "62069d9011ad8bcbfda3b26813ac6919",
     "semantic_hash": ""
   },
   "docs/PLAN.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0609946,
-    "seen": 1796502618.1120152,
-=======
-    "mtime": 1796502627.2919385,
-    "seen": 1796502636.393777,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "3b28ce126a0ffd891fe3843c253b06fe",
+    "mtime": 1796503108.6245427,
+    "seen": 1796503606.2449408,
+    "ast_hash": "34a6ddade3c367acc01acbb1fc5bf60a",
     "semantic_hash": ""
   },
   "internal/fsapi/legal/go-LICENSE.txt": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1239376,
-    "seen": 1796502618.1120179,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2690425,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2449424,
     "ast_hash": "7998cb338f82d15c0eff93b7004d272a",
     "semantic_hash": ""
   },
   "web/static/index.html": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.1120193,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690434,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "7ef8b7343af6bea925d6e18154ba5888",
+    "mtime": 1796503586.191973,
+    "seen": 1796503606.2449436,
+    "ast_hash": "67d87300cd65f7d82a29e45657744467",
     "semantic_hash": ""
   },
   "web/static/tree/index.html": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1759377,
-    "seen": 1796502618.1120205,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690442,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4479434,
+    "seen": 1796503606.2449443,
     "ast_hash": "c90b001466312144069772c313ecf6e1",
     "semantic_hash": ""
   },
   ".claude/settings.json": {
-<<<<<<< HEAD
-    "mtime": 1796502599.059644,
-    "seen": 1796502618.111544,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2687163,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.2445755,
     "ast_hash": "a440882d3105da08f78f3368d5ac5555",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_editpoll_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117945,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688851,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447875,
     "ast_hash": "30982b36b8bb277c9a4b76325d84ffb3",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_fsevents_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117957,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688866,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447882,
     "ast_hash": "e5ae46268744b30714b597ae1bd154d0",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_fsevents_darwin_test.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117973,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688873,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447894,
     "ast_hash": "3b1ec65b3868485ce5ac96bf6d80fcf3",
     "semantic_hash": ""
   },
   "internal/fsapi/watch_fsevents_export_darwin.go": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1319375,
-    "seen": 1796502618.1117988,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2688882,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447903,
     "ast_hash": "5b4b2abe089d0d22311f97ee3e8debd4",
     "semantic_hash": ""
   },
   "CLAUDE.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.059644,
-    "seen": 1796502618.112004,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2690334,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.244933,
     "ast_hash": "67d88e9d0760c3ba54c75dfd9551c1c5",
     "semantic_hash": ""
   },
   "scripts/docs_screenshots.py": {
-<<<<<<< HEAD
-    "mtime": 1796502599.159332,
-    "seen": 1796502618.1119351,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2689881,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.442561,
+    "seen": 1796503606.244885,
     "ast_hash": "104075892402b7bc754e080c6d19809a",
     "semantic_hash": ""
   },
   "web/static/app.css": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1659243,
-    "seen": 1796502618.1119683,
-=======
-    "mtime": 1796501132.687885,
-    "seen": 1796502569.2690089,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "4354ea223c013f19850f0380108b1ad1",
+    "mtime": 1796503586.1879728,
+    "seen": 1796503606.2449088,
+    "ast_hash": "6797916f7a7d3fe45ecb10ba53dc50c7",
     "semantic_hash": ""
   },
   "web/static/chat.css": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.111971,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690108,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449114,
     "ast_hash": "3950f3baffee353ec3c6bc153878fe22",
     "semantic_hash": ""
   },
   "web/static/glass.css": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.1119747,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690132,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449138,
     "ast_hash": "e8363f3c3e5cec5e3ccbf4050a40f169",
     "semantic_hash": ""
   },
   "web/static/mind.css": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1679375,
-    "seen": 1796502618.1119797,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690165,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.244917,
     "ast_hash": "e352dfbcadac27c5308a8391f75390c6",
     "semantic_hash": ""
   },
   "web/static/tools.css": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1719375,
-    "seen": 1796502618.1119883,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690225,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4449198,
+    "seen": 1796503606.2449226,
     "ast_hash": "693a378c6b1139dcb1e11fd2a256e009",
     "semantic_hash": ""
   },
   "web/static/tree/live.css": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.1119907,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.269024,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.244924,
     "ast_hash": "ddeb06dff559ce7e951af8dfe0ec67fb",
     "semantic_hash": ""
   },
   "web/static/tree/mac.css": {
-<<<<<<< HEAD
-    "mtime": 1796502599.1776283,
-    "seen": 1796502618.1119933,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.2690258,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4491622,
+    "seen": 1796503606.2449257,
     "ast_hash": "76e9d06709f468c43e9d2f27236ff674",
     "semantic_hash": ""
   },
   "CONTRIBUTING.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.059644,
-    "seen": 1796502618.1120055,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2690341,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.2449336,
     "ast_hash": "3c9fdb8fcfe62016d535cd266519db68",
     "semantic_hash": ""
   },
   "SECURITY.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0599375,
-    "seen": 1796502618.112009,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2690368,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
-    "ast_hash": "f6d7fe60ccf370b8189c4a3add269659",
+    "mtime": 1796503586.135973,
+    "seen": 1796503606.2449362,
+    "ast_hash": "76c1a5196f2c10a0e88cfeebd836fe88",
     "semantic_hash": ""
   },
   "docs/BUILDING.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0599375,
-    "seen": 1796502618.1120102,
-=======
-    "mtime": 1796501132.683885,
-    "seen": 1796502569.2690375,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3886256,
+    "seen": 1796503606.2449372,
     "ast_hash": "62ac1d7487d36ec3cf4f27c57faec688",
     "semantic_hash": ""
   },
   "docs/EXPERIMENTAL.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0609946,
-    "seen": 1796502618.1120129,
-=======
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2690392,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3899355,
+    "seen": 1796503606.244939,
     "ast_hash": "1cbe6f136776d5c49b5bd9a6ee33fd16",
     "semantic_hash": ""
   },
   "docs/USER_GUIDE.md": {
-<<<<<<< HEAD
-    "mtime": 1796502599.2399375,
-    "seen": 1796502618.1120167,
-    "ast_hash": "3cc72b5f2589f5e8c17a1e4731496486",
+    "mtime": 1796503586.135973,
+    "seen": 1796503606.2449415,
+    "ast_hash": "91dca58dae971f04462d92543e2c496a",
     "semantic_hash": ""
   },
   "docs/images/archive.png": {
-    "mtime": 1796502599.0609946,
-    "seen": 1796502618.1120217,
-=======
-    "mtime": 1796502627.3279386,
-    "seen": 1796502636.3937776,
-    "ast_hash": "6a93c03060747810ea63d231713a0756",
-    "semantic_hash": ""
-  },
-  "docs/images/archive.png": {
-    "mtime": 1796501132.6918852,
-    "seen": 1796502569.2690454,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3919435,
+    "seen": 1796503606.244945,
     "ast_hash": "35958439bce74b6d7926e2fe6d9b1569",
     "semantic_hash": ""
   },
   "docs/images/clusters.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0639377,
-    "seen": 1796502618.112023,
-=======
-    "mtime": 1796501132.6958852,
-    "seen": 1796502569.269046,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3919435,
+    "seen": 1796503606.244946,
     "ast_hash": "95d19d17d92ee60844d0060abec80c16",
     "semantic_hash": ""
   },
   "docs/images/command-palette.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0639377,
-    "seen": 1796502618.1120243,
-=======
-    "mtime": 1796501132.819885,
-    "seen": 1796502569.269047,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3919435,
+    "seen": 1796503606.2449467,
     "ast_hash": "c3d4b2049d432adb920c0b75d6007a35",
     "semantic_hash": ""
   },
   "docs/images/compare.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0639377,
-    "seen": 1796502618.1120255,
-=======
-    "mtime": 1796501132.8238852,
-    "seen": 1796502569.2690477,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3959434,
+    "seen": 1796503606.2449474,
     "ast_hash": "605343e257b0f622d053ac3edafb3b4d",
     "semantic_hash": ""
   },
   "docs/images/context-menu.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0679376,
-    "seen": 1796502618.112027,
-=======
-    "mtime": 1796501132.8238852,
-    "seen": 1796502569.2690487,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3959434,
+    "seen": 1796503606.2449481,
     "ast_hash": "5b8b60342f2a38725dcc32f9e005851c",
     "semantic_hash": ""
   },
   "docs/images/disk-usage.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0679376,
-    "seen": 1796502618.1120281,
-=======
-    "mtime": 1796501132.907885,
-    "seen": 1796502569.2690496,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3959434,
+    "seen": 1796503606.2449493,
     "ast_hash": "4098ff4f88a1e68fd728a820169204ea",
     "semantic_hash": ""
   },
   "docs/images/dual-pane-dark.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0679376,
-    "seen": 1796502618.1120296,
-=======
-    "mtime": 1796501132.911885,
-    "seen": 1796502569.2690506,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3999436,
+    "seen": 1796503606.24495,
     "ast_hash": "863c961b37313cb37d4eca4a8637c9ff",
     "semantic_hash": ""
   },
   "docs/images/dual-pane.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0719376,
-    "seen": 1796502618.1120305,
-=======
-    "mtime": 1796501132.911885,
-    "seen": 1796502569.2690513,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3999436,
+    "seen": 1796503606.2449508,
     "ast_hash": "49b979cf636ad0b45e11be535584de7a",
     "semantic_hash": ""
   },
   "docs/images/icons-view.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0759375,
-    "seen": 1796502618.1120317,
-=======
-    "mtime": 1796501132.9158852,
-    "seen": 1796502569.2690523,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.3999436,
+    "seen": 1796503606.2449515,
     "ast_hash": "c0cb1067e807d8d7a808f1b7b76cc4a2",
     "semantic_hash": ""
   },
   "docs/images/main-window-dark.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0759375,
-    "seen": 1796502618.1120334,
-=======
-    "mtime": 1796501132.9198852,
-    "seen": 1796502569.269053,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4039435,
+    "seen": 1796503606.2449522,
     "ast_hash": "57e42e9298f1fbeaf69599c01920d0e1",
     "semantic_hash": ""
   },
   "docs/images/main-window.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0759375,
-    "seen": 1796502618.1120346,
-=======
-    "mtime": 1796501132.9198852,
-    "seen": 1796502569.2690537,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4039435,
+    "seen": 1796503606.2449532,
     "ast_hash": "0bf070918e2697b232e130e65e95ee65",
     "semantic_hash": ""
   },
   "docs/images/multi-rename.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0799375,
-    "seen": 1796502618.1120358,
-=======
-    "mtime": 1796501132.923885,
-    "seen": 1796502569.2690544,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4079435,
+    "seen": 1796503606.244954,
     "ast_hash": "85d6575dc259633b0bd117c998c0bcca",
     "semantic_hash": ""
   },
   "docs/images/net.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0799375,
-    "seen": 1796502618.112037,
-=======
-    "mtime": 1796501132.927885,
-    "seen": 1796502569.2690556,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4079435,
+    "seen": 1796503606.2449548,
     "ast_hash": "3c432a8e9fca8d97abf60d66b44ffe39",
     "semantic_hash": ""
   },
   "docs/images/search.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0799375,
-    "seen": 1796502618.1120381,
-=======
-    "mtime": 1796501132.927885,
-    "seen": 1796502569.2690563,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4079435,
+    "seen": 1796503606.2449555,
     "ast_hash": "69595785c06d2cb2d472e05228f1c9bc",
     "semantic_hash": ""
   },
   "docs/images/settings.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0839376,
-    "seen": 1796502618.1120393,
-=======
-    "mtime": 1796501132.927885,
-    "seen": 1796502569.269057,
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "mtime": 1796502765.4119434,
+    "seen": 1796503606.2449563,
     "ast_hash": "7eac7db02902214f175124f5a9abf75f",
     "semantic_hash": ""
   },
   "docs/images/tree.png": {
-<<<<<<< HEAD
-    "mtime": 1796502599.0839376,
-    "seen": 1796502618.1120405,
+    "mtime": 1796502765.4119434,
+    "seen": 1796503606.244957,
     "ast_hash": "407c79def889dc1c7979d6b7e90a35c8",
     "semantic_hash": ""
   },
-  "internal/fsapi/contracts_test.go": {
-    "mtime": 1796502599.7519376,
-    "seen": 1796502618.1116805,
-    "ast_hash": "f14ac2b7af12f11beab503d030fdd2ba",
+  "internal/fsapi/auth.go": {
+    "mtime": 1796503599.2045417,
+    "seen": 1796503606.244704,
+    "ast_hash": "54a36a17e0d0102a2f980acd91229db5",
     "semantic_hash": ""
   },
-  "internal/fsapi/rename_mask_vectors_test.go": {
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1117406,
-    "ast_hash": "e63bdf5a2779afd427cbcecbaeb0f0ef",
+  "internal/fsapi/auth_test.go": {
+    "mtime": 1796503586.1839728,
+    "seen": 1796503606.2447047,
+    "ast_hash": "f1350a66af914cab3952b227a5f848f6",
     "semantic_hash": ""
   },
-  "web/jstest/mask-vectors.json": {
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1119614,
-    "ast_hash": "cd8ade33a7818ab5a54e2e107fc35449",
+  "main_auth_test.go": {
+    "mtime": 1796503586.1879728,
+    "seen": 1796503606.2448823,
+    "ast_hash": "c1d471080b62d3fe0d8fa46e90fb48b6",
     "semantic_hash": ""
   },
-  "web/jstest/mask.test.js": {
-    "mtime": 1796502599.7559376,
-    "seen": 1796502618.1119626,
-    "ast_hash": "fa33d68e1c59c81784032d726bcff533",
+  "web/jstest/auth.test.js": {
+    "mtime": 1796503586.1879728,
+    "seen": 1796503606.244901,
+    "ast_hash": "2569c88ecc05ad1c30044270a408ec96",
     "semantic_hash": ""
   },
-  "internal/mind/m_undo.go": {
-    "mtime": 1796502599.2559376,
-    "seen": 1796502618.1118562,
-    "ast_hash": "c5de2248a9c03544d950ede8b9d55317",
-    "semantic_hash": ""
-  },
-  "internal/mind/m_undo_test.go": {
-    "mtime": 1796502599.2559376,
-    "seen": 1796502618.1118577,
-    "ast_hash": "cfebe04493ee6aa7a2085cf911931496",
-=======
-    "mtime": 1796501132.9318852,
-    "seen": 1796502569.2690578,
-    "ast_hash": "407c79def889dc1c7979d6b7e90a35c8",
+  "web/static/auth.js": {
+    "mtime": 1796503586.191973,
+    "seen": 1796503606.2449105,
+    "ast_hash": "e8ff9d551e37a9c38a405f692dc3547b",
     "semantic_hash": ""
   },
   "internal/ai/translog_forget_test.go": {
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3934867,
+    "mtime": 1796502765.7759435,
+    "seen": 1796503606.2446237,
     "ast_hash": "317b237381b64e108126579ab86a76a8",
     "semantic_hash": ""
   },
+  "internal/fsapi/contracts_test.go": {
+    "mtime": 1796502765.4298549,
+    "seen": 1796503606.2447133,
+    "ast_hash": "f14ac2b7af12f11beab503d030fdd2ba",
+    "semantic_hash": ""
+  },
   "internal/fsapi/mind_data.go": {
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3935695,
+    "mtime": 1796502765.7759435,
+    "seen": 1796503606.2447412,
     "ast_hash": "10aa81b513bc8aa8f3e70f26757b1b0b",
     "semantic_hash": ""
   },
   "internal/fsapi/mind_data_test.go": {
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3935704,
+    "mtime": 1796502765.7759435,
+    "seen": 1796503606.2447422,
     "ast_hash": "30ca74d8bbffe51dbc3c9a38a2bf0d61",
     "semantic_hash": ""
   },
+  "internal/fsapi/rename_mask_vectors_test.go": {
+    "mtime": 1796502765.4319434,
+    "seen": 1796503606.2447517,
+    "ast_hash": "e63bdf5a2779afd427cbcecbaeb0f0ef",
+    "semantic_hash": ""
+  },
+  "internal/mind/m_undo.go": {
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.2448263,
+    "ast_hash": "c5de2248a9c03544d950ede8b9d55317",
+    "semantic_hash": ""
+  },
+  "internal/mind/m_undo_test.go": {
+    "mtime": 1796502765.436936,
+    "seen": 1796503606.244827,
+    "ast_hash": "cfebe04493ee6aa7a2085cf911931496",
+    "semantic_hash": ""
+  },
   "internal/mind/o_backup.go": {
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3936698,
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.244835,
     "ast_hash": "d840797066d39a1d05fdf8065dd95fc8",
     "semantic_hash": ""
   },
   "internal/mind/o_datacontrols.go": {
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3936708,
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2448356,
     "ast_hash": "fe94c80cf2d2565825e9eb803661e5b3",
     "semantic_hash": ""
   },
   "internal/mind/o_datacontrols_test.go": {
-    "mtime": 1796502627.3399386,
-    "seen": 1796502636.3936718,
+    "mtime": 1796502765.7799435,
+    "seen": 1796503606.2448363,
     "ast_hash": "39fd14b9a5c91f49edbd948f0987b641",
->>>>>>> b8fce98 (Strom Mind data controls: Forget this folder, Delete Strom Mind data, no Time Machine copy)
+    "semantic_hash": ""
+  },
+  "web/jstest/mask-vectors.json": {
+    "mtime": 1796502765.4444284,
+    "seen": 1796503606.2449033,
+    "ast_hash": "cd8ade33a7818ab5a54e2e107fc35449",
+    "semantic_hash": ""
+  },
+  "web/jstest/mask.test.js": {
+    "mtime": 1796502765.4444284,
+    "seen": 1796503606.2449043,
+    "ast_hash": "fa33d68e1c59c81784032d726bcff533",
     "semantic_hash": ""
   }
 }

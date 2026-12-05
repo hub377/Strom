@@ -2,7 +2,6 @@
 package fsapi
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,7 +50,7 @@ type API struct {
 	closing atomic.Bool
 
 	opts   Options
-	mux    *http.ServeMux
+	mux    *routeMux
 	pinsMu sync.Mutex
 
 	stateMu sync.Mutex
@@ -100,6 +99,26 @@ var closeHooks []CloseHook
 // RegisterCloseHook subscribes to API.Close (call from init()).
 func RegisterCloseHook(h CloseHook) { closeHooks = append(closeHooks, h) }
 
+// routeMux is a ServeMux that remembers its patterns, so the route ×
+// credential table test can see every registered route.
+type routeMux struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (m *routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.HandleFunc(pattern, h)
+}
+
+func (m *routeMux) Handle(pattern string, h http.Handler) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.Handle(pattern, h)
+}
+
+// Routes returns the registered route patterns.
+func (a *API) Routes() []string { return append([]string(nil), a.mux.patterns...) }
+
 // Opts exposes the configuration to feature modules.
 func (a *API) Opts() Options { return a.opts }
 
@@ -120,7 +139,7 @@ func New(opts Options) *API {
 	if opts.ConfigDir == "" {
 		opts.ConfigDir = DefaultConfigDir()
 	}
-	a := &API{opts: opts, mux: http.NewServeMux()}
+	a := &API{opts: opts, mux: &routeMux{ServeMux: http.NewServeMux()}}
 	go SweepOpenTemps("", openTempMaxAge) // leftovers of earlier runs (QA2-19)
 	get := func(p string, h http.HandlerFunc) { a.mux.HandleFunc(p, method(http.MethodGet, h)) }
 	post := func(p string, h http.HandlerFunc) { a.mux.HandleFunc(p, method(http.MethodPost, h)) }
@@ -153,6 +172,7 @@ func New(opts Options) *API {
 
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	forceAgent(r) // the clientToken reaches agent routes only through the agent filter (AD-1)
 	if !ai.ModelsAllowed() {
 		if IsMCPRequest(r) {
 			writeErrCode(w, http.StatusForbidden, CodeNotInBuild, "Agents (MCP) are not part of this build of Strom.")
@@ -162,6 +182,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeErrCode(w, http.StatusNotFound, CodeNotInBuild, "Language models are not part of this build of Strom.")
 			return
 		}
+	}
+	if !authorize(w, r) { // route × credential table (auth.go)
+		return
 	}
 	if IsMCPRequest(r) { // agents: allowlist + privacy scope (mcp_filter.go)
 		a.serveMCP(w, r)
@@ -183,13 +206,21 @@ const RawPath = "/api/raw"
 // because EventSource cannot set request headers.
 const EventsPath = "/api/events"
 
-// Guard rejects requests whose Host header is not 127.0.0.1:port or
-// localhost:port, and /api/* requests without the correct X-Strom-Token
-// header (or, for /api/raw, /api/thumb and /api/events only, the "t" query parameter). Both failures
+// Guard is GuardWith for a single page token (no clientToken, no shell).
+func Guard(token string, port int, next http.Handler) http.Handler {
+	return GuardWith(&Credentials{UI: token}, port, next)
+}
+
+// GuardWith rejects requests whose Host header is not 127.0.0.1:port or
+// localhost:port, and /api/* requests without a valid credential in the
+// X-Strom-Token header (or, for /api/raw, /api/thumb and /api/events only,
+// the uiToken or shellToken as the "t" query parameter). Both failures
 // yield 403. A request other than GET or HEAD that carries an Origin header
 // must name Strom's own page as its origin (403 otherwise). It also sets
-// security headers common to all responses.
-func Guard(token string, port int, next http.Handler) http.Handler {
+// security headers common to all responses. The credential found is passed
+// on in the request context; the API applies the route × credential table
+// (auth.go).
+func GuardWith(creds *Credentials, port int, next http.Handler) http.Handler {
 	allowed := map[string]bool{
 		"127.0.0.1:" + strconv.Itoa(port): true,
 		"localhost:" + strconv.Itoa(port): true,
@@ -198,7 +229,6 @@ func Guard(token string, port int, next http.Handler) http.Handler {
 		"http://127.0.0.1:" + strconv.Itoa(port): true,
 		"http://localhost:" + strconv.Itoa(port): true,
 	}
-	tok := []byte(token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -228,14 +258,15 @@ func Guard(token string, port int, next http.Handler) http.Handler {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
-			ok := len(tok) > 0 && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Strom-Token")), tok) == 1
-			if !ok && len(tok) > 0 && (r.URL.Path == RawPath || r.URL.Path == ThumbPath || r.URL.Path == EventsPath) {
-				ok = subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("t")), tok) == 1
+			cred := creds.identify(r.Header.Get("X-Strom-Token"), true, true, true)
+			if cred == CredNone && (r.URL.Path == RawPath || r.URL.Path == ThumbPath || r.URL.Path == EventsPath) {
+				cred = creds.identify(r.URL.Query().Get("t"), true, false, true)
 			}
-			if !ok {
+			if cred == CredNone {
 				writeErrCode(w, http.StatusForbidden, CodeAuth, "invalid token")
 				return
 			}
+			r = withCredential(r, creds, cred)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -286,7 +317,7 @@ const (
 	CodeForbidden    = "forbidden"          // 403: refused for another reason (e.g. a blocked action)
 	CodePermission   = "permission"         // 403: macOS refused the access (permissions, Full Disk Access)
 	CodeReadOnly     = "read_only"          // read-only volume (403) or inside an archive (400)
-	CodeScope        = "scope"              // 403: the route is not open to this client (agents)
+	CodeScope        = "scope"              // 403: the route is not open to this client (agents, the CLI/MCP token, the shell-only bridge)
 	CodeOutsideScope = "outside_scope"      // 403: the path is outside what this client may see (privacy)
 	CodeNotFound     = "not_found"          // 404: the item, endpoint or record does not exist
 	CodeNotInBuild   = "not_in_build"       // 404 (403 for agents): the feature is not part of this build

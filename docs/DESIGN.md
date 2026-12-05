@@ -55,9 +55,36 @@ strom/
 ## 3. Security
 
 * Listen on `127.0.0.1` only.
-* A random 32-byte hex **token** is generated at start. `index.html` is served
-  with the token injected as `<meta name="strom-token" content="...">`.
-  Every `/api/*` request must send header `X-Strom-Token`; otherwise 403.
+* **Three credentials, chosen by job** (PLAN AD-1; `internal/fsapi/auth.go`). All are random 32-byte hex secrets
+  of one engine run, kept in memory. Every `/api/*` request sends one of them as `X-Strom-Token`; none → 403
+  `invalid token`. `Guard` identifies the credential, `API.ServeHTTP` applies the route × credential table
+  (`RouteClass`): a credential that may not call a route → 403 `{"error", "code":"scope"}`.
+  * **uiToken** (the page). `index.html` is served with `<meta name="strom-token" content="…">` filled **only**
+    when the request carries a valid launch key, `GET /?k=<launchKey>`; otherwise the meta is empty and the page
+    (`web/static/auth.js` + `#no-access` in index.html) says "Open Strom from the Strom app, or open the link
+    printed in the terminal". `auth.js` runs first in `<head>`: it keeps the token in `sessionStorage`
+    (`strom.uiToken`, per window and origin, survives a reload), removes `k` with `history.replaceState` and
+    writes the token back into the meta for app.js/tools.js. The engine prints `STROM_URL=http://127.0.0.1:<port>/?k=<key>`
+    on stdout; that key is reusable for the run (stdout reaches only whoever started the engine: the shell's pipe,
+    the MCP server, a test, the terminal). A browser window the engine opens itself gets its own **single-use**
+    key (its command line is visible in the process list): spent by the first `GET`, dead after 2 min.
+    A window whose token stops working (engine restarted) forgets it and says to open Strom again.
+  * **clientToken** (CLI, MCP). The only secret in `instance.json` (0600). Reaches `/api/ping`, `/api/remote`,
+    `/api/handover` (CLI, served plain) and the agent routes (`mcpRoutes`, §19.15); on an agent route the agent
+    filter is forced by the credential (`forceAgent`), so `X-Strom-Client` is a label, not the boundary.
+    Everything else: 403 `scope`. Not accepted as `t=`.
+  * **shellToken** (Swift shell). Sent by the shell as the first stdin line of `strom-server --shell`:
+    `{"v":1,"shellToken":"…","launchKey":"…"}` (32–256 chars of `[A-Za-z0-9_-]`, once; not in argv, env or on disk).
+    The engine answers `STROM_HANDSHAKE=ok` on stdout; the shell's launch key then opens the page too. Reaches
+    everything, and alone the native bridge (`/api/mind/apple*`, `/api/mind/native*`, `/api/native/*`).
+    *Compatibility:* a shell that sends no handshake (the Swift shell up to 1.2.0) loads the printed launch URL,
+    reads the page's uiToken like the page does, and with `--shell` and no handshake the uiToken still reaches
+    the native bridge; the first valid handshake closes that path. A browser-mode engine never serves the native
+    bridge to the uiToken.
+  * The `t` query parameter (uiToken or shellToken) is accepted only for `/api/raw`, `/api/thumb`, `/api/events`.
+  * `TestRouteCredentialTableComplete` (auth_test.go) fails for a registered route that is not in its table;
+    `RouteClass` defaults to "ui" (closed to the clientToken). Model and agent routes of a normal build still
+    answer 404 / 403 before the table is applied.
 * Reject requests whose `Host` header is not `127.0.0.1:<port>` or
   `localhost:<port>` (DNS-rebinding protection).
 * All paths are absolute and cleaned (`filepath.Clean`); `~` expanded server-side.
@@ -415,7 +442,7 @@ Backend notes (v0.2 implementation):
 * `--test` mode: actions dir = `$STROM_CONFIG/actions`; scripts really run (tests use harmless scripts); shortcuts disabled.
 
 ### 9.5 CLI / remote control
-* On start the server writes `<config>/instance.json` (`{"port","token","pid"}`, mode 0600) and removes it on exit.
+* On start the server writes `<config>/instance.json` (`{"port","token","pid"}`, mode 0600) and removes it on exit. `token` is the clientToken (§3): it reaches `/api/ping`, `/api/remote`, `/api/handover` and the agent routes only.
 * `strom [--reveal] [path]` (same binary, also `Contents/MacOS/strom-cli` symlink-able to `/usr/local/bin/strom`): if instance.json exists and `/api/ping` answers → POST `/api/remote` and exit 0; else start normally with `--start path`.
 * Use from Shortcuts: *Run Shell Script* → `/Applications/Strom.app/Contents/MacOS/strom "$1"` with input as arguments; README documents a "Open in Strom" Quick Action recipe.
 * `build-mac.sh` adds `Contents/MacOS/strom-cli` wrapper and `scripts/install-cli.sh` (symlink to `/usr/local/bin/strom`, asks for sudo only if needed).
@@ -779,7 +806,7 @@ smoke.py: history panel undo-to-N, workspaces save/open, smart folder create/run
 ### 17.13 Native as built (v0.8, Swift shell)
 * **Build paths** (`scripts/build-mac.sh`, one `native shell: …` line says which one ran): full Xcode (`xcodebuild -version` works, `STROM_XCODEBUILD` ≠ 0) → `xcodebuild -project macos/Strom.xcodeproj -scheme Strom -configuration Release -derivedDataPath dist/.thin/xcode-dd ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO MACOSX_DEPLOYMENT_TARGET=13.0 build` (log `dist/xcodebuild.log`); `Contents/MacOS/Strom` and the whole built `Contents/Resources` (→ `Metadata.appintents`) are copied into the assembled bundle; `LSMinimumSystemVersion` 13.0. Otherwise (Command Line Tools only, xcodebuild failure, `STROM_XCODEBUILD=0`) → swiftc as before, target 12.0, `-D STROM_NO_INTENTS -framework Quartz`; the intents are compiled out (`#if canImport(AppIntents) && !STROM_NO_INTENTS`), `LSMinimumSystemVersion` 12.0. build-mac.sh still writes its own Info.plist and signs the bundle afterwards.
 * **Xcode project** `macos/Strom.xcodeproj` (hand-written, objectVersion 56): one app target "Strom" (group `Sources` → `macos/Sources/*.swift`), frameworks AppIntents, Cocoa, Quartz, UniformTypeIdentifiers, WebKit; `GENERATE_INFOPLIST_FILE`, bundle id `cz.strom.app`, deployment 13.0, Swift 5 mode, no signing / hardened runtime (build-mac.sh signs); shared scheme `Strom`. New Swift files must be added to the project (sources list) as well.
-* **Server access for intents**: `StromServerInfo.shared` (lock-protected base URL + token; AppDelegate.swift). The token is read from the `strom-token` meta tag of the server's index page right after `STROM_URL=` (5 tries); intents wait up to 10 s for it (`wait(timeout:)`). Calls send `X-Strom-Token`; query strings encode `+`.
+* **Server access for intents**: `StromServerInfo.shared` (lock-protected base URL + token; AppDelegate.swift). The token is read from the `strom-token` meta tag of the page at the printed launch URL `STROM_URL=…/?k=…` (§3; the engine fills it only for that key) right after `STROM_URL=` (5 tries); intents wait up to 10 s for it (`wait(timeout:)`). Calls send `X-Strom-Token`; query strings encode `+`.
 * **Intents** (`Intents.swift`, all `@available(macOS 13, *)`): Open Folder in Strom (`openAppWhenRun`, page command `open-path`), Get Selected Files / Get Current Folder (page query, below; archive members and missing paths dropped), Move Files / Copy Files (`POST /api/jobs` kind move/copy with `conflict` keepboth/replace/skip, polled every 200 ms via `GET /api/jobs/{id}`; result = `results[].target`), Rename Files with Mask (`POST /api/rename/mask` … `apply:true`; result = `paths`; parameters mask/ext mask/find/replace/regex/start/step/digits), Compress Files (job compress next to the first file; result = `job.path`), Extract Archive (job extract mode folder; default destination = next to the archive), Add Tags / Remove Tags (`POST /api/tags/set`; Finder colour names get their colour), Find Files (`GET /api/search` path/q/content=1/limit=1000), Move Files to Trash (`POST /api/trash`, returns the count), Run Strom Action (`DynamicOptionsProvider` = names of usable actions from `GET /api/actions`; run by name via `POST /api/actions/run`, never `confirmed`; non-zero exit → error with stderr). Errors are `LocalizedError`s with the server's message. A job that stops on a conflict (`waiting`) is reported as an error (intents never use `ask`).
 * **Page query bridge**: Swift `AppDelegate.queryPage(kind)` → `evaluateJavaScript("stromNative.query(kind)")`; `kind` ∈ `selection` → `{"paths":[…]}`, `current` → `{"path": p|null}`; answers are JSON strings (evaluateJavaScript doesn't await promises). Intents wait up to 10 s for the page's `ready`.
 * **Quick Look** (`QuickLook.swift`): `QuickLookController` is the panel's data source and delegate. app.js `quickLook()` calls `stromNative.quicklook(paths, index)` when the bridge exists (index = focused item) → `{cmd:'quicklook', paths, index}` toggles the panel; `{…, refresh:true}` (from `qlMove`) only updates an open panel. Panel control: `StromWebView` (first responder) and `AppDelegate` override `acceptsPreviewPanelControl/begin…/end…` and forward to the controller (StromWebView passes to WebKit's own implementation when Strom doesn't want the panel and WKWebView implements it). Keys in the panel: one item → ←/↑ and →/↓ call `stromNative.qlMove(∓1/±1)` (selects the neighbouring row of the current listing, re-posts with `refresh`); several items → the panel pages itself; Space/Esc close; a page reload closes the panel; closing returns focus to the main window. Archive members fall back to `/api/quicklook`.
@@ -1120,7 +1147,7 @@ When a `/api/mind/*` route answers 404 `"Unknown endpoint"` (or 405) the tool sa
 
 **Resources.** `resources/templates/list`: `strom://entity/{name}` (JSON of `GET /api/mind/entity?name=`), `strom://cluster/{id}` (JSON of `GET /api/mind/node?id=`), `strom://pack/{name}` (text/markdown, the pack's CONTEXT.md read through `/api/text`). Names are percent-encoded (`strom://pack/Examplecorp%202026-11-24`). `resources/list`: the packs visible to agents (folder names in the packs dir) + up to 200 entities from `/api/mind/entities` when the mind is there. `resources/read` errors: unknown scheme/kind, empty name, a pack name with `/` or a leading dot → -32602; unknown pack / mind 404 / 403 → -32002 "Resource not found"; mind missing → -32603 with the message above.
 
-**Connection & auth.** No new mechanism was needed: `instance.json` (config dir, written 0600 inside the 0700 app-data folder by `cli.WriteIfFree`) already holds `{port, token, pid}`. The MCP process reads it from `$STROM_CONFIG` or the user config dir (same lookup as the CLI), pings, and sends every request to `http://127.0.0.1:<port>` with `X-Strom-Token: <token>` and **`X-Strom-Client: mcp`**. When Strom quits or restarts the next call re-reads instance.json. When no Strom answers it starts one: `<own executable> --no-browser --idle 60s [--test]` with stdout piped (waits for `STROM_URL=`, ≤ 20 s, then for instance.json), pings it every 15 s, and SIGTERMs it on exit (kill after 3 s); if the MCP process dies, the headless server exits by itself 60 s after the last ping. In `--test` mode the child gets `--test` and `$STROM_CONFIG` (a private temp dir when unset). With `$STROM_CONFIG` set but no `--test`, a server started by MCP would ignore that directory, so MCP only connects then. Known limit: if the user opens Strom.app while an MCP-started headless server runs, the app's own server does not take over instance.json until the headless one exits (≤ 60 s after the MCP client closes).
+**Connection & auth.** No new mechanism was needed: `instance.json` (config dir, written 0600 inside the 0700 app-data folder by `cli.WriteIfFree`) already holds `{port, token, pid}` (`token` = the clientToken, §3: it reaches only the CLI and agent routes, and on agent routes the agent filter applies whatever header is sent). The MCP process reads it from `$STROM_CONFIG` or the user config dir (same lookup as the CLI), pings, and sends every request to `http://127.0.0.1:<port>` with `X-Strom-Token: <token>` and **`X-Strom-Client: mcp`**. When Strom quits or restarts the next call re-reads instance.json. When no Strom answers it starts one: `<own executable> --no-browser --idle 60s [--test]` with stdout piped (waits for `STROM_URL=`, ≤ 20 s, then for instance.json), pings it every 15 s, and SIGTERMs it on exit (kill after 3 s); if the MCP process dies, the headless server exits by itself 60 s after the last ping. In `--test` mode the child gets `--test` and `$STROM_CONFIG` (a private temp dir when unset). With `$STROM_CONFIG` set but no `--test`, a server started by MCP would ignore that directory, so MCP only connects then. Known limit: if the user opens Strom.app while an MCP-started headless server runs, the app's own server does not take over instance.json until the headless one exits (≤ 60 s after the MCP client closes).
 
 **Scope enforcement (server side, `X-Strom-Client: mcp`).** In `API.ServeHTTP`, requests with that header (case-insensitive value `mcp`) go through `serveMCP`:
 1. *Allowlist*: `/api/ping`, `/api/list`, `/api/search`, `/api/info`, `/api/text`, `/api/meta`, `/api/remote`, `/api/mcp/scope`, `/api/mcp/recent`, `/api/mind/*`; anything else → 403 "Not available to MCP clients: <path>" (so even a buggy MCP server cannot trash, move, rename, change settings, edit the Claude Desktop config or open SSE).

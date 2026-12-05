@@ -3,8 +3,11 @@ package fsapi
 // MCP scope enforcement (DESIGN §19.7, §19.15).
 //
 // `strom-server --mcp` talks to the running server like the CLI does
-// (instance.json: port + token) and marks every request with the header
-// X-Strom-Client: mcp. For such requests the API:
+// (instance.json: port + clientToken) and marks every request with the header
+// X-Strom-Client: mcp. The header is a label, not the boundary (AD-1): every
+// clientToken request on an agent route is treated as an agent request
+// whatever it says (forceAgent in auth.go), and the clientToken reaches no
+// other route but the CLI's. For agent requests the API:
 //
 //   - only serves an allowlist of read endpoints plus /api/remote (reveal),
 //     /api/mcp/scope, /api/mcp/recent and /api/mind/* (whose handlers must

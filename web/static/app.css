@@ -1008,6 +1008,17 @@ body.quit #app { visibility: hidden; }
   .tag-dot { forced-color-adjust: none; }
 }
 
+/* a page opened without the launch key (AD-1, auth.js): no window, just how to open Strom */
+#no-access { display: none; }
+html.no-access body > :not(#no-access) { display: none !important; }
+html.no-access #no-access {
+  display: block; max-width: 520px; margin: 18vh auto 0; padding: 24px 28px;
+  background: var(--menu-bg); color: var(--text); border: 1px solid var(--menu-border);
+  border-radius: 12px; box-shadow: var(--shadow-menu); font-size: 14px; line-height: 1.5;
+}
+html.no-access #no-access h1 { margin: 0 0 10px; font-size: 18px; font-weight: 600; }
+html.no-access #no-access p { margin: 8px 0 0; }
+
 /* server restarted (QA2-10) */
 #restart-banner {
   position: fixed; left: 50%; top: 12px; z-index: 4000; transform: translateX(-50%);

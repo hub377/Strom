@@ -5,10 +5,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -211,7 +210,8 @@ func main() {
 		}
 	}
 
-	token := newToken()
+	// AD-1: uiToken (page), clientToken (instance.json), shellToken (stdin handshake, --shell only).
+	creds := fsapi.NewCredentials(*shell)
 
 	ln, err := listen(stable, *port)
 	if err != nil {
@@ -246,10 +246,10 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api)
-	mux.Handle("/", staticHandler(static, token, startDir))
+	mux.Handle("/", staticHandler(static, creds, startDir))
 
 	srv := &http.Server{
-		Handler:           fsapi.Guard(token, actualPort, mux),
+		Handler:           fsapi.GuardWith(creds, actualPort, mux),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -257,9 +257,10 @@ func main() {
 		api.QueueEvent(startEvent)
 	}
 
-	// instance.json lets `strom <path>` talk to this server.
+	// instance.json lets `strom <path>` and `strom --mcp` talk to this server. It holds only the
+	// clientToken, which reaches the CLI and agent routes and nothing else (AD-1).
 	pid := os.Getpid()
-	if _, err := cli.WriteIfFree(configDir, cli.Instance{Port: actualPort, Token: token, PID: pid}, time.Second); err != nil {
+	if _, err := cli.WriteIfFree(configDir, cli.Instance{Port: actualPort, Token: creds.Client, PID: pid}, time.Second); err != nil {
 		logger.Printf("instance file: %v", err)
 	}
 	var cleanupOnce sync.Once
@@ -283,9 +284,15 @@ func main() {
 		os.Exit(0)
 	}()
 
+	// The launch URL carries the launch key (?k=): only a page loaded with it gets the uiToken.
+	// stdout reaches only whoever started us (the Swift shell's pipe, the MCP server, a test,
+	// or the terminal), so this key stays valid for the whole run.
 	url := fmt.Sprintf("http://127.0.0.1:%d/", actualPort)
-	fmt.Fprintf(os.Stdout, "STROM_URL=%s\n", url)
+	fmt.Fprintf(os.Stdout, "STROM_URL=%s?k=%s\n", url, creds.LaunchKey())
 	os.Stdout.Sync()
+	// A browser gets its URL on its command line, which other programs can read in the process
+	// list: each window the engine opens gets its own single-use key.
+	browserURL := func() string { return url + "?k=" + creds.MintLaunchKey() }
 
 	if *idle > 0 {
 		go watchIdle(*idle, &lastPing, &pinged, logger, func() bool { return api.EventClients() > 0 }, func() { cleanup(); os.Exit(0) })
@@ -300,7 +307,9 @@ func main() {
 			os.Stdout.Sync()
 		})
 		go func() {
-			_, _ = io.Copy(io.Discard, os.Stdin)
+			in := bufio.NewReaderSize(os.Stdin, 4096)
+			readShellHandshake(in, creds, logger)
+			_, _ = io.Copy(io.Discard, in)
 			logger.Printf("native app closed the pipe, exiting")
 			cleanup()
 			os.Exit(0)
@@ -310,13 +319,13 @@ func main() {
 	if !*noBrowser {
 		// A CLI request while no window is connected opens a new one (QA2-09).
 		api.SetWindowLauncher(func() {
-			if err := platform.LaunchBrowser(url, logger); err != nil {
+			if err := platform.LaunchBrowser(browserURL(), logger); err != nil {
 				logger.Printf("could not open browser: %v", err)
 			}
 		})
 		go func() {
-			if err := platform.LaunchBrowser(url, logger); err != nil {
-				logger.Printf("could not open browser: %v (open %s manually)", err, url)
+			if err := platform.LaunchBrowser(browserURL(), logger); err != nil {
+				logger.Printf("could not open browser: %v (open the STROM_URL printed on stdout manually)", err)
 			}
 		}()
 	}
@@ -443,12 +452,28 @@ func watchIdle(idle time.Duration, lastPing *atomic.Int64, pinged *atomic.Bool, 
 	}
 }
 
-func newToken() string {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		log.Fatalf("token: %v", err)
+// readShellHandshake reads the first line the Swift shell writes to our stdin:
+// {"v":1,"shellToken":"…","launchKey":"…"} (AD-1). A shell that sends nothing
+// (Strom 1.2.0 and older) leaves this blocked until it closes the pipe, and the
+// engine keeps the compatibility path for the native bridge (fsapi/auth.go).
+// After a valid handshake the engine prints STROM_HANDSHAKE=ok; from then on the
+// native bridge answers to the shellToken only.
+func readShellHandshake(in *bufio.Reader, creds *fsapi.Credentials, logger *log.Logger) {
+	line, err := in.ReadSlice('\n')
+	if len(bytes.TrimSpace(line)) == 0 && err != nil {
+		return // pipe closed without a line
 	}
-	return hex.EncodeToString(b)
+	if err != nil && err != io.EOF {
+		logger.Printf("shell handshake: first line unreadable (%v), ignored", err)
+		return
+	}
+	if err := creds.ApplyHandshake(bytes.TrimSpace(line)); err != nil {
+		logger.Printf("shell handshake: %v, ignored", err)
+		return
+	}
+	logger.Printf("shell handshake accepted: the native bridge now needs the shell's token")
+	fmt.Fprintln(os.Stdout, "STROM_HANDSHAKE=ok")
+	os.Stdout.Sync()
 }
 
 func isDir(p string) bool {
@@ -506,9 +531,10 @@ func noCache(w http.ResponseWriter) {
 	w.Header().Set("Expires", "0")
 }
 
-// staticHandler serves the embedded UI; index.html gets the token and start
-// folder injected.
-func staticHandler(static fs.FS, token, start string) http.Handler {
+// staticHandler serves the embedded UI. index.html gets the start folder and,
+// only when the request carries a valid launch key (?k=, AD-1), the uiToken;
+// without it the page shows how to open Strom.
+func staticHandler(static fs.FS, creds *fsapi.Credentials, start string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -532,6 +558,10 @@ func staticHandler(static fs.FS, token, start string) http.Handler {
 			}
 		}
 		if name == "index.html" {
+			token := ""
+			if creds.CheckLaunchKey(r.URL.Query().Get("k"), r.Method == http.MethodGet) {
+				token = creds.UI
+			}
 			data = injectMeta(data, token, start)
 		}
 		noCache(w)

@@ -96,6 +96,8 @@
   // ------------------------------------------------------------------ API
   class ApiError extends Error { constructor(msg, status, extra) { super(msg); this.status = status; if (extra && extra.settingsUrl) this.settingsUrl = extra.settingsUrl; if (extra) this.data = extra; } }
   async function api(method, url, data, signal) {
+    // a page opened without the launch key has no token (auth.js shows how to open Strom): ask nothing
+    if (!TOKEN) throw new ApiError('This page was not opened from Strom.', 403);
     const opts = { method, headers: { 'X-Strom-Token': TOKEN }, cache: 'no-store' };
     if (signal) opts.signal = signal;
     if (method === 'GET' && data) url += '?' + new URLSearchParams(data).toString();
@@ -114,27 +116,29 @@
     return json;
   }
   // QA2-10: the server was restarted (new per-launch token): this window can't talk to it any more.
-  // Reload picks up the new token from index.html; tabs are saved in localStorage first.
+  // The new token reaches only a window opened with the new launch key (AD-1): the Strom app opens one itself,
+  // in a browser the engine opens a new window or prints the link. Tabs are saved in localStorage first.
   let restartShown = false;
   function serverRestarted() {
-    if (restartShown || (typeof quitting !== 'undefined' && quitting)) return;
+    if (restartShown || !TOKEN || (typeof quitting !== 'undefined' && quitting)) return;
     restartShown = true;
     try { saveTabs(); } catch (e) { /* ignore */ }
+    try { if (window.StromAuth) window.StromAuth.forget(); } catch (e) { /* ignore */ }
     const b = document.createElement('div');
     b.id = 'restart-banner';
     b.setAttribute('role', 'alert');
-    b.innerHTML = '<span>Strom was restarted. Reload this window to continue.</span><button type="button" class="btn primary">Reload</button>';
-    b.querySelector('button').addEventListener('click', () => location.reload());
+    b.innerHTML = '<span>Strom was restarted. Open it again from the Strom app or with the link printed in the terminal; your tabs are kept.</span><button type="button" class="btn primary">Close</button>';
+    b.querySelector('button').addEventListener('click', () => { window.close(); b.remove(); });
     document.body.append(b);
     b.querySelector('button').focus();
   }
-  // probe the page itself: when the server answers again with a new token, reload automatically
+  // probe the server: when it answers again but no longer knows this window's token, it was restarted
   async function checkRestart() {
     try {
-      const r = await fetch('/', { cache: 'no-store' });
-      if (!r.ok) return false;
-      const m = /name="strom-token" content="([^"]*)"/.exec(await r.text());
-      if (m && m[1] && m[1] !== TOKEN) { serverRestarted(); return true; }
+      const r = await fetch('/api/ping', { cache: 'no-store', headers: { 'X-Strom-Token': TOKEN } });
+      if (r.status !== 403) return false;
+      const j = await r.json().catch(() => null);
+      if (j && j.error === 'invalid token') { serverRestarted(); return true; }
     } catch (e) { /* still down */ }
     return false;
   }

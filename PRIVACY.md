@@ -36,11 +36,19 @@ Automatic checks can be switched off in the update window or with
 build yourself has no update check unless its build was given the update key,
 and even then never checks by itself.
 
-**Known limitation.** The engine hands the token to any program that asks
-for its start page. A web page cannot do that, but another program running on
-this Mac, or another user account on it, can, and it then has the access to
-your files that Strom has. A fix is planned (separate credentials for the
-window, the command line and agents; see docs/PLAN.md, AD-1).
+**Who can talk to the engine.** The window, the command line and agents have
+separate credentials (docs/PLAN.md, AD-1). The window's token is given only to
+the page that Strom opens itself, with a launch key that reaches nobody else; a
+program that asks for the start page gets a page without it. The command line
+and agents use the only credential stored on disk (`instance.json`, readable
+only by you): it can show a file in Strom's window and ask what agents may see
+(only the folders you share with agents), nothing else.
+
+**Known limitation.** Until the Strom app sends the engine a credential of its
+own (a later version; the engine already accepts it), the bridge through which
+the app answers model and PDF-text requests also accepts the window's token.
+Another program cannot get that token, but scripts in Strom's own window can
+reach the bridge.
 
 ## Strom Mind
 
@@ -183,7 +191,7 @@ time in System Settings › Privacy & Security.
 |---|---|
 | Settings, including the update settings (`SU…` keys: automatic checks, last check) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
 | A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
-| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and token (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
+| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |

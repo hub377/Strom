@@ -22,7 +22,10 @@ const FileName = "instance.json"
 
 // Instance describes a running Strom server.
 type Instance struct {
-	Port  int    `json:"port"`
+	Port int `json:"port"`
+	// Token is the clientToken (AD-1): it reaches /api/ping, /api/remote,
+	// /api/handover and the agent routes (through the agent filter), nothing
+	// else. The page token is never written to disk.
 	Token string `json:"token"`
 	PID   int    `json:"pid"`
 }

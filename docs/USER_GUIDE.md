@@ -334,9 +334,12 @@ open, reveal or search: it never runs an action or changes files.
 
 ### Local API for scripts
 
-`POST /api/rename/mask` renames with the Multi-Rename syntax (preview, or `"apply": true` for an atomic rename
-with one undo step). The local API listens on 127.0.0.1 only and needs the token from
-`~/Library/Application Support/Strom/instance.json`.
+The local API listens on 127.0.0.1 only and belongs to Strom's own window. The credential in
+`~/Library/Application Support/Strom/instance.json` is for the command line and agents: it can check that Strom
+runs (`GET /api/ping`), open or reveal a path in the window (`POST /api/remote {"cmd":"open"|"reveal","path"}`,
+what `strom <path>` does) and use the agent routes, which see only the folders shared with agents. Everything
+else, for example `POST /api/rename/mask`, answers 403 with `"code":"scope"`; use the Shortcuts actions (Rename
+Files with Mask and the others) for that.
 
 ---
 

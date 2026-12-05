@@ -16,9 +16,10 @@ const (
 )
 
 // secretPattern matches things that must never reach a log file: the
-// 64-hex-digit per-launch API token (alone or as a t= query value) and
+// 64-hex-digit per-launch secrets (page, client and shell tokens, launch keys;
+// alone, as a t= query value or as a k= launch key) and
 // X-Strom-Token header values.
-var secretPattern = regexp.MustCompile(`(?i)\b[0-9a-f]{64}\b|([?&]t=)[^&\s"]+|(x-strom-token:\s*)\S+`)
+var secretPattern = regexp.MustCompile(`(?i)\b[0-9a-f]{64}\b|([?&][tk]=)[^&\s"]+|(x-strom-token:\s*)\S+`)
 
 // Redact replaces tokens in s with "[redacted]".
 func Redact(s string) string {
