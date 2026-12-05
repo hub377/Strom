@@ -35,10 +35,10 @@ model at all. English-only UI. No update notifications. Speculative features are
   * A normal build still offers **Make Context Pack…** (context menu), the **Context Pack** button (entity and
     cluster views) and **Run Gardener Now** (command palette), although its engine refuses those routes (404).
     Hide them when `experimental` is false.
-  * `scripts/smoke.py` on Linux/Chromium: 127 of 138 checks pass. Failing: the MCP smoke (2), the Ollama
-    start/stop checks (5), "Use AI models off" (1), the folder rule with a "date taken" condition (1), the
-    iPhone Inbox rule template (1) and the WP U settings check (1; its locator now matches two open Settings
-    windows). Causes not investigated yet.
+  * `scripts/smoke.py` on Linux/Chromium: 127 and 128 of 138 checks pass in two runs. Failing: the MCP smoke
+    (2), the Ollama start/stop checks (5), "Use AI models off" (1), the iPhone Inbox rule template (1) and the
+    WP U settings check (1; its locator now matches two open Settings windows). The folder rule with a "date
+    taken" condition failed in one run of two (flaky). Causes not investigated yet.
   * The README, user documentation and MCP guide described experimental features as standard, and claimed
     fixes "in 1.2.0" that did not ship; corrected in the documentation overhaul of 2026-12-05.
 
