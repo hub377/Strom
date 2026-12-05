@@ -271,7 +271,7 @@ func TestLexicalDeterministic(t *testing.T) {
 		t.Error("stop words only should give a zero vector")
 	}
 	// diacritics fold: NFC and NFD
-	if s := Cosine(LexicalVector("Smlouva Čížek"), LexicalVector("smlouva c\u030ci\u0301z\u030cek")); s < 0.999 {
+	if s := Cosine(LexicalVector("Smlouva účtárna"), LexicalVector("smlouva u\u0301c\u030cta\u0301rna")); s < 0.999 {
 		t.Errorf("fold cosine %v", s)
 	}
 	vs, id, err := Lexical{}.Embed(context.Background(), "", []string{"x y", "abc"})
@@ -400,7 +400,7 @@ func TestRenameAndReplaceKeepIdentity(t *testing.T) {
 	f.write("Documents/B/keep.txt", "x", 0)
 	f.index()
 	id := f.node(a).ID
-	if _, err := f.m.Link(a, "Acme", "", TypeCustomer); err != nil {
+	if _, err := f.m.Link(a, "Testco", "", TypeCustomer); err != nil {
 		t.Fatal(err)
 	}
 	// move to another folder
@@ -411,7 +411,7 @@ func TestRenameAndReplaceKeepIdentity(t *testing.T) {
 	if n.ID != id || n.Gone != 0 {
 		t.Fatalf("id changed %s → %s (gone %d)", id, n.ID, n.Gone)
 	}
-	if !has(f.aboutNames(b), "customer:Acme") {
+	if !has(f.aboutNames(b), "customer:Testco") {
 		t.Error("user link lost on move")
 	}
 	if e := f.edge(EdgeMovedLike, filepath.Join(f.docs, "A"), filepath.Join(f.docs, "B")); e == nil || e.Count != 1 {
@@ -426,7 +426,7 @@ func TestRenameAndReplaceKeepIdentity(t *testing.T) {
 	if n2.ID == id {
 		t.Skip("file system reused the inode")
 	}
-	if !has(f.aboutNames(b), "customer:Acme") {
+	if !has(f.aboutNames(b), "customer:Testco") {
 		t.Error("user link lost on atomic replace")
 	}
 	f.m.mu.RLock()
@@ -1007,8 +1007,8 @@ func TestLinkProposalAndMerge(t *testing.T) {
 	b := f.write("Documents/m/budget planning q3 forecast v2.txt", "budget planning forecast numbers for the quarter review", time.Hour)
 	c := f.write("Documents/o/budget planning q3 forecast copy.txt", "budget planning forecast numbers for the quarter review", 2*time.Hour)
 	f.index()
-	f.m.Link(b, "Acme Corp", "", TypeCustomer)
-	f.m.Link(c, "Acme Corp", "", TypeCustomer)
+	f.m.Link(b, "Testco Corp", "", TypeCustomer)
+	f.m.Link(c, "Testco Corp", "", TypeCustomer)
 	f.m.GenerateProposals()
 	var lp *Proposal
 	for _, p := range f.m.Proposals("open", 0) {
@@ -1023,7 +1023,7 @@ func TestLinkProposalAndMerge(t *testing.T) {
 	if _, err := f.m.Accept(lp.ID); err != nil {
 		t.Fatal(err)
 	}
-	if !has(f.aboutNames(a), "customer:Acme Corp") {
+	if !has(f.aboutNames(a), "customer:Testco Corp") {
 		t.Error("link not applied")
 	}
 	// why mentions the acceptance
@@ -1032,7 +1032,7 @@ func TestLinkProposalAndMerge(t *testing.T) {
 		t.Errorf("why %q", ex.Why)
 	}
 	// merge: the same name with and without a legal-form suffix
-	f.m.Link(a, "Acme", "", TypeCustomer)
+	f.m.Link(a, "Testco", "", TypeCustomer)
 	f.m.GenerateProposals()
 	var mp *Proposal
 	for _, p := range f.m.Proposals("open", 0) {
@@ -1047,11 +1047,11 @@ func TestLinkProposalAndMerge(t *testing.T) {
 	if _, err := f.m.Accept(mp.ID); err != nil {
 		t.Fatal(err)
 	}
-	es := f.m.Entities("acme", TypeCustomer, 0)
-	if len(es) != 1 || es[0].Name != "Acme Corp" || !has(es[0].Aliases, "Acme") {
+	es := f.m.Entities("testco", TypeCustomer, 0)
+	if len(es) != 1 || es[0].Name != "Testco Corp" || !has(es[0].Aliases, "Testco") {
 		t.Errorf("after merge %+v", es)
 	}
-	if e := f.m.Entities("acme", "", 0); len(e) != 1 {
+	if e := f.m.Entities("testco", "", 0); len(e) != 1 {
 		t.Error("alias search")
 	}
 }
@@ -1448,10 +1448,10 @@ func (x *fakeModels) ExtractJSON(_ context.Context, path, task, sys, user string
 	x.mu.Unlock()
 	switch task {
 	case "extract":
-		return json.Unmarshal([]byte(`{"summary":"Offer to Contoso for the payroll project.","doctype":"Offer","lang":"en",
-			"entities":[{"name":"Contoso","type":"customer"},{"name":"Bad","type":"year"},{"name":"","type":"topic"}]}`), out)
+		return json.Unmarshal([]byte(`{"summary":"Offer to Dummyco for the payroll project.","doctype":"Offer","lang":"en",
+			"entities":[{"name":"Dummyco","type":"customer"},{"name":"Bad","type":"year"},{"name":"","type":"topic"}]}`), out)
 	case "label":
-		return json.Unmarshal([]byte(`{"label":"Contoso Payroll"}`), out)
+		return json.Unmarshal([]byte(`{"label":"Dummyco Payroll"}`), out)
 	}
 	return ErrNoModel
 }
@@ -1462,15 +1462,15 @@ func TestModelsExtractionAndPrivacy(t *testing.T) {
 	f := newFix(t)
 	fm := &fakeModels{ai: true}
 	f.m.SetModels(fm)
-	a := f.write("Documents/x/offer.txt", "We offer Contoso payroll services", 0)
+	a := f.write("Documents/x/offer.txt", "We offer Dummyco payroll services", 0)
 	img := f.write("Documents/x/photo.jpg", "binary", 0)
 	f.index()
 	n := f.node(a)
-	if n.Summary != "Offer to Contoso for the payroll project." || n.Doctype != "Offer" || n.Lang != "en" {
+	if n.Summary != "Offer to Dummyco for the payroll project." || n.Doctype != "Offer" || n.Lang != "en" {
 		t.Errorf("extraction %+v", n)
 	}
 	got := f.aboutNames(a)
-	if !has(got, "customer:Contoso") || has(got, "year:Bad") {
+	if !has(got, "customer:Dummyco") || has(got, "year:Bad") {
 		t.Errorf("entities %v", got)
 	}
 	f.m.mu.RLock()
@@ -1512,13 +1512,13 @@ func TestModelsExtractionAndPrivacy(t *testing.T) {
 	// cluster label from the model
 	f.m.SetModels(fm)
 	for _, nm := range []string{"a", "b", "c"} {
-		f.write("Documents/Contoso/"+nm+".txt", "contoso "+nm, 0)
+		f.write("Documents/Dummyco/"+nm+".txt", "dummyco "+nm, 0)
 	}
 	f.index()
 	f.m.Recluster()
 	found := false
 	for _, c := range f.m.Clusters(false) {
-		if c.Label == "Contoso Payroll" {
+		if c.Label == "Dummyco Payroll" {
 			found = true
 		}
 	}

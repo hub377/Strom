@@ -3616,7 +3616,7 @@
     const id = window.StromIcons ? window.StromIcons.forEntry(e) : '';
     return { 'ft-image': 'image', 'ft-video': 'video', 'ft-audio': 'audio', 'ft-archive': 'archive', 'ft-disk-image': 'archive', 'ft-app': 'app', 'ft-package': 'app' }[id] || (n.package ? 'app' : 'other');
   }
-  // squarified treemap (Bruls, Huizing, van Wijk) of values (desc) into the rect → [{x, y, w, h}]
+  // squarified treemap algorithm of values (desc) into the rect → [{x, y, w, h}]
   function squarify(values, x, y, w, h) {
     const out = new Array(values.length);
     const total = values.reduce((a, v) => a + v, 0);

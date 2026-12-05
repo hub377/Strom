@@ -25,10 +25,10 @@ func mindFixtureFiles(t *testing.T, ollamaURL string, extra map[string]string) (
 	home := t.TempDir()
 	root := filepath.Join(home, "Documents")
 	files := map[string]string{
-		"Acme/2026-03 Invoice ACME-12.txt":  "invoice for Acme project ACME-12",
-		"Acme/2026-04 Contract ACME-12.txt": "contract Acme",
-		"Misc/notes.txt":                    "loose notes",
-		"Secret/diary.txt":                  "private",
+		"Testco/2026-03 Invoice TESTCO-12.txt":  "invoice for Testco project TESTCO-12",
+		"Testco/2026-04 Contract TESTCO-12.txt": "contract Testco",
+		"Misc/notes.txt":                        "loose notes",
+		"Secret/diary.txt":                      "private",
 	}
 	for k, v := range extra {
 		files[k] = v
@@ -66,10 +66,10 @@ func TestMindModelsAdapter(t *testing.T) {
 	if ai, cloud := mm.Allowed(filepath.Join(root, "Secret", "diary.txt")); ai || cloud {
 		t.Error("off folder allowed")
 	}
-	if ai, cloud := mm.Allowed(filepath.Join(root, "Acme", "x")); !ai || cloud {
+	if ai, cloud := mm.Allowed(filepath.Join(root, "Testco", "x")); !ai || cloud {
 		t.Error("local folder")
 	}
-	vecs, model, err := mm.Embed(context.Background(), filepath.Join(root, "Acme", "a.txt"), []string{"x"})
+	vecs, model, err := mm.Embed(context.Background(), filepath.Join(root, "Testco", "a.txt"), []string{"x"})
 	if err != nil || model != "ollama:qwen3-embedding:0.6b" || len(vecs) != 1 {
 		t.Errorf("embed %v %q %v", vecs, model, err)
 	}
@@ -85,7 +85,7 @@ func TestMindModelsAdapter(t *testing.T) {
 		Summary string `json:"summary"`
 	}
 	schema := map[string]any{"type": "object", "required": []any{"summary"}, "properties": map[string]any{"summary": map[string]any{"type": "string"}}}
-	if err := mm.ExtractJSON(context.Background(), filepath.Join(root, "Acme", "a.txt"), "extract", "s", "u", schema, &out); err != nil || out.Summary != "An invoice." {
+	if err := mm.ExtractJSON(context.Background(), filepath.Join(root, "Testco", "a.txt"), "extract", "s", "u", schema, &out); err != nil || out.Summary != "An invoice." {
 		t.Errorf("extract %+v %v", out, err)
 	}
 	// no model → mind.ErrNoModel
@@ -136,22 +136,22 @@ func TestGardenerValidation(t *testing.T) {
 		t.Fatalf("off folder in digest: %s", raw)
 	}
 	notes := filepath.Join(root, "Misc", "notes.txt")
-	inv := filepath.Join(root, "Acme", "2026-03 Invoice ACME-12.txt")
-	con := filepath.Join(root, "Acme", "2026-04 Contract ACME-12.txt")
+	inv := filepath.Join(root, "Testco", "2026-03 Invoice TESTCO-12.txt")
+	con := filepath.Join(root, "Testco", "2026-04 Contract TESTCO-12.txt")
 	if !known[notes] && !known[inv] {
 		t.Fatalf("digest knows no files: %v\n%s", known, raw)
 	}
 	if len(paths) == 0 || paths[0] != root {
 		t.Errorf("privacy paths %v", paths)
 	}
-	if !known[notes] || !known["e:project:acme-12"] {
+	if !known[notes] || !known["e:project:testco-12"] {
 		t.Fatalf("digest: %s", raw)
 	}
 	target := notes
 	_, _ = inv, con
 	bad := `{"proposals":[{"kind":"place","title":"Move it","targets":["/nope/ghost.pdf"],"dest":"/nope","confidence":0.9}]}`
 	good := `{"proposals":[
-		{"kind":"link","title":"Link notes to ACME-12","targets":["` + target + `"],"to":"e:project:acme-12","confidence":0.8,"evidence":["mentions ACME"]},
+		{"kind":"link","title":"Link notes to TESTCO-12","targets":["` + target + `"],"to":"e:project:testco-12","confidence":0.8,"evidence":["mentions TESTCO"]},
 		{"kind":"link","title":"Invented","targets":["/invented/file.txt"],"to":"e:x","confidence":0.9}]}`
 	mu.Lock()
 	answers, prompts = []string{bad, good}, nil
@@ -180,7 +180,7 @@ func TestGardenerValidation(t *testing.T) {
 	for _, p := range m.Proposals("open", 100) {
 		if p.CreatedBy == "gardener" {
 			found = true
-			if p.Kind != "link" || p.To != "e:project:acme-12" {
+			if p.Kind != "link" || p.To != "e:project:testco-12" {
 				t.Errorf("proposal %+v", p)
 			}
 		}

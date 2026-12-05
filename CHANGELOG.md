@@ -478,7 +478,7 @@ Native app:
   Rules run while Strom is running.
 * **strom:// links** (native app): `strom://open?path=…`,
   `strom://reveal?path=…`, `strom://search?path=…&q=…[&contents=1]` — for
-  Shortcuts ("Open URLs"), Raycast/Alfred, notes and scripts. Links can only
+  Shortcuts ("Open URLs"), launcher apps, notes and scripts. Links can only
   open, reveal or search; they never run actions or change files.
 * **Finder Service "Open in Strom"** (right-click › Services / Quick Actions).
 * **Dock menu**: New Tab, Open Finder's Folder, pinned and recent folders.

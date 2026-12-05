@@ -128,7 +128,7 @@ func TestAISettingsRoute(t *testing.T) {
 
 func TestAIPrivacyAndLogRoutes(t *testing.T) {
 	f := newFixture(t)
-	dir := f.mkdir("Clients/Acme")
+	dir := f.mkdir("Clients/Testco")
 	var info struct {
 		Path, Level, Source string
 		Explicit            bool
@@ -292,7 +292,7 @@ func aiChatSpec(task, user string) ai.ChatRequestSpec {
 
 func TestAIGardenRouteAndMCPPolicy(t *testing.T) {
 	f := newFixture(t)
-	f.write("Documents/Acme/a.txt", "hello")
+	f.write("Documents/Testco/a.txt", "hello")
 	srv := fakeOllama(t, `{"proposals":[]}`)
 	f.post("/api/mind/settings", map[string]any{"settings": map[string]any{"providers": map[string]any{"ollama": map[string]any{"baseURL": srv.URL}}}}, nil)
 	var started struct {
@@ -340,7 +340,7 @@ func TestAIGardenRouteAndMCPPolicy(t *testing.T) {
 	f.post("/api/mind/privacy", map[string]string{"path": docs, "level": "cloud"}, nil)
 	f.post("/api/mind/settings", map[string]any{"settings": map[string]any{"mcp": map[string]any{"allowLocalOnlyForMCP": true}}}, nil)
 	pol = f.api.MCPPolicy()
-	if !pol.AllowLocal || pol.Level(filepath.Join(docs, "Acme")) != "cloud" {
+	if !pol.AllowLocal || pol.Level(filepath.Join(docs, "Testco")) != "cloud" {
 		t.Errorf("policy after change %+v", pol)
 	}
 }

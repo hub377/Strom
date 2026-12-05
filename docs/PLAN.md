@@ -2,7 +2,7 @@
 
 > **29 November 2026, owner's decisions that replace parts of this plan:** the Jantar look is dropped. Strom keeps the white macOS look, and Tree and Net are the new ones (Strom Tree 2) in that look, as shipped in 1.1.4; the design folder `docs/design/jantar` was removed. Experimental features stay out of a normal build, and there is no voice control.
 
-Status: living document. Owner of the plan: the orchestrator (Fable). Delivery: Sonnet/Haiku agents, one work
+Status: living document. Owner of the plan: the orchestrator agent. Delivery: worker agents, one work
 package (WP) each, in separate git worktrees with disjoint file ownership. Evidence and fix sketches for every
 finding ID are in `docs/review/<letter>-*.md`; this file only decides *what is done where, in which order, and how*.
 
@@ -171,7 +171,7 @@ second agent for any Swift change. The owner's Mac run (`check-strom.sh --full`)
 | M Proposal safety | "Version" and merge proposals only on proven sets; accept re-checks; no junk entities; stable signatures; agent proposals bounded and labelled | B3-02, B3-10, B3-11, B3-12, G1-08 (engine) | `internal/mind/proposals.go`, `rules.go`, `infer.go`, `cluster.go` |
 | F File operations | Replace keeps the old file until the new one is complete; restorable Trash through Finder; sync re-plans before it writes; cross-device move; saved-search injection; AD-6 gate in thumbnails/duplicates/compare/rules/rename/preview; timeouts; favorites diagnostics; CSP additions | A-01..A-05, A-07..A-19, D-07 (Go), E-06, G1-10, H-13 (fsapi) | rest of `internal/fsapi/**`, `internal/platform/**`, `internal/finder/**` |
 | U Window | Sidebar headers (mousedown toggle, no needless re-render, keyboard, aria), smart-folder close/hide, dead controls removed, last folder works, bidi names, proposal cards show every target and the source, favorites warnings shown, true About text, current labels | C-01..C-08, C-11..C-20, E-01, E-03, E-04, E-17, A-04 (UI), G1-08 (UI), B2-24 (UI) | `web/static/**`, `scripts/smoke.py` |
-| D Texts (Haiku, after merge) | README, PRIVACY.md, docs/MCP.md, DESIGN contradictions match the app as built; no test-data names; third-party notices | E-02, E-05, E-09, E-10, E-14, C-10, B2-20, H-09 (text), G2-10 (text), D-17 | `README.md`, `PRIVACY.md`, `docs/*.md` |
+| D Texts (after merge) | README, PRIVACY.md, docs/MCP.md, DESIGN contradictions match the app as built; no test-data names; third-party notices | E-02, E-05, E-09, E-10, E-14, C-10, B2-20, H-09 (text), G2-10 (text), D-17 | `README.md`, `PRIVACY.md`, `docs/*.md` |
 
 Rule for all WPs: never edit a file you do not own. A helper needed in a foreign package goes into a **new file**
 named `<wp>_*.go` there. No Swift, no version bump, no DESIGN.md edits (the orchestrator integrates).

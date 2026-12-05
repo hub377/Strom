@@ -18,12 +18,12 @@ func TestM_MergeableNames(t *testing.T) {
 		{"Release 1.2", "Release 1.3", false},
 		{"Sämple GmbH", "Sämple AG", false},
 		{"Sämple GmbH", "Sämple Holding", false},
-		{"Acme", "Acme Corp", true},
+		{"Testco", "Testco Corp", true},
 		{"Sämple GmbH", "Saemple", false},
 		{"Sämple GmbH", "Sample", true},
 		{"Testák s.r.o.", "Testak", true},
-		{"ACME", "acme", true},
-		{"Acme  Corp", "AcmeCorp", true},
+		{"TESTCO", "testco", true},
+		{"Testco  Corp", "TestcoCorp", true},
 		{"Sample & Sons", "Sample and Sons", false},
 		{"AB", "AB Ltd", false},
 	} {
@@ -75,16 +75,16 @@ func TestM_MergeAcceptAndUndo(t *testing.T) {
 	b := f.write("Documents/m/budget b.txt", "two", 0)
 	c := f.write("Documents/o/budget c.txt", "three", 0)
 	f.index()
-	f.m.Link(a, "Acme Corp", "", TypeCustomer)
-	f.m.Link(b, "Acme", "", TypeCustomer)
-	f.m.Link(c, "Acme", "", TypeCustomer)
-	f.m.Link(a, "Acme", "", TypeCustomer) // a has edges to both
+	f.m.Link(a, "Testco Corp", "", TypeCustomer)
+	f.m.Link(b, "Testco", "", TypeCustomer)
+	f.m.Link(c, "Testco", "", TypeCustomer)
+	f.m.Link(a, "Testco", "", TypeCustomer) // a has edges to both
 	f.m.GenerateProposals()
 	mp := mProps(f, PropMerge)
 	if len(mp) != 1 {
 		t.Fatalf("merge proposals: %+v", mp)
 	}
-	before := len(f.m.Entities("acme", TypeCustomer, 0))
+	before := len(f.m.Entities("testco", TypeCustomer, 0))
 	if before != 2 {
 		t.Fatalf("entities before: %d", before)
 	}
@@ -95,7 +95,7 @@ func TestM_MergeAcceptAndUndo(t *testing.T) {
 	if res.Proposal.Undo == nil || len(res.Proposal.Undo.Merged) != 1 {
 		t.Fatalf("nothing kept to undo: %+v", res.Proposal.Undo)
 	}
-	es := f.m.Entities("acme", TypeCustomer, 0)
+	es := f.m.Entities("testco", TypeCustomer, 0)
 	if len(es) != 1 {
 		t.Fatalf("after merge: %+v", es)
 	}
@@ -108,7 +108,7 @@ func TestM_MergeAcceptAndUndo(t *testing.T) {
 	if p.Undo == nil || p.Undo.Undone == 0 {
 		t.Error("undo not recorded")
 	}
-	es = f.m.Entities("acme", TypeCustomer, 0)
+	es = f.m.Entities("testco", TypeCustomer, 0)
 	if len(es) != 2 {
 		t.Fatalf("after undo: %+v", es)
 	}
@@ -119,7 +119,7 @@ func TestM_MergeAcceptAndUndo(t *testing.T) {
 			t.Errorf("alias left on %s: %v", e.Name, e.Aliases)
 		}
 	}
-	if names["Acme"] != 3 || names["Acme Corp"] != 1 {
+	if names["Testco"] != 3 || names["Testco Corp"] != 1 {
 		t.Errorf("files per entity after undo: %v (kept %s)", names, keepName)
 	}
 	if _, err := f.m.UndoMerge(mp[0].ID); err == nil {

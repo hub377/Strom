@@ -322,8 +322,8 @@ func TestM_AgentProposals(t *testing.T) {
 	c := f.write("Documents/D/c.txt", "different", time.Hour)
 	os.MkdirAll(filepath.Join(f.docs, "Dest"), 0o755)
 	f.index()
-	e1 := f.m.g.ensureEntity(TypeCustomer, "Acme", "user", 1)
-	e2 := f.m.g.ensureEntity(TypeCustomer, "Acme Corp", "user", 1)
+	e1 := f.m.g.ensureEntity(TypeCustomer, "Testco", "user", 1)
+	e2 := f.m.g.ensureEntity(TypeCustomer, "Testco Corp", "user", 1)
 	for _, p := range []Proposal{
 		{Kind: PropVersion, Targets: []string{a, b}, Title: "Link these two files (harmless)", Confidence: 1},
 		{Kind: PropMerge, Targets: []string{e1.ID, e2.ID}, Confidence: 1},

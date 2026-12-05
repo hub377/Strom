@@ -85,7 +85,7 @@ func TestOffFolderNamesNeverInPromptsB03(t *testing.T) {
 	g := &mindGarden{m: m, s: s}
 	raw, known, paths := g.Digest(50)
 	ask := prompts()[before:]
-	if !strings.Contains(string(raw), "ACME-12") || !strings.Contains(ask, "ACME-12") {
+	if !strings.Contains(string(raw), "TESTCO-12") || !strings.Contains(ask, "TESTCO-12") {
 		t.Fatalf("allowed data should still be there:\n%s\n%s", raw, ask)
 	}
 	for _, text := range []string{ask, string(raw)} {
@@ -137,7 +137,7 @@ func TestLogListsSourceFoldersB09(t *testing.T) {
 		}
 		return false
 	}
-	if !has(filepath.Join(root, "Vault")) || !has(filepath.Join(root, "Acme")) {
+	if !has(filepath.Join(root, "Vault")) || !has(filepath.Join(root, "Testco")) {
 		t.Errorf("log paths %v should list the folders the vocabulary came from", got)
 	}
 	if es[0].Locality != LocThisMac {
@@ -150,7 +150,7 @@ func TestLogListsSourceFoldersB09(t *testing.T) {
 func TestAskVocabularyLevelFollowsSources(t *testing.T) {
 	f, _ := capturingOllama(t, `{"text":"x"}`)
 	m, s, root := mindFixtureFiles(t, f.URL, offFiles)
-	for _, d := range []string{"Acme", "Misc", "Vault"} {
+	for _, d := range []string{"Testco", "Misc", "Vault"} {
 		s.Privacy.Set(filepath.Join(root, d), LevelCloud)
 	}
 	s.Privacy.Set(root, LevelCloud)
@@ -201,7 +201,7 @@ func TestExtractJSONPathsUsesMostRestrictiveB04(t *testing.T) {
 func TestSharedEntityKeptThroughAllowedFilesB03(t *testing.T) {
 	f, prompts := capturingOllama(t, `{"text":"x"}`)
 	m, s, root := mindFixtureFiles(t, f.URL, map[string]string{
-		"Vault/ACME-12 zebrafile.txt": "acme private",
+		"Vault/TESTCO-12 zebrafile.txt": "testco private",
 	})
 	s.Privacy.Set(filepath.Join(root, "Vault"), LevelOff)
 	before := len(prompts()) // indexing prompts from before the folder was Off do not count
@@ -210,7 +210,7 @@ func TestSharedEntityKeptThroughAllowedFilesB03(t *testing.T) {
 	}
 	raw, _, paths := (&mindGarden{m: m, s: s}).Digest(50)
 	for _, text := range []string{prompts()[before:], string(raw)} {
-		if !strings.Contains(text, "ACME-12") {
+		if !strings.Contains(text, "TESTCO-12") {
 			t.Fatalf("an entity with allowed files must stay in the prompt:\n%s", text)
 		}
 		for _, bad := range []string{"zebrafile", "Vault"} {
@@ -227,7 +227,7 @@ func TestSharedEntityKeptThroughAllowedFilesB03(t *testing.T) {
 	allow := func(p string) bool { return s.Privacy.Level(p) != LevelOff }
 	ents, _ := m.EntitiesFor("", 50, allow)
 	for _, e := range ents {
-		if e.Name == "ACME-12" && e.Count != 2 {
+		if e.Name == "TESTCO-12" && e.Count != 2 {
 			t.Errorf("count must cover allowed files only: got %d, want 2", e.Count)
 		}
 	}
