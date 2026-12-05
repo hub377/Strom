@@ -165,6 +165,8 @@ see [SECURITY.md](SECURITY.md).
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and submit a
 change.
 
+**Thanks** to [@jvr-epiuse](https://github.com/jvr-epiuse) for sort by date with folders mixed in, dark mode and the native Mac look.
+
 ## License
 
 Strom is released under the [MIT License](LICENSE).
