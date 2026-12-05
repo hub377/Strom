@@ -36,10 +36,11 @@ Automatic checks can be switched off in the update window or with
 build yourself has no update check unless its build was given the update key,
 and even then never checks by itself.
 
-**Known limitation until version 1.2.0.** The engine hands the token to any
-program that asks for its start page. A web page cannot do that, but another
-program running on this Mac, or another user account on it, can, and it then
-has the access to your files that Strom has. Version 1.2.0 closes this.
+**Known limitation.** The engine hands the token to any program that asks
+for its start page. A web page cannot do that, but another program running on
+this Mac, or another user account on it, can, and it then has the access to
+your files that Strom has. A fix is planned (separate credentials for the
+window, the command line and agents; see docs/PLAN.md, AD-1).
 
 ## Strom Mind
 
@@ -89,9 +90,9 @@ Every folder has a privacy level; subfolders inherit it.
 * Every model request (time, provider, model, task, folders, size, and
   whether it left this Mac) is recorded on your Mac in Settings ›
   Intelligence › Log.
-* API keys are stored in the macOS Keychain (service `cz.strom.ai`). Until
-  version 1.2.0 a key is visible in the process list for the moment it is
-  saved.
+* API keys are stored in the macOS Keychain (service `cz.strom.ai`). A key
+  is visible in the process list for the moment it is saved; a fix is
+  planned.
 
 ## Tree
 

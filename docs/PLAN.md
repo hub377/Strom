@@ -17,8 +17,30 @@ model at all. English-only UI. No update notifications. Speculative features are
 | Release | State |
 |---|---|
 | 1.1.3 Safety | delivered: WPs T, P1, P2a, P2b, M, F, U, D merged and verified (DESIGN §21). Review F (measured quality) was stopped by a usage limit; its checks (race detector on every package, full suite with a symlinked temp folder) ran as part of the release verification instead |
-| 1.2.0 Trust | next. Start with S (stores, single engine), then L, C; in parallel X, G, O; then N, A and an independent Swift review |
+| 1.1.4 | delivered: Tree and Net in the white look, folder choice, tests in the build |
+| 1.2.0 | delivered with a different scope: date sorting, dark mode, native Mac look, in-app updates (Sparkle), quieter in the background (CHANGELOG). The Trust work packages below were **not** part of it |
+| Trust (WPs S, L, C, X, G, O, N, A, H) | open, not started in the code (status check of 2026-12-05 below). Proposed: the next release, in the order S → L → C ∥ G, O, X; then N, A and an independent Swift review |
 | 1.3.0, 1.4.0 | as planned below; 1.4.0 (local connections) has the owner's yes (comment in the plan document, 2026-11-26) and follows 1.3.0 |
+
+**Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan):
+
+* Not in the code yet: the single-engine lock and handover (AD-2), separate credentials and the launch key
+  (AD-1; the token is still embedded in every start page, so the known limitation stands), `internal/store`
+  (AD-3), `internal/execx` (AD-9), "Forget this folder" / "Delete Strom Mind data" (WP O, E7), `apiVersion` and
+  `capabilities` in `/api/system` (WP H).
+* Already shipped ahead of plan: FSEvents instead of polling (G2-17, planned for 1.3.0) and in-app updates
+  (Sparkle; they ask before the first check, so the "no update notifications" principle is kept as far as
+  automatic checks go).
+* Found in this review:
+  * A normal build still offers **Make Context Pack…** (context menu), the **Context Pack** button (entity and
+    cluster views) and **Run Gardener Now** (command palette), although its engine refuses those routes (404).
+    Hide them when `experimental` is false.
+  * `scripts/smoke.py` on Linux/Chromium: 127 and 128 of 138 checks pass in two runs. Failing: the MCP smoke
+    (2), the Ollama start/stop checks (5), "Use AI models off" (1), the iPhone Inbox rule template (1) and the
+    WP U settings check (1; its locator now matches two open Settings windows). The folder rule with a "date
+    taken" condition failed in one run of two (flaky). Causes not investigated yet.
+  * The README, user documentation and MCP guide described experimental features as standard, and claimed
+    fixes "in 1.2.0" that did not ship; corrected in the documentation overhaul of 2026-12-05.
 
 Added to the 1.2.0 backlog from the 1.1.3 hand-backs: `STROM_CONFIG` honoured in shell mode and a
 private-configuration switch in the Swift shell (non-persistent web data, no frame autosave), so the window checks
