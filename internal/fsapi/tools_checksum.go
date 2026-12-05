@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"strom/internal/platform"
 )
 
 func init() {
@@ -53,7 +55,7 @@ func toolsHashFile(ctx context.Context, p string, mk func() hash.Hash) (string, 
 	if fi.IsDir() {
 		return "", badRequest("Not a file: %s", p)
 	}
-	if isDataless(fi) { // A-01: never download to hash
+	if platform.IsDataless(fi) { // A-01: never download to hash
 		return "", errCloudOnly
 	}
 	if !fi.Mode().IsRegular() {

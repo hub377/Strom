@@ -63,3 +63,27 @@ func TestReadableFIFOReturnsImmediately(t *testing.T) {
 		t.Fatalf("goroutines %d > %d", n, before)
 	}
 }
+
+// IsDataless is the one dataless check; Readable and fsapi both use it.
+func TestIsDatalessSharedHelper(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "cloud.txt")
+	os.WriteFile(f, []byte("x"), 0o600)
+	fi, _ := os.Stat(f)
+	if IsDataless(nil) || IsDataless(fi) {
+		t.Fatal("local file reported as dataless")
+	}
+	if StatFlags(fi)&SFDataless != 0 {
+		t.Fatal("flags")
+	}
+	restore := SetTestDatalessInfo(func(fi os.FileInfo) bool { return fi.Name() == "cloud.txt" })
+	if !IsDataless(fi) {
+		t.Fatal("hook not used")
+	}
+	if ok, r := Readable(f, fi); ok || r != ReasonInCloud {
+		t.Fatalf("Readable ignores IsDataless: %v %q", ok, r)
+	}
+	restore()
+	if IsDataless(fi) {
+		t.Fatal("restore")
+	}
+}

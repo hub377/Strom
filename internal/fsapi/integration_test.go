@@ -190,8 +190,7 @@ func TestConnect(t *testing.T) {
 	r := &fakeRunner{}
 	f.api.setSysRunner(r.run)
 	for _, u := range []string{"smb://nas.local/share", "afp://mac.local", "nfs://10.0.0.2/export",
-		"ftp://ftp.example.com", "http://dav.example.com/x", "https://dav.example.com:8443/remote.php/webdav",
-		"vnc://192.168.1.5", "smb://user@nas/share", "smb://[fe80::1]/x"} {
+		"afp://mac.local/x", "smb://user@nas/share", "smb://[fe80::1]/x"} {
 		out = nil
 		if code := f.post("/api/connect", map[string]string{"url": u}, &out); code != 200 || out["ok"] != true {
 			t.Errorf("connect %s: %d %v", u, code, out)
@@ -209,7 +208,10 @@ func TestConnect(t *testing.T) {
 	}
 	for _, u := range []string{"", "nas.local", "file:///etc/passwd", "ssh://host", "javascript:alert(1)",
 		"smb:/share", "smb://", "smb:share", "-a Terminal", "smb://host/a b", "smb://ho\nst/x",
-		"x-apple.systempreferences:com.apple.preference.security", "smb://" + strings.Repeat("a", 2100)} {
+		"x-apple.systempreferences:com.apple.preference.security", "smb://" + strings.Repeat("a", 2100),
+		// U: only the shares the dialog offers; no browser, FTP or screen sharing through the API
+		"ftp://ftp.example.com", "http://dav.example.com/x", "https://dav.example.com:8443/remote.php/webdav",
+		"vnc://192.168.1.5", "HTTPS://example.com", "ssh://nas", "cifs://nas/x"} {
 		out = nil
 		if code := f.post("/api/connect", map[string]string{"url": u}, &out); code != 400 {
 			t.Errorf("connect %q: %d %v, want 400", u, code, out)
@@ -309,14 +311,9 @@ func TestCloudEndpoint(t *testing.T) {
 }
 
 func TestCloudField(t *testing.T) {
-	old := cloudStatFlags
-	cloudStatFlags = func(fi os.FileInfo) uint32 {
-		if strings.HasPrefix(fi.Name(), "dl-") {
-			return sfDataless
-		}
-		return 0
-	}
-	t.Cleanup(func() { cloudStatFlags = old })
+	t.Cleanup(platform.SetTestDatalessInfo(func(fi os.FileInfo) bool {
+		return strings.HasPrefix(fi.Name(), "dl-")
+	}))
 	f := newFixture(t)
 	docs := f.mkdir("Library/Mobile Documents/com~apple~CloudDocs")
 	f.write("Library/Mobile Documents/com~apple~CloudDocs/here.txt", "x")

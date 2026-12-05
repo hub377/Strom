@@ -40,6 +40,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/platform"
 )
 
 // Tunables (tests shorten them before creating the API).
@@ -84,10 +86,25 @@ type ruleSig struct {
 	size  int64
 	mtime int64
 	dir   bool
+	// cloudSkip: the run skipped the item because it was cloud-only (AD-6).
+	cloudSkip bool
 }
 
 func ruleSigOf(fi os.FileInfo) ruleSig {
 	return ruleSig{size: fi.Size(), mtime: fi.ModTime().UnixNano(), dir: fi.IsDir()}
+}
+
+// unchanged reports whether fi still matches the stored signature. A file
+// skipped because it was cloud-only counts as changed once it has been
+// downloaded, so the rule handles it then without a manual run (a download
+// need not change size or date).
+func (s ruleSig) unchanged(fi os.FileInfo) bool {
+	cur := ruleSigOf(fi)
+	cur.cloudSkip = s.cloudSkip
+	if cur != s {
+		return false
+	}
+	return !s.cloudSkip || fi.IsDir() || platform.IsDataless(fi)
 }
 
 type ruleBaseline struct {
@@ -494,7 +511,7 @@ func (e *rulesEngine) candidates(ctx context.Context, cr *compiledRule, mode run
 			if _, ok := e.guard[e.guardKey(cr.ID, it.path)]; ok {
 				continue
 			}
-			if s, ok := memo[it.path]; ok && s == ruleSigOf(it.fi) {
+			if s, ok := memo[it.path]; ok && s.unchanged(it.fi) {
 				continue
 			}
 		}
@@ -594,7 +611,9 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	for _, p := range append(append([]string(nil), x.produced...), finals...) {
 		e.guard[e.guardKey(r.ID, p)] = now.Add(e.loopGuard)
 		if fi, err := os.Lstat(p); err == nil && len(memo) < rulesMemoMax {
-			memo[p] = ruleSigOf(fi)
+			sig := ruleSigOf(fi)
+			sig.cloudSkip = x.cloudSkipped[p]
+			memo[p] = sig
 		}
 	}
 	e.mu.Unlock()

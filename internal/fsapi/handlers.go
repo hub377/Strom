@@ -245,7 +245,7 @@ func listDir(dir string, showHidden bool) ([]Entry, error) {
 			e.Kind = kindFor(e.Ext, false, false)
 		} else {
 			e.Mtime = info.ModTime().UnixMilli()
-			if isDataless(info) {
+			if platform.IsDataless(info) {
 				e.Cloud = cloudNotDownloaded
 			}
 			if info.IsDir() {

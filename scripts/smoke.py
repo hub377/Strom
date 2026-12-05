@@ -1894,10 +1894,30 @@ def main():
                 act = page.locator(".rule-act .rule-act-type").first.input_value()
                 assert act == "propose-place", ("action", act)
                 assert page.locator(".rule-act-autofile").count() == 1, "no auto-file switch"
+                # §3 of the plan: short instructions in the editor, and the Inbox folder is created on Save
+                help_text = page.inner_text("#rule-iphone-help")
+                assert "Save to Files" in help_text and "Strom Inbox" in help_text, help_text
+                inbox = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "Strom Inbox"
+                assert not inbox.exists(), "inbox exists before the test"
+                if not inbox.parent.exists():   # without iCloud Drive Save explains what is missing and creates nothing
+                    page.click("#rule-save")
+                    wait_fn(page, "/iCloud Drive/.test(document.querySelector('.modal[data-modal=rules] .tl-status').textContent)", timeout=4000)
+                    assert not inbox.exists() and not inbox.parent.exists(), "created a folder without iCloud Drive"
+                    inbox.parent.mkdir(parents=True)
+                page.click("#rule-save")
+                wait_fn(page, "/^Saved/.test(document.querySelector('.modal[data-modal=rules] .tl-status').textContent)", timeout=4000)
+                assert inbox.is_dir(), "Strom Inbox not created"
+                assert not (inbox.parent / "Strom Inbox 2").exists(), "a second inbox was created"
+                rules = page.evaluate("window.strom.api('GET', '/api/rules')")["rules"]
+                saved = [r for r in rules if r["folder"] == str(inbox)]
+                assert len(saved) == 1 and not saved[0]["enabled"], saved
+                # the saved rule still shows the instructions; then remove it again
+                assert page.locator("#rule-iphone-help").count() == 1, "help gone after Save"
+                page.evaluate("(id) => window.strom.api('POST', '/api/rules', {rules: %s.filter((r) => r.id !== id)})" % json.dumps(rules), saved[0]["id"])
                 page.keyboard.press("Escape")
                 if page.locator("#confirm").is_visible():
                     page.click("#confirm-cancel")   # discard the unsaved rule
-            check("v1.0 iPhone Inbox rule template (propose a place)", t_mind_iphone_template)
+            check("v1.0 iPhone Inbox rule template: instructions, Inbox created on Save", t_mind_iphone_template)
 
             def t_mind_commands():
                 ids = {c.get("id") for c in page.evaluate("window.strom.commands()")}

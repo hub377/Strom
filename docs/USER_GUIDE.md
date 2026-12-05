@@ -273,6 +273,14 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 - **Run Now** applies the rule to existing items too.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
 - A new rule starts disabled: turn it on after checking it.
+- Extract and Compress never download a file that is only in the cloud (iCloud or OneDrive placeholder). Such an
+  item, or a folder that holds one, is skipped and the **Log** says why. Use **Download Now**, then the rule handles
+  the file the next time it runs (or click **Run Now**).
+
+**iPhone Inbox.** The template "iPhone Inbox (iCloud Drive)" creates the folder **Strom Inbox** in iCloud Drive when
+you save the rule (iCloud Drive must be turned on). On your iPhone or iPad, tap **Share › Save to Files › iCloud
+Drive › Strom Inbox**. When a file arrives on the Mac, Strom Mind proposes the folder it belongs in (Proposals Inbox); nothing moves
+until you accept, unless you turn on auto-file.
 
 Rules are stored in `~/Library/Application Support/Strom/rules.json`.
 
@@ -347,7 +355,8 @@ Files with Mask and the others) for that.
 
 - Copy and paste, and drag and drop of files, with Finder and every other app; ⌥-drag copies instead of moving.
 - **Quick Look** (⌘Y), **Open With**, **Share** (AirDrop, Mail and more), **Eject** (⌘E), **Connect to
-  Server** (⌘K), iCloud Drive status, and live refresh when files change outside Strom.
+  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`), iCloud Drive status, and live refresh when files
+  change outside Strom.
 - Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
   The preview shows a **Download** button instead.
 - Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›

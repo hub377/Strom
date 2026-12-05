@@ -3,8 +3,10 @@ package fsapi
 // POST /api/connect {"url":"smb://server/share"} → {"ok":true}
 // (DESIGN §15.3 "Connect to Server…").
 //
-// The scheme must be one of smb, afp, nfs, ftp, http, https (WebDAV), vnc
-// and a host is required. darwin: `open <url>` — Finder/NetAuth mounts the
+// The scheme must be one of smb, afp, nfs (the file shares Finder mounts,
+// the same list as the dialog) and a host is required. Anything else
+// (http, ftp, vnc, file, app URL schemes) is refused here too, so no caller
+// of the API can make `open` start a browser or another app. darwin: `open <url>` — Finder/NetAuth mounts the
 // share and asks for credentials; the new volume appears via SSE "places".
 // --test: validated, then a logged no-op {"ok":true,"noop":true}; other OS:
 // 501. Recent servers are kept by the frontend in the settings key
@@ -19,10 +21,7 @@ import (
 	"strom/internal/platform"
 )
 
-var connectSchemes = map[string]bool{
-	"smb": true, "afp": true, "nfs": true, "ftp": true,
-	"http": true, "https": true, "vnc": true,
-}
+var connectSchemes = map[string]bool{"smb": true, "afp": true, "nfs": true}
 
 const connectMaxURL = 2048
 
@@ -55,7 +54,7 @@ func validateServerURL(raw string) (string, error) {
 	}
 	scheme := strings.ToLower(u.Scheme)
 	if !connectSchemes[scheme] {
-		return "", badRequest("Unsupported protocol “%s” (use smb, afp, nfs, ftp, http, https or vnc)", u.Scheme)
+		return "", badRequest("Unsupported protocol “%s” (use smb, afp or nfs)", u.Scheme)
 	}
 	if u.Host == "" || u.Hostname() == "" || u.Opaque != "" {
 		return "", badRequest("Server address needs a server name: %s", s)

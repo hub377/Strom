@@ -128,7 +128,9 @@ func main() {
 
 	// A normal app launch uses a stable port (localStorage is per origin, so
 	// tabs and settings survive restarts) and is single-instance.
-	stable := !portSet && (!*noBrowser || *shell) && !*testMode
+	// $STROM_CONFIG (a private configuration) never takes a stable port.
+	privateConfig := privateConfigDir() != ""
+	stable := !portSet && (!*noBrowser || *shell) && !*testMode && !privateConfig
 
 	// CLI mode: hand the path over to a running instance, if any.
 	var startEvent map[string]any
@@ -145,7 +147,7 @@ func main() {
 		}
 		// Not running: from inside a native Strom.app, start the app itself
 		// (macOS passes the folder to it) instead of a browser window.
-		if !*shell && !*testMode {
+		if !*shell && !*testMode && !privateConfig {
 			if bundle := nativeBundle(); bundle != "" {
 				if err := exec.Command("open", "-a", bundle, target).Run(); err == nil {
 					return
@@ -157,18 +159,14 @@ func main() {
 	}
 
 	// Per-user locations (§12.1): app data, caches, logs, preferences.
-	configDir := fsapi.DefaultConfigDir()
+	// $STROM_CONFIG is honoured in every mode, the shell's included.
 	treeTestMode = *testMode
-	if *testMode {
-		configDir = os.Getenv("STROM_CONFIG")
-		if configDir == "" {
-			if configDir, err = os.MkdirTemp("", "strom-config-"); err != nil {
-				logger.Fatalf("config dir: %v", err)
-			}
-		}
+	configDir, err := resolveConfigDir(*testMode)
+	if err != nil {
+		logger.Fatalf("config dir: %v", err)
 	}
 	dirs := appdirs.Default("")
-	if *testMode {
+	if *testMode || privateConfig {
 		dirs = appdirs.Default(configDir)
 	}
 	dirs.AppSupport = configDir // the same folder the CLI looks in
@@ -184,8 +182,8 @@ func main() {
 	fsapi.AppVersion, fsapi.AppBuild = version, build
 	fsapi.SetAppLogger(logger)
 
-	// STROM_SETTINGS_FILE=1 (tests) keeps the settings in configDir instead of the defaults domain
-	useDefaults := runtime.GOOS == "darwin" && !*testMode && os.Getenv("STROM_SETTINGS_FILE") != "1"
+	// STROM_SETTINGS_FILE=1 (tests) and $STROM_CONFIG keep the settings in configDir instead of the defaults domain
+	useDefaults := runtime.GOOS == "darwin" && !*testMode && !privateConfig && os.Getenv("STROM_SETTINGS_FILE") != "1"
 	settings := fsapi.NewSettings(fsapi.NewSettingsStore(configDir, useDefaults), configDir)
 	if !startSet {
 		// New window target from Settings › General (newWindow).
@@ -203,8 +201,9 @@ func main() {
 		startDir = home
 	}
 
-	// Plain launch while Strom already runs: open a new tab there instead.
-	if stable && !*shell && flag.NArg() == 0 && !*reveal {
+	// Plain launch while Strom already runs: open a new tab there instead
+	// (with $STROM_CONFIG: only an engine of that same private configuration).
+	if (stable || privateConfig && !*testMode) && !*shell && flag.NArg() == 0 && !*reveal {
 		if _, _, ok, _ := forwardToInstance(cliConfigDir(*testMode), false, startDir, home); ok {
 			return
 		}
@@ -374,7 +373,7 @@ func listen(stable bool, port int) (net.Listener, error) {
 // dir. In --test mode without $STROM_CONFIG the server uses a private temp
 // dir, so there is nothing to find ("").
 func cliConfigDir(testMode bool) string {
-	if d := os.Getenv("STROM_CONFIG"); d != "" {
+	if d := privateConfigDir(); d != "" {
 		return d
 	}
 	if testMode {
