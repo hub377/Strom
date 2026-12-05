@@ -31,10 +31,10 @@ func testHome(t *testing.T) (home, cfg string) {
 	base := t.TempDir()
 	home, cfg = filepath.Join(base, "home"), filepath.Join(base, "cfg")
 	for rel, body := range map[string]string{
-		"Documents/proj/contract.txt":                           "Contract between Examplecorp and Strom.\nSecond line.",
-		"Documents/proj/photo.jpg":                              "\xff\xd8\xff\xe0 not really",
-		"Documents/Off/secret-contract.txt":                     "secret",
-		"Private/contract-private.txt":                          "private",
+		"Documents/proj/contract.txt":                                 "Contract between Examplecorp and Strom.\nSecond line.",
+		"Documents/proj/photo.jpg":                                    "\xff\xd8\xff\xe0 not really",
+		"Documents/Off/secret-contract.txt":                           "secret",
+		"Private/contract-private.txt":                                "private",
 		"Documents/Strom Context Packs/Examplecorp 2026/CONTEXT.md":   "# Examplecorp\n\nFiles: contract.txt\n",
 		"Documents/Strom Context Packs/Examplecorp 2026/context.json": `{"format":"strom-context-pack/1","name":"Examplecorp","files":[]}`,
 	} {

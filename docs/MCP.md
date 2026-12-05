@@ -1,10 +1,14 @@
-## Use Strom from Claude and other agents (MCP)
+# Agents (MCP)
+
+> **Experimental.** Agent access exists only in a Strom built with `STROM_EXPERIMENTAL=1`
+> (see [Experimental features](EXPERIMENTAL.md)). In the Homebrew build and every normal build,
+> `strom-server --mcp` refuses to start and the engine refuses agents' requests.
 
 Strom includes a [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude (Claude Desktop, Claude Code) and other MCP clients can search and understand your files through Strom: find documents, ask questions like "contracts with `<customer>` from 2026", see what a file is related to and why, list recent changes, and build a context pack for a project.
 
 An agent cannot change, move, rename or delete a file. When an agent suggests a change (link a file to a project, rename it, file it somewhere else), the suggestion lands in Strom's Proposals inbox and nothing happens until you accept it there.
 
-### Set it up
+## Set it up
 
 **Claude Code**
 
@@ -29,11 +33,11 @@ Then restart Claude Desktop. Other MCP clients use the same command: `strom-serv
 
 If Strom is running, the agent works with it. If Strom isn't running, the MCP server starts Strom in the background without a window, and stops it again when the agent disconnects.
 
-### Choose what agents can see
+## Choose what agents can see
 
 At first, agents see **nothing**. Strom shares only the folders you allow:
 
-- **Watched folders only.** Agents see only the folders Strom watches (Settings › Intelligence; by default Documents, Desktop and Downloads).
+- **Watched folders only.** Agents see only the folders Strom watches (Settings › Intelligence › Index; none until you choose).
 - **Each folder has a privacy level** (inherited by subfolders):
   - **Off:** no AI at all. The folder is invisible to agents.
   - **Local** (the default): only models on your Mac. Agents can't see these folders unless you turn on **Allow MCP clients for local-only folders** in Settings › Intelligence › Privacy & Load. This setting is off by default, because an MCP client may send what it reads to a cloud model.
@@ -52,7 +56,7 @@ The rules for agents:
 - `strom_chat` works only with "Agents may use Strom's model" turned on (Settings › Intelligence › Agents).
 - `strom_open` only asks Strom to show a file or folder the agent may see, and is rate-limited.
 
-### What agents can do
+## What agents can do
 
 | Tool | What it does |
 |---|---|
