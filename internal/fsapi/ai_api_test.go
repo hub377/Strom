@@ -264,7 +264,7 @@ func TestAIAppleBridgeRoutes(t *testing.T) {
 			}
 			var req struct{ ID, Op, User string }
 			json.Unmarshal(rec.Body.Bytes(), &req)
-			b, _ := json.Marshal(map[string]any{"id": req.ID, "text": `{"label":"Bosch SOW 2026"}`})
+			b, _ := json.Marshal(map[string]any{"id": req.ID, "text": `{"label":"Examplecorp SOW 2026"}`})
 			res := httptest.NewRecorder()
 			f.api.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/api/mind/apple/result", bytes.NewReader(b)))
 			return
@@ -272,7 +272,7 @@ func TestAIAppleBridgeRoutes(t *testing.T) {
 	}()
 	s := f.api.aiService()
 	out, meta, err := s.ChatJSON(t.Context(), aiChatSpec("label", "name this cluster"))
-	if err != nil || meta.Provider != "apple" || !strings.Contains(string(out), "Bosch") {
+	if err != nil || meta.Provider != "apple" || !strings.Contains(string(out), "Examplecorp") {
 		t.Fatalf("apple chat %s %+v %v", out, meta, err)
 	}
 	var e struct{ Error string }

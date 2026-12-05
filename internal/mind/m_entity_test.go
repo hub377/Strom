@@ -45,7 +45,7 @@ func TestM_AutoNames(t *testing.T) {
 		"IMG_E1234":                              true,
 		"DSC_0001":                               true,
 		"PXL_20240101_123456789":                 true,
-		"Scan Bosch Contract":                    false,
+		"Scan Examplecorp Contract":              false,
 		"Screenshot design review":               false,
 		"Image of the harbour":                   false,
 		"Invoice 2024-01":                        false,

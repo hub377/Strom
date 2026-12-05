@@ -56,7 +56,7 @@ func mergeTokens(name string) []string {
 // mergeableNames reports whether two entity names are the same name written
 // differently. Names that differ in any letter or digit (codes, numbers,
 // dates, quarters, versions) never merge, and neither do two different legal
-// forms ("Müller GmbH" / "Müller AG").
+// forms ("Sämple GmbH" / "Sämple AG").
 func mergeableNames(a, b string) bool {
 	ka, sa := mergeKey(a)
 	kb, sb := mergeKey(b)

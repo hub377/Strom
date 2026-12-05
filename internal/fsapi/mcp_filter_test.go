@@ -281,7 +281,7 @@ func TestMCPFilterValue(t *testing.T) {
 	if _, keep := mcpFilterValue(map[string]any{"path": "/no"}, "", vis); keep {
 		t.Fatal("invisible top-level object must not be kept")
 	}
-	if bad := mcpFirstHidden(map[string]any{"targets": []any{"Bosch", "/ok/x", "/no/y"}}, "", vis); bad != "/no/y" {
+	if bad := mcpFirstHidden(map[string]any{"targets": []any{"Examplecorp", "/ok/x", "/no/y"}}, "", vis); bad != "/no/y" {
 		t.Fatalf("first hidden = %q", bad)
 	}
 	if bad := mcpFirstHidden(map[string]any{"q": "/no/y"}, "", vis); bad != "" {

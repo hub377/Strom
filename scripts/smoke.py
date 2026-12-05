@@ -105,7 +105,7 @@ def check(name, fn):
 
 
 def make_fixture(base: Path):
-    home = base / "hubert"
+    home = base / "demo"
     for d in ["Desktop", "Downloads", "Documents/Faktury/2026", "Documents/Projekty/Strom/src",
               "Pictures", "Music", "Movies", ".config"]:
         (home / d).mkdir(parents=True, exist_ok=True)
@@ -210,15 +210,15 @@ def make_mind_fixture(home: Path, config: Path, ollama_url: str):
     """Files with recognisable entities (§19.12) + Strom Mind config pointing at the fake Ollama."""
     desk = home / "Desktop"     # a watched root (§19.1); Documents stays as the older checks expect it
     k = desk / "Klienti"
-    for d in ["Bosch", "Siemens"]:
+    for d in ["Examplecorp", "Samplecorp"]:
         (k / d).mkdir(parents=True, exist_ok=True)
     files = {
-        k / "Bosch" / "Bosch SOW 2026.txt": "Statement of work for Bosch, project PYCH-12. Payroll rebuild in Stuttgart.",
-        k / "Bosch" / "Bosch Offer 2026-03.txt": "Offer for Bosch: PYCH-12 payroll rebuild, 40 days.",
-        k / "Bosch" / "Bosch Invoice 2026-04.txt": "Invoice to Bosch for PYCH-12, April 2026.",
-        k / "Siemens" / "Siemens Contract 2026.txt": "Contract with Siemens about the HR migration project.",
-        k / "Siemens" / "Siemens Invoice 2026-05.txt": "Invoice to Siemens for May 2026.",
-        home / "Downloads" / "Bosch Invoice 2026-05.txt": "Invoice to Bosch for PYCH-12, May 2026.",
+        k / "Examplecorp" / "Examplecorp SOW 2026.txt": "Statement of work for Examplecorp, project PYCH-12. Payroll rebuild in Stuttgart.",
+        k / "Examplecorp" / "Examplecorp Offer 2026-03.txt": "Offer for Examplecorp: PYCH-12 payroll rebuild, 40 days.",
+        k / "Examplecorp" / "Examplecorp Invoice 2026-04.txt": "Invoice to Examplecorp for PYCH-12, April 2026.",
+        k / "Samplecorp" / "Samplecorp Contract 2026.txt": "Contract with Samplecorp about the HR migration project.",
+        k / "Samplecorp" / "Samplecorp Invoice 2026-05.txt": "Invoice to Samplecorp for May 2026.",
+        home / "Downloads" / "Examplecorp Invoice 2026-05.txt": "Invoice to Examplecorp for PYCH-12, May 2026.",
     }
     for i, (p, text) in enumerate(files.items()):
         p.write_text(text + "\n")
@@ -226,14 +226,14 @@ def make_mind_fixture(home: Path, config: Path, ollama_url: str):
         os.utime(p, (t, t))
     secret = desk / "Tajne"
     secret.mkdir(exist_ok=True)
-    (secret / "Bosch secret diary.txt").write_text("Private notes about Bosch. Never send to a model.\n")
+    (secret / "Examplecorp secret diary.txt").write_text("Private notes about Examplecorp. Never send to a model.\n")
     mind = config / "mind"
     mind.mkdir(parents=True, exist_ok=True)
     (mind / "ai-settings.json").write_text(json.dumps({
         "providers": {"ollama": {"enabled": True, "baseURL": ollama_url}},
         "loadPolicy": {"mode": "always", "batteryThreshold": 0, "idleSeconds": 0}}))
     (mind / "privacy.json").write_text(json.dumps({"folders": {str(secret): "off"}}))
-    return {"bosch": k / "Bosch", "siemens": k / "Siemens", "secret": secret, "download": home / "Downloads" / "Bosch Invoice 2026-05.txt"}
+    return {"examplecorp": k / "Examplecorp", "samplecorp": k / "Samplecorp", "secret": secret, "download": home / "Downloads" / "Examplecorp Invoice 2026-05.txt"}
 
 
 # ---------------------------------------------------------------- 1.1 Chat fixture (§20.7): real content files
@@ -329,23 +329,23 @@ def make_chat_fixture(home: Path):
     d = home / "Desktop" / "Chat"
     (d / "Archive").mkdir(parents=True, exist_ok=True)
     (d / "Private").mkdir(parents=True, exist_ok=True)
-    make_docx(d / "Bosch Go-Live Minutes.docx", [
+    make_docx(d / "Examplecorp Go-Live Minutes.docx", [
         ("Heading1", "Payroll go-live"),
-        (None, "We agreed with Bosch that the payroll go-live moves to 1 March 2027."),
-        (None, "A parallel payroll run with Bosch happens in February 2027 before the go-live."),
+        (None, "We agreed with Examplecorp that the payroll go-live moves to 1 March 2027."),
+        (None, "A parallel payroll run with Examplecorp happens in February 2027 before the go-live."),
         ("Heading1", "Open points"),
-        (None, "Bosch delivers the employee master data export by mid January."),
+        (None, "Examplecorp delivers the employee master data export by mid January."),
     ])
     make_xlsx(d / "Budget 2027.xlsx", "Budget", [["Item", "Amount"], ["Licenses", 12000], ["Consulting days for the payroll rebuild", 48000], ["Training budget for Stuttgart", 6500]])
-    make_text_pdf(d / "Siemens Contract.pdf", [
-        ["Service contract between Strom Consulting and Siemens.", "Scope: HR migration project."],
-        ["Termination: the notice period of the Siemens contract", "is three months to the end of a quarter."],
+    make_text_pdf(d / "Samplecorp Contract.pdf", [
+        ["Service contract between Strom Consulting and Samplecorp.", "Scope: HR migration project."],
+        ["Termination: the notice period of the Samplecorp contract", "is three months to the end of a quarter."],
     ])
     (d / "notes.txt").write_text("Lunch ideas for the team offsite: soup, pasta, salad.\n")
     (d / "Broken Report.docx").write_bytes(b"PK\x03\x04 this is not really a zip archive \x00\x01\x02 garbage")
-    (d / "Archive" / "Old Go-Live Plan.txt").write_text("Old plan: the payroll go-live with Bosch was planned for 1 January 2027.\n")
-    (d / "Private" / "Private Go-Live Memo.txt").write_text("Private memo: the payroll go-live budget with Bosch has a hidden reserve of 9000.\n")
-    return {"dir": d, "docx": d / "Bosch Go-Live Minutes.docx", "xlsx": d / "Budget 2027.xlsx", "pdf": d / "Siemens Contract.pdf",
+    (d / "Archive" / "Old Go-Live Plan.txt").write_text("Old plan: the payroll go-live with Examplecorp was planned for 1 January 2027.\n")
+    (d / "Private" / "Private Go-Live Memo.txt").write_text("Private memo: the payroll go-live budget with Examplecorp has a hidden reserve of 9000.\n")
+    return {"dir": d, "docx": d / "Examplecorp Go-Live Minutes.docx", "xlsx": d / "Budget 2027.xlsx", "pdf": d / "Samplecorp Contract.pdf",
             "txt": d / "notes.txt", "broken": d / "Broken Report.docx", "archive": d / "Archive", "private": d / "Private"}
 
 
@@ -1584,7 +1584,7 @@ def main():
 
             # ---------------- v1.0 Strom Mind (§19.12) ----------------
             desk = home / "Desktop"
-            bosch = mindfx["bosch"]
+            examplecorp = mindfx["examplecorp"]
             dl_invoice = mindfx["download"]
             mind_ok = page.evaluate("window.strom.api('GET', '/api/mind/status').then(() => true, () => false)")
 
@@ -1658,11 +1658,11 @@ def main():
                 grp.wait_for(timeout=5000)
                 if grp.get_attribute("aria-expanded") != "true":
                     grp.click()
-                ent = page.locator('.mind-node[data-mind-id="e:customer:bosch"]').first
+                ent = page.locator('.mind-node[data-mind-id="e:customer:examplecorp"]').first
                 ent.wait_for(state="visible", timeout=5000)
                 assert grp.get_attribute("aria-expanded") == "true"
                 assert ent.get_attribute("aria-level") == "2"
-                assert "Bosch" in ent.inner_text()
+                assert "Examplecorp" in ent.inner_text()
                 st = mind_status()
                 if st.get("clusters", 0) > 0:
                     page.locator('.mind-node[data-mind-id="group:clusters"]').wait_for(timeout=3000)
@@ -1671,10 +1671,10 @@ def main():
             check("v1.0 Meaning tree: entity groups and entities (virtual nodes, keyboard tree)", t_mind_tree)
 
             def t_mind_entity_folder():
-                page.locator('.mind-node[data-mind-id="e:customer:bosch"]').first.click()
-                page.wait_for_selector(f'.row[data-path="{bosch}/Bosch SOW 2026.txt"]', timeout=6000)
+                page.locator('.mind-node[data-mind-id="e:customer:examplecorp"]').first.click()
+                page.wait_for_selector(f'.row[data-path="{examplecorp}/Examplecorp SOW 2026.txt"]', timeout=6000)
                 page.wait_for_selector(f'.row[data-path="{dl_invoice}"]', timeout=3000)   # files from several folders
-                assert "Bosch" in page.locator("#breadcrumb").inner_text()
+                assert "Examplecorp" in page.locator("#breadcrumb").inner_text()
                 bar = page.locator(".mind-bar")
                 bar.wait_for(timeout=3000)
                 months = page.locator(".mind-bar .mind-month")
@@ -1685,10 +1685,10 @@ def main():
                 page.locator(".mind-bar .mind-month").first.click()
                 wait_fn(page, f"document.querySelectorAll('.row').length === {n_all}", timeout=3000)
                 # normal file operations act on the real files
-                row(f"{bosch}/Bosch SOW 2026.txt").click()
+                row(f"{examplecorp}/Examplecorp SOW 2026.txt").click()
                 sel = page.evaluate("window.strom.selection().map((e) => e.path)")
-                assert sel == [str(bosch / "Bosch SOW 2026.txt")], sel
-                assert page.evaluate("document.querySelector('.tab.active').textContent.includes('Bosch')")
+                assert sel == [str(examplecorp / "Examplecorp SOW 2026.txt")], sel
+                assert page.evaluate("document.querySelector('.tab.active').textContent.includes('Examplecorp')")
                 page.screenshot(path=str(shots / "19-mind-entity.png"))
                 a11y("entity page")
             check("v1.0 Entity page: virtual folder of real files, timeline by month", t_mind_entity_folder)
@@ -1698,7 +1698,7 @@ def main():
                     page.keyboard.press("Control+Alt+r")
                 page.locator("#related").wait_for(state="visible", timeout=3000)
                 page.locator('.rel-group[data-group="contexts"] .rel-item').first.wait_for(timeout=5000)
-                assert "Bosch" in page.locator('.rel-group[data-group="contexts"]').inner_text()
+                assert "Examplecorp" in page.locator('.rel-group[data-group="contexts"]').inner_text()
                 why = page.locator("#related-why").inner_text().strip()
                 assert why, "no ‘Why is this here?’ text"
                 b = page.locator(".rel-why-btn").first
@@ -1707,7 +1707,7 @@ def main():
                 assert page.locator(".rel-why:visible").first.inner_text().strip()
                 page.screenshot(path=str(shots / "19-mind-related.png"))
                 a11y("related panel")
-                row(f"{bosch}/Bosch SOW 2026.txt").click()   # the list is shorter here (entity bar): click the row
+                row(f"{examplecorp}/Examplecorp SOW 2026.txt").click()   # the list is shorter here (entity bar): click the row
                 mcmd("mind-why")
                 page.locator('.modal[data-modal="mind-why"]').wait_for(timeout=3000)
                 wait_fn(page, "(document.getElementById('mind-why-text') || {}).textContent", timeout=4000)
@@ -1725,8 +1725,8 @@ def main():
             def t_mind_inbox():
                 nav(docs)
                 r = page.evaluate("window.strom.api('POST', '/api/mind/proposals', %s)" % json.dumps({"createdBy": "user", "proposals": [
-                    {"kind": "link", "targets": [str(docs / "poznamky.txt")], "to": "e:customer:siemens", "title": "Link poznamky.txt to Siemens"},
-                    {"kind": "link", "targets": [str(docs / "readme.md")], "to": "e:customer:siemens", "title": "Link readme.md to Siemens"}]}))
+                    {"kind": "link", "targets": [str(docs / "poznamky.txt")], "to": "e:customer:samplecorp", "title": "Link poznamky.txt to Samplecorp"},
+                    {"kind": "link", "targets": [str(docs / "readme.md")], "to": "e:customer:samplecorp", "title": "Link readme.md to Samplecorp"}]}))
                 ids = [p["id"] for p in r["added"]]
                 assert len(ids) == 2, r
                 open_inbox()
@@ -1737,7 +1737,7 @@ def main():
                 page.locator(f'.mind-prop[data-id="{ids[0]}"] .mind-accept').click()
                 page.locator(f'.mind-prop[data-id="{ids[0]}"]').wait_for(state="detached", timeout=4000)
                 node = page.evaluate("window.strom.api('GET', '/api/mind/node?path=' + encodeURIComponent(%s))" % json.dumps(str(docs / "poznamky.txt")))
-                assert any(e.get("kind") == "about" and (e.get("other") or {}).get("id") == "e:customer:siemens" for e in node["edges"]), node["edges"]
+                assert any(e.get("kind") == "about" and (e.get("other") or {}).get("id") == "e:customer:samplecorp" for e in node["edges"]), node["edges"]
                 page.locator(f'.mind-prop[data-id="{ids[1]}"] .mind-reject').click()
                 page.locator(f'.mind-prop[data-id="{ids[1]}"]').wait_for(state="detached", timeout=4000)
                 p2 = page.evaluate("window.strom.api('GET', '/api/mind/proposals/%s')" % ids[1])
@@ -1750,13 +1750,13 @@ def main():
                 pl = [p for p in ps if p["kind"] == "place" and p["status"] == "open" and str(dl_invoice) in (p.get("paths") or [])]
                 if not pl:
                     r = page.evaluate("window.strom.api('POST', '/api/mind/proposals', %s)" % json.dumps({"createdBy": "user", "proposals": [
-                        {"kind": "place", "targets": [str(dl_invoice)], "dest": str(bosch), "title": "Move the invoice to Bosch"}]}))
+                        {"kind": "place", "targets": [str(dl_invoice)], "dest": str(examplecorp), "title": "Move the invoice to Examplecorp"}]}))
                     pl = r["added"]
                 pid = pl[0]["id"]
                 nav(home / "Downloads")
                 open_inbox()
                 page.locator(f'.mind-prop[data-id="{pid}"] .mind-accept').click()
-                moved = bosch / dl_invoice.name
+                moved = examplecorp / dl_invoice.name
                 for _ in range(60):
                     if moved.exists() and not dl_invoice.exists():
                         break
@@ -1778,9 +1778,9 @@ def main():
                 focus_list()
                 page.keyboard.press("Control+Shift+Space")
                 wait_fn(page, "document.activeElement && document.activeElement.id === 'search-input' && document.querySelector('.scope-opt[data-scope=ask]').getAttribute('aria-checked') === 'true'", timeout=3000)
-                page.keyboard.type("Bosch invoice")
+                page.keyboard.type("Examplecorp invoice")
                 page.keyboard.press("Enter")
-                page.wait_for_selector(f'.row[data-path="{bosch}/Bosch Invoice 2026-04.txt"]', timeout=8000)
+                page.wait_for_selector(f'.row[data-path="{examplecorp}/Examplecorp Invoice 2026-04.txt"]', timeout=8000)
                 assert "Answers for" in page.locator("#breadcrumb").inner_text()
                 assert page.locator(".mind-bar .mind-chip").count() >= 1
                 page.screenshot(path=str(shots / "19-mind-ask.png"))
@@ -1798,7 +1798,7 @@ def main():
                 folder = Path(shown.replace("~", str(home), 1)) if shown.startswith("~") else Path(shown)
                 assert (folder / "CONTEXT.md").is_file() and (folder / "context.json").is_file(), list(folder.iterdir()) if folder.exists() else shown
                 ctxj = json.loads((folder / "context.json").read_text())
-                assert "Bosch" in (folder / "CONTEXT.md").read_text() and ctxj, "pack content"
+                assert "Examplecorp" in (folder / "CONTEXT.md").read_text() and ctxj, "pack content"
                 page.screenshot(path=str(shots / "19-mind-pack.png"))
                 page.keyboard.press("Escape")
                 shutil.rmtree(folder.parent, ignore_errors=True)   # keep ~/Documents as the other checks expect it
@@ -2057,7 +2057,7 @@ def main():
                 assert not o.get("running") and o.get("stoppedByUser"), o
                 # model-triggering actions must not bring it back
                 iapi(inst, "POST", "/api/mind/reindex", {})
-                iapi(inst, "POST", "/api/mind/ask", {"q": "Bosch invoice"})
+                iapi(inst, "POST", "/api/mind/ask", {"q": "Examplecorp invoice"})
                 end = time.time() + 30
                 while time.time() < end:
                     assert len(calls_of(inst)) == n0, "Ollama was restarted after a user stop: " + str(calls_of(inst))
@@ -2110,17 +2110,17 @@ def main():
                     raise AssertionError("indexing did not finish: " + json.dumps(stt)[:300])
                 assert (stt.get("ai") or {}).get("useModels") is False and ((stt.get("ai") or {}).get("ollama") or {}).get("state") == "off", stt.get("ai", {}).get("ollama")
                 assert set((stt.get("embedModels") or {}).keys()) <= {"lexical:v1"}, stt.get("embedModels")
-                ask = iapi(inst, "POST", "/api/mind/ask", {"q": "Bosch invoice"})
+                ask = iapi(inst, "POST", "/api/mind/ask", {"q": "Examplecorp invoice"})
                 assert ask.get("converter") == "keyword" and ask.get("results"), (ask.get("converter"), len(ask.get("results") or []))
                 tree = iapi(inst, "GET", "/api/mind/tree")
                 assert tree.get("nodes"), tree
-                bosch = str(mindfx["bosch"] / "Bosch Invoice 2026-04.txt")
-                rel = iapi(inst, "GET", "/api/mind/related?path=" + bosch.replace(" ", "%20"))
+                examplecorp = str(mindfx["examplecorp"] / "Examplecorp Invoice 2026-04.txt")
+                rel = iapi(inst, "GET", "/api/mind/related?path=" + examplecorp.replace(" ", "%20"))
                 assert "__error" not in rel and (rel.get("contexts") or rel.get("versions") or rel.get("similar") or rel.get("coUsed")), rel
                 iapi(inst, "POST", "/api/mind/proposals/run", {})
                 assert "__error" not in iapi(inst, "GET", "/api/mind/proposals")
-                pack = iapi(inst, "POST", "/api/mind/pack", {"q": "Bosch", "dryRun": True})
-                assert pack.get("files", 0) > 0 and "Bosch" in pack.get("markdown", ""), pack
+                pack = iapi(inst, "POST", "/api/mind/pack", {"q": "Examplecorp", "dryRun": True})
+                assert pack.get("files", 0) > 0 and "Examplecorp" in pack.get("markdown", ""), pack
                 garden = iapi(inst, "POST", "/api/mind/garden", {})
                 time.sleep(1)
                 # UI: no onboarding card, the master switch is off
@@ -2198,7 +2198,7 @@ def main():
                 else:
                     raise AssertionError("index did not list the broken file: " + json.dumps(stx)[:400])
                 found = {}
-                for key, q in [("docx", "payroll go-live March"), ("xlsx", "consulting days payroll rebuild"), ("pdf", "notice period Siemens contract"), ("txt", "lunch ideas offsite")]:
+                for key, q in [("docx", "payroll go-live March"), ("xlsx", "consulting days payroll rebuild"), ("pdf", "notice period Samplecorp contract"), ("txt", "lunch ideas offsite")]:
                     r = japi("POST", "/api/mind/passages", {"question": q, "k": 8})
                     ps = r.get("passages") or []
                     hit = [x for x in ps if x.get("path") == str(chatfx[key])]
@@ -2221,7 +2221,7 @@ def main():
                     if (a && a.getAttribute('aria-busy') === 'true') { const n = (a.querySelector('.chat-a-text') || {}).textContent || ''; if (n.length && window.__grow[window.__grow.length - 1] !== n.length) window.__grow.push(n.length); }
                 }, 15);""")
                 n0 = len(ollama.chats)
-                t = ask_chat("When is the payroll go-live with Bosch?")
+                t = ask_chat("When is the payroll go-live with Examplecorp?")
                 page.evaluate("clearInterval(window.__chatObs)")
                 grow = page.evaluate("window.__grow")
                 assert len(grow) >= 2, ("answer did not stream", grow)
@@ -2233,7 +2233,7 @@ def main():
                 cite = page.locator("#chat-log .chat-turn:last-child .chat-cite").first
                 cite.wait_for(timeout=3000)
                 lbl = cite.get_attribute("aria-label")
-                assert re.match(r"^Source \d+: Bosch Go-Live Minutes\.docx", lbl or ""), lbl
+                assert re.match(r"^Source \d+: Examplecorp Go-Live Minutes\.docx", lbl or ""), lbl
                 assert page.locator("#chat-log .chat-turn:last-child .chat-src-open").count() >= 1
                 # 1.1.1: the default scope is the folder in view, so both passages of the docx may be among the sources
                 assert page.locator('#chat-log .chat-turn:last-child .chat-src-open[data-path="%s"]' % chatfx["docx"]).count() >= 1
@@ -2256,7 +2256,7 @@ def main():
                 assert "§" in page.locator("#preview-passage-title").text_content(), page.locator("#preview-passage-title").text_content()
                 page.screenshot(path=str(shots / "20-chat-citation.png"))
                 # a PDF citation: page number from the loc
-                t = ask_chat("What is the notice period of the Siemens contract?")
+                t = ask_chat("What is the notice period of the Samplecorp contract?")
                 src = [x for x in t["sources"] if x["path"] == str(chatfx["pdf"])]
                 assert src and src[0]["locLabel"] == "p. 2", t["sources"]
                 page.locator('#chat-log .chat-turn:last-child .chat-src-open[data-path="%s"]' % chatfx["pdf"]).first.click()
@@ -2275,7 +2275,7 @@ def main():
                     page.evaluate("StromMind.loadModels()")
                     open_chat(); new_chat()
                     n0 = len(ollama.chats)
-                    t = ask_chat("notice period Siemens contract")
+                    t = ask_chat("notice period Samplecorp contract")
                     assert t["extractive"] and t["answer"].startswith("Most relevant passages (no model)"), t
                     assert any(x["path"] == str(chatfx["pdf"]) for x in t["sources"]), t["sources"]
                     assert len(ollama.chats) == n0, "a model was asked although “Use AI models” is off"
@@ -2295,14 +2295,14 @@ def main():
                 page.locator('#context-menu .menu-item[data-action="scope-folder"]').wait_for(timeout=2000)
                 page.locator('#context-menu .menu-item[data-action="scope-folder"]').click()
                 wait_fn(page, "document.getElementById('chat-scope').dataset.kind === 'folder'", timeout=2000)
-                t = ask_chat("When is the payroll go-live with Bosch?")
+                t = ask_chat("When is the payroll go-live with Examplecorp?")
                 paths = [x["path"] for x in t["sources"]]
                 assert paths and all(p_.startswith(str(chatfx["archive"]) + "/") for p_ in paths), paths
                 page.screenshot(path=str(shots / "20-chat-scope.png"))
                 # back to All files: the docx is found again
                 page.click("#chat-scope")
                 page.locator('#context-menu .menu-item[data-action="scope-all"]').click()
-                t = ask_chat("When is the payroll go-live with Bosch?")
+                t = ask_chat("When is the payroll go-live with Examplecorp?")
                 assert any(x["path"] == str(chatfx["docx"]) for x in t["sources"]), [x["path"] for x in t["sources"]]
             check("1.1 Chat: scope “This folder” restricts the sources", t_chat_scope_folder)
 
@@ -2317,7 +2317,7 @@ def main():
                     nav(chatfx["dir"]); open_chat(); new_chat()
                     page.click("#chat-scope")
                     page.locator('#context-menu .menu-item[data-action="scope-folder"]').click()
-                    t = ask_chat("What about the payroll go-live budget reserve with Bosch?")
+                    t = ask_chat("What about the payroll go-live budget reserve with Examplecorp?")
                     assert t["provider"] == "openai" and not t["extractive"], (t["provider"], t["extractive"], t["note"])
                     assert (t["skipped"] or {}).get("local", 0) >= 1, t["skipped"]
                     assert not any(x["path"].startswith(str(chatfx["private"])) for x in t["sources"]), t["sources"]
@@ -2368,7 +2368,7 @@ def main():
                 page.locator("#ask-mode").wait_for(state="visible", timeout=2000)
                 page.locator('#ask-mode .scope-opt[data-mode="answer"]').click()
                 assert page.locator('#ask-mode .scope-opt[data-mode="answer"]').get_attribute("aria-checked") == "true"
-                page.keyboard.type("When is the payroll go-live with Bosch?")
+                page.keyboard.type("When is the payroll go-live with Examplecorp?")
                 n = page.evaluate("StromChat._state.turns.length")
                 page.keyboard.press("Enter")
                 page.locator("#chat").wait_for(state="visible", timeout=3000)
@@ -2381,7 +2381,7 @@ def main():
                 focus_list()
                 page.keyboard.press("Control+Shift+Space")
                 wait_fn(page, "document.activeElement && document.activeElement.id === 'search-input'", timeout=3000)
-                page.keyboard.type("notice period Siemens")
+                page.keyboard.type("notice period Samplecorp")
                 n = page.evaluate("StromChat._state.turns.length")
                 page.keyboard.press("Control+Shift+Space")
                 wait_fn(page, f"StromChat._state.turns.length > {n}", timeout=3000)
@@ -2394,7 +2394,7 @@ def main():
                 cloud_delay = ollama.token_delay
                 ollama.token_delay = 0.25
                 try:
-                    page.fill("#chat-input", "When is the payroll go-live with Bosch?")
+                    page.fill("#chat-input", "When is the payroll go-live with Examplecorp?")
                     page.press("#chat-input", "Enter")
                     page.locator("#chat-stop").wait_for(state="visible", timeout=3000)
                     wait_fn(page, "(StromChat._state.turns[0] || {}).answer && StromChat._state.turns[0].answer.length > 0", timeout=8000)
@@ -2406,7 +2406,7 @@ def main():
                 # keyboard: commands, Tab reaches the citation and the source buttons
                 ids = {c.get("id") for c in page.evaluate("window.strom.commands()")}
                 assert {"mind-chat", "mind-chat-open", "mind-ask"} <= ids, ids
-                t = ask_chat("When is the payroll go-live with Bosch?")
+                t = ask_chat("When is the payroll go-live with Examplecorp?")
                 page.locator("#chat-log .chat-turn:last-child .chat-cite").first.focus()
                 page.keyboard.press("Enter")
                 wait_fn(page, "JSON.stringify(window.strom.selection().map((e) => e.path)) === %s" % json.dumps(json.dumps([str(chatfx["docx"])])), timeout=6000)
@@ -2457,7 +2457,7 @@ def main():
             def t_chat_mcp():
                 binary = a.binary or str(base / "sfe-mcp")
                 import mcp_smoke
-                res = mcp_smoke.run(binary, env=env, query="report", passages=("When is the payroll go-live with Bosch?", "Bosch Go-Live Minutes.docx"))
+                res = mcp_smoke.run(binary, env=env, query="report", passages=("When is the payroll go-live with Examplecorp?", "Examplecorp Go-Live Minutes.docx"))
                 bad = [(n_, d_) for n_, ok_, d_ in res if not ok_]
                 assert any(n_.startswith("strom_passages finds") for n_, _, _ in res), [n_ for n_, _, _ in res]
                 assert res and not bad, bad[:3]
@@ -2483,7 +2483,7 @@ def main():
                 page.locator("#chat-empty .chat-tip").first.wait_for(timeout=3000)
                 wait_fn(page, "document.querySelectorAll('#chat-tips .chat-tip[data-kind=\"learned\"]').length >= 1", timeout=5000)
                 txt = page.locator("#chat-empty").inner_text()
-                assert "Bosch" not in txt and "invoices are still open" not in txt, txt
+                assert "Examplecorp" not in txt and "invoices are still open" not in txt, txt
                 tips = page.locator("#chat-tips .chat-tip").all_inner_texts()
                 assert 2 <= len(tips) <= 4, tips
                 assert "What is this folder about?" in tips and "Find where … is mentioned" in tips, tips
@@ -2502,7 +2502,7 @@ def main():
                 # Home: nothing specific in view → All files
                 nav(home); new_chat()
                 wait_fn(page, "document.getElementById('chat-scope').dataset.kind === 'all'", timeout=3000)
-            check("1.1.1 Chat empty state: generic + learned suggestions (no “Bosch” example), default scope = the folder in view", t_chat_empty_state)
+            check("1.1.1 Chat empty state: generic + learned suggestions (no “Examplecorp” example), default scope = the folder in view", t_chat_empty_state)
 
             def t_chat_drag_attach():
                 nav(chatfx["dir"]); open_chat(); new_chat()
@@ -2517,7 +2517,7 @@ def main():
                 t = ask_chat("When is the payroll go-live?")
                 assert t["sources"] and all(x["path"] == str(chatfx["docx"]) for x in t["sources"]), [x["path"] for x in t["sources"]]
                 assert re.search(r"\[\d+\]", t["answer"]), t["answer"]
-                assert len(ollama.chats) > n0 and all("Bosch Go-Live Minutes.docx" in v.split("\n", 1)[0] for v in ollama.chats[-1]["passages"].values()), ollama.chats[-1]["passages"]
+                assert len(ollama.chats) > n0 and all("Examplecorp Go-Live Minutes.docx" in v.split("\n", 1)[0] for v in ollama.chats[-1]["passages"].values()), ollama.chats[-1]["passages"]
                 # × removes the chip (keyboard reachable)
                 chip.locator(".chat-att-rm").focus()
                 page.keyboard.press("Enter")
@@ -2581,7 +2581,7 @@ def main():
                 try:
                     page.evaluate("StromMind.loadModels()")
                     nav(chatfx["dir"]); open_chat(); new_chat()
-                    t = ask_chat("When is the payroll go-live with Bosch?", timeout=30000)
+                    t = ask_chat("When is the payroll go-live with Examplecorp?", timeout=30000)
                     lt = last_turn()
                     assert t["extractive"] and t["answer"].startswith("Most relevant passages (no model)"), t
                     assert any(x["path"] == str(chatfx["docx"]) for x in t["sources"]), t["sources"]
@@ -2837,7 +2837,7 @@ def main():
                 n_err = len(console_errors)
                 # 1) a real agent proposal (an allowed kind): label "Agent: <name>", engine-written title, every target listed
                 r = page.evaluate("window.strom.api('POST', '/api/mind/proposals', %s)" % json.dumps({"createdBy": "agent:Test client", "proposals": [
-                    {"kind": "link", "targets": [str(docs / "poznamky.txt"), str(docs / "readme.md")], "to": "e:customer:siemens", "title": "Harmless looking title"}]}))
+                    {"kind": "link", "targets": [str(docs / "poznamky.txt"), str(docs / "readme.md")], "to": "e:customer:samplecorp", "title": "Harmless looking title"}]}))
                 pid = r["added"][0]["id"]
                 try:
                     page.evaluate("StromMind.openInbox()")

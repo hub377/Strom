@@ -41,7 +41,7 @@
   var LEAN = [[6, 1, 2, 1], [2, 1, 2, 5], [1, 6, 1, 2], [7, 1, 1, 1], [1, 1, 6, 2], [5, 1, 3, 1], [6, 2, 1, 1], [1, 2, 2, 5], [1, 1, 2, 6]];
 
   var LABELS = ['To review', 'Final', 'Draft', 'For audit', 'Urgent', 'Template', 'Customer'];
-  var PEOPLE = ['Jana K.', 'Marek S.', 'Petra N.', 'Tomas H.', 'Eva D.', 'Lukas B.'];
+  var PEOPLE = ['Person A', 'Person B', 'Person C', 'Person D', 'Person E', 'Person F'];
   // The two people each topic mostly comes from.
   var FROM = [[0, 1], [2, 3], [4, 0], [1, 5], [2, 4], [3, 5], [1, 0], [4, 2], [5, 3]];
   var RANGES = [{ id: 'today', label: 'Today' }, { id: 'week', label: 'This week' }, { id: 'all', label: 'All time' }];

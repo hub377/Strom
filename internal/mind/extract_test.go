@@ -43,7 +43,7 @@ func docxFixture(t *testing.T, path string) {
 		"word/document.xml": `<?xml version="1.0" encoding="UTF-8"?><w:document ` + wNS + `><w:body>
 <w:p><w:r><w:t>Intro paragraph about payroll.</w:t></w:r></w:p>
 <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Go-live</w:t></w:r></w:p>
-<w:p><w:r><w:t xml:space="preserve">The go-live with </w:t></w:r><w:r><w:t>Bosch is 1 March 2027.</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">The go-live with </w:t></w:r><w:r><w:t>Examplecorp is 1 March 2027.</w:t></w:r></w:p>
 <w:p><w:pPr><w:pStyle w:val="berschrift2"/></w:pPr><w:r><w:t>Risiken</w:t></w:r></w:p>
 <w:p><w:r><w:t>Parallel run in February.</w:t><w:tab/><w:t>Tab here</w:t></w:r></w:p>
 <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Cell B</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
@@ -103,7 +103,7 @@ func pdfFixture(t *testing.T, path string) {
 		w.Close()
 		return b.Bytes()
 	}
-	page1 := "BT /F1 12 Tf 72 720 Td (Payroll go-live agreement) Tj 0 -14 Td [(Bosch )-250(agreed on 1 March 2027.)] TJ T* (Caf\\351 \\(Prague\\)) Tj ET"
+	page1 := "BT /F1 12 Tf 72 720 Td (Payroll go-live agreement) Tj 0 -14 Td [(Examplecorp )-250(agreed on 1 March 2027.)] TJ T* (Caf\\351 \\(Prague\\)) Tj ET"
 	page2 := "BT /F2 11 Tf 72 700 Td <00010002000300030005> Tj ET\nBT /F1 11 Tf 1 0 0 1 72 680 Tm (Second page text) Tj ET"
 	cmap := "/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n" +
 		"3 beginbfchar <0001> <0048> <0002> <0065> <0005> <006F> endbfchar\n1 beginbfrange <0003> <0004> <006C> endbfrange\nendcmap end end"
@@ -185,10 +185,10 @@ func TestExtractPlainFormats(t *testing.T) {
 	}
 	x = extractT(t, w("d.xml", `<?xml version="1.0"?><r><a>Alpha</a><![CDATA[Beta <x>]]></r>`))
 	mustContain(t, "xml", segText(x), "Alpha", "Beta")
-	x = extractT(t, w("c.csv", "name;amount\nBosch;100\n"))
-	mustContain(t, "csv", segText(x), "Bosch;100")
-	x = extractT(t, w("j.json", `{"customer":"Bosch"}`))
-	mustContain(t, "json", segText(x), `"Bosch"`)
+	x = extractT(t, w("c.csv", "name;amount\nExamplecorp;100\n"))
+	mustContain(t, "csv", segText(x), "Examplecorp;100")
+	x = extractT(t, w("j.json", `{"customer":"Examplecorp"}`))
+	mustContain(t, "json", segText(x), `"Examplecorp"`)
 	// encodings: Windows-1252 and UTF-16 LE with BOM
 	x = extractT(t, w("l.txt", "Caf\xe9 \x80 5"))
 	mustContain(t, "cp1252", segText(x), "Café € 5")
@@ -211,7 +211,7 @@ func TestExtractPlainFormats(t *testing.T) {
 
 func TestExtractEML(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "m.eml")
-	msg := "From: =?UTF-8?Q?Petr_Nov=C3=A1k?= <p@example.com>\r\nTo: a@example.com\r\nSubject: =?ISO-8859-2?Q?Smlouva_=E8._5?=\r\n" +
+	msg := "From: =?UTF-8?Q?Person_Test=C3=A1k?= <p@example.com>\r\nTo: a@example.com\r\nSubject: =?ISO-8859-2?Q?Smlouva_=E8._5?=\r\n" +
 		"Date: Mon, 2 Nov 2026 10:00:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=XX\r\n\r\n" +
 		"--XX\r\nContent-Type: multipart/alternative; boundary=YY\r\n\r\n" +
 		"--YY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nGo-live je 1. b=C5=99ezna.\r\n" +
@@ -220,7 +220,7 @@ func TestExtractEML(t *testing.T) {
 		"--XX\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nPDFDATA\r\n--XX--\r\n"
 	os.WriteFile(p, []byte(msg), 0o644)
 	s := segText(extractT(t, p))
-	mustContain(t, "eml", s, "Subject: Smlouva č. 5", "From: Petr Novák", "Go-live je 1. března.", "Příloha text")
+	mustContain(t, "eml", s, "Subject: Smlouva č. 5", "From: Person Testák", "Go-live je 1. března.", "Příloha text")
 	if strings.Contains(s, "HTML version") || strings.Contains(s, "PDFDATA") {
 		t.Errorf("eml must prefer text/plain and skip attachments: %s", s)
 	}
@@ -232,7 +232,7 @@ func TestExtractOffice(t *testing.T) {
 	docxFixture(t, p)
 	x := extractT(t, p)
 	s := segText(x)
-	mustContain(t, "docx", s, "Intro paragraph", "[heading:Go-live] Go-live", "The go-live with Bosch is 1 March 2027.",
+	mustContain(t, "docx", s, "Intro paragraph", "[heading:Go-live] Go-live", "The go-live with Examplecorp is 1 March 2027.",
 		"[heading:Risiken]", "Parallel run in February. Tab here", "Cell A\nCell B", "Confidential header", "Page footer text")
 	if x.Segments[0].Loc != "" {
 		t.Errorf("first docx segment loc %q", x.Segments[0].Loc)
@@ -292,8 +292,8 @@ func TestExtractPDF(t *testing.T) {
 	if len(x.Segments) != 2 || x.Segments[0].Loc != "page:1" || x.Segments[1].Loc != "page:2" {
 		t.Fatalf("pdf pages = %s", segText(x))
 	}
-	mustContain(t, "pdf p1", x.Segments[0].Text, "Payroll go-live agreement", "Bosch agreed on 1 March 2027.", "Café (Prague)")
-	if !strings.Contains(x.Segments[0].Text, "agreement\nBosch") {
+	mustContain(t, "pdf p1", x.Segments[0].Text, "Payroll go-live agreement", "Examplecorp agreed on 1 March 2027.", "Café (Prague)")
+	if !strings.Contains(x.Segments[0].Text, "agreement\nExamplecorp") {
 		t.Errorf("Td with a y move must start a new line: %q", x.Segments[0].Text)
 	}
 	mustContain(t, "pdf p2 (ToUnicode)", x.Segments[1].Text, "Hello", "Second page text")

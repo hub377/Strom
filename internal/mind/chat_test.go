@@ -67,10 +67,10 @@ func TestChunkSegments(t *testing.T) {
 
 func TestBM25(t *testing.T) {
 	x := NewBM25()
-	x.Add("/a", []string{"bosch payroll go-live in march", "unrelated text about cats"})
-	x.Add("/b", []string{"payroll payroll payroll schedule", "bosch contract signed"})
+	x.Add("/a", []string{"examplecorp payroll go-live in march", "unrelated text about cats"})
+	x.Add("/b", []string{"payroll payroll payroll schedule", "examplecorp contract signed"})
 	x.Add("/c", []string{"the weather is nice"})
-	hits := x.Search([]string{"bosch", "payroll"}, 10, nil)
+	hits := x.Search([]string{"examplecorp", "payroll"}, 10, nil)
 	if len(hits) != 3 || hits[0].File != "/a" || hits[0].Idx != 0 {
 		t.Fatalf("hits = %+v", hits)
 	}
@@ -79,7 +79,7 @@ func TestBM25(t *testing.T) {
 		t.Errorf("march = %+v", h)
 	}
 	// filter
-	if h := x.Search([]string{"bosch"}, 10, func(f string) bool { return f == "/b" }); len(h) != 1 || h[0].File != "/b" {
+	if h := x.Search([]string{"examplecorp"}, 10, func(f string) bool { return f == "/b" }); len(h) != 1 || h[0].File != "/b" {
 		t.Errorf("filtered = %+v", h)
 	}
 	// replace + remove
@@ -239,7 +239,7 @@ func TestPassageIndexRetrieveAndPrivacy(t *testing.T) {
 			t.Errorf("off path embedded: %s", p)
 		}
 	}
-	res, err := m.Retrieve(context.Background(), "Bosch meeting minutes: payroll go-live?", ChatScope{}, 8, nil)
+	res, err := m.Retrieve(context.Background(), "Examplecorp meeting minutes: payroll go-live?", ChatScope{}, 8, nil)
 	if err != nil || len(res.Sources) == 0 {
 		t.Fatalf("retrieve: %v %+v", err, res)
 	}
@@ -260,9 +260,9 @@ func TestPassageIndexRetrieveAndPrivacy(t *testing.T) {
 	if err != nil || !strings.Contains(pv.Text, "Second page text") || !reflect.DeepEqual(pv.Terms, []string{"second", "page"}) {
 		t.Errorf("passage lookup = %+v %v", pv, err)
 	}
-	res, _ = m.Retrieve(context.Background(), "parallel run february", ChatScope{Kind: "folder", Value: filepath.Join(f2.docs, "Siemens")}, 8, nil)
+	res, _ = m.Retrieve(context.Background(), "parallel run february", ChatScope{Kind: "folder", Value: filepath.Join(f2.docs, "Samplecorp")}, 8, nil)
 	for _, s := range res.Sources {
-		if !strings.Contains(s.Path, "Siemens") {
+		if !strings.Contains(s.Path, "Samplecorp") {
 			t.Errorf("folder scope leaked %s", s.Path)
 		}
 	}
@@ -275,9 +275,9 @@ func TestPassageIndexRetrieveAndPrivacy(t *testing.T) {
 		t.Errorf("off selection = %+v", res)
 	}
 	// MCP visibility filter
-	res, _ = m.Retrieve(context.Background(), "Bosch payroll", ChatScope{}, 8, func(p string) bool { return strings.Contains(p, "Siemens") })
+	res, _ = m.Retrieve(context.Background(), "Examplecorp payroll", ChatScope{}, 8, func(p string) bool { return strings.Contains(p, "Samplecorp") })
 	for _, s := range res.Sources {
-		if !strings.Contains(s.Path, "Siemens") {
+		if !strings.Contains(s.Path, "Samplecorp") {
 			t.Errorf("invisible file retrieved: %s", s.Path)
 		}
 	}
@@ -291,19 +291,19 @@ func TestPassageIndexRetrieveAndPrivacy(t *testing.T) {
 	if st2 := f2.m.IndexStatus(); st2.Passages != st.Passages || st2.FailedCount != 1 {
 		t.Errorf("reopen status %+v", st2)
 	}
-	res2, _ := f2.m.Retrieve(context.Background(), "Bosch meeting minutes: payroll go-live?", ChatScope{}, 8, nil)
+	res2, _ := f2.m.Retrieve(context.Background(), "Examplecorp meeting minutes: payroll go-live?", ChatScope{}, 8, nil)
 	if len(res2.Sources) == 0 || res2.Sources[0].Name != "minutes.txt" {
 		t.Errorf("after reopen: %+v", res2.Sources)
 	}
 	// a change re-extracts; privacy → off purges
-	f2.write("Documents/Bosch/minutes.txt", "Completely new minutes about lunch.", 1)
+	f2.write("Documents/Examplecorp/minutes.txt", "Completely new minutes about lunch.", 1)
 	f2.index()
 	if n := f2.m.IndexPassagesNow(context.Background()); n != 1 {
 		t.Errorf("changed file: %d re-extracted", n)
 	}
-	tm.off = append(tm.off, filepath.Join(f2.docs, "Bosch"))
+	tm.off = append(tm.off, filepath.Join(f2.docs, "Examplecorp"))
 	f2.m.IndexPassagesNow(context.Background())
-	if _, err := f2.m.PassageAt(filepath.Join(f2.docs, "Bosch", "notes.md"), 0, "", ""); err == nil {
+	if _, err := f2.m.PassageAt(filepath.Join(f2.docs, "Examplecorp", "notes.md"), 0, "", ""); err == nil {
 		t.Error("folder switched to off still has passages")
 	}
 	// rebuild
@@ -320,13 +320,13 @@ func chatFixAt(t *testing.T, f *fix, models Models) *fix {
 	f.open()
 	f.m.SetModels(models)
 	f.m.SetOSText(nil)
-	f.write("Documents/Bosch/minutes.txt", "Meeting minutes. We agreed with Bosch that the payroll go-live moves to 1 March 2027. A parallel run happens in February.", 0)
-	f.write("Documents/Bosch/notes.md", "# Budget\nThe budget for licenses is 12500 EUR.\n# Risks\nData migration quality is the main risk.", 0)
-	os.MkdirAll(filepath.Join(f.docs, "Siemens"), 0o755)
-	docxFixture(t, filepath.Join(f.docs, "Siemens", "plan.docx"))
-	pdfFixture(t, filepath.Join(f.docs, "Siemens", "contract.pdf"))
+	f.write("Documents/Examplecorp/minutes.txt", "Meeting minutes. We agreed with Examplecorp that the payroll go-live moves to 1 March 2027. A parallel run happens in February.", 0)
+	f.write("Documents/Examplecorp/notes.md", "# Budget\nThe budget for licenses is 12500 EUR.\n# Risks\nData migration quality is the main risk.", 0)
+	os.MkdirAll(filepath.Join(f.docs, "Samplecorp"), 0o755)
+	docxFixture(t, filepath.Join(f.docs, "Samplecorp", "plan.docx"))
+	pdfFixture(t, filepath.Join(f.docs, "Samplecorp", "contract.pdf"))
 	f.write("Documents/Cars/fleet.txt", "Our automobile fleet has twelve vehicles.", 0)
-	f.write("Downloads/Secret/salary.txt", "Salary of the CEO is confidential payroll data for Bosch.", 0)
+	f.write("Downloads/Secret/salary.txt", "Salary of the CEO is confidential payroll data for Examplecorp.", 0)
 	os.WriteFile(filepath.Join(f.docs, "broken.docx"), []byte("PK\x03\x04garbage"), 0o644)
 	f.index()
 	f.m.IndexPassagesNow(context.Background())
@@ -347,7 +347,7 @@ func TestRetrieveVectorsAndDeterminism(t *testing.T) {
 		if err != nil || len(res.Sources) == 0 || res.Sources[0].Name != "fleet.txt" {
 			t.Fatalf("vector retrieval = %+v %v", res.Sources, err)
 		}
-		res, _ = ff.m.Retrieve(context.Background(), "Bosch payroll budget risks february", ChatScope{}, 20, nil)
+		res, _ = ff.m.Retrieve(context.Background(), "Examplecorp payroll budget risks february", ChatScope{}, 20, nil)
 		per := map[string]int{}
 		for i := range res.Sources {
 			per[res.Sources[i].Path]++
@@ -398,23 +398,23 @@ func TestChatModelCloudGatingAndHistory(t *testing.T) {
 		},
 	}
 	tm.chat = fc
-	tm.cloud = []string{filepath.Join(f.docs, "Siemens")}
+	tm.cloud = []string{filepath.Join(f.docs, "Samplecorp")}
 	ff := chatFixAt(t, f, chatModels{tm})
 	m := ff.m
 	var srcEvents []SourcesEvent
 	var tokens strings.Builder
-	done, err := m.Chat(context.Background(), ChatRequest{Question: "When is the Bosch payroll go-live?"}, ChatEvents{
+	done, err := m.Chat(context.Background(), ChatRequest{Question: "When is the Examplecorp payroll go-live?"}, ChatEvents{
 		Sources: func(e SourcesEvent) { srcEvents = append(srcEvents, e) },
 		Token:   func(s string) { tokens.WriteString(s) },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the Bosch passages are local-only: the cloud step got only Siemens passages (or was skipped)
+	// the Examplecorp passages are local-only: the cloud step got only Samplecorp passages (or was skipped)
 	for i, st := range fc.calls {
 		if st.Cloud {
 			for _, p := range fc.paths[i] {
-				if !strings.Contains(p, "Siemens") {
+				if !strings.Contains(p, "Samplecorp") {
 					t.Errorf("local passage sent to the cloud: %s", p)
 				}
 			}
@@ -433,15 +433,15 @@ func TestChatModelCloudGatingAndHistory(t *testing.T) {
 		t.Errorf("events: %q %+v", tokens.String(), srcEvents)
 	}
 	// only local sources in scope → the cloud step is skipped, ollama answers with everything
-	done2, err := m.Chat(context.Background(), ChatRequest{Question: "Bosch payroll go-live", ConversationID: done.ConversationID,
-		Scope: ChatScope{Kind: "folder", Value: filepath.Join(ff.docs, "Bosch")}}, ChatEvents{})
+	done2, err := m.Chat(context.Background(), ChatRequest{Question: "Examplecorp payroll go-live", ConversationID: done.ConversationID,
+		Scope: ChatScope{Kind: "folder", Value: filepath.Join(ff.docs, "Examplecorp")}}, ChatEvents{})
 	if err != nil || done2.Provider != "ollama" || done2.Skipped.Local != 0 || done2.ConversationID != done.ConversationID || done2.Turn != 3 {
 		t.Errorf("local-only: %+v %v", done2, err)
 	}
 	// conversation context reaches the model (previous turns)
 	// history CRUD
 	list := m.ChatList()
-	if len(list) != 1 || list[0].Turns != 4 || list[0].Title != "When is the Bosch payroll go-live?" {
+	if len(list) != 1 || list[0].Turns != 4 || list[0].Title != "When is the Examplecorp payroll go-live?" {
 		t.Fatalf("list = %+v", list)
 	}
 	cv, err := m.ChatGet(done.ConversationID)
@@ -482,9 +482,9 @@ func TestChatExtractiveAndFallbacks(t *testing.T) {
 	ff := chatFixAt(t, f, &testModels{})
 	m := ff.m
 	// no ChatModels at all → extractive
-	done, err := m.Chat(context.Background(), ChatRequest{Question: "Bosch payroll go-live"}, ChatEvents{})
+	done, err := m.Chat(context.Background(), ChatRequest{Question: "Examplecorp payroll go-live"}, ChatEvents{})
 	if err != nil || !done.Extractive || done.Provider != "extractive" || !strings.HasPrefix(done.Answer, ExtractiveHeader) ||
-		!strings.Contains(done.Answer, "**minutes.txt**") || !strings.Contains(done.Answer, "**Bosch**") || len(done.Citations) == 0 || !done.Sources[0].Cited {
+		!strings.Contains(done.Answer, "**minutes.txt**") || !strings.Contains(done.Answer, "**Examplecorp**") || len(done.Citations) == 0 || !done.Sources[0].Cited {
 		t.Errorf("extractive = %+v %v", done, err)
 	}
 	// nothing found
@@ -495,7 +495,7 @@ func TestChatExtractiveAndFallbacks(t *testing.T) {
 	// models off (no steps) → extractive with the reason
 	tm := &testModels{chat: &fakeChat{why: "AI models are turned off"}}
 	m.SetModels(chatModels{tm})
-	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Bosch payroll"}, ChatEvents{})
+	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Examplecorp payroll"}, ChatEvents{})
 	if !done.Extractive || done.Fallback != "AI models are turned off" {
 		t.Errorf("models off = %+v", done)
 	}
@@ -507,7 +507,7 @@ func TestChatExtractiveAndFallbacks(t *testing.T) {
 			}
 			return "Answer from apple [1].", nil
 		}}
-	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Bosch payroll"}, ChatEvents{})
+	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Examplecorp payroll"}, ChatEvents{})
 	if done.Provider != "apple" || done.Extractive {
 		t.Errorf("fallback step = %+v", done)
 	}
@@ -515,13 +515,13 @@ func TestChatExtractiveAndFallbacks(t *testing.T) {
 	tm.chat = &fakeChat{steps: []ChatStep{{Provider: "ollama", Model: "a"}}, failMid: true,
 		answer: func(ChatStep, string) (string, error) { return "partial answer", errors.New("stream broke") }}
 	var toks int
-	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Bosch payroll"}, ChatEvents{Token: func(string) { toks++ }})
+	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Examplecorp payroll"}, ChatEvents{Token: func(string) { toks++ }})
 	if !done.Extractive || !strings.Contains(done.Fallback, "stream broke") || toks == 0 {
 		t.Errorf("mid-stream = %+v (tokens %d)", done, toks)
 	}
 	// extractive forced
 	tm.chat = &fakeChat{steps: []ChatStep{{Provider: "ollama", Model: "a"}}, answer: func(ChatStep, string) (string, error) { return "x [1]", nil }}
-	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Bosch payroll", Extractive: true}, ChatEvents{})
+	done, _ = m.Chat(context.Background(), ChatRequest{Question: "Examplecorp payroll", Extractive: true}, ChatEvents{})
 	if !done.Extractive || len(tm.chat.calls) != 0 {
 		t.Errorf("forced extractive called the model: %+v", done)
 	}

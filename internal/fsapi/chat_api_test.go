@@ -40,7 +40,7 @@ func newStreamingOllama(t *testing.T) *streamingOllama {
 			io.WriteString(w, `{"models":[],"version":"0.9"}`)
 		case "/api/chat":
 			w.Header().Set("Content-Type", "application/x-ndjson")
-			for _, part := range []string{"The go-live ", "is with Bosch ", "[1] and [9]."} {
+			for _, part := range []string{"The go-live ", "is with Examplecorp ", "[1] and [9]."} {
 				c, _ := json.Marshal(map[string]any{"message": map[string]any{"content": part}})
 				w.Write(append(c, '\n'))
 				w.(http.Flusher).Flush()
@@ -79,7 +79,7 @@ func (f *mindFix) aiSettings(patch string) {
 func newChatFix(t *testing.T) (*mindFix, *streamingOllama) {
 	f := newMindFix(t)
 	ol := newStreamingOllama(t)
-	f.write("Downloads/Private/salary.txt", "salary of the board bosch payroll secret")
+	f.write("Downloads/Private/salary.txt", "salary of the board examplecorp payroll secret")
 	f.api.aiService().Privacy.Set(filepath.Join(f.root, "Downloads", "Private"), ai.LevelOff)
 	f.aiSettings(`{"providers":{"ollama":{"baseURL":"` + ol.URL + `"}},"routing":{"embed":{"provider":"lexical","fallback":[]},
 		"chat":{"provider":"ollama","fallback":["lexical"]}},"loadPolicy":{"mode":"always"},"autoStartOllama":false}`)
@@ -130,7 +130,7 @@ func TestChatSSEStreaming(t *testing.T) {
 	f, ol := newChatFix(t)
 	srv := httptest.NewServer(f.api)
 	defer srv.Close()
-	body := `{"question":"bosch payroll kickoff","stream":true}`
+	body := `{"question":"examplecorp payroll kickoff","stream":true}`
 	resp, err := http.Post(srv.URL+"/api/mind/chat", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestChatSSEStreaming(t *testing.T) {
 		}
 		text.WriteString(fr.Data["text"].(string))
 	}
-	if text.String() != "The go-live is with Bosch [1] and [9]." {
+	if text.String() != "The go-live is with Examplecorp [1] and [9]." {
 		t.Errorf("tokens = %q", text.String())
 	}
 	srcs := frames[0].Data["sources"].([]any)
@@ -162,7 +162,7 @@ func TestChatSSEStreaming(t *testing.T) {
 		t.Errorf("source = %v", s0)
 	}
 	done := frames[len(frames)-1].Data
-	if done["answer"] != "The go-live is with Bosch [1] and." || done["extractive"] != false || done["model"] == "" {
+	if done["answer"] != "The go-live is with Examplecorp [1] and." || done["extractive"] != false || done["model"] == "" {
 		t.Errorf("done = %v", done)
 	}
 	if c := done["citations"].([]any); len(c) != 1 || c[0].(float64) != 1 {
@@ -193,7 +193,7 @@ func TestChatSSEStreaming(t *testing.T) {
 		t.Errorf("json chat %d %+v", code, d)
 	}
 	// (1.1.1: earlier answers go into the context without their citation numbers — they point at earlier passages)
-	if last := ol.requests("/api/chat"); len(last) != 2 || !strings.Contains(last[1], "The go-live is with Bosch and.") || strings.Contains(last[1], "Bosch [1] and") {
+	if last := ol.requests("/api/chat"); len(last) != 2 || !strings.Contains(last[1], "The go-live is with Examplecorp and.") || strings.Contains(last[1], "Examplecorp [1] and") {
 		t.Error("conversation context missing in the follow-up prompt")
 	}
 	// validation before the stream starts → plain JSON errors
@@ -212,7 +212,7 @@ func TestChatSSEStreaming(t *testing.T) {
 	// models off → extractive, zero requests to the model server
 	n := len(ol.requests("/api/chat"))
 	f.aiSettings(`{"useModels":false}`)
-	if code := f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff"}, &d); code != 200 || !d.Extractive ||
+	if code := f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff"}, &d); code != 200 || !d.Extractive ||
 		!strings.HasPrefix(d.Answer, mind.ExtractiveHeader) || d.Fallback == "" {
 		t.Errorf("extractive %d %+v", code, d)
 	}
@@ -246,18 +246,18 @@ func TestChatCloudNeverGetsLocalPassages(t *testing.T) {
 	f.aiSettings(`{"providers":{"openai":{"enabled":true,"baseURL":"` + cloud.URL + `"}},"routing":{"chat":{"provider":"openai","fallback":["ollama"]}}}`)
 	// everything is "local" (default): the cloud step is skipped entirely
 	var d mind.ChatDone
-	f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff"}, &d)
+	f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff"}, &d)
 	if len(cloudBodies) != 0 || d.Provider != "ollama" {
 		t.Fatalf("local-only: cloud got %d requests, provider %s", len(cloudBodies), d.Provider)
 	}
 	// Work is cloud, Downloads stays local: only Work passages go to the cloud
 	work := filepath.Join(f.root, "Documents", "Work")
 	f.api.aiService().Privacy.Set(work, ai.LevelCloud)
-	f.write("Downloads/notes.txt", "bosch payroll kickoff notes from downloads")
+	f.write("Downloads/notes.txt", "examplecorp payroll kickoff notes from downloads")
 	f.m.Scan()
 	f.m.ProcessAll()
 	f.drainPassages()
-	f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff notes"}, &d)
+	f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff notes"}, &d)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(cloudBodies) != 1 || d.Provider != "openai" {
@@ -290,7 +290,7 @@ func TestChatMCPScope(t *testing.T) {
 			}}
 	})
 	defer SetMCPPolicyFunc(nil)
-	f.write("Downloads/hidden.txt", "bosch payroll kickoff hidden memo")
+	f.write("Downloads/hidden.txt", "examplecorp payroll kickoff hidden memo")
 	f.m.Scan()
 	f.m.ProcessAll()
 	f.drainPassages()
@@ -298,7 +298,7 @@ func TestChatMCPScope(t *testing.T) {
 	var ps struct {
 		Passages []mind.Source `json:"passages"`
 	}
-	if code := f.mcp("POST", "/api/mind/passages", map[string]any{"question": "bosch payroll kickoff memo"}, &ps); code != 200 || len(ps.Passages) == 0 {
+	if code := f.mcp("POST", "/api/mind/passages", map[string]any{"question": "examplecorp payroll kickoff memo"}, &ps); code != 200 || len(ps.Passages) == 0 {
 		t.Fatalf("agent passages %d %+v", code, ps)
 	}
 	for _, p := range ps.Passages {
@@ -314,12 +314,12 @@ func TestChatMCPScope(t *testing.T) {
 		t.Errorf("invisible passage %d", code)
 	}
 	// chat: refused until the user allows it
-	if code := f.mcp("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll"}, nil); code != 403 {
+	if code := f.mcp("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll"}, nil); code != 403 {
 		t.Errorf("agent chat without permission %d", code)
 	}
 	f.aiSettings(`{"mcp":{"agentsMayUseModel":true}}`)
 	var d mind.ChatDone
-	if code := f.mcp("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff memo", "stream": true}, &d); code != 200 || d.ConversationID != "" {
+	if code := f.mcp("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff memo", "stream": true}, &d); code != 200 || d.ConversationID != "" {
 		t.Fatalf("agent chat %d %+v", code, d)
 	}
 	for _, s := range d.Sources {
@@ -360,7 +360,7 @@ func TestChatHistoryAndIndexRoutes(t *testing.T) {
 	// passage lookup by index and by loc
 	p := filepath.Join(f.root, "Documents", "Work", "PYCH-12 Budget.txt")
 	var pv mind.PassageView
-	if code := f.do("GET", "/api/mind/passage?path="+url.QueryEscape(p)+"&index=0&q=budget", nil, &pv); code != 200 || pv.Text != "bosch payroll Budget" || pv.Terms[0] != "budget" {
+	if code := f.do("GET", "/api/mind/passage?path="+url.QueryEscape(p)+"&index=0&q=budget", nil, &pv); code != 200 || pv.Text != "examplecorp payroll Budget" || pv.Terms[0] != "budget" {
 		t.Errorf("passage %d %+v", code, pv)
 	}
 	if code := f.do("GET", "/api/mind/passage?path="+url.QueryEscape(p)+"&index=5", nil, nil); code != 404 {
@@ -377,7 +377,7 @@ func TestChatHistoryAndIndexRoutes(t *testing.T) {
 	f.drainPassages()
 	// history CRUD
 	var d1, d2 mind.ChatDone
-	f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff"}, &d1)
+	f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff"}, &d1)
 	f.do("POST", "/api/mind/chat", map[string]any{"question": "offer v2"}, &d2)
 	var list struct {
 		Chats       []mind.ChatSummary `json:"chats"`
@@ -387,7 +387,7 @@ func TestChatHistoryAndIndexRoutes(t *testing.T) {
 		t.Fatalf("list %d %+v", code, list)
 	}
 	var cv mind.Conversation
-	if code := f.do("GET", "/api/mind/chats/"+d1.ConversationID, nil, &cv); code != 200 || len(cv.Turns) != 2 || cv.Turns[0].Text != "bosch payroll kickoff" {
+	if code := f.do("GET", "/api/mind/chats/"+d1.ConversationID, nil, &cv); code != 200 || len(cv.Turns) != 2 || cv.Turns[0].Text != "examplecorp payroll kickoff" {
 		t.Errorf("get %d %+v", code, cv)
 	}
 	if code := f.do("DELETE", "/api/mind/chats/"+d1.ConversationID, nil, nil); code != 200 {
@@ -411,7 +411,7 @@ func TestChatHistoryAndIndexRoutes(t *testing.T) {
 	}
 	// keepHistory off: nothing written
 	f.aiSettings(`{"chat":{"keepHistory":false}}`)
-	f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch"}, &d1)
+	f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp"}, &d1)
 	files, _ = os.ReadDir(filepath.Join(f.api.mindDir(), "chats"))
 	if len(files) != 0 {
 		t.Error("history written with keepHistory off")

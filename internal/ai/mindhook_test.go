@@ -209,7 +209,7 @@ func TestGardenerValidation(t *testing.T) {
 		{`{"proposals":[{"kind":"name","title":"t","targets":["/a"],"newName":"x/y","confidence":1}]}`, 0},
 		{`{"proposals":[{"kind":"link","title":"t","targets":["/a","/b"],"to":"e:1","confidence":1}]}`, 1},
 		{`{"proposals":[{"kind":"link","title":"t","targets":["/a"],"to":"e:404","confidence":1}]}`, 0},
-		{`{"proposals":[{"kind":"entity","title":"t","targets":[],"entity":{"name":"Bosch","type":"customer"},"confidence":1}]}`, 1},
+		{`{"proposals":[{"kind":"entity","title":"t","targets":[],"entity":{"name":"Examplecorp","type":"customer"},"confidence":1}]}`, 1},
 	} {
 		ps, _, _ := ValidateGardenProposals(json.RawMessage(c.p), k, 20)
 		if len(ps) != c.want {

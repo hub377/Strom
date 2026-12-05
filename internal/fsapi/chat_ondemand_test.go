@@ -90,7 +90,7 @@ func TestChatOllamaFailuresGiveExtractiveAnswers(t *testing.T) {
 	defer mid.Close()
 	f.aiSettings(`{"providers":{"ollama":{"baseURL":"` + mid.URL + `"}}}`)
 	var d mind.ChatDone
-	if code := f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff"}, &d); code != 200 {
+	if code := f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff"}, &d); code != 200 {
 		t.Fatalf("status %d", code)
 	}
 	if !d.Extractive || !strings.HasPrefix(d.Answer, mind.ExtractiveHeader) || len(d.Sources) == 0 || !strings.Contains(d.Fallback, "terminated") {
@@ -101,7 +101,7 @@ func TestChatOllamaFailuresGiveExtractiveAnswers(t *testing.T) {
 	deadURL := dead.URL
 	dead.Close()
 	f.aiSettings(`{"providers":{"ollama":{"baseURL":"` + deadURL + `"}}}`)
-	if code := f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff"}, &d); code != 200 {
+	if code := f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff"}, &d); code != 200 {
 		t.Fatalf("status %d", code)
 	}
 	if !d.Extractive || len(d.Sources) == 0 || d.Answer == mind.NotFoundAnswer || !strings.Contains(d.Fallback, "Ollama isn't running") {
@@ -109,7 +109,7 @@ func TestChatOllamaFailuresGiveExtractiveAnswers(t *testing.T) {
 	}
 	// 3. "Use AI models" off → extractive too
 	f.aiSettings(`{"useModels":false}`)
-	if f.do("POST", "/api/mind/chat", map[string]any{"question": "bosch payroll kickoff"}, &d); !d.Extractive || len(d.Sources) == 0 {
+	if f.do("POST", "/api/mind/chat", map[string]any{"question": "examplecorp payroll kickoff"}, &d); !d.Extractive || len(d.Sources) == 0 {
 		t.Errorf("models off: %+v", d)
 	}
 }

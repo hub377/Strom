@@ -29,7 +29,7 @@ func newMindFix(t *testing.T) *mindFix {
 	// never starts late, after the next test changed the tunables
 	f.api.watchHub()
 	for _, n := range []string{"Kickoff", "Budget", "Plan", "Minutes"} {
-		f.write("Documents/Work/PYCH-12 "+n+".txt", "bosch payroll "+n)
+		f.write("Documents/Work/PYCH-12 "+n+".txt", "examplecorp payroll "+n)
 	}
 	f.write("Documents/Work/Offer v1.txt", "offer")
 	f.setMtime("Documents/Work/Offer v1.txt", time.Now().Add(-48*time.Hour))
@@ -176,7 +176,7 @@ func TestMindAPIBasics(t *testing.T) {
 		OK   bool          `json:"ok"`
 		Edge mind.EdgeView `json:"edge"`
 	}
-	if code := f.do("POST", "/api/mind/link", map[string]any{"from": kick, "to": "Bosch", "type": "customer"}, &lk); code != 200 || lk.Edge.Kind != "about" || lk.Edge.Source != "user" {
+	if code := f.do("POST", "/api/mind/link", map[string]any{"from": kick, "to": "Examplecorp", "type": "customer"}, &lk); code != 200 || lk.Edge.Kind != "about" || lk.Edge.Source != "user" {
 		t.Fatalf("link %d %+v", code, lk)
 	}
 	if code := f.do("POST", "/api/mind/link", map[string]any{"from": kick, "to": "nobody"}, nil); code != 400 {
@@ -185,7 +185,7 @@ func TestMindAPIBasics(t *testing.T) {
 	var ul struct {
 		Removed int `json:"removed"`
 	}
-	if code := f.do("DELETE", "/api/mind/link", map[string]any{"from": kick, "to": "Bosch"}, &ul); code != 200 || ul.Removed != 1 {
+	if code := f.do("DELETE", "/api/mind/link", map[string]any{"from": kick, "to": "Examplecorp"}, &ul); code != 200 || ul.Removed != 1 {
 		t.Errorf("unlink %d %+v", code, ul)
 	}
 	// tree, recluster, pin, hide, rename
@@ -213,7 +213,7 @@ func TestMindAPIBasics(t *testing.T) {
 	if code := f.do("POST", "/api/mind/pin", map[string]any{"cluster": cid, "pinned": true}, &pin); code != 200 || !pin.Node.Pinned {
 		t.Errorf("pin %d %+v", code, pin)
 	}
-	if code := f.do("POST", "/api/mind/rename", map[string]any{"id": cid, "name": "Bosch Payroll"}, &pin); code != 200 || pin.Node.Label != "Bosch Payroll" {
+	if code := f.do("POST", "/api/mind/rename", map[string]any{"id": cid, "name": "Examplecorp Payroll"}, &pin); code != 200 || pin.Node.Label != "Examplecorp Payroll" {
 		t.Errorf("rename %d %+v", code, pin)
 	}
 	if code := f.do("POST", "/api/mind/hide", map[string]any{"id": cid, "hidden": true}, &pin); code != 200 || !pin.Node.Hidden {
@@ -372,7 +372,7 @@ func TestMindAPIProposals(t *testing.T) {
 	}
 	kick := filepath.Join(docs, "Work", "PYCH-12 Kickoff.txt")
 	body := map[string]any{"createdBy": "claude", "proposals": []any{
-		map[string]any{"kind": "link", "targets": []string{kick}, "entity": map[string]any{"name": "Bosch", "type": "customer"}}}}
+		map[string]any{"kind": "link", "targets": []string{kick}, "entity": map[string]any{"name": "Examplecorp", "type": "customer"}}}}
 	if code := f.do("POST", "/api/mind/proposals", body, &added); code != 200 || len(added.Added) != 1 || added.Added[0].CreatedBy != "claude" {
 		t.Fatalf("submit %d %+v", code, added)
 	}

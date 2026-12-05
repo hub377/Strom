@@ -656,9 +656,9 @@ func nameScore(qf string, qt []string, name string) float64 {
 		return 1.8
 	}
 	// the stem's words of ≥ 3 letters must all be in the question (one may
-	// be missing when the name has ≥ 4 of them): "payroll go-live with Bosch"
-	// does not name "Bosch Go-Live Minutes.docx", "the go-live minutes from
-	// Bosch" does
+	// be missing when the name has ≥ 4 of them): "payroll go-live with Examplecorp"
+	// does not name "Examplecorp Go-Live Minutes.docx", "the go-live minutes from
+	// Examplecorp" does
 	var st []string
 	for _, x := range ContentTokens(stem) {
 		if len([]rune(x)) >= 3 {

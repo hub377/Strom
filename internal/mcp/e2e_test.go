@@ -262,8 +262,8 @@ func TestE2EAgainstRunningServer(t *testing.T) {
 	if !isErr && ent == nil {
 		t.Fatalf("strom_entities without structuredContent: %s", text)
 	}
-	rr := p.call("resources/read", map[string]any{"uri": "strom://pack/Bosch%202026"})
-	if r, ok := rr["result"].(map[string]any); !ok || !strings.Contains(fmt.Sprint(r["contents"]), "Context: Bosch") {
+	rr := p.call("resources/read", map[string]any{"uri": "strom://pack/Examplecorp%202026"})
+	if r, ok := rr["result"].(map[string]any); !ok || !strings.Contains(fmt.Sprint(r["contents"]), "Context: Examplecorp") {
 		t.Fatalf("pack resource = %v", rr)
 	}
 	if code := p.closeAndWait(); code != 0 {

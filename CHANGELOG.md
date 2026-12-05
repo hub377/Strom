@@ -3,6 +3,24 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Unreleased — Documentation
+
+* **New documentation.** A new README with screenshots, a complete
+  [user guide](docs/USER_GUIDE.md), [Building and releasing](docs/BUILDING.md),
+  [Experimental features](docs/EXPERIMENTAL.md), SECURITY.md and
+  CONTRIBUTING.md.
+* **Corrected.** The documentation now separates what a normal build has from
+  what only an experimental build (`STROM_EXPERIMENTAL=1`) has: language
+  models, Chat, the gardener and agents (MCP). Claims that 1.2.0 fixed the
+  token limitation and keys in the process list are corrected; both fixes are
+  still planned. The MCP guide no longer says that Documents, Desktop and
+  Downloads are read by default.
+* **Screenshots are generated.** `scripts/docs_screenshots.py` builds a normal
+  engine, creates a demo home folder with made-up names and photographs the
+  main views into `docs/images/`.
+* **Support.** A Buy Me a Coffee link in the README, and a Sponsor button on
+  GitHub (`.github/FUNDING.yml`).
+
 ## 1.2.0 — Date sorting, dark mode, native look, updates, quieter in the background
 
 * **Sort by date, with folders mixed in.** The toolbar's Sort menu has

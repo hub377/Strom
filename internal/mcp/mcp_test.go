@@ -31,12 +31,12 @@ func testHome(t *testing.T) (home, cfg string) {
 	base := t.TempDir()
 	home, cfg = filepath.Join(base, "home"), filepath.Join(base, "cfg")
 	for rel, body := range map[string]string{
-		"Documents/proj/contract.txt":                           "Contract between Bosch and Strom.\nSecond line.",
-		"Documents/proj/photo.jpg":                              "\xff\xd8\xff\xe0 not really",
-		"Documents/Off/secret-contract.txt":                     "secret",
-		"Private/contract-private.txt":                          "private",
-		"Documents/Strom Context Packs/Bosch 2026/CONTEXT.md":   "# Bosch\n\nFiles: contract.txt\n",
-		"Documents/Strom Context Packs/Bosch 2026/context.json": `{"format":"strom-context-pack/1","name":"Bosch","files":[]}`,
+		"Documents/proj/contract.txt":                                 "Contract between Examplecorp and Strom.\nSecond line.",
+		"Documents/proj/photo.jpg":                                    "\xff\xd8\xff\xe0 not really",
+		"Documents/Off/secret-contract.txt":                           "secret",
+		"Private/contract-private.txt":                                "private",
+		"Documents/Strom Context Packs/Examplecorp 2026/CONTEXT.md":   "# Examplecorp\n\nFiles: contract.txt\n",
+		"Documents/Strom Context Packs/Examplecorp 2026/context.json": `{"format":"strom-context-pack/1","name":"Examplecorp","files":[]}`,
 	} {
 		p := filepath.Join(home, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -603,7 +603,7 @@ func TestToolsFilesAndScope(t *testing.T) {
 	}
 	// strom_read_summary: metadata + excerpt, never binary.
 	rs := s.okTool("strom_read_summary", map[string]any{"path": "~/Documents/proj/contract.txt"})
-	if rs["name"] != "contract.txt" || !strings.HasPrefix(rs["excerpt"].(string), "Contract between Bosch") || rs["size"].(float64) == 0 {
+	if rs["name"] != "contract.txt" || !strings.HasPrefix(rs["excerpt"].(string), "Contract between Examplecorp") || rs["size"].(float64) == 0 {
 		t.Fatalf("summary = %v", rs)
 	}
 	rs = s.okTool("strom_read_summary", map[string]any{"path": filepath.Join(docs, "proj", "photo.jpg")})
@@ -644,13 +644,13 @@ func TestToolsFilesAndScope(t *testing.T) {
 
 	// Mind is not installed in this backend: clear tool errors.
 	for name, a := range map[string]map[string]any{
-		"strom_ask":          {"question": "contracts with Bosch"},
+		"strom_ask":          {"question": "contracts with Examplecorp"},
 		"strom_related":      {"path": filepath.Join(docs, "proj", "contract.txt")},
 		"strom_explain":      {"path": filepath.Join(docs, "proj", "contract.txt")},
 		"strom_entities":     {},
-		"strom_entity":       {"name": "Bosch"},
+		"strom_entity":       {"name": "Examplecorp"},
 		"strom_clusters":     {},
-		"strom_context_pack": {"entity": "Bosch"},
+		"strom_context_pack": {"entity": "Examplecorp"},
 		"strom_propose":      {"kind": "link", "title": "t", "targets": []any{"a"}, "to": "x"},
 		"strom_search":       {"query": "x", "mode": "semantic"},
 	} {
@@ -714,23 +714,23 @@ func TestToolsWithMind(t *testing.T) {
 	var home string
 	answers := map[string]any{
 		"GET /api/mind/entity": func(q url.Values, _ any) any {
-			return map[string]any{"name": q.Get("name"), "type": "customer", "aliases": []any{"Robert Bosch"},
+			return map[string]any{"name": q.Get("name"), "type": "customer", "aliases": []any{"Example Corporation"},
 				"files": []any{
 					map[string]any{"path": filepath.Join(home, "Documents", "proj", "contract.txt"), "name": "contract.txt", "summary": "The contract."},
 					map[string]any{"path": filepath.Join(home, "Documents", "proj", "photo.jpg"), "name": "photo.jpg"},
 				},
 				"timeline": []any{map[string]any{"month": "2026-11", "count": 2}}}
 		},
-		"GET /api/mind/entities": map[string]any{"entities": []any{map[string]any{"name": "Bosch", "type": "customer"}}},
+		"GET /api/mind/entities": map[string]any{"entities": []any{map[string]any{"name": "Examplecorp", "type": "customer"}}},
 		"GET /api/mind/related":  map[string]any{"path": "x", "groups": []any{}},
-		"GET /api/mind/node":     map[string]any{"node": map[string]any{"summary": "A contract with Bosch.", "doctype": "contract"}, "entities": []any{map[string]any{"name": "Bosch"}}},
-		"POST /api/mind/ask":     map[string]any{"query": map[string]any{"entities": []any{"Bosch"}}, "results": []any{map[string]any{"path": "/a/b.pdf", "name": "b.pdf"}}},
-		"GET /api/mind/clusters": map[string]any{"clusters": []any{map[string]any{"id": "c1", "label": "Bosch SOW 2026"}}},
+		"GET /api/mind/node":     map[string]any{"node": map[string]any{"summary": "A contract with Examplecorp.", "doctype": "contract"}, "entities": []any{map[string]any{"name": "Examplecorp"}}},
+		"POST /api/mind/ask":     map[string]any{"query": map[string]any{"entities": []any{"Examplecorp"}}, "results": []any{map[string]any{"path": "/a/b.pdf", "name": "b.pdf"}}},
+		"GET /api/mind/clusters": map[string]any{"clusters": []any{map[string]any{"id": "c1", "label": "Examplecorp SOW 2026"}}},
 		"POST /api/mind/proposals": func(_ url.Values, body any) any {
 			p := body.(map[string]any)["proposals"].([]any)[0].(map[string]any)
 			return map[string]any{"added": []any{map[string]any{"id": "p42", "kind": p["kind"], "status": "open"}}}
 		},
-		"POST /api/mind/pack": map[string]any{"name": "Bosch", "packName": "Bosch 2026-11-24", "markdown": "# Bosch\n", "files": 1},
+		"POST /api/mind/pack": map[string]any{"name": "Examplecorp", "packName": "Examplecorp 2026-11-24", "markdown": "# Examplecorp\n", "files": 1},
 		"GET /api/mind/changes": map[string]any{"changes": []any{
 			map[string]any{"time": 1764000000000.0, "op": "deleted", "path": "/x/elsewhere.txt"},
 			map[string]any{"time": 1764000000000.0, "op": "moved", "path": "PLACEHOLDER", "from": "/old"},
@@ -741,27 +741,27 @@ func TestToolsWithMind(t *testing.T) {
 	s.init(LatestVersion)
 	docs := filepath.Join(home, "Documents")
 
-	e := s.okTool("strom_entity", map[string]any{"name": "Bosch"})
-	if e["name"] != "Bosch" || e["type"] != "customer" {
+	e := s.okTool("strom_entity", map[string]any{"name": "Examplecorp"})
+	if e["name"] != "Examplecorp" || e["type"] != "customer" {
 		t.Fatalf("entity = %v", e)
 	}
 	// Entity filter in search (only the entity's files, here only contract.txt matches "contract").
-	sr := s.okTool("strom_search", map[string]any{"query": "o", "entity": "Bosch"})
+	sr := s.okTool("strom_search", map[string]any{"query": "o", "entity": "Examplecorp"})
 	if got := paths(sr["results"]); len(got) != 2 {
 		t.Fatalf("search with entity = %v", got)
 	}
-	sr = s.okTool("strom_search", map[string]any{"entity": "Bosch", "ext": "txt"})
+	sr = s.okTool("strom_search", map[string]any{"entity": "Examplecorp", "ext": "txt"})
 	if got := paths(sr["results"]); len(got) != 1 || sr["engine"] != "entity" {
 		t.Fatalf("entity-only search = %v %v", got, sr["engine"])
 	}
-	sr = s.okTool("strom_search", map[string]any{"query": "bosch contracts", "mode": "semantic"})
+	sr = s.okTool("strom_search", map[string]any{"query": "examplecorp contracts", "mode": "semantic"})
 	if got := paths(sr["results"]); len(got) != 1 || got[0] != "/a/b.pdf" {
 		t.Fatalf("semantic = %v", got)
 	}
 	if c := s.mind.lastCall("/api/mind/ask"); c == nil || c.Body.(map[string]any)["mode"] != "semantic" {
 		t.Fatalf("semantic call = %+v", c)
 	}
-	if a := s.okTool("strom_ask", map[string]any{"question": "Bosch?"}); a["results"] == nil {
+	if a := s.okTool("strom_ask", map[string]any{"question": "Examplecorp?"}); a["results"] == nil {
 		t.Fatalf("ask = %v", a)
 	}
 	s.okTool("strom_related", map[string]any{"path": filepath.Join(docs, "proj", "contract.txt")})
@@ -778,23 +778,23 @@ func TestToolsWithMind(t *testing.T) {
 	}
 	// Summary merges the mind node.
 	rs := s.okTool("strom_read_summary", map[string]any{"path": filepath.Join(docs, "proj", "contract.txt")})
-	if rs["summary"] != "A contract with Bosch." || fmt.Sprint(rs["entities"]) != "[Bosch]" || rs["doctype"] != "contract" {
+	if rs["summary"] != "A contract with Examplecorp." || fmt.Sprint(rs["entities"]) != "[Examplecorp]" || rs["doctype"] != "contract" {
 		t.Fatalf("summary with mind = %v", rs)
 	}
 	// Propose: createdBy names the client; never applied directly.
-	pr := s.okTool("strom_propose", map[string]any{"kind": "link", "title": "contract is about Bosch",
-		"targets": []any{filepath.Join(docs, "proj", "contract.txt")}, "to": "Bosch", "confidence": 0.8, "evidence": []any{"name"}})
+	pr := s.okTool("strom_propose", map[string]any{"kind": "link", "title": "contract is about Examplecorp",
+		"targets": []any{filepath.Join(docs, "proj", "contract.txt")}, "to": "Examplecorp", "confidence": 0.8, "evidence": []any{"name"}})
 	if pr["id"] != "p42" || pr["status"] != "open" {
 		t.Fatalf("propose = %v", pr)
 	}
 	body := s.mind.lastCall("/api/mind/proposals").Body.(map[string]any)
 	prop := body["proposals"].([]any)[0].(map[string]any)
-	if body["createdBy"] != "agent:test-client" || prop["kind"] != "link" || prop["confidence"] != 0.8 || prop["to"] != "Bosch" {
+	if body["createdBy"] != "agent:test-client" || prop["kind"] != "link" || prop["confidence"] != 0.8 || prop["to"] != "Examplecorp" {
 		t.Fatalf("propose body = %v", body)
 	}
 	s.okTool("strom_propose", map[string]any{"kind": "entity", "targets": []any{filepath.Join(docs, "proj", "contract.txt")},
-		"entity": map[string]any{"name": "Bosch", "type": "customer"}})
-	if p := s.mind.lastCall("/api/mind/proposals").Body.(map[string]any)["proposals"].([]any)[0].(map[string]any); fmt.Sprint(p["entity"]) != "map[name:Bosch type:customer]" {
+		"entity": map[string]any{"name": "Examplecorp", "type": "customer"}})
+	if p := s.mind.lastCall("/api/mind/proposals").Body.(map[string]any)["proposals"].([]any)[0].(map[string]any); fmt.Sprint(p["entity"]) != "map[name:Examplecorp type:customer]" {
 		t.Fatalf("entity proposal = %v", p)
 	}
 	_, r := s.tool("strom_propose", map[string]any{"kind": "entity", "targets": []any{"x"}, "entity": map[string]any{"name": "B", "type": "company"}})
@@ -817,12 +817,12 @@ func TestToolsWithMind(t *testing.T) {
 		t.Fatal("changes since missing")
 	}
 	// Context pack: CONTEXT.md text + folder.
-	tr, _ := s.tool("strom_context_pack", map[string]any{"entity": "Bosch", "files": "symlinks"})
-	if tr.IsError || tr.Structured["contextMd"] != "# Bosch\n" || !strings.Contains(tr.Content[0].Text, "strom://pack/Bosch%202026-11-24") {
+	tr, _ := s.tool("strom_context_pack", map[string]any{"entity": "Examplecorp", "files": "symlinks"})
+	if tr.IsError || tr.Structured["contextMd"] != "# Examplecorp\n" || !strings.Contains(tr.Content[0].Text, "strom://pack/Examplecorp%202026-11-24") {
 		t.Fatalf("pack = %+v", tr)
 	}
 	// agents cannot ask for copies or links: "files" is not forwarded
-	if b := s.mind.lastCall("/api/mind/pack").Body.(map[string]any); b["entity"] != "Bosch" || b["mode"] != nil || b["createdBy"] != nil {
+	if b := s.mind.lastCall("/api/mind/pack").Body.(map[string]any); b["entity"] != "Examplecorp" || b["mode"] != nil || b["createdBy"] != nil {
 		t.Fatalf("pack body = %v", b)
 	}
 	// A 404 that is not a missing route = not found.
@@ -849,15 +849,15 @@ func TestStructuredContentOnlyForNewProtocol(t *testing.T) {
 
 func TestResources(t *testing.T) {
 	answers := map[string]any{
-		"GET /api/mind/entities": []any{map[string]any{"name": "Bosch SOW", "type": "project"}},
+		"GET /api/mind/entities": []any{map[string]any{"name": "Examplecorp SOW", "type": "project"}},
 		"GET /api/mind/entity":   func(q url.Values, _ any) any { return map[string]any{"name": q.Get("name")} },
 		"GET /api/mind/list":     func(q url.Values, _ any) any { return map[string]any{"id": q.Get("id"), "kind": "cluster"} },
-		"GET /api/mcp/scope":     map[string]any{"roots": []any{}, "packs": []any{"Bosch 2026"}},
+		"GET /api/mcp/scope":     map[string]any{"roots": []any{}, "packs": []any{"Examplecorp 2026"}},
 		"GET /api/mind/pack": func(q url.Values, _ any) any {
-			if q.Get("name") != "Bosch 2026" {
+			if q.Get("name") != "Examplecorp 2026" {
 				return &APIError{Status: 404, Msg: "Not found in Strom Mind"}
 			}
-			return map[string]any{"name": q.Get("name"), "markdown": "# Bosch\n"}
+			return map[string]any{"name": q.Get("name"), "markdown": "# Examplecorp\n"}
 		},
 	}
 	s := newSession(t, answers)
@@ -888,7 +888,7 @@ func TestResources(t *testing.T) {
 			t.Errorf("resource without name/mimeType: %+v", x)
 		}
 	}
-	if strings.Join(uris, " ") != "strom://pack/Bosch%202026 strom://entity/Bosch%20SOW" {
+	if strings.Join(uris, " ") != "strom://pack/Examplecorp%202026 strom://entity/Examplecorp%20SOW" {
 		t.Fatalf("resources = %v", uris)
 	}
 	read := func(uri string) (resp, string, string) {
@@ -907,10 +907,10 @@ func TestResources(t *testing.T) {
 		}
 		return r, rr.Contents[0].MimeType, rr.Contents[0].Text
 	}
-	if _, mime, text := read("strom://pack/Bosch%202026"); mime != "text/markdown" || !strings.HasPrefix(text, "# Bosch") {
+	if _, mime, text := read("strom://pack/Examplecorp%202026"); mime != "text/markdown" || !strings.HasPrefix(text, "# Examplecorp") {
 		t.Fatalf("pack = %s %q", mime, text)
 	}
-	if _, mime, text := read("strom://entity/Bosch%20SOW"); mime != "application/json" || !strings.Contains(text, `"name": "Bosch SOW"`) {
+	if _, mime, text := read("strom://entity/Examplecorp%20SOW"); mime != "application/json" || !strings.Contains(text, `"name": "Examplecorp SOW"`) {
 		t.Fatalf("entity = %s %q", mime, text)
 	}
 	if _, _, text := read("strom://cluster/c%2F1"); !strings.Contains(text, `"id": "c/1"`) {
@@ -935,7 +935,7 @@ func TestResourcesWithoutMind(t *testing.T) {
 	if r.Error != nil || strings.Contains(string(r.Result), "strom://pack/") {
 		t.Fatalf("resources/list without mind = %+v %s", r.Error, r.Result)
 	}
-	r = s.call("resources/read", map[string]any{"uri": "strom://entity/Bosch"})
+	r = s.call("resources/read", map[string]any{"uri": "strom://entity/Examplecorp"})
 	s.protoErr(r, codeInternal)
 	if !strings.Contains(r.Error.Message, "Strom Mind") {
 		t.Fatalf("message = %q", r.Error.Message)

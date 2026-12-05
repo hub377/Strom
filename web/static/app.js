@@ -365,7 +365,7 @@
   function sortByDisplay(children) {
     return children.map((c) => ({ c, n: displayName(c.path) })).sort((a, b) => collator.compare(a.n, b.n)).map((x) => x.c);
   }
-  // location like the breadcrumb: "hubert › Documents › Invoices" (QA-15)
+  // location like the breadcrumb: "demo › Documents › Invoices" (QA-15)
   const locCache = new Map();
   function locLabel(dir) {
     let v = locCache.get(dir);

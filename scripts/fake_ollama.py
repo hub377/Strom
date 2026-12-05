@@ -292,7 +292,7 @@ class FakeOllama:
         if m:
             stem = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", m.group(1).strip())
             toks = [t for t in re.split(r"[\s_\-.()]+", stem) if t]
-            ctx["names"] = [t for t in toks if len(t) >= 3 and not t.isdigit() and t[0].isupper()][:1]   # "Bosch Invoice …" → Bosch
+            ctx["names"] = [t for t in toks if len(t) >= 3 and not t.isdigit() and t[0].isupper()][:1]   # "Examplecorp Invoice …" → Examplecorp
             ctx["file"] = stem
         m = re.search(r"Graph digest:\s*(\{[\s\S]*\}|\[[\s\S]*\])", user)
         if m:

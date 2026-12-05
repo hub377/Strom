@@ -244,8 +244,8 @@ func has(list []string, s string) bool {
 // ---------------------------------------------------------------- lexical
 
 func TestLexicalDeterministic(t *testing.T) {
-	a := LexicalVector("Bosch SOW 2026 Payroll migration")
-	b := LexicalVector("Bosch SOW 2026 Payroll migration")
+	a := LexicalVector("Examplecorp SOW 2026 Payroll migration")
+	b := LexicalVector("Examplecorp SOW 2026 Payroll migration")
 	if len(a) != LexicalDims {
 		t.Fatalf("dims %d", len(a))
 	}
@@ -261,7 +261,7 @@ func TestLexicalDeterministic(t *testing.T) {
 	if norm < 0.999 || norm > 1.001 {
 		t.Errorf("norm %v", norm)
 	}
-	if s := Cosine(a, LexicalVector("bosch sow 2026 payroll MIGRATION")); s < 0.999 {
+	if s := Cosine(a, LexicalVector("examplecorp sow 2026 payroll MIGRATION")); s < 0.999 {
 		t.Errorf("case-insensitive cosine %v", s)
 	}
 	if s := Cosine(a, LexicalVector("Holiday photos Croatia beach")); s > 0.2 {
@@ -284,8 +284,8 @@ func TestLexicalDeterministic(t *testing.T) {
 }
 
 func TestTokens(t *testing.T) {
-	got := Tokens("invoiceDraft_PYCH-12 (v2) Müller")
-	want := []string{"invoice", "draft", "pych", "12", "v2", "muller"}
+	got := Tokens("invoiceDraft_PYCH-12 (v2) Sämple")
+	want := []string{"invoice", "draft", "pych", "12", "v2", "sample"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("got %v", got)
 	}
@@ -305,12 +305,12 @@ func TestEntityRules(t *testing.T) {
 	if _, err := f.m.UpdateSettings(SettingsPatch{CustomerRoots: []string{"~/Documents/Customers"}}); err != nil {
 		t.Fatal(err)
 	}
-	a := f.write("Documents/Customers/Bosch/PYCH-12/2026-03 Kickoff minutes.md", "notes", 0)
+	a := f.write("Documents/Customers/Examplecorp/PYCH-12/2026-03 Kickoff minutes.md", "notes", 0)
 	b := f.write("Documents/Projects/UTF-8 notes 1987.txt", "x", 0)
 	c := f.write("Documents/Invoices/20251102_Rechnung.pdf", "x", 0)
 	f.index()
 	got := f.aboutNames(a)
-	for _, w := range []string{"customer:Bosch", "project:PYCH-12", "year:2026", "doctype:Minutes"} {
+	for _, w := range []string{"customer:Examplecorp", "project:PYCH-12", "year:2026", "doctype:Minutes"} {
 		if !has(got, w) {
 			t.Errorf("%s: missing %s in %v", a, w, got)
 		}
@@ -326,7 +326,7 @@ func TestEntityRules(t *testing.T) {
 		t.Error("doctype on node", f.node(c).Doctype)
 	}
 	// the customer folder itself carries the entity, its root does not
-	if got := f.aboutNames(filepath.Join(cust, "Bosch")); !has(got, "customer:Bosch") {
+	if got := f.aboutNames(filepath.Join(cust, "Examplecorp")); !has(got, "customer:Examplecorp") {
 		t.Errorf("folder: %v", got)
 	}
 	// dictionary: a confirmed entity is found in other names
@@ -342,7 +342,7 @@ func TestEntityRules(t *testing.T) {
 	moved := filepath.Join(f.docs, "Kickoff.md")
 	os.Rename(a, moved)
 	f.index()
-	if got := f.aboutNames(moved); has(got, "customer:Bosch") {
+	if got := f.aboutNames(moved); has(got, "customer:Examplecorp") {
 		t.Errorf("stale customer link after move: %v", got)
 	}
 	if id1, id2 := f.node(moved).ID, ""; id1 == id2 {
@@ -467,8 +467,8 @@ func TestRenameAndReplaceKeepIdentity(t *testing.T) {
 
 func TestSnapshotRestore(t *testing.T) {
 	f := newFix(t)
-	a := f.write("Documents/Bosch/PYCH-12 Offer v1.txt", "offer for bosch payroll", -48*time.Hour)
-	b := f.write("Documents/Bosch/PYCH-12 Offer v2.txt", "offer for bosch payroll updated", 0)
+	a := f.write("Documents/Examplecorp/PYCH-12 Offer v1.txt", "offer for examplecorp payroll", -48*time.Hour)
+	b := f.write("Documents/Examplecorp/PYCH-12 Offer v2.txt", "offer for examplecorp payroll updated", 0)
 	f.index()
 	if _, err := f.m.Link(a, b, "see also", ""); err != nil {
 		t.Fatal(err)
@@ -501,7 +501,7 @@ func TestSnapshotRestore(t *testing.T) {
 		t.Error("index state lost")
 	}
 	// token index rebuilt: similarity still works after restore
-	c := f.write("Documents/Bosch/PYCH-12 Offer v3.txt", "offer for bosch payroll again", time.Hour)
+	c := f.write("Documents/Examplecorp/PYCH-12 Offer v3.txt", "offer for examplecorp payroll again", time.Hour)
 	f.index()
 	if e := f.edge(EdgeVersionOf, a, c); e == nil {
 		t.Error("version index not rebuilt after restore")
@@ -618,10 +618,10 @@ func TestDecayAndPrune(t *testing.T) {
 
 func TestSimilarVersionsDerived(t *testing.T) {
 	f := newFix(t)
-	v1 := f.write("Documents/Offers/Offer Bosch v1.docx", strings.Repeat("a", 2000), -72*time.Hour)
-	v2 := f.write("Documents/Offers/Offer Bosch v2.docx", strings.Repeat("a", 2100), -24*time.Hour)
-	fin := f.write("Documents/Offers/Offer Bosch final.docx", strings.Repeat("a", 2200), 0)
-	pdf := f.write("Documents/Offers/Offer Bosch final.pdf", "pdf", time.Hour)
+	v1 := f.write("Documents/Offers/Offer Examplecorp v1.docx", strings.Repeat("a", 2000), -72*time.Hour)
+	v2 := f.write("Documents/Offers/Offer Examplecorp v2.docx", strings.Repeat("a", 2100), -24*time.Hour)
+	fin := f.write("Documents/Offers/Offer Examplecorp final.docx", strings.Repeat("a", 2200), 0)
+	pdf := f.write("Documents/Offers/Offer Examplecorp final.pdf", "pdf", time.Hour)
 	other := f.write("Documents/Offers/Holiday photos.txt", "beach", 0)
 	n1 := f.write("Documents/Notes/payroll migration notes.txt", "payroll migration steps for the customer cutover weekend data load", 0)
 	n2 := f.write("Documents/Notes/payroll migration checklist.txt", "payroll migration steps for the customer cutover weekend data checks", 0)
@@ -710,14 +710,14 @@ func TestCoUse(t *testing.T) {
 
 // ---------------------------------------------------------------- clustering
 
-func makeProjects(f *fix) (bosch, siemens []string) {
+func makeProjects(f *fix) (examplecorp, samplecorp []string) {
 	for i, n := range []string{"Kickoff", "Budget", "Plan", "Minutes", "Scope"} {
-		bosch = append(bosch, f.write("Documents/Work/PYCH-12 "+n+".txt", "bosch payroll "+n, time.Duration(-i)*time.Hour))
-		siemens = append(siemens, f.write("Documents/Other/SIE-7 "+n+".txt", "siemens time "+n, time.Duration(-i)*time.Hour))
+		examplecorp = append(examplecorp, f.write("Documents/Work/PYCH-12 "+n+".txt", "examplecorp payroll "+n, time.Duration(-i)*time.Hour))
+		samplecorp = append(samplecorp, f.write("Documents/Other/SIE-7 "+n+".txt", "samplecorp time "+n, time.Duration(-i)*time.Hour))
 	}
 	// spread over folders so folder hubs don't do all the work
-	bosch = append(bosch, f.write("Downloads/PYCH-12 Contract.pdf", "x", 0))
-	siemens = append(siemens, f.write("Desktop/SIE-7 Contract.pdf", "x", 0))
+	examplecorp = append(examplecorp, f.write("Downloads/PYCH-12 Contract.pdf", "x", 0))
+	samplecorp = append(samplecorp, f.write("Desktop/SIE-7 Contract.pdf", "x", 0))
 	return
 }
 
@@ -733,19 +733,19 @@ func clusterOf(f *fix, p string) string {
 
 func TestClusteringStable(t *testing.T) {
 	f := newFix(t)
-	bosch, siemens := makeProjects(f)
+	examplecorp, samplecorp := makeProjects(f)
 	f.index()
 	created := f.m.Recluster()
 	if len(created) < 2 {
 		t.Fatalf("created %v", created)
 	}
-	cb, cs := clusterOf(f, bosch[0]), clusterOf(f, siemens[0])
+	cb, cs := clusterOf(f, examplecorp[0]), clusterOf(f, samplecorp[0])
 	if cb == "" || cs == "" || cb == cs {
 		t.Fatalf("clusters %q %q", cb, cs)
 	}
-	for _, p := range bosch[:5] {
+	for _, p := range examplecorp[:5] {
 		if clusterOf(f, p) != cb {
-			t.Errorf("%s not in bosch cluster", filepath.Base(p))
+			t.Errorf("%s not in examplecorp cluster", filepath.Base(p))
 		}
 	}
 	lb := f.node(filepath.Join(f.docs, "Work")).ID
@@ -760,30 +760,30 @@ func TestClusteringStable(t *testing.T) {
 	if again := f.m.Recluster(); len(again) != 0 {
 		t.Errorf("new clusters on rerun: %v", again)
 	}
-	if clusterOf(f, bosch[0]) != cb || clusterOf(f, siemens[0]) != cs {
+	if clusterOf(f, examplecorp[0]) != cb || clusterOf(f, samplecorp[0]) != cs {
 		t.Error("ids changed on rerun")
 	}
 	// a new member keeps the id (Jaccard ≥ 0.6)
-	nb := f.write("Documents/Work/PYCH-12 Risks.txt", "bosch risks", 0)
+	nb := f.write("Documents/Work/PYCH-12 Risks.txt", "examplecorp risks", 0)
 	f.index()
 	f.m.Recluster()
-	if clusterOf(f, nb) != cb || clusterOf(f, bosch[0]) != cb {
+	if clusterOf(f, nb) != cb || clusterOf(f, examplecorp[0]) != cb {
 		t.Error("id not stable after adding a member")
 	}
 	// rename + pin survive reclustering
-	if _, err := f.m.Rename(cb, "Bosch Payroll"); err != nil {
+	if _, err := f.m.Rename(cb, "Examplecorp Payroll"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.m.SetPinned(cb, true); err != nil {
 		t.Fatal(err)
 	}
-	os.Remove(bosch[1])
+	os.Remove(examplecorp[1])
 	f.index()
 	f.m.Recluster()
 	f.m.mu.RLock()
 	c := f.m.g.Nodes[cb]
 	f.m.mu.RUnlock()
-	if c == nil || c.Label != "Bosch Payroll" || !c.Pinned {
+	if c == nil || c.Label != "Examplecorp Payroll" || !c.Pinned {
 		t.Fatalf("pinned cluster %+v", c)
 	}
 	// determinism across instances: same input → same communities
@@ -904,7 +904,7 @@ func TestProposalsRejectSuppressAndNever(t *testing.T) {
 
 func TestProposalsPlaceNameLinkEntityCluster(t *testing.T) {
 	f := newFix(t)
-	bosch, _ := makeProjects(f)
+	examplecorp, _ := makeProjects(f)
 	// naming pattern: 4 of 5 siblings start with a date
 	for i, n := range []string{"Alpha", "Beta", "Gamma", "Delta"} {
 		f.write("Documents/Journal/2026-0"+string(rune('1'+i))+"-01 "+n+".txt", "j", 0)
@@ -927,8 +927,8 @@ func TestProposalsPlaceNameLinkEntityCluster(t *testing.T) {
 			continue
 		}
 		// two place proposals are valid here (each contract belongs with its
-		// project); this test follows the Bosch one
-		if p.Kind == PropPlace && (len(p.Paths) == 0 || p.Paths[0] != bosch[5]) {
+		// project); this test follows the Examplecorp one
+		if p.Kind == PropPlace && (len(p.Paths) == 0 || p.Paths[0] != examplecorp[5]) {
 			continue
 		}
 		if _, ok := kinds[p.Kind]; !ok || p.Status == StatusOpen {
@@ -940,7 +940,7 @@ func TestProposalsPlaceNameLinkEntityCluster(t *testing.T) {
 	if !ok {
 		t.Fatalf("no place proposal; got %v", keysOf(kinds))
 	}
-	if pl.Dest != filepath.Join(f.docs, "Work") || pl.Paths[0] != bosch[5] {
+	if pl.Dest != filepath.Join(f.docs, "Work") || pl.Paths[0] != examplecorp[5] {
 		t.Errorf("place %+v", pl)
 	}
 	nm, ok := kinds[PropName]
@@ -1160,10 +1160,10 @@ func TestTreeEntityPageAndEdits(t *testing.T) {
 	if _, err := f.m.UpdateSettings(SettingsPatch{CustomerRoots: []string{f.docs + "/Customers"}}); err != nil {
 		t.Fatal(err)
 	}
-	f.write("Documents/Customers/Bosch/PYCH-12/2026 Offer.txt", "o", -40*24*time.Hour)
-	f.write("Documents/Customers/Bosch/PYCH-12/2026 Invoice 1.txt", "i", 0)
-	f.write("Documents/Customers/Bosch/PYCH-13/2025 Contract.txt", "c", -400*24*time.Hour)
-	f.write("Documents/Customers/Bosch/PYCH-13/2025 Notes.txt", "n", -400*24*time.Hour)
+	f.write("Documents/Customers/Examplecorp/PYCH-12/2026 Offer.txt", "o", -40*24*time.Hour)
+	f.write("Documents/Customers/Examplecorp/PYCH-12/2026 Invoice 1.txt", "i", 0)
+	f.write("Documents/Customers/Examplecorp/PYCH-13/2025 Contract.txt", "c", -400*24*time.Hour)
+	f.write("Documents/Customers/Examplecorp/PYCH-13/2025 Notes.txt", "n", -400*24*time.Hour)
 	f.index()
 	f.m.Recluster()
 	top, err := f.m.Tree("", false)
@@ -1175,7 +1175,7 @@ func TestTreeEntityPageAndEdits(t *testing.T) {
 		groups[g.ID] = g
 	}
 	cg, ok := groups["group:customer"]
-	if !ok || len(cg.Children) != 1 || cg.Children[0].Label != "Bosch" || cg.Children[0].Count != 4 {
+	if !ok || len(cg.Children) != 1 || cg.Children[0].Label != "Examplecorp" || cg.Children[0].Count != 4 {
 		t.Fatalf("customers %+v", cg)
 	}
 	if yg := groups["group:year"]; len(yg.Children) != 2 || yg.Children[0].Label != "2026" {
@@ -1199,14 +1199,14 @@ func TestTreeEntityPageAndEdits(t *testing.T) {
 	if _, err := f.m.Tree("e:nope", false); !errors.Is(err, ErrNotFound) {
 		t.Error(err)
 	}
-	pg, err := f.m.Entity("bosch", "")
+	pg, err := f.m.Entity("examplecorp", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(pg.List.Groups) != 3 || pg.List.Groups[0].Key != "2026-11" || len(pg.List.Paths) != 4 {
 		t.Errorf("timeline %+v", pg.List.Groups)
 	}
-	if pg2, _ := f.m.Entity("Bosch", "Invoice"); len(pg2.List.Paths) != 1 {
+	if pg2, _ := f.m.Entity("Examplecorp", "Invoice"); len(pg2.List.Paths) != 1 {
 		t.Errorf("doctype filter %+v", pg2.List.Paths)
 	}
 	// pin freezes children, hide removes from the tree, rename keeps alias
@@ -1238,7 +1238,7 @@ func TestTreeEntityPageAndEdits(t *testing.T) {
 		}
 	}
 	// unlink blocks the rule link from coming back
-	p := filepath.Join(f.docs, "Customers/Bosch/PYCH-12/2026 Offer.txt")
+	p := filepath.Join(f.docs, "Customers/Examplecorp/PYCH-12/2026 Offer.txt")
 	if n, err := f.m.Unlink(p, "e:year:2026", ""); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -1257,16 +1257,16 @@ func TestQueryAndAsk(t *testing.T) {
 	if _, err := f.m.UpdateSettings(SettingsPatch{CustomerRoots: []string{f.docs + "/Customers"}}); err != nil {
 		t.Fatal(err)
 	}
-	inv := f.write("Documents/Customers/Bosch/2026-03 Invoice 17.txt", "invoice for payroll work", -200*24*time.Hour)
-	f.write("Documents/Customers/Bosch/2025 Invoice 3.txt", "invoice", -400*24*time.Hour)
-	f.write("Documents/Customers/Siemens/2026 Invoice 9.txt", "invoice", 0)
+	inv := f.write("Documents/Customers/Examplecorp/2026-03 Invoice 17.txt", "invoice for payroll work", -200*24*time.Hour)
+	f.write("Documents/Customers/Examplecorp/2025 Invoice 3.txt", "invoice", -400*24*time.Hour)
+	f.write("Documents/Customers/Samplecorp/2026 Invoice 9.txt", "invoice", 0)
 	notes := f.write("Documents/Notes/cutover weekend checklist.txt", "payroll cutover weekend", 0)
 	f.index()
-	rs, err := f.m.Query(StructuredQuery{Entities: []string{"Bosch"}, Doctypes: []string{"Invoice"}, From: "2026", To: "2026"})
+	rs, err := f.m.Query(StructuredQuery{Entities: []string{"Examplecorp"}, Doctypes: []string{"Invoice"}, From: "2026", To: "2026"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rs) != 1 || rs[0].Path != inv || !has(rs[0].Entities, "Bosch") {
+	if len(rs) != 1 || rs[0].Path != inv || !has(rs[0].Entities, "Examplecorp") {
 		t.Fatalf("query %+v", rs)
 	}
 	if rs, _ := f.m.Query(StructuredQuery{Entities: []string{"Nobody"}}); len(rs) != 0 {
@@ -1281,7 +1281,7 @@ func TestQueryAndAsk(t *testing.T) {
 	if rs, _ := f.m.Query(StructuredQuery{Folders: []string{"~/Documents/Notes"}}); len(rs) != 1 {
 		t.Errorf("folder filter %+v", rs)
 	}
-	ar, err := f.m.Ask(context.Background(), "Bosch invoices 2026", 0)
+	ar, err := f.m.Ask(context.Background(), "Examplecorp invoices 2026", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1302,7 +1302,7 @@ func TestQueryAndAsk(t *testing.T) {
 	f.m.SetAskConverter(func(ctx context.Context, q string) (StructuredQuery, error) {
 		return StructuredQuery{}, errors.New("down")
 	})
-	ar, _ = f.m.Ask(context.Background(), "Siemens", 0)
+	ar, _ = f.m.Ask(context.Background(), "Samplecorp", 0)
 	if ar.Converter != "keyword" || len(ar.Results) != 1 {
 		t.Errorf("fallback %+v", ar)
 	}

@@ -66,7 +66,7 @@ func TestChatSuggestionsGenericThenLearned(t *testing.T) {
 			if strings.Contains(s.Text, "Quillworth") || strings.Contains(s.Text, "QUIL") || strings.Contains(s.Text, "Secret") {
 				t.Errorf("off folder leaked into a suggestion: %+v", s)
 			}
-			for _, fixture := range []string{"Bosch", "Siemens", "payroll"} {
+			for _, fixture := range []string{"Examplecorp", "Samplecorp", "payroll"} {
 				if strings.Contains(s.Text, fixture) {
 					t.Errorf("hardcoded fixture name %q: %+v", fixture, s)
 				}
@@ -318,14 +318,14 @@ func TestFileNameTargeting(t *testing.T) {
 		{"notes about cats", "notes.txt", false},
 		{"what is in notes.txt", "notes.txt", true},
 		{`what is in "notes"`, "notes.txt", true},
-		{"contrat siemens", "Siemens Contract.pdf", false},
-		{`the "contrat siemens"`, "Siemens Contract.pdf", true}, // quoted, one typo
+		{"contrat samplecorp", "Samplecorp Contract.pdf", false},
+		{`the "contrat samplecorp"`, "Samplecorp Contract.pdf", true}, // quoted, one typo
 		{"tell me about it", "it.txt", false},
-		{"When is the payroll go-live with Bosch?", "Bosch Go-Live Minutes.docx", false},
-		{"what are the go-live minutes from bosch", "Bosch Go-Live Minutes.docx", false},
-		{"what are the «go-live minutes» from bosch", "Bosch Go-Live Minutes.docx", true},
+		{"When is the payroll go-live with Examplecorp?", "Examplecorp Go-Live Minutes.docx", false},
+		{"what are the go-live minutes from examplecorp", "Examplecorp Go-Live Minutes.docx", false},
+		{"what are the «go-live minutes» from examplecorp", "Examplecorp Go-Live Minutes.docx", true},
 		{"what does Zpráva.txt say", "Zpráva.txt", true},
-		{"Jaká zpráva přišla od Siemens?", "Zpráva.txt", false},
+		{"Jaká zpráva přišla od Samplecorp?", "Zpráva.txt", false},
 	} {
 		got := len(namedFiles(c.q, []string{"/x/" + c.name})) == 1
 		if got != c.want {

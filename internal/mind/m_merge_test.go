@@ -16,15 +16,15 @@ func TestM_MergeableNames(t *testing.T) {
 		{"Note 12", "Note 13", false},
 		{"Plan 2024-01", "Plan 2024-02", false},
 		{"Release 1.2", "Release 1.3", false},
-		{"Müller GmbH", "Müller AG", false},
-		{"Müller GmbH", "Müller Holding", false},
+		{"Sämple GmbH", "Sämple AG", false},
+		{"Sämple GmbH", "Sämple Holding", false},
 		{"Acme", "Acme Corp", true},
-		{"Müller GmbH", "Mueller", false},
-		{"Müller GmbH", "Muller", true},
-		{"Novák s.r.o.", "Novak", true},
+		{"Sämple GmbH", "Saemple", false},
+		{"Sämple GmbH", "Sample", true},
+		{"Testák s.r.o.", "Testak", true},
 		{"ACME", "acme", true},
 		{"Acme  Corp", "AcmeCorp", true},
-		{"Smith & Sons", "Smith and Sons", false},
+		{"Sample & Sons", "Sample and Sons", false},
 		{"AB", "AB Ltd", false},
 	} {
 		if got := mergeableNames(tc.a, tc.b); got != tc.want {
@@ -42,8 +42,8 @@ func TestM_NoMergeForCodes(t *testing.T) {
 	f.index()
 	f.m.Link(f.home+"/Documents/B/Alpha 1 notes.txt", "Alpha 1", "", TypeProject)
 	f.m.Link(f.home+"/Documents/B/Alpha 2 notes.txt", "Alpha 2", "", TypeProject)
-	f.m.Link(f.home+"/Documents/B/Alpha 2 notes.txt", "Müller GmbH", "", TypeCustomer)
-	f.m.Link(f.home+"/Documents/B/Alpha 1 notes.txt", "Müller AG", "", TypeCustomer)
+	f.m.Link(f.home+"/Documents/B/Alpha 2 notes.txt", "Sämple GmbH", "", TypeCustomer)
+	f.m.Link(f.home+"/Documents/B/Alpha 1 notes.txt", "Sämple AG", "", TypeCustomer)
 	f.m.GenerateProposals()
 	if got := mProps(f, PropMerge); len(got) != 0 {
 		t.Fatalf("merge proposals: %+v", got)

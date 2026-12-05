@@ -93,7 +93,7 @@ test('a folder branch is the first folder below the place, or the name the engin
 test('search looks at names, folders, tags, places and kinds, not at topics or people', () => {
   SD.PLACES.length = 0; SD.PLACES.push({ id: 'p0', name: 'Documents', root: '~/Documents' });
   const data = { topics: [{ name: 'Secretworkedouttopic' }] };
-  const f = { place: 0, path: '~/Documents/Payroll', labels: ['Urgent'], people: ['Jana Novakova'], kind: 'sheet', topic: 0, name: 'Wage types', ext: 'xlsx' };
+  const f = { place: 0, path: '~/Documents/Payroll', labels: ['Urgent'], people: ['Person B'], kind: 'sheet', topic: 0, name: 'Wage types', ext: 'xlsx' };
   const hit = q => SD.matches(f, SD.words(q), data);
   assert.ok(hit('wage') && hit('payroll') && hit('urgent') && hit('documents') && hit('xlsx'));
   assert.ok(!hit('secretworkedouttopic') && !hit('novakova'));

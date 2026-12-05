@@ -230,10 +230,10 @@ func TestLearnRollupLimits(t *testing.T) {
 	if ps := f.proposeWatch(); len(ps) != 0 {
 		t.Fatalf("rolled up to the home: %v", folders(ps))
 	}
-	// not above a watched root's parent: root ~/Work/Clients/Bosch → never ~/Work
+	// not above a watched root's parent: root ~/Work/Clients/Examplecorp → never ~/Work
 	g := newFix(t)
-	bosch := g.mkdir("Work/Clients/Bosch")
-	if _, err := g.m.UpdateSettings(SettingsPatch{Roots: append(g.m.Roots(), bosch)}); err != nil {
+	examplecorp := g.mkdir("Work/Clients/Examplecorp")
+	if _, err := g.m.UpdateSettings(SettingsPatch{Roots: append(g.m.Roots(), examplecorp)}); err != nil {
 		t.Fatal(err)
 	}
 	g.mkdir("Work/Clients/X")
