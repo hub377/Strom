@@ -1962,9 +1962,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796497587.120577,
-    "seen": 1796497711.7519042,
-    "ast_hash": "428548d668db9046d8f743429fc53c0a",
+    "mtime": 1796498002.9295456,
+    "seen": 1796498010.1535108,
+    "ast_hash": "2a93e073b8cb4c1695958efeb0ce385d",
     "semantic_hash": ""
   },
   "PRIVACY.md": {
@@ -1974,9 +1974,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1796496733.9743826,
-    "seen": 1796497230.375308,
-    "ast_hash": "33136e44f363ccdb71fee5d901b9ae9e",
+    "mtime": 1796498002.929144,
+    "seen": 1796498010.1535153,
+    "ast_hash": "525a7e4ec4e1b1a3bd4675c4bdae3029",
     "semantic_hash": ""
   },
   "docs/DESIGN.md": {
@@ -2049,12 +2049,6 @@
     "mtime": 1796495461.880599,
     "seen": 1796497230.3753035,
     "ast_hash": "67d88e9d0760c3ba54c75dfd9551c1c5",
-    "semantic_hash": ""
-  },
-  ".github/FUNDING.yml": {
-    "mtime": 1796496941.5852556,
-    "seen": 1796497230.3747952,
-    "ast_hash": "2220d43eb08e42080b8b784716c25c57",
     "semantic_hash": ""
   },
   "scripts/docs_screenshots.py": {
