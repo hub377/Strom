@@ -591,8 +591,21 @@ func TestMindMCPScope(t *testing.T) {
 
 	// (c) ask searches only visible files; no hidden path reaches a model
 	// (the user's own passage indexing (§20.2) must be finished first: it
-	// legitimately embeds every non-off file)
+	// legitimately embeds every non-off file). The background indexer may
+	// have taken a file off the queue just before the drain and index it a
+	// moment later, so wait until the hidden files' passages are stored.
 	f.drainPassages()
+	for _, n := range []string{"plan", "budget", "risks"} {
+		p := filepath.Join(f.root, "Downloads", "SECRET-1 "+n+".txt")
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if _, err := f.m.PassageAt(p, 0, "", ""); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("passages of %s were never indexed", p)
+			}
+		}
+	}
 	rec := &recModels{}
 	f.m.SetModels(rec)
 	var ask struct {
