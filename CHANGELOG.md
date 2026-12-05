@@ -16,6 +16,37 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   error. The normal-build smoke test checks the menus, the command palette and
   the Proposals window.
 
+* **Undo for Strom Mind accepts.** An accepted link, new entity, merge,
+  cluster or watched folder can be undone from the toast and from the
+  Proposals window, once. Undo reverts exactly what that accept changed:
+  links you made yourself afterwards stay. It explains why it can't undo when
+  the item was removed, renamed, pinned or merged since. Undo data is kept for
+  30 days and for the newest 50 accepts.
+* **Forget this folder.** "Forget in Strom Mind…" in a folder's context menu
+  and in Settings › Intelligence › Index makes Strom Mind forget everything it
+  derived from the folder's files (names, text, links, entities, proposals,
+  chats that cited them) and stop reading it. Forgotten folders can be read
+  again. Your files are not touched.
+* **Delete Strom Mind data.** Settings › Intelligence › Index deletes
+  everything Strom Mind keeps and starts it again, empty; it reads nothing
+  until you choose folders. Privacy levels and model settings stay.
+* **No Time Machine copies of the index.** On macOS, what Strom Mind derives
+  from your files is excluded from Time Machine, so a backup never holds what
+  you told it to forget. Your settings stay in the backup.
+* **API contract.** `/api/system` reports `apiVersion` (1) and
+  `capabilities`, an always-complete set of true/false keys. Every JSON error
+  carries a stable `code` next to the message. The routes
+  `/api/mind/recluster`, `/api/mind/digest` and `/api/mind/packs` had no
+  caller and are removed. `/api/mind/proposals/run` answers only in test mode.
+  See [docs/DESIGN.md](docs/DESIGN.md) §4.
+* **Fixed: Multi-Rename masks in the engine and the window agree.** 91 shared
+  test cases now run against both. Counters that start at `0x10`, very large
+  or small numbers, special upper- and lower-case letters (ﬁ, İ, the Greek
+  final sigma) and trimmed metadata now give the same name in both places.
+* **Fixed: a new rule could vanish in the Rules window.** A rule started from
+  a template while the list was still loading is no longer replaced by the
+  first saved rule.
+
 ## Unreleased — Documentation
 
 * **New documentation.** A new README with screenshots, a complete

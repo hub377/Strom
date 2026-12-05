@@ -19,7 +19,7 @@ model at all. English-only UI. No update notifications. Speculative features are
 | 1.1.3 Safety | delivered: WPs T, P1, P2a, P2b, M, F, U, D merged and verified (DESIGN §21). Review F (measured quality) was stopped by a usage limit; its checks (race detector on every package, full suite with a symlinked temp folder) ran as part of the release verification instead |
 | 1.1.4 | delivered: Tree and Net in the white look, folder choice, tests in the build |
 | 1.2.0 | delivered with a different scope: date sorting, dark mode, native Mac look, in-app updates (Sparkle), quieter in the background (CHANGELOG). The Trust work packages below were **not** part of it |
-| Trust (WPs S, L, C, X, G, O, N, A, H) | open, not started in the code (status check of 2026-12-05 below). Proposed: the next release, in the order S → L → C ∥ G, O, X; then N, A and an independent Swift review |
+| Trust (WPs S, L, C, X, G, O, N, A, H) | in progress for the next release (update of 2026-12-05 below): O, H and undo for Mind accepts (from G) are done; S, L, C, X and the rest of G are in work; then N, A and an independent Swift review |
 | 1.3.0, 1.4.0 | as planned below; 1.4.0 (local connections) has the owner's yes (comment in the plan document, 2026-11-26) and follows 1.3.0 |
 
 **Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan):
@@ -28,6 +28,10 @@ model at all. English-only UI. No update notifications. Speculative features are
   (AD-1; the token is still embedded in every start page, so the known limitation stands), `internal/store`
   (AD-3), `internal/execx` (AD-9), "Forget this folder" / "Delete Strom Mind data" (WP O, E7), `apiVersion` and
   `capabilities` in `/api/system` (WP H).
+* Update, later on 2026-12-05 (unreleased, CHANGELOG): done since then are "Forget this folder", "Delete Strom
+  Mind data" and the index excluded from Time Machine (WP O, E7; DESIGN §21.9), `apiVersion`, `capabilities`,
+  error codes and the mask parity vectors (WP H; DESIGN §4), and undo for Mind accepts. Whether Time Machine
+  honours the exclusion still needs a check on a Mac.
 * Already shipped ahead of plan: FSEvents instead of polling (G2-17, planned for 1.3.0) and in-app updates
   (Sparkle; they ask before the first check, so the "no update notifications" principle is kept as far as
   automatic checks go).
@@ -225,8 +229,8 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 | Finder favorites: write "experimental", `move` missing | read-only until reading works on macOS 27; then finish |
 | Import from iPhone: no Inbox folder, no instructions | finish (1.2.0) |
 | Engine functions without UI (`mind/query`, link/unlink, ignores, max files per folder) | wire up in 1.3.0 (search by meaning, link, ignore list) |
-| Routes with no caller (`finder/prefs`, `mind/recluster`, `mind/proposals/run`, `packs`, `digest`) | delete or keep internal; not reachable by agents |
-| Undo for Mind accepts (link, entity, merge, cluster, watch folder) | finish (1.2.0) |
+| Routes with no caller (`finder/prefs`, `mind/recluster`, `mind/proposals/run`, `packs`, `digest`) | done: `recluster`, `packs` and `digest` removed, `finder/prefs` already gone, `proposals/run` answers only in test mode; none reachable by agents (`TestRoutesWithNoCaller`) |
+| Undo for Mind accepts (link, entity, merge, cluster, watch folder) | done: from the toast and the Proposals window, kept 30 days / newest 50 (DESIGN §21.5) |
 | README/docs claims that are not true (gallery view, privacy badge, 13 of 15 tools, "agents only propose") | correct (1.1.3) |
 | Xcode project, App Intents, universal build never built | needs full Xcode: owner decision |
 | Release gates of DESIGN §13 (race, WebKit smoke) | wire into the check scripts (1.1.3) |
