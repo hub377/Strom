@@ -1,7 +1,7 @@
 # Graph Report - strom  (2026-12-05)
 
 ## Corpus Check
-- 352 files · ~640,269 words
+- 353 files · ~640,314 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 8 file(s) not represented in the graph (top: (none) 5, .pbxproj 1, .xcworkspacedata 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `5e42d843`
+- Built from commit: `2637ec03`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

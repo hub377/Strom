@@ -18,6 +18,8 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Screenshots are generated.** `scripts/docs_screenshots.py` builds a normal
   engine, creates a demo home folder with made-up names and photographs the
   main views into `docs/images/`.
+* **Support.** A GitHub Sponsors link in the README, and GitHub's Sponsor
+  button on the repository (`.github/FUNDING.yml`).
 
 ## 1.2.0 — Date sorting, dark mode, native look, updates, quieter in the background
 

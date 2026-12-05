@@ -157,6 +157,11 @@ Language models (Ollama, Apple's on-device model, cloud providers), **Chat with 
 
 ## Support
 
+Strom is free, open source and made in spare time. If it saves you time, you can support its development
+through GitHub Sponsors:
+
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-hub377-db61a2?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/hub377)
+
 Found a bug or have an idea? [Open an issue](https://github.com/hub377/Strom/issues). For security issues,
 see [SECURITY.md](SECURITY.md).
 
