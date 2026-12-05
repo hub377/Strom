@@ -7,6 +7,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
+  They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
+  the Homebrew tap and install guide, hiding the Recovery and Preboot
+  volumes like Finder, and the code map (graphify).
 * **Fixed: experimental controls in a normal build.** Make Context Pack…, the
   Context Pack button, Run Gardener Now, Chat with Your Files and Open Chat no
   longer appear in a build without language models, where they only led to an
@@ -59,7 +62,7 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Smoother Settings.** The Settings window opens and closes with a
   spring animation, and its height follows the pane you switch to instead
   of jumping. Each pane opens at its remembered size. All of it is off
-  with Reduce Motion.
+  with Reduce Motion. Contributed by [@schrfre](https://github.com/schrfre).
 * **Strom does much less while you're not using it.**
   * Strom Mind's duplicate check (every 15 minutes) no longer reads up to
     3,000 files (2 GB) again each time: it remembers each file's checksum
