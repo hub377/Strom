@@ -861,7 +861,7 @@ def main():
                 for i, n in enumerate(["IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg"]):
                     row(f"{home}/Fotky/{n}").click(modifiers=[CLICK_MOD] if i else [])
                 page.keyboard.press("Control+m")
-                page.locator('.modal[data-modal="rename"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="rename"]').wait_for(timeout=4000)
                 page.fill("#mr-mask", "dovolena-[C]")
                 page.fill("#mr-digits", "2")
                 wait_fn(page, "[...document.querySelectorAll('.mr-new')].some(e => e.textContent.includes('dovolena-01.jpg'))", timeout=3000)
@@ -913,7 +913,7 @@ def main():
 
             def t_compare():
                 page.evaluate("StromTools.open('compare')")
-                page.locator('.modal[data-modal="compare"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="compare"]').wait_for(timeout=4000)
                 if page.locator("#cmp-run").is_visible():
                     page.click("#cmp-run")
                 page.locator('.cmp-row[data-status="only-right"]').first.wait_for(timeout=6000)
@@ -946,7 +946,7 @@ def main():
                 before = page.locator(f'.row[data-path="{docs}/.skryty.txt"]').count()
                 page.keyboard.press("Enter")
                 page.wait_for_timeout(600)
-                if page.locator('.modal[data-modal="palette"]').count():
+                if page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="palette"]').count():
                     page.keyboard.press("Escape")
                     raise AssertionError("palette stayed open after Enter (selected: %s)" % page.locator(".palette-item.active, .palette-item[aria-selected=true]").first.inner_text())
                 after = page.locator(f'.row[data-path="{docs}/.skryty.txt"]').count()
@@ -992,7 +992,7 @@ def main():
                 page.keyboard.press("Control+c")
                 nav(home / "Konflikt"); focus_list()
                 page.keyboard.press("Control+v")
-                dlg = page.locator('.modal[data-modal="conflict"]')
+                dlg = page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="conflict"]')
                 dlg.wait_for(timeout=6000)
                 page.wait_for_timeout(350)
                 page.screenshot(path=str(shots / "14-conflict.png"))
@@ -1008,7 +1008,7 @@ def main():
                 page.keyboard.press("Control+c")
                 nav(home / "Konflikt"); focus_list()
                 page.keyboard.press("Control+v")
-                page.locator('.modal[data-modal="conflict"]').wait_for(timeout=6000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="conflict"]').wait_for(timeout=6000)
                 page.click("#cf-keepboth")
                 page.wait_for_selector(f'.row[data-path="{home}/Konflikt/poznamky 2.txt"]', timeout=6000)
             check("v0.4 Dialog konfliktu: Ponechat obě", t_conflict_keepboth)
@@ -1036,7 +1036,7 @@ def main():
             def t_settings():
                 focus_list()
                 page.keyboard.press("Control+,")
-                page.locator('.modal[data-modal="settings"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"]').wait_for(timeout=4000)
                 assert page.locator(".set-tab[data-pane]").count() >= 4
                 page.locator('.set-tab[data-pane]').first.click()
                 el = page.locator("#set-confirm-trash")
@@ -1055,7 +1055,7 @@ def main():
             def t_help():
                 focus_list()
                 page.keyboard.press("F1")
-                page.locator('.modal[data-modal="help"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="help"]').wait_for(timeout=4000)
                 n = page.locator(".help-row").count()
                 page.fill("#help-input", "rename")
                 page.wait_for_timeout(200)
@@ -1237,7 +1237,7 @@ def main():
             def t_rules_ui():
                 import datetime
                 page.evaluate("StromTools.open('rules')")
-                page.locator('.modal[data-modal="rules"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="rules"]').wait_for(timeout=4000)
                 page.select_option("#rule-template", "blank")
                 page.locator("#rule-name").wait_for(timeout=3000)
                 page.fill("#rule-name", "Faktury smoke")
@@ -1307,7 +1307,7 @@ def main():
                 page.evaluate("StromTools.runAction('script:vyber.sh')")
                 wait_fn(page, "window.strom.selection && window.strom.selection().some(e => (e.path || e).endsWith('readme-kopie.md'))", timeout=8000)
                 assert (inbox / "readme-kopie.md").exists()
-                if page.locator('.modal[data-modal="actions"]').count():
+                if page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="actions"]').count():
                     page.keyboard.press("Escape")
             check("v0.7 Action output selects the produced file", t_action_select)
 
@@ -1372,7 +1372,7 @@ def main():
                 for name in ["help", "settings", "rules", "actions", "palette", "connect", "rename", "history", "workspace", "smart", "about"]:
                     nav(docs); focus_list()
                     page.evaluate("StromTools.open(%s)" % json.dumps(name))
-                    page.locator(f'.modal[data-modal="{name}"]').wait_for(timeout=4000)
+                    page.locator(f'.tl-backdrop:not(.closing) > .modal[data-modal="{name}"]').wait_for(timeout=4000)
                     page.wait_for_timeout(250)
                     issues = page.evaluate(A11Y_AUDIT)
                     if issues:
@@ -1414,7 +1414,7 @@ def main():
                     page.evaluate("window.strom.api('POST', '/api/rename', %s)" % json.dumps({"path": str(hist / n), "newName": f"x{i + 1}.txt"}))
                 focus_list()
                 page.keyboard.press("Control+Alt+z")
-                page.locator('.modal[data-modal="history"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="history"]').wait_for(timeout=4000)
                 wait_fn(page, "document.querySelectorAll('.history-row').length >= 3 && document.querySelector('.history-row .history-label').textContent.includes('h3.txt')", timeout=4000)
                 labels = page.locator(".history-row .history-label").all_inner_texts()
                 assert "h2.txt" in labels[1] and "h1.txt" in labels[2], labels[:3]
@@ -1442,7 +1442,7 @@ def main():
                 wait_fn(page, "window.strom.tabs().length === 2 && window.strom.current() === %s" % json.dumps(str(home / "Music")), timeout=4000)
                 focus_list()
                 page.keyboard.press("Control+Alt+s")
-                page.locator('.modal[data-modal="workspace"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="workspace"]').wait_for(timeout=4000)
                 page.fill("#ws-name", "Smoke workspace")
                 page.wait_for_timeout(250)
                 page.screenshot(path=str(shots / "18-workspace.png"))
@@ -1468,7 +1468,7 @@ def main():
                 page.fill("#search-input", "faktura")
                 page.locator("#search-save").wait_for(timeout=6000)
                 page.click("#search-save")
-                page.locator('.modal[data-modal="smart"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="smart"]').wait_for(timeout=4000)
                 assert page.input_value("#smart-query") == "faktura"
                 page.fill("#smart-name", "Faktury smart")
                 page.locator('.smart-kind[data-kind="pdf"]').click()
@@ -1493,7 +1493,7 @@ def main():
             def t_sync_mirror():
                 L = home / "Zrcadlo" / "L"; R = home / "Zrcadlo" / "R"
                 page.evaluate("StromTools.open('compare', {left: %s, right: %s})" % (json.dumps(str(L)), json.dumps(str(R))))
-                page.locator('.modal[data-modal="compare"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="compare"]').wait_for(timeout=4000)
                 page.locator(".cmp-row").first.wait_for(timeout=6000)
                 page.click("#cmp-sync")
                 page.select_option("#sync-mode", "mirror")
@@ -1521,7 +1521,7 @@ def main():
                 mapa = home / "Mapa"
                 nav(mapa)
                 page.evaluate("window.strom.commands().find(c => c.id === 'tool-usage').run()")
-                page.locator('.modal[data-modal="usage"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="usage"]').wait_for(timeout=4000)
                 cell = page.locator(f'.usage-cell[data-path="{mapa}/Velke"]')
                 cell.wait_for(timeout=10000)
                 rows = page.locator(".usage-row").evaluate_all("els => els.map(e => e.dataset.path)")
@@ -1546,7 +1546,7 @@ def main():
             def t_rule_taken():
                 obr = home / "Obrazky"
                 page.evaluate("StromTools.open('rules')")
-                page.locator('.modal[data-modal="rules"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="rules"]').wait_for(timeout=4000)
                 page.select_option("#rule-template", "photos")
                 page.locator("#rule-name").wait_for(timeout=3000)
                 page.fill("#rule-folder", str(obr))
@@ -1568,7 +1568,7 @@ def main():
                 nav(obr)
                 row(f"{obr}/zapad.png").click()
                 page.keyboard.press("Control+m")
-                page.locator('.modal[data-modal="rename"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="rename"]').wait_for(timeout=4000)
                 page.fill("#mr-mask", "foto-[W]x[H]-[T]")
                 want = "foto-64x48-%s.png" % datetime.datetime.fromtimestamp(1751371200).strftime("%Y-%m-%d")
                 wait_fn(page, "[...document.querySelectorAll('.mr-new')].some(e => e.textContent === %s)" % json.dumps(want), timeout=6000)
@@ -1712,7 +1712,7 @@ def main():
                 a11y("related panel")
                 row(f"{examplecorp}/Examplecorp SOW 2026.txt").click()   # the list is shorter here (entity bar): click the row
                 mcmd("mind-why")
-                page.locator('.modal[data-modal="mind-why"]').wait_for(timeout=3000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="mind-why"]').wait_for(timeout=3000)
                 wait_fn(page, "(document.getElementById('mind-why-text') || {}).textContent", timeout=4000)
                 page.wait_for_timeout(200)
                 a11y("why dialog")
@@ -1723,7 +1723,7 @@ def main():
 
             def open_inbox():
                 page.click("#mind-inbox-btn")
-                page.locator('.modal[data-modal="mind-inbox"]').wait_for(timeout=3000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="mind-inbox"]').wait_for(timeout=3000)
 
             def t_mind_inbox():
                 nav(docs)
@@ -1791,7 +1791,7 @@ def main():
 
             def t_mind_pack():
                 page.click("#mind-bar-pack")
-                page.locator('.modal[data-modal="mind-pack"]').wait_for(timeout=3000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="mind-pack"]').wait_for(timeout=3000)
                 page.wait_for_timeout(200)
                 a11y("context pack dialog")
                 page.fill("#mind-pack-name", "Smoke pack")
@@ -1823,7 +1823,7 @@ def main():
             def t_mind_settings():
                 nav(docs); focus_list()
                 mcmd("mind-settings")
-                page.locator('.modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
                 page.click("#mind-sub-models")
                 page.locator("#mind-models-table tr[data-model]").first.wait_for(timeout=5000)
                 assert page.locator("#mind-key-anthropic").get_attribute("type") == "password"
@@ -1882,13 +1882,16 @@ def main():
 
             def t_mind_iphone_template():
                 page.evaluate("StromTools.open('rules')")
-                page.locator('.modal[data-modal="rules"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="rules"]').wait_for(timeout=4000)
                 page.select_option("#rule-template", "iphone")
                 page.locator("#rule-name").wait_for(timeout=3000)
-                assert page.input_value("#rule-name") == "iPhone Inbox"
-                assert page.input_value("#rule-folder").endswith("com~apple~CloudDocs/Strom Inbox")
-                assert page.locator(".rule-act .rule-act-type").first.input_value() == "propose-place"
-                assert page.locator(".rule-act-autofile").count() == 1
+                name = page.input_value("#rule-name")
+                assert name == "iPhone Inbox", ("rule name", name, page.locator("#confirm").is_visible() and page.inner_text("#confirm"))
+                folder = page.input_value("#rule-folder")
+                assert folder.endswith("com~apple~CloudDocs/Strom Inbox"), ("folder", folder)
+                act = page.locator(".rule-act .rule-act-type").first.input_value()
+                assert act == "propose-place", ("action", act)
+                assert page.locator(".rule-act-autofile").count() == 1, "no auto-file switch"
                 page.keyboard.press("Escape")
                 if page.locator("#confirm").is_visible():
                     page.click("#confirm-cancel")   # discard the unsaved rule
@@ -1903,7 +1906,7 @@ def main():
                     if name == "mind-pack":
                         row(f"{docs}/report.pdf").click()
                     page.evaluate("StromTools.open(%s)" % json.dumps(name))
-                    page.locator(f'.modal[data-modal="{name}"]').wait_for(timeout=3000)
+                    page.locator(f'.tl-backdrop:not(.closing) > .modal[data-modal="{name}"]').wait_for(timeout=3000)
                     page.wait_for_timeout(200)
                     a11y(name)
                     page.keyboard.press("Escape")
@@ -2425,7 +2428,7 @@ def main():
             def t_chat_settings():
                 nav(docs); focus_list()
                 mcmd("mind-settings")
-                page.locator('.modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
                 page.click("#mind-sub-index")
                 page.locator("#chat-index-failed").wait_for(timeout=5000)
                 assert page.locator(f'#chat-index-failed .chat-failed-row[data-path="{chatfx["broken"]}"]').count() == 1
@@ -2662,7 +2665,7 @@ def main():
                 assert str(atlas) in rr["settings"]["learned"] and rr["sources"].get(str(atlas)) == "learned", rr
                 # Settings › Intelligence › Privacy & Load lists it as learned
                 mcmd("mind-settings")
-                page.locator('.modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
                 page.click("#mind-sub-privacy")
                 page.locator('#mind-roots .mind-list-row[data-path="%s"][data-source="learned"]' % atlas).wait_for(timeout=4000)
                 assert page.locator('#mind-roots .mind-list-row[data-path="%s"]' % (home / "Documents")).get_attribute("data-source") == "default"
@@ -2701,7 +2704,7 @@ def main():
                 assert str(home) not in every and str(home / "Library") not in every, every
                 # the never list in Settings, with a remove button
                 mcmd("mind-settings")
-                page.locator('.modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"][data-pane="intelligence"]').wait_for(timeout=3000)
                 page.click("#mind-sub-privacy")
                 page.locator('#mind-never .mind-list-row[data-path="%s"] button' % beacon).wait_for(timeout=4000)
                 page.keyboard.press("Escape")
@@ -2776,7 +2779,7 @@ def main():
                 page.locator('#context-menu .menu-item', has_text="Hide section").click()
                 wait_fn(page, "!document.querySelector('#nav .nav-section[data-section=smart]')", timeout=3000)
                 page.evaluate("StromTools.open('settings', {pane: 'sidebar'})")
-                page.locator('.modal[data-modal="settings"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"]').wait_for(timeout=4000)
                 page.locator('#set-hidden-sections button[data-section="smart"]').click()
                 wait_fn(page, "!!document.querySelector('#nav .nav-section[data-section=smart]')", timeout=3000)
                 page.evaluate("StromTools.close()")
@@ -2784,7 +2787,7 @@ def main():
 
             def t_u_dead_controls():
                 page.evaluate("StromTools.open('settings', {pane: 'intelligence'})")
-                page.locator('.modal[data-modal="settings"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"]').wait_for(timeout=4000)
                 page.wait_for_timeout(600)
                 assert page.locator("#mind-workers").count() == 0
                 page.evaluate("StromTools.close()")
@@ -2796,8 +2799,8 @@ def main():
                 keys = page.evaluate("Object.fromEntries([...document.querySelectorAll('[data-keymap]')].map(n => [n.dataset.keymap, n.textContent]))")
                 assert keys == {"view-icons": "⌥⌘1", "view-list": "⌥⌘2", "view-details": "⌥⌘3", "tool-rename": "⌃M"}, keys
                 page.evaluate("StromTools.open('help')")
-                page.locator('.modal[data-modal="help"]').wait_for(timeout=4000)
-                n = page.evaluate("[...document.querySelectorAll('.modal[data-modal=help] .help-label')].filter(l => /multi-?rename/i.test(l.textContent)).length")
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="help"]').wait_for(timeout=4000)
+                n = page.evaluate("[...document.querySelectorAll('.tl-backdrop:not(.closing) > .modal[data-modal=help] .help-label')].filter(l => /multi-?rename/i.test(l.textContent)).length")
                 page.evaluate("StromTools.close()")
                 assert n == 1, n
             check("WP U: shortcut labels match the key table; Multi-Rename appears once in Help", t_u_shortcut_labels)
@@ -2884,7 +2887,7 @@ def main():
 
             def t_u_finder_why():
                 page.evaluate("StromTools.open('settings', {pane: 'sidebar'})")
-                page.locator('.modal[data-modal="settings"]').wait_for(timeout=4000)
+                page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"]').wait_for(timeout=4000)
                 d = page.locator("#set-finder-why")
                 d.wait_for(timeout=4000)
                 assert "Why are my Finder favorites missing?" in d.inner_text()
@@ -2912,7 +2915,7 @@ def main():
                     h = finder_route(dict(base_body, favoritesStatus="permission", settingsUrl="x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"))
                     page.wait_for_timeout(5200)   # /api/finder is cached for 5 s
                     page.evaluate("StromTools.open('settings', {pane: 'sidebar'})")
-                    page.locator('.modal[data-modal="settings"]').wait_for(timeout=4000)
+                    page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"]').wait_for(timeout=4000)
                     page.locator("#set-finder-why summary").click()
                     wait_fn(page, "!!document.querySelector('#set-finder-why-sentence')", timeout=4000)
                     assert "Full Disk Access" in page.inner_text("#set-finder-why-sentence")
@@ -2927,7 +2930,7 @@ def main():
                     finder_route(dict(base_body, favoritesStatus="ok"))
                     page.wait_for_timeout(5200)
                     page.evaluate("StromTools.open('settings', {pane: 'sidebar'})")
-                    page.locator('.modal[data-modal="settings"]').wait_for(timeout=4000)
+                    page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="settings"]').wait_for(timeout=4000)
                     assert page.locator("#set-finder-why-sentence").count() == 0 and page.locator("#set-finder-copy").count() == 0
                     page.evaluate("StromTools.close()")
                 finally:
@@ -2942,13 +2945,13 @@ def main():
                 try:
                     nav(home / "Fotky")
                     page.evaluate("StromTools.open('duplicates')")
-                    page.locator('.modal[data-modal="duplicates"] .dup-summary').wait_for(timeout=4000)
-                    wait_fn(page, "document.querySelector('.modal[data-modal=duplicates]').textContent.includes(%s)" % json.dumps(note), timeout=4000)
+                    page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="duplicates"] .dup-summary').wait_for(timeout=4000)
+                    wait_fn(page, "document.querySelector('.tl-backdrop:not(.closing) > .modal[data-modal=duplicates]').textContent.includes(%s)" % json.dumps(note), timeout=4000)
                     page.keyboard.press("Escape")
                     page.evaluate("StromTools.open('compare', {left: %s, right: %s})" % (json.dumps(str(home / "Zrcadlo" / "L")), json.dumps(str(home / "Zrcadlo" / "R"))))
-                    page.locator('.modal[data-modal="compare"]').wait_for(timeout=4000)
+                    page.locator('.tl-backdrop:not(.closing) > .modal[data-modal="compare"]').wait_for(timeout=4000)
                     page.click("#cmp-run")
-                    wait_fn(page, "document.querySelector('.modal[data-modal=compare]').textContent.includes(%s)" % json.dumps(note), timeout=4000)
+                    wait_fn(page, "document.querySelector('.tl-backdrop:not(.closing) > .modal[data-modal=compare]').textContent.includes(%s)" % json.dumps(note), timeout=4000)
                     page.keyboard.press("Escape")
                 finally:
                     page.unroute("**/api/duplicates"); page.unroute("**/api/compare")
