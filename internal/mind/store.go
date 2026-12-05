@@ -258,6 +258,9 @@ func (m *Mind) load() error {
 		m.never = snap.Never
 	}
 	m.nextProp, m.nextClus = snap.NextProp, snap.NextCluster
+	if m.pruneUndoLocked() {
+		m.dirty = true
+	}
 	m.lastDecay, m.lastCluster, m.lastScan, m.lastPropose = snap.LastDecay, snap.LastCluster, snap.LastScan, snap.LastPropose
 	if vecs, err := readVectors(filepath.Join(m.dir, "vectors.bin")); err == nil {
 		for id, v := range vecs {

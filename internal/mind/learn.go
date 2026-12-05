@@ -1103,7 +1103,9 @@ func (m *Mind) applyWatchFolder(p *Proposal, opt AcceptOptions) (AcceptResult, e
 	if (external || p.External) && !opt.Confirm {
 		return AcceptResult{}, ErrNeedsConfirm
 	}
+	u := &AcceptUndo{Folder: dir, Time: m.nowMs()}
 	if m.rootOf(s, dir) == "" {
+		u.AddedRoot = true
 		roots := append(append([]string{}, s.Roots...), dir)
 		learned := append(append([]string{}, s.Learned...), dir)
 		if _, err := m.UpdateSettings(SettingsPatch{Roots: roots, Learned: learned}); err != nil {
@@ -1115,6 +1117,10 @@ func (m *Mind) applyWatchFolder(p *Proposal, opt AcceptOptions) (AcceptResult, e
 	ps.mu.Lock()
 	for r := range ps.extra {
 		if within(r, dir) {
+			if u.Extra == nil {
+				u.Extra = map[string]int64{}
+			}
+			u.Extra[r] = ps.extra[r]
 			delete(ps.extra, r)
 			ps.dirty = true
 		}
@@ -1136,7 +1142,7 @@ func (m *Mind) applyWatchFolder(p *Proposal, opt AcceptOptions) (AcceptResult, e
 		}
 		return n
 	}
-	res := AcceptResult{Paths: []string{dir}}
+	res := AcceptResult{Paths: []string{dir}, undo: u}
 	if m.opts.NoWatch {
 		n := queue()
 		res.Result = sprintf("Strom Mind now watches %s (%d %s queued for indexing)", m.tilde(dir), n, plural(n, "file", "files"))

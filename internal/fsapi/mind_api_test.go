@@ -662,3 +662,50 @@ func has(list []string, s string) bool {
 	}
 	return false
 }
+
+// Undo of a graph-only accept: the user can undo once, agents never.
+func TestMindAPIUndoAccept(t *testing.T) {
+	f := newMindFix(t)
+	kick := filepath.Join(f.root, "Documents", "Work", "PYCH-12 Kickoff.txt")
+	var add struct {
+		Added []mind.Proposal `json:"added"`
+	}
+	body := map[string]any{"proposals": []map[string]any{{"kind": "link", "targets": []string{kick}, "entity": map[string]any{"name": "Examplecorp", "type": "customer"}}}}
+	if code := f.do("POST", "/api/mind/proposals", body, &add); code != 200 || len(add.Added) != 1 {
+		t.Fatalf("propose %d %+v", code, add)
+	}
+	id := add.Added[0].ID
+	var acc struct {
+		OK       bool          `json:"ok"`
+		Proposal mind.Proposal `json:"proposal"`
+	}
+	if code := f.do("POST", "/api/mind/proposals/"+id+"/accept", nil, &acc); code != 200 || acc.Proposal.Undo == nil {
+		t.Fatalf("accept %d %+v", code, acc)
+	}
+	var ents struct {
+		Entities []mind.EntityInfo `json:"entities"`
+	}
+	if f.do("GET", "/api/mind/entities?q=Examplecorp", nil, &ents); len(ents.Entities) != 1 {
+		t.Fatalf("entity after accept: %+v", ents)
+	}
+	if code := f.mcp("POST", "/api/mind/proposals/"+id+"/undo", nil, nil); code != 403 {
+		t.Errorf("agent undo %d", code)
+	}
+	var und struct {
+		OK       bool          `json:"ok"`
+		Proposal mind.Proposal `json:"proposal"`
+	}
+	if code := f.do("POST", "/api/mind/proposals/"+id+"/undo", nil, &und); code != 200 || und.Proposal.Undo == nil || und.Proposal.Undo.Undone == 0 {
+		t.Fatalf("undo %d %+v", code, und)
+	}
+	ents.Entities = nil
+	f.do("GET", "/api/mind/entities?q=Examplecorp", nil, &ents)
+	for _, e := range ents.Entities {
+		if e.Name == "Examplecorp" {
+			t.Errorf("entity left after undo: %+v", e)
+		}
+	}
+	if code := f.do("POST", "/api/mind/proposals/"+id+"/undo", nil, nil); code != 400 {
+		t.Errorf("second undo %d", code)
+	}
+}
