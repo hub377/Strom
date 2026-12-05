@@ -18,9 +18,9 @@
     "semantic_hash": ""
   },
   "check.sh": {
-    "mtime": 1796503964.1319864,
-    "seen": 1796505067.8739533,
-    "ast_hash": "f52002781720c4d44331ffd5fb177195",
+    "mtime": 1796505795.5477173,
+    "seen": 1796505800.1573932,
+    "ast_hash": "af85547bbcd04dff299ce6de14421733",
     "semantic_hash": ""
   },
   "go.mod": {
@@ -1950,9 +1950,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1796503964.1319864,
-    "seen": 1796505067.8743463,
-    "ast_hash": "40648b5f158db5b6189fcdca1011cabd",
+    "mtime": 1796505306.940396,
+    "seen": 1796505800.157782,
+    "ast_hash": "133e42cb06677c6e4eccf97e0012c1ea",
     "semantic_hash": ""
   },
   "PRIVACY.md": {
@@ -1968,9 +1968,9 @@
     "semantic_hash": ""
   },
   "docs/DESIGN.md": {
-    "mtime": 1796504989.244023,
-    "seen": 1796505067.874353,
-    "ast_hash": "f02d495c99a63716940a01908b9e97fa",
+    "mtime": 1796505795.5525396,
+    "seen": 1796505800.1577888,
+    "ast_hash": "e1ef61a6072dfe2c3eefa9cad77ae4dc",
     "semantic_hash": ""
   },
   "docs/MCP.md": {
@@ -1980,9 +1980,9 @@
     "semantic_hash": ""
   },
   "docs/PLAN.md": {
-    "mtime": 1796503964.1519864,
-    "seen": 1796505067.8743556,
-    "ast_hash": "717a583ec66b187ae2138ae4b6f04e8a",
+    "mtime": 1796505795.5490468,
+    "seen": 1796505800.1577914,
+    "ast_hash": "8dc4e03b6abc824e6bcb44d3ec9e049d",
     "semantic_hash": ""
   },
   "internal/fsapi/legal/go-LICENSE.txt": {
@@ -2340,9 +2340,9 @@
     "semantic_hash": ""
   },
   "internal/fsapi/auth_test.go": {
-    "mtime": 1796504554.29775,
-    "seen": 1796505067.8740366,
-    "ast_hash": "a44b95afc34a1cdd0ed55dd3fc60fa08",
+    "mtime": 1796505161.5955722,
+    "seen": 1796505800.1574922,
+    "ast_hash": "e771668aaafeb56fdcbf5e9372e4da5e",
     "semantic_hash": ""
   },
   "internal/fsapi/contracts_test.go": {
@@ -2601,6 +2601,12 @@
     "mtime": 1796503964.3145254,
     "seen": 1796505067.8743231,
     "ast_hash": "e8ff9d551e37a9c38a405f692dc3547b",
+    "semantic_hash": ""
+  },
+  "web/jstest/lint.test.js": {
+    "mtime": 1796505776.4159424,
+    "seen": 1796505800.1577451,
+    "ast_hash": "8021366f12b08459c98d462b50164a65",
     "semantic_hash": ""
   }
 }

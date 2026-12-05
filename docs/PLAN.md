@@ -30,7 +30,7 @@ model at all. English-only UI. No update notifications. Speculative features are
   `capabilities` in `/api/system` (WP H).
 * Update, later on 2026-12-05 (unreleased, CHANGELOG): done since then are "Forget this folder", "Delete Strom
   Mind data" and the index excluded from Time Machine (WP O, E7; DESIGN §21.9), `apiVersion`, `capabilities`,
-  error codes and the mask parity vectors (WP H; DESIGN §4), undo for Mind accepts, and the three credentials
+  error codes, the mask parity vectors and a JS lint (`web/jstest/lint.test.js`, run by `check.sh`) (WP H; DESIGN §4), undo for Mind accepts, and the three credentials
   (WP C, AD-1; DESIGN §3): the token is no longer in a page opened without a launch key. The Swift half of the
   handshake (the shell sends its own shellToken and launch key) is part of WP N and needs a Mac.
   Also done, engine side: one engine per data folder with handover and versioned, crash-safe stores (WP S;
