@@ -42,8 +42,13 @@ type evHub struct {
 	pendAt  time.Time // when pending was queued
 }
 
-// evPendingTTL bounds how long queued start-up events wait for a client.
-const evPendingTTL = 2 * time.Minute
+// evPendingTTL bounds how long queued start-up events wait for a client;
+// evPendingMax bounds how many wait (the oldest is dropped first), so an
+// engine no window ever connects to does not keep every request.
+const (
+	evPendingTTL = 2 * time.Minute
+	evPendingMax = 32
+)
 
 func (a *API) eventHub() *evHub {
 	return a.State("events", func() any { return &evHub{clients: map[chan []byte]struct{}{}} }).(*evHub)
@@ -116,6 +121,12 @@ func (a *API) QueueEvent(v any) {
 	h.mu.Lock()
 	n := len(h.clients)
 	if n == 0 {
+		if time.Since(h.pendAt) >= evPendingTTL {
+			h.pending = nil // expired: no client would get them
+		}
+		if len(h.pending) >= evPendingMax {
+			h.pending = append(h.pending[:0], h.pending[len(h.pending)-evPendingMax+1:]...)
+		}
 		h.pending = append(h.pending, data)
 		h.pendAt = time.Now()
 	}

@@ -199,10 +199,17 @@ func (c *Client) Handover() error {
 // Forward sends cmd ("open" | "reveal") for path to the instance recorded
 // in configDir. A nil error means the running instance took over; a
 // *RejectedError means it is running but refused the request.
+//
+// A headless engine (an agent's, PLAN AD-2) has no window to show the path
+// in, so it is not asked: the error sends the caller on to start Strom with
+// a window, which takes the data folder over (POST /api/handover).
 func Forward(configDir, cmd, path string, timeout time.Duration) error {
 	c, err := NewClient(configDir, timeout)
 	if err != nil {
 		return err
+	}
+	if c.Inst.Headless {
+		return fmt.Errorf("no running instance with a window: the Strom engine (pid %d) is headless", c.Inst.PID)
 	}
 	if err := c.Ping(); err != nil {
 		// not answering (or not ours): treat as "no instance" (%v drops

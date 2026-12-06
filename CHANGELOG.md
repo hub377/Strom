@@ -15,6 +15,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   longer appear in a build without language models, where they only led to an
   error. The normal-build smoke test checks the menus, the command palette and
   the Proposals window.
+* **Fixed: `strom <path>` did nothing while an agent's engine ran.** With
+  an agent's engine (no window) running, `strom <path>` and a plain `strom`
+  handed the folder to that engine and exited without showing anything. They
+  now start Strom with a window, which takes the data folder over as opening
+  the app does. Requests waiting for a window are now limited to the newest
+  32 and dropped after 2 minutes.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own
