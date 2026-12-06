@@ -376,6 +376,20 @@
     const p = arr(m.providers).find((x) => x && x.provider === id);
     return (p && p.locality) || '';
   }
+  // Ollama's cloud models run through the local Ollama but are answered by its
+  // online service; the models overview marks their routing steps "cloud".
+  function cloudModelNote(row) {
+    const names = [];
+    for (const steps of Object.values((st.models && st.models.routing) || {})) {
+      for (const s of arr(steps)) {
+        if (s && s.locality === 'cloud' && (s.provider === 'ollama' || s.provider === 'openai-compatible') && s.model && !names.includes(s.model)) names.push(s.model);
+      }
+    }
+    if (!names.length) return null;
+    const many = names.length > 1;
+    return row('', h('div', { class: 'set-note mind-network-note', id: 'mind-cloud-models',
+      text: (many ? names.join(', ') + ' are cloud models' : names[0] + ' is a cloud model') + ': Ollama sends what it gets to its online service. Only folders set to Cloud are sent to ' + (many ? 'them.' : 'it.') }));
+  }
   function ollamaUIState(mi) {
     if (!st.models) return 'unknown';
     if (!mi.useModels || mi.stateRaw === 'off') return 'off';
@@ -1629,6 +1643,8 @@
       out.push(row(labelFor(label, id), inp));
     }
     out.push(row('', note('Leave empty to use the tier’s default. Model names are Ollama tags, e.g. qwen3.5:4b.')));
+    const cloudNote = cloudModelNote(row);
+    if (cloudNote) out.push(cloudNote);
     out.push(sep());
     // providers
     for (const p of PROVIDERS) {
@@ -1699,6 +1715,8 @@
       out.push(row(labelFor(TASK_LABEL[t] + ':', id), h('div', { class: 'mind-inline' }, sel, model)));
       out.push(row('', note('Then: ' + (fb.length ? fb.map((x) => PROV_LABEL[x] || x).join(' → ') : 'nothing (off)'))));
     }
+    const cloudNote = cloudModelNote(row);
+    if (cloudNote) out.push(cloudNote);
     out.push(sep());
     const gs = (ai.gardener && ai.gardener.schedule) || 'weekly';
     const g = h('select', { id: 'mind-garden-schedule', class: 'set-select' }, [['weekly', 'Weekly'], ['daily', 'Daily'], ['manual', 'Only when I run it']].map(([v, t]) => h('option', { value: v, text: t })));

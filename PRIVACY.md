@@ -92,7 +92,10 @@ Every folder has a privacy level; subfolders inherit it.
   level of its new place.
 * "On this Mac" means a model server at `localhost` / `127.0.0.1`, or Apple's
   on-device model. A model server on another computer is treated like a
-  cloud model.
+  cloud model. So is one of Ollama's cloud models (a name ending in `-cloud`
+  or `:cloud`, or a model Ollama lists as running on a remote host): it runs
+  through the Ollama on your Mac, but Ollama sends the request on to its
+  online service.
 * Setting a folder to **Off** deletes at once what Strom Mind derived from
   its files: text, summaries, names, fingerprints, chat passages and copies
   in context packs, proposals about them, and their names and locations.

@@ -542,7 +542,7 @@ func (s *Service) ChatStream(ctx context.Context, st step, paths []string, req S
 	if !set.UseModels {
 		return ErrModelsOff
 	}
-	st.Locality = localityCfg(set, st.Provider)
+	st.Locality = s.stepLocality(set, st.Provider, st.Model)
 	st.Cloud = st.Locality != LocThisMac
 	if err := privacyGate(s.Privacy.MinLevel(paths), st); err != nil {
 		return err

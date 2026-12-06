@@ -40,6 +40,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Cloud parent could let Strom Mind read it and send its text to a cloud
   model. The folder now keeps its level, also after a restart; a remembered
   level only ever makes the new place stricter.
+* **Fixed: Ollama's cloud models counted as "on this Mac".** A model such as
+  `example:120b-cloud` runs through the Ollama on your Mac, but Ollama sends
+  the request on to its online service. Strom treated it as a local model,
+  sent it the content of Local folders and logged the request as staying on
+  this Mac. Such models (a `-cloud` or `:cloud` tag, or a model Ollama lists
+  as remote) are now cloud models: only Cloud folders are sent to them, the
+  Log marks the requests as leaving this Mac, they count against the cloud
+  token budget, and Settings names them.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own

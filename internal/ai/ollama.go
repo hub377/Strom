@@ -40,7 +40,10 @@ func (o *Ollama) Models(ctx context.Context) ([]ModelInfo, error) {
 			Model      string `json:"model"`
 			Size       int64  `json:"size"`
 			ModifiedAt string `json:"modified_at"`
-			Details    struct {
+			// set for Ollama's cloud models: the request goes on to this host
+			RemoteModel string `json:"remote_model"`
+			RemoteHost  string `json:"remote_host"`
+			Details     struct {
 				Family string `json:"family"`
 			} `json:"details"`
 		} `json:"models"`
@@ -54,7 +57,8 @@ func (o *Ollama) Models(ctx context.Context) ([]ModelInfo, error) {
 		if n == "" {
 			n = m.Model
 		}
-		res = append(res, ModelInfo{Name: n, Size: m.Size, Family: m.Details.Family, Modified: m.ModifiedAt})
+		res = append(res, ModelInfo{Name: n, Size: m.Size, Family: m.Details.Family, Modified: m.ModifiedAt,
+			Remote: m.RemoteModel != "" || m.RemoteHost != ""})
 	}
 	return res, nil
 }

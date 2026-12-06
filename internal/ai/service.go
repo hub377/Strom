@@ -58,6 +58,12 @@ type Service struct {
 	usageMu sync.Mutex
 	usage   usage
 
+	// remoteMu guards remote: the Ollama models a listing reported as remote
+	// (cloud models under any name), by ollamaKey. Kept for the process;
+	// a name is never taken off, so a step is never thought local again.
+	remoteMu sync.Mutex
+	remote   map[string]bool
+
 	// OnEvent receives progress events (pulls, gardener runs) for SSE.
 	evMu    sync.RWMutex
 	onEvent func(v any)
@@ -371,6 +377,42 @@ func localityCfg(set Settings, name string) string {
 	return Locality(name, set.Providers[name].BaseURL)
 }
 
+// stepLocality is the locality of one model of a configured provider (an
+// Ollama cloud model is "cloud" although Ollama runs on this Mac).
+func (s *Service) stepLocality(set Settings, provider, model string) string {
+	return modelLocality(provider, set.Providers[provider].BaseURL, model, s.isRemoteModel)
+}
+
+// ollamaKey normalises an Ollama model name for comparison ("name" is
+// "name:latest").
+func ollamaKey(model string) string {
+	m := ollamaBaseName(model)
+	if !strings.Contains(m, ":") {
+		m += ":latest"
+	}
+	return m
+}
+
+// noteRemote remembers the models an Ollama listing reported as remote.
+func (s *Service) noteRemote(models []ModelInfo) {
+	s.remoteMu.Lock()
+	defer s.remoteMu.Unlock()
+	for _, m := range models {
+		if m.Remote {
+			if s.remote == nil {
+				s.remote = map[string]bool{}
+			}
+			s.remote[ollamaKey(m.Name)] = true
+		}
+	}
+}
+
+func (s *Service) isRemoteModel(model string) bool {
+	s.remoteMu.Lock()
+	defer s.remoteMu.Unlock()
+	return s.remote[ollamaKey(model)]
+}
+
 // step is one entry of a resolved routing chain. Cloud means "leaves this
 // Mac" (locality network or cloud): the step needs folder level Cloud.
 type step struct {
@@ -381,9 +423,10 @@ type step struct {
 }
 
 // metered: the provider counts against the cloud token budget (hosted
-// services and remote OpenAI-compatible servers; not a user's own Ollama).
+// services, remote OpenAI-compatible servers and Ollama's cloud models;
+// not a user's own Ollama on another computer).
 func (st step) metered() bool {
-	return st.Cloud && st.Provider != ProvOllama
+	return st.Cloud && (st.Provider != ProvOllama || st.Locality == LocCloud)
 }
 
 // chain resolves the routing chain of a task.
@@ -395,7 +438,7 @@ func (s *Service) chain(set Settings, task string) []step {
 		if model == "" {
 			model = s.defaultModel(set, p, role)
 		}
-		loc := localityCfg(set, p)
+		loc := s.stepLocality(set, p, model)
 		out = append(out, step{Provider: p, Model: model, Cloud: loc != LocThisMac, Locality: loc})
 	}
 	add(r.Provider, r.Model)
