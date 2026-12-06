@@ -146,6 +146,24 @@ func newPrivacy(path string, ops fsOps) *Privacy {
 	return p
 }
 
+// NewPrivacyView is an evaluator over folders (path → level) that no file
+// backs, so Set refuses. The agent gate builds one from privacy.json for each
+// request: agents are judged by the same identity rules as Strom Mind (AD-5),
+// not by how a path is spelled.
+func NewPrivacyView(folders map[string]string) *Privacy { return newPrivacyView(folders, osFS()) }
+
+func newPrivacyView(folders map[string]string, ops fsOps) *Privacy {
+	p := &Privacy{fs: ops, cache: map[string]*list.Element{}, lru: list.New()}
+	clean := map[string]string{}
+	for k, v := range folders {
+		if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
+			clean[filepath.Clean(k)] = v
+		}
+	}
+	p.snap = p.buildSnap(clean)
+	return p
+}
+
 func (p *Privacy) buildSnap(folders map[string]string) *privSnap {
 	sn := &privSnap{folders: folders, at: p.fs.now()}
 	for k, v := range folders {
@@ -486,6 +504,9 @@ func (p *Privacy) Set(path, level string) error {
 	}
 	if p.FailClosed() {
 		return fmt.Errorf("the privacy settings could not be read; restore privacy.json or start over first")
+	}
+	if p.path == "" {
+		return fmt.Errorf("this view of the privacy settings cannot change them")
 	}
 	old := p.Level(path)
 	p.mu.Lock()

@@ -98,6 +98,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: agents could open an Off folder by spelling it differently.** On
+  a Mac drive that ignores upper and lower case, an agent that asked for
+  `…/Shared/finance` instead of `…/Shared/Finance` got the listing and the
+  text of an Off folder (or of a Local one, or of the context pack folder)
+  inside a shared folder. Agents are now judged by the real folder, like
+  Strom Mind, whatever the spelling or accents.
 
 ## Unreleased — Documentation
 

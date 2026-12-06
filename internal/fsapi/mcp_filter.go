@@ -25,7 +25,8 @@ package fsapi
 //
 // The policy is read from the mind/ai modules' files in ConfigDir/mind
 // (roots.json, privacy.json, ai-settings.json — see mcpFallbackPolicy);
-// a module may install its own source with SetMCPPolicyFunc. Defaults:
+// levels are decided by ai.Privacy's rules, by file identity (AD-5). Tests
+// may install their own source with SetMCPPolicyFunc. Defaults:
 // ~/Documents, ~/Desktop, ~/Downloads, level "local", local not allowed —
 // so a fresh install shows nothing to agents until the user opts in.
 
@@ -42,6 +43,7 @@ import (
 	"sync"
 	"time"
 
+	"strom/internal/ai"
 	"strom/internal/store"
 )
 
@@ -92,8 +94,8 @@ var (
 	mcpPolicyFunc func(a *API) MCPPolicy
 )
 
-// SetMCPPolicyFunc installs the policy source (the mind module calls it
-// from init()). nil restores the file-based default (mcpFallbackPolicy).
+// SetMCPPolicyFunc installs another policy source (tests use it). nil
+// restores the file-based default (mcpFallbackPolicy).
 func SetMCPPolicyFunc(f func(a *API) MCPPolicy) {
 	mcpPolicyMu.Lock()
 	mcpPolicyFunc = f
@@ -122,7 +124,10 @@ func (a *API) MCPPolicy() MCPPolicy {
 // ~/Desktop, ~/Downloads), privacy.json {"folders":{path: level}}
 // (default level "local") and ai-settings.json
 // {"mcp":{"allowLocalOnlyForMCP":bool}} (default false). Missing files
-// yield the defaults. privacy.json that exists but can't be used (and has
+// yield the defaults. Levels come from an ai.Privacy view of privacy.json:
+// "inside a folder" is decided by file identity, as for Strom Mind (AD-5),
+// so another spelling of an Off folder on a volume that ignores case or
+// Unicode normalisation is still Off. privacy.json that exists but can't be used (and has
 // no usable previous copy, privacy.json.bak) fails closed (AD-3): no roots,
 // every path Off, so agents see nothing.
 func (a *API) mcpFallbackPolicy() MCPPolicy {
@@ -163,7 +168,7 @@ func (a *API) mcpFallbackPolicy() MCPPolicy {
 			}
 		}
 	}
-	pol.Level = func(p string) string { return LevelFromMap(levels, p, PrivacyLocal) }
+	pol.Level = ai.NewPrivacyView(levels).Level
 	for k := range levels {
 		pol.Folders = append(pol.Folders, k)
 	}
@@ -197,18 +202,6 @@ func (a *API) mcpPacksDir() string {
 	return filepath.Join(a.opts.Home, "Documents", "Strom Context Packs")
 }
 
-// LevelFromMap returns the level of the longest folder in levels that
-// contains p (inheritance down the tree), or def.
-func LevelFromMap(levels map[string]string, p, def string) string {
-	best, lvl := -1, def
-	for k, v := range levels {
-		if pathWithin(p, k) && len(k) > best {
-			best, lvl = len(k), v
-		}
-	}
-	return lvl
-}
-
 // pathWithin reports whether p is root or inside it (both clean).
 func pathWithin(p, root string) bool {
 	if root == "/" {
@@ -229,6 +222,11 @@ type mcpScope struct {
 	// packs are the context pack folder (and its resolved form): plain
 	// access to files in it is never visible to agents.
 	packs []string
+	// packFI is the pack folder's identity (nil: it does not exist).
+	// packDirs remembers, per folder, whether it is inside the pack folder.
+	packFI   os.FileInfo
+	packMu   sync.Mutex
+	packDirs map[string]bool
 }
 
 func newMCPScope(pol MCPPolicy) *mcpScope {
@@ -238,6 +236,9 @@ func newMCPScope(pol MCPPolicy) *mcpScope {
 		s.packs = []string{pd}
 		if r := resolveExisting(pd); r != pd {
 			s.packs = append(s.packs, r)
+		}
+		if fi, err := os.Stat(pd); err == nil {
+			s.packFI, s.packDirs = fi, map[string]bool{}
 		}
 	}
 	seen := map[string]bool{}
@@ -319,12 +320,49 @@ func (s *mcpScope) visible(p string) bool {
 	if r != p && !s.lexical(r) {
 		return false
 	}
-	for _, pk := range s.packs {
-		if pathWithin(p, pk) || pathWithin(r, pk) {
-			return false // pack content: only through the pack routes
-		}
+	if s.inPacks(p) || r != p && s.inPacks(r) {
+		return false // pack content: only through the pack routes
 	}
 	return true
+}
+
+// inPacks reports whether p is the context pack folder or inside it. The
+// name is not enough: on a volume that ignores case or Unicode normalisation
+// another spelling opens the same folder, so p and the folders above it are
+// also compared with the pack folder by identity (AD-5).
+func (s *mcpScope) inPacks(p string) bool {
+	for _, pk := range s.packs {
+		if pathWithin(p, pk) {
+			return true
+		}
+	}
+	if s.packFI == nil {
+		return false // no folder: nothing to reach under another name
+	}
+	if fi, err := os.Stat(p); err == nil && os.SameFile(fi, s.packFI) {
+		return true
+	}
+	return s.dirInPacks(filepath.Dir(p))
+}
+
+// dirInPacks is the identity part of inPacks for a folder, remembered per
+// folder (the entries of a listing share theirs).
+func (s *mcpScope) dirInPacks(d string) bool {
+	s.packMu.Lock()
+	v, ok := s.packDirs[d]
+	s.packMu.Unlock()
+	if ok {
+		return v
+	}
+	if fi, err := os.Stat(d); err == nil && os.SameFile(fi, s.packFI) {
+		v = true
+	} else if parent := filepath.Dir(d); parent != d {
+		v = s.dirInPacks(parent)
+	}
+	s.packMu.Lock()
+	s.packDirs[d] = v
+	s.packMu.Unlock()
+	return v
 }
 
 // shareRoots are the folders agents start from: the watched roots that are
