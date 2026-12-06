@@ -28,6 +28,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   included, at Local. Strom now stays paused across restarts until you
   restore the file or choose Start Over, and a missing file with a good
   safety copy loads that copy.
+* **Fixed: Strom Mind froze when a network share stopped answering.** With a
+  privacy level set on a folder on a network share that dropped off without
+  being ejected, every privacy check, and with it Strom Mind and chat,
+  waited for that share. Strom now waits at
+  most 2 seconds for such a folder, keeps its level, and leaves it alone for
+  30 seconds before asking again.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own

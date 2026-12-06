@@ -2,11 +2,13 @@ package ai
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -468,4 +470,80 @@ func TestPrivacyNameFallbackOnlyForMissingFolders(t *testing.T) {
 	if got := p.Level(filepath.Join(dir, "gone", "y.txt")); got != LevelOff {
 		t.Fatalf("a missing configured folder is matched by name, any case: %s", got)
 	}
+}
+
+// A configured folder on a network share that stops answering (a stat that
+// never returns) must not hold up privacy checks of other paths, nor
+// FailClosed (every Strom Mind route asks it): the refresh of folder
+// identities touches the disk outside the lock, gives up on a folder after a
+// short wait, keeps its last identity and does not ask it again at once.
+func TestPrivacyHungFolderDoesNotBlockOthers(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Private", "/Users", "/Users/me", "/Users/me/Documents"} {
+		f.add(d, true)
+	}
+	f.add("/Users/me/Documents/notes.txt", false)
+	f.add("/Volumes/NAS/Private/a.txt", false)
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasStats atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if strings.HasPrefix(p, "/Volumes/NAS") {
+			nasStats.Add(1)
+			if hung.Load() {
+				<-release
+			}
+		}
+		return stat(p)
+	}
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 200 * time.Millisecond
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	if err := p.Set("/Volumes/NAS/Private", LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Set("/Users/me/Documents", LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	hung.Store(true)
+	f.advance(2 * identityTTL)
+	done := make(chan string, 4)
+	go func() { done <- p.Level("/Users/me/Documents/notes.txt") }() // starts the refresh
+	time.Sleep(50 * time.Millisecond)
+	go func() { done <- p.Level("/Users/me/Documents/notes.txt") }()
+	go func() { done <- fmt.Sprint(p.FailClosed()) }()
+	go func() { done <- fmt.Sprint(len(p.List())) }()
+	deadline := time.After(3 * time.Second)
+	got := []string{}
+	for i := 0; i < 4; i++ {
+		select {
+		case v := <-done:
+			got = append(got, v)
+		case <-deadline:
+			t.Fatalf("privacy checks blocked behind a folder that does not answer (answers so far: %v)", got)
+		}
+	}
+	for _, v := range got {
+		if v != LevelCloud && v != "false" && v != "2" {
+			t.Fatalf("answers %v", got)
+		}
+	}
+	// the share is not asked again on every refresh while it hangs
+	n := nasStats.Load()
+	for i := 0; i < 2; i++ {
+		f.advance(2 * identityTTL)
+		wantLevel(t, p, "/Users/me/Documents/notes.txt", LevelCloud)
+	}
+	if extra := nasStats.Load() - n; extra > 0 {
+		t.Errorf("the hung folder was asked %d more times within %s", extra, privacyStallMemory)
+	}
+	// it kept its identity: once it answers, its files are Off as before
+	unhang()
+	wantLevel(t, p, "/Volumes/NAS/Private/a.txt", LevelOff)
+	wantLevel(t, p, "/volumes/nas/private/a.txt", LevelOff)
 }
