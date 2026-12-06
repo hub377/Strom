@@ -74,6 +74,23 @@ func TestPrivacyFailClosedEngine(t *testing.T) {
 	}
 }
 
+// The next start after failing closed: privacy.json was moved aside as a
+// quarantined copy and the owner has not chosen Start Over. Agents still see
+// nothing and Strom Mind stays paused; it is not a fresh install.
+func TestPrivacyFailClosedAfterRestartEngine(t *testing.T) {
+	cfg := t.TempDir()
+	os.MkdirAll(filepath.Join(cfg, "mind"), 0o700)
+	os.WriteFile(filepath.Join(cfg, "mind", "privacy.json.corrupt-20260101-101010"), []byte(`{"folders":`), 0o600)
+	f := newFixtureCfg(t, cfg)
+	docs := f.mkdir("Documents")
+	if pol := f.api.MCPPolicy(); len(pol.Roots) != 0 || pol.Level(docs) != PrivacyOff {
+		t.Fatalf("agents see something: roots %v level %s", pol.Roots, pol.Level(docs))
+	}
+	if !f.api.aiService().Privacy.FailClosed() {
+		t.Fatal("Strom Mind not paused")
+	}
+}
+
 // The handover route only works on a headless engine; agents can't call it.
 func TestHandoverRoute(t *testing.T) {
 	f := newFixture(t)

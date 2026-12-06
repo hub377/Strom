@@ -21,6 +21,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   now start Strom with a window, which takes the data folder over as opening
   the app does. Requests waiting for a window are now limited to the newest
   32 and dropped after 2 minutes.
+* **Fixed: unreadable privacy levels were forgotten after a restart.** When
+  the privacy levels could not be read, Strom Mind paused and agents saw
+  nothing, but only until Strom was quit or updated: the next start treated
+  the moved-aside file as a fresh install and put every folder, Off ones
+  included, at Local. Strom now stays paused across restarts until you
+  restore the file or choose Start Over, and a missing file with a good
+  safety copy loads that copy.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own

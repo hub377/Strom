@@ -573,7 +573,9 @@ func (p *Privacy) ScopePaths(roots []string) []string {
 
 // privacySpec is privacy.json as a versioned store (AD-3). Its previous
 // generation (privacy.json.bak) is what a damaged file falls back to.
-var privacySpec = store.Spec{Name: "Privacy settings", Version: 1, Indent: true}
+// FailClosed: a file moved aside after damage keeps failing closed on the
+// next start instead of reading as a fresh install (every folder Local).
+var privacySpec = store.Spec{Name: "Privacy settings", Version: 1, Indent: true, FailClosed: true}
 
 // FailClosed reports whether the privacy settings could not be read: every
 // path is Off, Strom Mind is paused and agents see nothing.

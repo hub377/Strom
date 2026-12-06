@@ -43,6 +43,15 @@ type Spec struct {
 	// NoBackup keeps no previous generation (<name>.bak), for files whose
 	// old content must not outlive a change (secrets).
 	NoBackup bool
+	// FailClosed is for a store whose loss must not read as "never
+	// written" because its defaults are less strict than what the owner
+	// chose (the privacy settings). A missing file next to its previous
+	// generation or a quarantined copy was moved aside after damage and
+	// not replaced: a crash or failed write between the two steps, or a
+	// restart before the owner chose what to do. Load and Peek then use
+	// the previous generation, or report the store as damaged when only
+	// quarantined copies are left, so the decision survives a restart.
+	FailClosed bool
 }
 
 // Result tells what Load found.
@@ -114,6 +123,11 @@ func Load(path string, spec Spec, decode func(body []byte) error) (Result, error
 	cleanTemps(path)
 	b, err := readSmall(path)
 	if errors.Is(err, fs.ErrNotExist) {
+		if spec.FailClosed {
+			if res, ok, err := loadMissing(path, spec, decode); ok {
+				return res, err
+			}
+		}
 		reg.setReadOnly(path, false)
 		reg.clearStale(path)
 		return Result{}, nil
@@ -179,6 +193,35 @@ func Load(path string, spec Spec, decode func(body []byte) error) (Result, error
 	return res, fmt.Errorf("%w (%s: %v)", ErrCorrupt, filepath.Base(path), perr)
 }
 
+// loadMissing loads a FailClosed store whose file is missing (see
+// Spec.FailClosed). ok is false when neither a previous generation nor a
+// quarantined copy is there: the store was never written.
+func loadMissing(path string, spec Spec, decode func([]byte) error) (res Result, ok bool, err error) {
+	_, berr := os.Lstat(BackupPath(path))
+	q := corruptCopies(path)
+	if berr != nil && len(q) == 0 {
+		return Result{}, false, nil
+	}
+	reg.setReadOnly(path, false)
+	if r2, ok := loadBackup(path, spec, decode); ok {
+		// put the previous copy back in place; if that fails, the next load
+		// finds the same state and uses the backup again
+		if b, err := readSmall(BackupPath(path)); err == nil {
+			_ = writeAtomic(path, spec.Perm, func(w io.Writer) error { _, err := w.Write(b); return err }, nil)
+		}
+		reg.setIssue(path, spec, Issue{Kind: KindRecovered,
+			Message: fmt.Sprintf("%s was missing and has been restored from the previous copy.", spec.label(path))})
+		return Result{Found: true, Recovered: true, Version: r2.Version, Migrated: r2.Migrated}, true, nil
+	}
+	is := Issue{Kind: KindReset, Message: fmt.Sprintf("%s is missing and no previous copy could be used; defaults are used.", spec.label(path))}
+	if len(q) > 0 {
+		is.Quarantined = filepath.Base(q[len(q)-1])
+		is.Message += " The damaged file was kept as " + is.Quarantined + "."
+	}
+	reg.setIssue(path, spec, is)
+	return Result{}, true, fmt.Errorf("%w (%s is missing after earlier damage)", ErrCorrupt, filepath.Base(path))
+}
+
 // loadBackup reads <path>.bak (never modified here).
 func loadBackup(path string, spec Spec, decode func([]byte) error) (Result, bool) {
 	b, err := readSmall(BackupPath(path))
@@ -203,6 +246,10 @@ func Peek(path string, spec Spec, decode func(body []byte) error) (exists, ok bo
 	b, err := readSmall(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, berr := os.Lstat(BackupPath(path)); berr != nil {
+			// a fail-closed store moved aside after damage is not "no file"
+			if spec.FailClosed && len(corruptCopies(path)) > 0 {
+				return true, false
+			}
 			return false, false
 		}
 		// the file is gone but a backup is there (damaged file moved aside)

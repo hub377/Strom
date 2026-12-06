@@ -147,7 +147,7 @@ func (a *API) mcpFallbackPolicy() MCPPolicy {
 	}
 	levels := map[string]string{}
 	privPath := filepath.Join(dir, "privacy.json")
-	exists, ok := store.Peek(privPath, store.Spec{Version: 1}, func(b []byte) error {
+	exists, ok := store.Peek(privPath, store.Spec{Version: 1, FailClosed: true}, func(b []byte) error {
 		priv.Folders = nil
 		return json.Unmarshal(b, &priv)
 	})
