@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"strom/internal/mind"
+	"strom/internal/safego"
 )
 
 func init() {
@@ -118,7 +119,7 @@ func (a *API) fillSources(r *http.Request, srcs []mind.Source) []mind.Source {
 func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 	agent := IsMCPRequest(r)
 	if agent && !a.aiService().Settings().MCP.AgentsMayUseModel {
-		writeErr(w, http.StatusForbidden, "Agents may not use Strom's model — turn on “Agents may use Strom's model” in Settings › Intelligence › Agents")
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Agents may not use Strom's model — turn on “Agents may use Strom's model” in Settings › Intelligence › Agents")
 		return
 	}
 	m := a.withMind(w)
@@ -169,6 +170,10 @@ func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		done.Sources = a.fillSources(r, done.Sources)
+		if agent {
+			writeJSON(w, http.StatusOK, agentChatAnswer(done))
+			return
+		}
 		writeJSON(w, http.StatusOK, done)
 		return
 	}
@@ -177,7 +182,7 @@ func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 	sw := &sseWriter{w: w, rc: http.NewResponseController(w)}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	go sw.pinger(ctx, 15*time.Second)
+	safego.Detached("chat.pinger", func() { sw.pinger(ctx, 15*time.Second) })
 	done, err := m.Chat(ctx, creq, mind.ChatEvents{
 		Sources: func(ev mind.SourcesEvent) {
 			ev.Sources = a.fillSources(r, ev.Sources)
@@ -294,8 +299,31 @@ func (a *API) mindPassages(w http.ResponseWriter, r *http.Request) {
 		mindFail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"question": strings.TrimSpace(req.Question), "passages": a.fillSources(r, res.Sources),
-		"skipped": res.Skipped, "terms": res.Terms})
+	out := map[string]any{"question": strings.TrimSpace(req.Question), "passages": a.fillSources(r, res.Sources)}
+	if !IsMCPRequest(r) {
+		// the tallies count files an agent may not see (Local/Off folders):
+		// only the owner gets them; they are never built for an agent
+		out["skipped"], out["terms"] = res.Skipped, res.Terms
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// agentChatAnswer is the answer an agent gets: what was found in the files
+// shared with agents, without anything that counts or names hidden content
+// (skipped tallies, notes and explanations quoting them, search terms,
+// targets, on-demand indexing, the conversation). Built at the source, so
+// nothing depends on the MCP response filter removing it afterwards.
+func agentChatAnswer(d mind.ChatDone) map[string]any {
+	answer := d.Answer
+	if len(d.Sources) == 0 {
+		answer = "I couldn't find this in the files shared with agents."
+	}
+	cit := d.Citations
+	if cit == nil {
+		cit = []int{}
+	}
+	return map[string]any{"question": d.Question, "answer": answer, "sources": d.Sources, "citations": cit,
+		"model": d.Model, "provider": d.Provider, "extractive": d.Extractive, "turn": d.Turn, "elapsedMs": d.ElapsedMs}
 }
 
 func (a *API) mindChats(w http.ResponseWriter, r *http.Request) {
@@ -474,7 +502,7 @@ func (a *API) mindIndexFolder(w http.ResponseWriter, r *http.Request) {
 	n, err := m.IndexFolder(c)
 	switch {
 	case errors.Is(err, mind.ErrOff):
-		writeErr(w, http.StatusForbidden, "This folder is set to Off in Strom's privacy settings")
+		writeErrCode(w, http.StatusForbidden, CodeOutsideScope, "This folder is set to Off in Strom's privacy settings")
 		return
 	case err != nil:
 		writeErr(w, http.StatusNotFound, "No such folder")

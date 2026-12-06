@@ -12,6 +12,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/safego"
+	"strom/internal/store"
 )
 
 // Options configure a Service (all optional except Dir).
@@ -94,9 +97,7 @@ func New(o Options) *Service {
 		Apple:   NewAppleBridge(),
 	}
 	s.settings = loadSettings(s.settingsPath())
-	if b, err := os.ReadFile(filepath.Join(o.Dir, "ai-usage.json")); err == nil {
-		json.Unmarshal(b, &s.usage)
-	}
+	_, _ = store.LoadJSON(filepath.Join(o.Dir, "ai-usage.json"), usageSpec, &s.usage)
 	if o.Launcher == nil {
 		o.Launcher = DefaultOllamaLauncher()
 	}
@@ -223,12 +224,11 @@ func (s *Service) ResetSettings() error {
 }
 
 func (s *Service) saveLocked(next Settings) error {
-	b, _ := json.MarshalIndent(next, "", "  ")
-	if err := writeFileAtomic(s.settingsPath(), b); err != nil {
+	if err := store.SaveJSON(s.settingsPath(), aiSettingsSpec, next); err != nil {
 		return err
 	}
 	s.settings = next
-	go s.Garden.reschedule()
+	safego.Detached("ai.garden.reschedule", s.Garden.reschedule)
 	return nil
 }
 
@@ -421,6 +421,10 @@ var ErrNoModel = errors.New("no model available")
 type ChainError struct {
 	Task  string
 	Steps []string
+	// Failed: a configured model was asked (or held back by the budget) and
+	// did not answer; the same request may succeed later (WP G). False when
+	// no step had a model to ask (none configured, privacy, models off).
+	Failed bool
 }
 
 func (e *ChainError) Error() string {
@@ -467,8 +471,7 @@ func (s *Service) addUsage(st step, u Usage, bytes int) {
 		s.usage = usage{Month: m}
 	}
 	s.usage.Tokens += n
-	b, _ := json.Marshal(s.usage)
-	writeFileAtomic(filepath.Join(s.dir, "ai-usage.json"), b)
+	_ = store.SaveJSON(filepath.Join(s.dir, "ai-usage.json"), usageSpec, s.usage)
 }
 
 // CloudUsage returns this month's cloud tokens.
@@ -539,6 +542,7 @@ func (s *Service) ChatJSON(ctx context.Context, rq ChatRequestSpec) (json.RawMes
 		}
 		if err := s.budgetOK(set, st); err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+			cerr.Failed = true
 			continue
 		}
 		p, err := s.provider(set, st.Provider)
@@ -554,6 +558,7 @@ func (s *Service) ChatJSON(ctx context.Context, rq ChatRequestSpec) (json.RawMes
 			return nil, Meta{}, ctx.Err()
 		}
 		cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+		cerr.Failed = true
 	}
 	return nil, Meta{}, cerr
 }
@@ -630,6 +635,7 @@ func (s *Service) Embed(ctx context.Context, paths []string, texts []string) ([]
 		}
 		if err := s.budgetOK(set, st); err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+			cerr.Failed = true
 			continue
 		}
 		p, err := s.provider(set, st.Provider)
@@ -652,6 +658,7 @@ func (s *Service) Embed(ctx context.Context, paths []string, texts []string) ([]
 			return nil, Meta{}, ctx.Err()
 		}
 		cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
+		cerr.Failed = true
 	}
 	return nil, Meta{}, cerr
 }

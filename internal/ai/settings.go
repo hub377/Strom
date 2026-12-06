@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
+
+	"strom/internal/store"
 )
 
 // Tasks routed to models (§19.8).
@@ -354,41 +354,31 @@ func mergeValue(cur, patch, def any) any {
 
 // loadSettings reads path (missing/corrupt → defaults). The file is merged
 // onto the defaults, so a partial file (hand-written, tests) works.
+//
+// AD-3: a damaged file is moved aside and its previous copy
+// (ai-settings.json.bak) is used; a file from a newer Strom is used
+// read-only.
 func loadSettings(path string) Settings {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return DefaultSettings()
-	}
-	s, err := MergeSettings(DefaultSettings(), b)
-	if err != nil {
-		return DefaultSettings()
-	}
+	s := DefaultSettings()
+	_, _ = store.Load(path, aiSettingsSpec, func(body []byte) error {
+		m, err := MergeSettings(DefaultSettings(), body)
+		if err == nil {
+			s = m
+		}
+		return err
+	})
 	return s
 }
 
-// writeFileAtomic writes data via a temp file + rename (mode 0600).
+// Versioned stores of this package (AD-3). Version 1 is the first
+// versioned format; older files have no version field and load unchanged.
+var (
+	aiSettingsSpec = store.Spec{Name: "Model settings", Version: 1, Indent: true}
+	gardenSpec     = store.Spec{Name: "Gardener state", Version: 1}
+	usageSpec      = store.Spec{Name: "Cloud usage", Version: 1}
+)
+
+// writeFileAtomic writes data durably (store.WriteAtomic, mode 0600).
 func writeFileAtomic(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-"+filepath.Base(path)+"-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(name)
-		return err
-	}
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		os.Remove(name)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(name)
-		return err
-	}
-	return os.Rename(name, path)
+	return store.WriteAtomic(path, data, 0o600)
 }

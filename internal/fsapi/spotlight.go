@@ -29,18 +29,15 @@ package fsapi
 // outside --test /usr/bin/mdfind; nothing otherwise.
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
-	"time"
 
+	"strom/internal/execx"
 	"strom/internal/platform"
 )
 
@@ -72,31 +69,8 @@ func (a *API) mdfindPath() string {
 	if a.actTestMode() || sysGOOS != "darwin" {
 		return ""
 	}
-	if fi, err := os.Stat("/usr/bin/mdfind"); err == nil && !fi.IsDir() {
-		return "/usr/bin/mdfind"
-	}
-	if p, err := exec.LookPath("mdfind"); err == nil {
-		return p
-	}
-	return ""
-}
-
-// capBuffer is a bytes.Buffer that silently stops growing at max.
-type capBuffer struct {
-	bytes.Buffer
-	max  int
-	full bool
-}
-
-func (c *capBuffer) Write(p []byte) (int, error) {
-	if room := c.max - c.Len(); room < len(p) {
-		c.full = true
-		if room > 0 {
-			c.Buffer.Write(p[:room])
-		}
-		return len(p), nil
-	}
-	return c.Buffer.Write(p)
+	p, _ := execx.Tool("mdfind") // /usr/bin/mdfind; never $PATH
+	return p
 }
 
 // runMdfind runs mdfind and returns its output lines. partial is true when
@@ -117,29 +91,20 @@ func runMdfind(ctx context.Context, bin, root, q string, content bool) (lines []
 
 // runMdfindArgs runs mdfind with the given arguments (see runMdfind).
 func runMdfindArgs(ctx context.Context, bin string, args []string) (lines []string, partial bool, err error) {
-	ctx, cancel := context.WithTimeout(ctx, mdfindTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = time.Second
-	out := &capBuffer{max: mdfindMaxOutput}
-	errOut := &capBuffer{max: 4096}
-	cmd.Stdout, cmd.Stderr = out, errOut
-	runErr := cmd.Run()
-	timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	res, runErr := execx.Run(ctx, execx.Spec{Name: bin, Args: args, Timeout: mdfindTimeout, MaxStdout: mdfindMaxOutput, MaxStderr: 4096})
+	timedOut := res.TimedOut || errors.Is(ctx.Err(), context.DeadlineExceeded)
 	if runErr != nil && !timedOut {
 		if ctx.Err() != nil {
 			return nil, false, ctx.Err()
 		}
-		msg := strings.TrimSpace(errOut.String())
+		msg := strings.TrimSpace(string(res.Stderr))
 		if msg == "" {
 			msg = runErr.Error()
 		}
 		return nil, false, errors.New(msg)
 	}
-	data := out.String()
-	partial = timedOut || out.full
+	data := string(res.Stdout)
+	partial = timedOut || res.StdoutTruncated
 	if partial {
 		// drop a possibly cut last line
 		if i := strings.LastIndexByte(data, '\n'); i >= 0 {

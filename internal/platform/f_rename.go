@@ -66,8 +66,9 @@ func RenameNoReplace(src, dst string) error { return renameFn(src, dst) }
 
 // renameNoReplaceGeneric: files are hard-linked into place (link fails if
 // dst exists) and the source unlinked; everything else is checked with
-// Lstat and then renamed (a narrow race remains only for folders and links
-// where the platform offers no atomic exclusive rename).
+// Lstat and then renamed. It is the fallback where the platform or file
+// system offers no atomic exclusive rename (f_rename_excl.go): only there a
+// narrow race remains for folders and links.
 func renameNoReplaceGeneric(src, dst string) error {
 	si, err := os.Lstat(src)
 	if err != nil {

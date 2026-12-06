@@ -103,6 +103,9 @@ var batteryInterval = 5 * time.Second
 
 // MayRun reports whether a work item of this priority may run now.
 func (lp *LoadPolicy) MayRun(priority int) bool {
+	if lp.S.Privacy != nil && lp.S.Privacy.FailClosed() {
+		return false // AD-3: privacy settings unreadable → Strom Mind paused
+	}
 	set := lp.S.Settings()
 	switch set.LoadPolicy.Mode {
 	case "paused":

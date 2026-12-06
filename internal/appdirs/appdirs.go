@@ -14,6 +14,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"strom/internal/store"
 )
 
 // BundleID is the app's bundle identifier and user-defaults domain.
@@ -117,33 +119,9 @@ func SecureAppSupport(dir string) error {
 	return nil
 }
 
-// WriteFileAtomic writes data to p via a temp file + rename with mode 0600,
-// creating the parent folder (0700) if needed.
+// WriteFileAtomic writes data to p via a temp file + fsync + rename + folder
+// fsync (store.WriteAtomic) with mode 0600, creating the parent folder
+// (0700) if needed.
 func WriteFileAtomic(p string, data []byte) error {
-	dir := filepath.Dir(p)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	_, err = tmp.Write(data)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(name, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(name, p)
-	}
-	if err != nil {
-		os.Remove(name)
-	}
-	return err
+	return store.WriteAtomic(p, data, 0o600)
 }

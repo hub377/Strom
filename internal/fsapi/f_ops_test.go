@@ -297,14 +297,9 @@ func TestFSecurityHeaders(t *testing.T) {
 // A-01: cloud-only files are never read by background features.
 func TestFCloudOnlyNeverRead(t *testing.T) {
 	f := newFixture(t)
-	old := cloudStatFlags
-	t.Cleanup(func() { cloudStatFlags = old })
-	cloudStatFlags = func(fi os.FileInfo) uint32 {
-		if strings.HasPrefix(fi.Name(), "cloud") {
-			return sfDataless
-		}
-		return 0
-	}
+	t.Cleanup(platform.SetTestDatalessInfo(func(fi os.FileInfo) bool {
+		return strings.HasPrefix(fi.Name(), "cloud")
+	}))
 	f.write("d/cloud1.txt", "same content")
 	f.write("d/cloud2.txt", "same content")
 	f.write("d/local1.txt", "other content")

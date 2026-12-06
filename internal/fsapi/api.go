@@ -2,7 +2,6 @@
 package fsapi
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,7 +50,7 @@ type API struct {
 	closing atomic.Bool
 
 	opts   Options
-	mux    *http.ServeMux
+	mux    *routeMux
 	pinsMu sync.Mutex
 
 	stateMu sync.Mutex
@@ -100,6 +99,26 @@ var closeHooks []CloseHook
 // RegisterCloseHook subscribes to API.Close (call from init()).
 func RegisterCloseHook(h CloseHook) { closeHooks = append(closeHooks, h) }
 
+// routeMux is a ServeMux that remembers its patterns, so the route ×
+// credential table test can see every registered route.
+type routeMux struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (m *routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.HandleFunc(pattern, h)
+}
+
+func (m *routeMux) Handle(pattern string, h http.Handler) {
+	m.patterns = append(m.patterns, pattern)
+	m.ServeMux.Handle(pattern, h)
+}
+
+// Routes returns the registered route patterns.
+func (a *API) Routes() []string { return append([]string(nil), a.mux.patterns...) }
+
 // Opts exposes the configuration to feature modules.
 func (a *API) Opts() Options { return a.opts }
 
@@ -120,8 +139,8 @@ func New(opts Options) *API {
 	if opts.ConfigDir == "" {
 		opts.ConfigDir = DefaultConfigDir()
 	}
-	a := &API{opts: opts, mux: http.NewServeMux()}
-	go SweepOpenTemps("", openTempMaxAge) // leftovers of earlier runs (QA2-19)
+	a := &API{opts: opts, mux: &routeMux{ServeMux: http.NewServeMux()}}
+	a.goSafe("temps.sweep", func() { SweepOpenTemps("", openTempMaxAge) }) // leftovers of earlier runs (QA2-19)
 	get := func(p string, h http.HandlerFunc) { a.mux.HandleFunc(p, method(http.MethodGet, h)) }
 	post := func(p string, h http.HandlerFunc) { a.mux.HandleFunc(p, method(http.MethodPost, h)) }
 	get("/api/ping", a.ping)
@@ -153,15 +172,19 @@ func New(opts Options) *API {
 
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
+	forceAgent(r) // the clientToken reaches agent routes only through the agent filter (AD-1)
 	if !ai.ModelsAllowed() {
 		if IsMCPRequest(r) {
-			writeErr(w, http.StatusForbidden, "Agents (MCP) are not part of this build of Strom.")
+			writeErrCode(w, http.StatusForbidden, CodeNotInBuild, "Agents (MCP) are not part of this build of Strom.")
 			return
 		}
 		if ModelRoute(r.URL.Path) {
-			writeErr(w, http.StatusNotFound, "Language models are not part of this build of Strom.")
+			writeErrCode(w, http.StatusNotFound, CodeNotInBuild, "Language models are not part of this build of Strom.")
 			return
 		}
+	}
+	if !authorize(w, r) { // route × credential table (auth.go)
+		return
 	}
 	if IsMCPRequest(r) { // agents: allowlist + privacy scope (mcp_filter.go)
 		a.serveMCP(w, r)
@@ -183,13 +206,21 @@ const RawPath = "/api/raw"
 // because EventSource cannot set request headers.
 const EventsPath = "/api/events"
 
-// Guard rejects requests whose Host header is not 127.0.0.1:port or
-// localhost:port, and /api/* requests without the correct X-Strom-Token
-// header (or, for /api/raw, /api/thumb and /api/events only, the "t" query parameter). Both failures
+// Guard is GuardWith for a single page token (no clientToken, no shell).
+func Guard(token string, port int, next http.Handler) http.Handler {
+	return GuardWith(&Credentials{UI: token}, port, next)
+}
+
+// GuardWith rejects requests whose Host header is not 127.0.0.1:port or
+// localhost:port, and /api/* requests without a valid credential in the
+// X-Strom-Token header (or, for /api/raw, /api/thumb and /api/events only,
+// the uiToken or shellToken as the "t" query parameter). Both failures
 // yield 403. A request other than GET or HEAD that carries an Origin header
 // must name Strom's own page as its origin (403 otherwise). It also sets
-// security headers common to all responses.
-func Guard(token string, port int, next http.Handler) http.Handler {
+// security headers common to all responses. The credential found is passed
+// on in the request context; the API applies the route × credential table
+// (auth.go).
+func GuardWith(creds *Credentials, port int, next http.Handler) http.Handler {
 	allowed := map[string]bool{
 		"127.0.0.1:" + strconv.Itoa(port): true,
 		"localhost:" + strconv.Itoa(port): true,
@@ -198,7 +229,6 @@ func Guard(token string, port int, next http.Handler) http.Handler {
 		"http://127.0.0.1:" + strconv.Itoa(port): true,
 		"http://localhost:" + strconv.Itoa(port): true,
 	}
-	tok := []byte(token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -218,24 +248,25 @@ func Guard(token string, port int, next http.Handler) http.Handler {
 			h.Set("Content-Security-Policy", "frame-ancestors 'none'; "+UICSPHardening)
 		}
 		if !allowed[strings.ToLower(r.Host)] {
-			writeErr(w, http.StatusForbidden, "Host not allowed")
+			writeErrCode(w, http.StatusForbidden, CodeAuth, "Host not allowed")
 			return
 		}
 		// A request that changes something and says it comes from a web page must come from Strom's own
 		// page. The token already keeps foreign pages out (they cannot read it); this is a second lock.
 		if o := r.Header.Get("Origin"); o != "" && r.Method != http.MethodGet && r.Method != http.MethodHead && !origins[strings.ToLower(o)] {
-			writeErr(w, http.StatusForbidden, "Origin not allowed")
+			writeErrCode(w, http.StatusForbidden, CodeAuth, "Origin not allowed")
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api" {
-			ok := len(tok) > 0 && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Strom-Token")), tok) == 1
-			if !ok && len(tok) > 0 && (r.URL.Path == RawPath || r.URL.Path == ThumbPath || r.URL.Path == EventsPath) {
-				ok = subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("t")), tok) == 1
+			cred := creds.identify(r.Header.Get("X-Strom-Token"), true, true, true)
+			if cred == CredNone && (r.URL.Path == RawPath || r.URL.Path == ThumbPath || r.URL.Path == EventsPath) {
+				cred = creds.identify(r.URL.Query().Get("t"), true, false, true)
 			}
-			if !ok {
-				writeErr(w, http.StatusForbidden, "invalid token")
+			if cred == CredNone {
+				writeErrCode(w, http.StatusForbidden, CodeAuth, "invalid token")
 				return
 			}
+			r = withCredential(r, creds, cred)
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -258,6 +289,11 @@ func conflict(format string, args ...any) error {
 	return &httpError{http.StatusConflict, fmt.Sprintf(format, args...)}
 }
 
+// errExists is conflict with the error code "exists" (a name is taken).
+func errExists(format string, args ...any) error {
+	return withCode(CodeExists, conflict(format, args...))
+}
+
 func method(m string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != m {
@@ -269,7 +305,103 @@ func method(m string, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// Error codes: every JSON error carries {"error": message, "code": code}.
+// The message is for people and may change; the code is the contract for
+// programs (UI, CLI, MCP, Shortcuts). The HTTP status stays as before; a
+// status names its default code (codeForStatus) and the cases below refine
+// it. New codes may be added; an existing code keeps its meaning
+// (DESIGN.md "Error codes").
+const (
+	CodeInvalid      = "invalid"            // 400: the request is malformed or a value is not allowed
+	CodeAuth         = "auth"               // 403: wrong or missing token, foreign Host or Origin
+	CodeForbidden    = "forbidden"          // 403: refused for another reason (e.g. a blocked action)
+	CodePermission   = "permission"         // 403: macOS refused the access (permissions, Full Disk Access)
+	CodeReadOnly     = "read_only"          // read-only volume (403) or inside an archive (400)
+	CodeScope        = "scope"              // 403: the route is not open to this client (agents, the CLI/MCP token, the shell-only bridge)
+	CodeOutsideScope = "outside_scope"      // 403: the path is outside what this client may see (privacy)
+	CodeNotFound     = "not_found"          // 404: the item, endpoint or record does not exist
+	CodeNotInBuild   = "not_in_build"       // 404 (403 for agents): the feature is not part of this build
+	CodeMethod       = "method_not_allowed" // 405
+	CodeConflict     = "conflict"           // 409: the state does not allow it now (not empty, in use, stale)
+	CodeNotHeadless  = "not_headless"       // 409: POST /api/handover to an engine with a window (it keeps its data folder)
+	CodeExists       = "exists"             // 409: an item with that name already exists
+	CodeNotLocal     = "not_downloaded"     // 409: the file is in the cloud and not downloaded
+	CodeTooLarge     = "too_large"          // 413
+	CodeUnsupported  = "unsupported"        // 415/501: not possible on this system or for this format
+	CodeCancelled    = "cancelled"          // 408
+	CodeRateLimited  = "rate_limited"       // 429
+	CodeUnavailable  = "unavailable"        // 503: the service is not available right now
+	CodeTimeout      = "timeout"            // 504: a volume or helper did not answer in time
+	CodeNoSpace      = "no_space"           // 507
+	CodeInternal     = "internal"           // 500/502: anything else
+)
+
+// codeForStatus is the default error code of an HTTP status.
+func codeForStatus(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return CodeInvalid
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return CodeForbidden
+	case http.StatusNotFound:
+		return CodeNotFound
+	case http.StatusMethodNotAllowed:
+		return CodeMethod
+	case http.StatusRequestTimeout:
+		return CodeCancelled
+	case http.StatusConflict:
+		return CodeConflict
+	case http.StatusRequestEntityTooLarge:
+		return CodeTooLarge
+	case http.StatusUnsupportedMediaType, http.StatusNotImplemented:
+		return CodeUnsupported
+	case http.StatusTooManyRequests:
+		return CodeRateLimited
+	case http.StatusServiceUnavailable:
+		return CodeUnavailable
+	case http.StatusGatewayTimeout:
+		return CodeTimeout
+	case http.StatusInsufficientStorage:
+		return CodeNoSpace
+	}
+	return CodeInternal
+}
+
+// codedError gives err an explicit error code (errCode); status and message
+// stay those of err.
+type codedError struct {
+	error
+	code string
+}
+
+func (e *codedError) Unwrap() error { return e.error }
+
+func withCode(code string, err error) error { return &codedError{err, code} }
+
+// errCode returns the error code for err (see the Code constants).
+func errCode(err error) string {
+	var ce *codedError
+	switch {
+	case errors.As(err, &ce):
+		return ce.code
+	case errors.Is(err, errCloudOnly):
+		return CodeNotLocal
+	case errors.Is(err, fs.ErrNotExist):
+		return CodeNotFound
+	case errors.Is(err, fs.ErrExist):
+		return CodeExists
+	case errors.Is(err, fs.ErrPermission):
+		return CodePermission
+	case errors.Is(err, syscall.EROFS):
+		return CodeReadOnly
+	}
+	return codeForStatus(statusOf(err))
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	if status >= 400 {
+		v = withErrCode(v, codeForStatus(status))
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
@@ -278,18 +410,52 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	enc.Encode(v)
 }
 
+// withErrCode adds code to an error body ({"error": …} map) that has none.
+func withErrCode(v any, code string) any {
+	switch m := v.(type) {
+	case map[string]string:
+		if _, ok := m["error"]; ok {
+			if _, has := m["code"]; !has {
+				m["code"] = code
+			}
+		}
+	case map[string]any:
+		if _, ok := m["error"]; ok {
+			if _, has := m["code"]; !has {
+				m["code"] = code
+			}
+		}
+	}
+	return v
+}
+
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-// fail writes err with an appropriate status code.
+// writeErrCode is writeErr with an explicit error code.
+func writeErrCode(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg, "code": code})
+}
+
+// fail writes err with an appropriate status code and error code.
 func fail(w http.ResponseWriter, err error) {
 	if errors.Is(err, fs.ErrPermission) {
 		// Actionable: the UI offers a button that opens this pane.
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": errMessage(err), "settingsUrl": FullDiskAccessURL})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": errMessage(err), "code": errCode(err), "settingsUrl": FullDiskAccessURL})
 		return
 	}
-	writeErr(w, statusOf(err), errMessage(err))
+	writeErrCode(w, statusOf(err), errCode(err), errMessage(err))
+}
+
+// errBody is an error body for handlers that add fields of their own
+// ({"error","code"} plus extra).
+func errBody(err error, extra map[string]any) map[string]any {
+	m := map[string]any{"error": errMessage(err), "code": errCode(err)}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return m
 }
 
 // FullDiskAccessURL opens System Settings › Privacy & Security › Full Disk Access.

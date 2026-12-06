@@ -72,7 +72,7 @@ func hashRegular(path string, wantSize int64) (string, error) {
 	if lst.Size() > dupHashMaxSize {
 		return "", errors.New("is too large to compare")
 	}
-	f, err := os.Open(path)
+	f, err := openRegular(path) // never blocks on a FIFO swapped in after the check (B3-17)
 	if err != nil {
 		return "", err
 	}

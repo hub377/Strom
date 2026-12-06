@@ -11,20 +11,19 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"runtime"
 	"strings"
 	"time"
 
-	"strom/internal/platform"
+	"strom/internal/execx"
 )
 
 // sysGOOS is the OS the system commands target (tests may override it).
 var sysGOOS = runtime.GOOS
 
-// SysRunner runs a system command with a timeout and returns its combined
-// output.
-type SysRunner func(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error)
+// SysRunner runs a system command with a timeout and optional standard
+// input and returns its combined output.
+type SysRunner func(ctx context.Context, timeout time.Duration, stdin []byte, name string, args ...string) ([]byte, error)
 
 type sysRunnerBox struct{ run SysRunner }
 
@@ -41,20 +40,18 @@ func (a *API) injectedSysRunner() SysRunner {
 	return nil
 }
 
-// execRunner runs the real command.
-func execRunner(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	platform.ProcessGroup(cmd)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	err := cmd.Run()
-	if ctx.Err() == context.DeadlineExceeded {
-		return out.Bytes(), errors.New("timed out after " + timeout.String())
+// execRunner runs the real command (internal/execx).
+func execRunner(ctx context.Context, timeout time.Duration, stdin []byte, name string, args ...string) ([]byte, error) {
+	s := execx.Spec{Name: name, Args: args, Timeout: timeout}
+	if stdin != nil {
+		s.Stdin = bytes.NewReader(stdin)
 	}
-	return out.Bytes(), err
+	res, err := execx.Run(ctx, s)
+	var te *execx.TimeoutError
+	if errors.As(err, &te) || errors.Is(err, context.DeadlineExceeded) {
+		return res.Combined(), errors.New("timed out after " + timeout.String())
+	}
+	return res.Combined(), err
 }
 
 // errSysUnsupported is returned (501) when a command exists only on macOS.
@@ -63,8 +60,14 @@ var errSysUnsupported = &httpError{http.StatusNotImplemented, "This is only avai
 // runSys runs a system command for feature kind. It returns (noop, error):
 // noop is true when the command was only logged (--test mode).
 func (a *API) runSys(ctx context.Context, kind string, timeout time.Duration, name string, args ...string) (bool, error) {
+	return a.runSysInput(ctx, kind, timeout, nil, name, args...)
+}
+
+// runSysInput is runSys with standard input (secrets go there, never into
+// argv).
+func (a *API) runSysInput(ctx context.Context, kind string, timeout time.Duration, stdin []byte, name string, args ...string) (bool, error) {
 	if r := a.injectedSysRunner(); r != nil {
-		out, err := r(ctx, timeout, name, args...)
+		out, err := r(ctx, timeout, stdin, name, args...)
 		return false, sysError(kind, out, err)
 	}
 	if a.actTestMode() {
@@ -74,7 +77,7 @@ func (a *API) runSys(ctx context.Context, kind string, timeout time.Duration, na
 	if sysGOOS != "darwin" {
 		return false, errSysUnsupported
 	}
-	out, err := execRunner(ctx, timeout, name, args...)
+	out, err := execRunner(ctx, timeout, stdin, name, args...)
 	return false, sysError(kind, out, err)
 }
 

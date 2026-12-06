@@ -635,6 +635,8 @@ type ruleExec struct {
 	produced []string // items created or moved by the run (loop guard)
 	planned  map[string]bool
 	dry      bool
+	// cloudSkipped: items skipped because they are cloud-only (AD-6).
+	cloudSkipped map[string]bool
 }
 
 // mkdirAll creates dir (recording the folders it created for undo).
@@ -734,7 +736,7 @@ func (x *ruleExec) replaceOld(cur, target, old string, move bool) error {
 func renameKeepingOthers(cur, target string) error {
 	if ti, err := os.Lstat(target); err == nil {
 		if ci, cerr := os.Lstat(cur); cerr != nil || !os.SameFile(ci, ti) {
-			return conflict("An item named “%s” already exists", filepath.Base(target))
+			return errExists("An item named “%s” already exists", filepath.Base(target))
 		}
 		return os.Rename(cur, target)
 	}
@@ -943,6 +945,9 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		if isDir || supportedArchive(cur) == "" {
 			return cur, false, true, badRequest("Not an archive Strom can extract: %s", filepath.Base(cur))
 		}
+		if skip, err := x.skipCloudOnly(cur, fi, res); skip || err != nil {
+			return cur, false, true, err
+		}
 		dir := filepath.Dir(cur)
 		if ac.To != "" {
 			if dir, err = x.dest(ac.To, cur, fi); err != nil {
@@ -968,6 +973,9 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		return cur, true, false, nil
 
 	case "compress":
+		if skip, err := x.skipCloudOnly(cur, fi, res); skip || err != nil {
+			return cur, false, true, err
+		}
 		dir := filepath.Dir(cur)
 		if ac.To != "" {
 			if dir, err = x.dest(ac.To, cur, fi); err != nil {
@@ -1092,6 +1100,28 @@ func (a *API) ruleTag(name string) finder.Tag {
 		}
 	}
 	return finder.Tag{Name: name, Color: "none"}
+}
+
+// skipCloudOnly reports whether a compress or extract of cur must be skipped
+// because it would read cloud-only content (AD-6); the reason goes into the
+// rule log. The chain stops for the item, so a later action (for example
+// trashing the archive after extracting it) never runs on it.
+func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (bool, error) {
+	n, err := ruleCloudOnly(x.ctx, cur, fi)
+	if err != nil {
+		return false, err
+	}
+	if n == 0 {
+		return false, nil
+	}
+	res.Error = ruleCloudSkipText(fi.IsDir(), n)
+	if !x.dry {
+		if x.cloudSkipped == nil {
+			x.cloudSkipped = map[string]bool{}
+		}
+		x.cloudSkipped[cur] = true
+	}
+	return true, nil
 }
 
 // ruleExtract extracts arch into a new folder in dest (like /api/extract

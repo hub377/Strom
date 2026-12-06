@@ -245,9 +245,9 @@ var cliInst = OllamaInstall{CLI: "/usr/local/bin/ollama"}
 
 func TestOllamaDetectMatrix(t *testing.T) {
 	type tc struct {
-		name, goos, path string
-		exists           []string
-		want             OllamaInstall
+		name, goos, env string // env: $STROM_OLLAMA_CLI
+		exists          []string
+		want            OllamaInstall
 	}
 	cases := []tc{
 		{"darwin app", "darwin", "", []string{"/Applications/Ollama.app"}, OllamaInstall{App: "/Applications/Ollama.app"}},
@@ -255,19 +255,31 @@ func TestOllamaDetectMatrix(t *testing.T) {
 		{"darwin app wins over user app", "darwin", "", []string{"/Applications/Ollama.app", "/Users/h/Applications/Ollama.app"}, OllamaInstall{App: "/Applications/Ollama.app"}},
 		{"darwin homebrew arm", "darwin", "", []string{"/opt/homebrew/bin/ollama"}, OllamaInstall{CLI: "/opt/homebrew/bin/ollama"}},
 		{"darwin homebrew intel", "darwin", "", []string{"/usr/local/bin/ollama"}, OllamaInstall{CLI: "/usr/local/bin/ollama"}},
-		{"darwin PATH + app", "darwin", "/Users/h/bin/ollama", []string{"/Applications/Ollama.app"}, OllamaInstall{App: "/Applications/Ollama.app", CLI: "/Users/h/bin/ollama"}},
+		{"darwin env + app", "darwin", "/Users/h/bin/ollama", []string{"/Applications/Ollama.app", "/Users/h/bin/ollama", "/opt/homebrew/bin/ollama"}, OllamaInstall{App: "/Applications/Ollama.app", CLI: "/Users/h/bin/ollama"}},
+		{"darwin relative env ignored", "darwin", "bin/ollama", []string{"bin/ollama"}, OllamaInstall{}},
+		{"darwin env missing", "darwin", "/Users/h/bin/ollama", []string{"/usr/local/bin/ollama"}, OllamaInstall{CLI: "/usr/local/bin/ollama"}},
+		{"darwin unverified skipped", "darwin", "", []string{"/opt/homebrew/bin/ollama", "/usr/local/bin/ollama", "/bad"}, OllamaInstall{CLI: "/usr/local/bin/ollama"}},
 		{"darwin nothing", "darwin", "", nil, OllamaInstall{}},
-		{"linux PATH", "linux", "/usr/bin/ollama", nil, OllamaInstall{CLI: "/usr/bin/ollama"}},
-		{"linux ignores mac places", "linux", "", []string{"/Applications/Ollama.app", "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"}, OllamaInstall{}},
+		{"darwin PATH is not searched", "darwin", "", []string{"/Users/h/bin/ollama"}, OllamaInstall{}},
+		{"linux usr bin", "linux", "", []string{"/usr/bin/ollama"}, OllamaInstall{CLI: "/usr/bin/ollama"}},
+		{"linux usr local bin", "linux", "", []string{"/usr/local/bin/ollama", "/usr/bin/ollama"}, OllamaInstall{CLI: "/usr/local/bin/ollama"}},
+		{"linux ignores mac places", "linux", "", []string{"/Applications/Ollama.app", "/opt/homebrew/bin/ollama"}, OllamaInstall{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("PATH", "/Users/h/bin")
 			l := SystemLauncher{GOOS: c.goos, Home: "/Users/h",
-				LookPath: func(string) (string, error) {
-					if c.path == "" {
-						return "", errors.New("not found")
+				Getenv: func(k string) string {
+					if k == OllamaCLIEnv {
+						return c.env
 					}
-					return c.path, nil
+					return ""
+				},
+				Verify: func(p string) error {
+					if c.name == "darwin unverified skipped" && p == "/opt/homebrew/bin/ollama" {
+						return errors.New("writable by everyone")
+					}
+					return nil
 				},
 				Exists: func(p string, dir bool) bool {
 					for _, e := range c.exists {
@@ -281,6 +293,18 @@ func TestOllamaDetectMatrix(t *testing.T) {
 				t.Errorf("got %+v, want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+// Launch refuses an ollama executable that fails the check (AD-9).
+func TestOllamaLaunchVerifies(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "ollama")
+	os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	os.Chmod(script, 0o757) // writable by everyone
+	_, _, err := SystemLauncher{GOOS: "linux"}.Launch(OllamaInstall{CLI: script}, "127.0.0.1:5124", filepath.Join(dir, "log"))
+	if err == nil || !strings.Contains(err.Error(), "writable by everyone") {
+		t.Fatalf("launch of a world-writable ollama: %v", err)
 	}
 }
 

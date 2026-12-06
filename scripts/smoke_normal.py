@@ -8,7 +8,7 @@ This checks exactly that, through the real page, on a private temporary home and
 
 Without --binary it builds the engine from source (go build). Exit status 0 = all passed.
 """
-import argparse, json, os, re, shutil, subprocess, sys, tempfile, time
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.parse
 from pathlib import Path
 
 try:
@@ -85,6 +85,8 @@ def main():
                         break
                     page.wait_for_timeout(300)
                 assert r["ok"] and r["r"]["models"] is False and r["r"]["experimental"] is False, r
+                caps = r["r"].get("capabilities") or {}
+                assert r["r"].get("apiVersion") == 1 and caps.get("models") is False and caps.get("mcp") is False and caps.get("experimental") is False, r
             check("the engine says: no models, not experimental", t_system)
 
             def t_routes():
@@ -133,6 +135,7 @@ def main():
                 assert page.locator("#mind-pack-name").count() == 0, "the context pack dialog opened"
             check("no context packs, gardener or Chat in menus, the palette or the Proposals window", t_no_experimental_controls)
 
+
             def t_tree():
                 page.click("#tree-btn")
                 fr = None
@@ -158,6 +161,187 @@ def main():
                 assert page.evaluate("!stromTree.isOpen()"), "Esc did not close the tree"
                 assert page.evaluate("stromPilot.toggle(true) === false && !stromPilot.isOn()"), "the Pilot started"
             check("the tree (Tree and Net) opens white with the files, passes its self-test, has no Pilot, Esc closes it", t_tree)
+
+            def t_one_engine():
+                # AD-2: instance.json carries v and headless; a second engine on the same data folder never runs beside it
+                inst = json.loads((base / "config" / "instance.json").read_text())
+                assert inst.get("v") == 1 and inst.get("headless") is False and inst.get("pid") == proc.pid, inst
+                for extra in (["--no-browser"], ["--headless"]):
+                    r = subprocess.run([binary, "--test", "--idle", "0", "--port", "0"] + extra, env=env, input="",
+                                       capture_output=True, text=True, timeout=30)
+                    assert r.returncode == 1 and "another Strom engine" in r.stderr, (extra, r.returncode, r.stderr[-300:])
+                assert json.loads((base / "config" / "instance.json").read_text()).get("pid") == proc.pid, "instance.json clobbered"
+            check("one engine per data folder: a second one is refused, instance.json has v and headless", t_one_engine)
+
+            def t_store_banner():
+                # AD-3: a damaged pins.json is moved aside, the previous copy (.bak) is used and a banner says so
+                docs, desk = str(home / "Documents"), str(home / "Desktop")
+                assert api("POST", "/api/pins", {"pins": [{"name": "Documents", "path": docs}]})["ok"]
+                assert api("POST", "/api/pins", {"pins": [{"name": "Desktop", "path": desk}]})["ok"]
+                cfg = base / "config"
+                assert json.loads((cfg / "pins.json").read_text()).get("version") == 1
+                (cfg / "pins.json").write_text('{"pins": [')
+                page.reload()
+                page.wait_for_selector(".row", timeout=15000)
+                page.wait_for_selector('.store-banner[data-kind="recovered"][data-file$="pins.json"]', timeout=8000)
+                r = api("GET", "/api/pins")
+                assert r["ok"] and [p["path"] for p in r["r"]["pins"]] == [docs], r
+                assert list(cfg.glob("pins.json.corrupt-*")), "the damaged file was not kept"
+                page.click('.store-banner[data-kind="recovered"] .btn.primary')
+                page.wait_for_timeout(200)
+                assert page.locator(".store-banner").count() == 0, "the banner stayed after OK"
+                page.reload()
+                page.wait_for_selector(".row", timeout=15000)
+                page.wait_for_timeout(800)
+                assert page.locator(".store-banner").count() == 0, "a dismissed banner came back"
+            check("a damaged data file: moved aside, previous copy used, a banner says so, OK dismisses it", t_store_banner)
+
+            def t_mind_undo():
+                # proposals need no model: a link proposal made through the API, accepted in the inbox, undone from the
+                # toast; a second one undone from the inbox's Undo row; a second undo is refused
+                docs = home / "Documents"
+                page.evaluate("window.stromTree && stromTree.close()")   # the Pilot check above may have opened it again
+
+                def why(step, e):  # one line: the step, the toast and the last lines of Playwright's call log
+                    toast = page.evaluate("[...document.querySelectorAll('#toast, #mind-stale')].map(e => e.textContent).join(' / ')")
+                    return AssertionError(step + " [" + toast.strip()[:160] + "]: " + " | ".join(l.strip() for l in str(e).splitlines()[-3:]))
+
+                def click(loc, step):
+                    try:
+                        loc.click(timeout=8000)
+                    except Exception as e:
+                        raise why(step, e)
+
+                def wait(loc, step, **kw):
+                    try:
+                        loc.wait_for(timeout=8000, **kw)
+                    except Exception as e:
+                        raise why(step, e)
+
+                def propose(path, name):
+                    r = None
+                    for _ in range(60):
+                        r = api("POST", "/api/mind/proposals", {"proposals": [{"kind": "link", "targets": [str(path)], "entity": {"name": name, "type": "customer"}}]})
+                        if r["ok"] and r["r"]["added"]:
+                            return r["r"]["added"][0]["id"]
+                        page.wait_for_timeout(500)   # the file is not indexed yet
+                    raise AssertionError("no proposal: " + str(r))
+
+                def entity_gone(name):
+                    r = api("GET", "/api/mind/entities?q=" + name)
+                    return r["ok"] and not [e for e in r["r"]["entities"] if e["name"] == name]
+
+                def accept(pid):
+                    page.evaluate("StromMind._reload()")
+                    page.evaluate("StromMind.openInbox()")
+                    card = page.locator(f'.mind-prop[data-id="{pid}"]')
+                    wait(card, "the proposal card")
+                    click(card.locator(".mind-accept"), "Accept")
+                    wait(page.locator(f'.mind-undo-row[data-id="{pid}"]'), "the Undo row after Accept")
+
+                a = propose(docs / "Payroll" / "Plan.docx", "Examplecorp")
+                accept(a)
+                act = page.locator("#toast .t-action")
+                wait(act, "Undo in the toast")
+                assert act.inner_text().strip() == "Undo", act.inner_text()
+                assert not entity_gone("Examplecorp"), "the accept did not create the entity"
+                click(act, "Undo in the toast")
+                wait(page.locator(f'.mind-undo-row[data-id="{a}"]'), "the Undo row gone after Undo in the toast", state="detached")
+                for _ in range(20):
+                    if entity_gone("Examplecorp"):
+                        break
+                    page.wait_for_timeout(250)
+                assert entity_gone("Examplecorp"), "Undo from the toast left the entity"
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(300)
+                b = propose(docs / "Legal" / "Notes.txt", "Testco")
+                accept(b)
+                click(page.locator(f'.mind-undo-row[data-id="{b}"] .mind-undo'), "Undo in the inbox")
+                wait(page.locator(f'.mind-undo-row[data-id="{b}"]'), "the Undo row gone after Undo in the inbox", state="detached")
+                assert entity_gone("Testco"), "Undo from the inbox left the entity"
+                r = api("POST", f"/api/mind/proposals/{b}/undo", {})
+                assert not r["ok"] and r.get("status") == 400, r
+                page.keyboard.press("Escape")
+            check("Strom Mind: an accepted link is undone from the toast and from the inbox, once", t_mind_undo)
+
+            def t_mind_data():
+                # WP O: "Forget this folder" and "Delete Strom Mind data" are in a normal build and touch no file
+                docs = str(home / "Documents")
+                legal = docs + "/Legal"
+                rules = legal + "/Rules.pdf"
+                desktop = str(home / "Desktop")
+                before = sorted(str(x) for x in home.rglob("*") if x.is_file())
+                step = ["start"]
+
+                def at(name):
+                    step[0] = name
+
+                def poll(fn, what, tries=60):
+                    for _ in range(tries):
+                        v = fn()
+                        if v:
+                            return v
+                        page.wait_for_timeout(250)
+                    raise AssertionError(what)
+
+                def node(path):
+                    return api("GET", "/api/mind/node?path=" + urllib.parse.quote(path, safe=""))
+
+                def roots():
+                    r = api("GET", "/api/mind/roots")
+                    # while Delete Strom Mind Data runs, Strom Mind answers 503 for a moment
+                    return r["r"]["settings"] if r["ok"] else {"roots": [], "ignores": [], "chosen": True}
+
+                def confirm(title_part):
+                    page.wait_for_selector("#confirm:not([hidden])", timeout=5000)
+                    title = page.locator("#confirm-title").inner_text()
+                    text = page.locator("#confirm-text").inner_text()
+                    assert title_part in title, title
+                    assert page.evaluate("document.getElementById('confirm').classList.contains('danger')"), "not shown as a destructive action"
+                    page.click("#confirm-ok", timeout=5000)
+                    return text
+
+                try:
+                    at("Strom Mind reads the files")
+                    poll(lambda: node(rules)["ok"], "Strom Mind never read " + rules)
+                    at("context menu of a folder")
+                    page.evaluate("strom.navigate(%s)" % json.dumps(docs))
+                    page.wait_for_selector('.row[data-path="%s"]' % legal, timeout=8000)
+                    page.click('.row[data-path="%s"]' % legal, button="right", timeout=8000)
+                    page.wait_for_selector('#context-menu [data-action="mind-forget"]', timeout=5000)
+                    page.click('#context-menu [data-action="mind-forget"]', timeout=5000)
+                    at("confirm Forget")
+                    text = confirm("Forget")
+                    assert "not touched" in text, text
+                    poll(lambda: not node(rules)["ok"], "the file is still known after Forget")
+                    assert legal + "/**" in roots()["ignores"], roots()["ignores"]
+                    at("Settings › Intelligence › Index")
+                    page.evaluate("StromMind.settingsSub('index'); StromMind.command('settings')")
+                    page.wait_for_selector("#mind-forget-roots .mind-forget-btn", timeout=8000)
+                    assert page.locator("#mind-forgotten .mind-list-row[data-path='%s']" % legal).count() == 1, "Legal is not listed as forgotten"
+                    n = page.locator("#mind-forget-roots .mind-forget-btn").count()
+                    assert n == 3, n
+                    at("Forget… in the Index pane")
+                    page.click("#mind-forget-roots .mind-forget-btn[data-path='%s']" % desktop, timeout=5000)
+                    confirm("Forget")
+                    poll(lambda: desktop not in roots()["roots"], "Desktop is still watched after Forget")
+                    at("Delete Strom Mind Data")
+                    page.wait_for_selector("#mind-delete-all", timeout=8000)
+                    page.click("#mind-delete-all", timeout=5000)
+                    text = confirm("Delete all Strom Mind data")
+                    assert "not touched" in text and "privacy levels" in text, text
+                    poll(lambda: (lambda s: legal + "/**" not in s["ignores"] and desktop in s["roots"] and not s.get("chosen"))(roots()),
+                         "the folder choice was not reset by Delete Strom Mind Data")
+                    at("the files")
+                    after = sorted(str(x) for x in home.rglob("*") if x.is_file())
+                    assert before == after, set(before) ^ set(after)
+                except Exception as e:
+                    raise AssertionError("%s: %s" % (step[0], (str(e).splitlines() or [repr(e)])[0]))
+                finally:
+                    page.keyboard.press("Escape")
+                    if page.evaluate("!!(window.StromTools && StromTools.isOpen && StromTools.isOpen())"):
+                        page.evaluate("StromTools.close()")
+            check("Strom Mind data controls: Forget a folder (context menu, Settings › Index), Delete Strom Mind Data, no file touched", t_mind_data)
 
             def t_errors():
                 assert not errors, errors[:3]

@@ -3,7 +3,8 @@ package fsapi
 // GET /api/system — app version, OS, locale and privacy status for the
 // Settings "Privacy & Security" pane (DESIGN §12):
 //
-//	{"version":"0.4.0","os":"darwin","locale":"cs_CZ","region":"CZ",
+//	{"apiVersion":1,"capabilities":{"models":false,"mcp":false,…},
+//	 "version":"0.4.0","os":"darwin","locale":"cs_CZ","region":"CZ",
 //	 "fullDiskAccess":"granted|denied|unknown","automationFinder":"unknown",
 //	 "paths":{"appSupport","caches","logs","preferencesDomain"},
 //	 "build":"42","licenses":[{"name","license","text"}]}
@@ -20,7 +21,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -29,7 +29,8 @@ import (
 	"time"
 
 	"strom/internal/appdirs"
-	"strom/internal/platform"
+	"strom/internal/execx"
+	"strom/internal/safego"
 )
 
 // AppVersion and AppBuild are reported by /api/system (main sets them).
@@ -115,11 +116,8 @@ func (a *API) systemLocale() (locale, region string) {
 	c := a.State("system.locale", func() any { return &sysLocaleCache{} }).(*sysLocaleCache)
 	c.once.Do(func() {
 		if systemGOOS == "darwin" && !a.actTestMode() {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, settingsDefaultsBin, "read", "-g", "AppleLocale")
-			platform.ProcessGroup(cmd)
-			if out, err := cmd.Output(); err == nil {
+			if out, err := execx.Output(context.Background(), execx.Spec{Name: settingsDefaultsBin,
+				Args: []string{"read", "-g", "AppleLocale"}, Timeout: 3 * time.Second}); err == nil {
 				c.locale = strings.TrimSpace(string(out))
 			}
 		}
@@ -193,6 +191,54 @@ func fullDiskAccess(goos, home string) string {
 	return "unknown"
 }
 
+// APIVersion is the version of the /api contract reported by /api/system.
+// Bump it (by one) when a change breaks an existing client: a route or a
+// response field removed or renamed, a field's type or meaning changed, an
+// error code's meaning changed, a request that worked now refused. Adding
+// routes, optional request fields, response fields, capabilities or error
+// codes does not bump it; clients ignore what they don't know.
+const APIVersion = 1
+
+// capabilities says what this build on this platform offers (DESIGN.md
+// "/api/system"). Every key is always present (true or false), so a client
+// can tell "not here" from "an engine too old to say". It is cheap: no
+// probes that can block (Full Disk Access and Finder favorites writing keep
+// their own fields and routes).
+func (a *API) capabilities() map[string]bool {
+	darwin := systemGOOS == "darwin"
+	test := a.actTestMode()
+	quit := false
+	if v, ok := a.lookupState("quit"); ok {
+		f, _ := v.(func())
+		quit = f != nil
+	}
+	return map[string]bool{
+		// language models (chat, model settings, gardener, context packs); the model routes answer 404 without
+		"models": modelsAllowed(),
+		// agents (MCP): the MCP routes and the --mcp server; without, agents get 403
+		"mcp": modelsAllowed(),
+		// the experimental build (STROM_EXPERIMENTAL=1): also the Pilot (camera)
+		"experimental": Experimental(),
+		"pilot":        Experimental(),
+		// Move to Trash records where the item went, so Undo puts it back
+		"trashRestore": true,
+		// icon thumbnails for almost every type through Quick Look (qlmanage); otherwise only the plain
+		// image formats (png, jpg, gif) are decoded by the engine
+		"thumbnails":          true,
+		"quickLookThumbnails": thumbGOOS == "darwin" && !test,
+		// Quick Look preview of an item (/api/quicklook)
+		"quickLook": quicklookGOOS == "darwin" && !test,
+		// Spotlight: content search and name search through mdfind (/api/search content=1, engine=spotlight)
+		"spotlight": a.mdfindPath() != "",
+		// Finder tags (/api/tags): read and written as extended attributes
+		"tags": darwin || systemGOOS == "linux",
+		// Finder favorites and Finder settings (/api/finder); writing favorites is reported there (canWriteFavorites)
+		"finderFavorites": darwin || test,
+		// POST /api/quit stops the engine (the app and the browser window, not a headless engine)
+		"quit": quit,
+	}
+}
+
 func (a *API) systemHandler(w http.ResponseWriter, r *http.Request) {
 	locale, region := a.systemLocale()
 	fda := "unknown"
@@ -201,6 +247,8 @@ func (a *API) systemHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	d := a.Dirs()
 	writeJSON(w, http.StatusOK, map[string]any{
+		"apiVersion":       APIVersion,
+		"capabilities":     a.capabilities(),
 		"version":          AppVersion,
 		"experimental":     Experimental(),
 		"models":           modelsAllowed(),
@@ -245,10 +293,10 @@ func (a *API) quitHandler(w http.ResponseWriter, r *http.Request) {
 	if fl, ok := w.(http.Flusher); ok {
 		fl.Flush()
 	}
-	go func() {
+	safego.Detached("quit", func() { // not joined: f runs the shutdown that joins
 		time.Sleep(100 * time.Millisecond) // let the response reach the client
 		f()
-	}()
+	})
 }
 
 // windowLauncher opens a new UI window (set by main unless --no-browser).
@@ -288,6 +336,6 @@ func (a *API) launchWindow() bool {
 		return true
 	}
 	l.last = time.Now()
-	go l.f()
+	safego.Detached("window.launch", l.f)
 	return true
 }

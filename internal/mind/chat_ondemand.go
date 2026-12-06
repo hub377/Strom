@@ -144,14 +144,14 @@ func (ps *passageStore) release(path string) {
 func (m *Mind) addPassageVectors(ctx context.Context, path string, mtime, size int64) {
 	ps := m.ps
 	passes := ps.texts(path)
-	vecs := m.embedPassages(ctx, path, passes)
+	vecs, failed := m.embedPassagesTry(ctx, path, passes)
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	meta := ps.files[path]
 	if meta == nil || meta.Mtime != mtime || meta.Size != size {
 		return
 	}
-	meta.NoVec = false
+	meta.NoVec = failed // a model failure: tried again later (WP G)
 	if vecs != nil {
 		ps.vecs[path] = vecs
 	}

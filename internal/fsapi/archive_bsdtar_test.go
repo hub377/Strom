@@ -89,9 +89,9 @@ func TestBsdtarBackedArchive(t *testing.T) {
 	f := newFixture(t)
 	tools := t.TempDir()
 	bin := filepath.Join(tools, "bsdtar")
-	os.WriteFile(bin, []byte(fakeBsdtar), 0o755)
 	logf := filepath.Join(tools, "log")
-	t.Setenv("FAKE_BSDTAR_LOG", logf)
+	// The log path is written into the fake: tools get a minimal environment (AD-9).
+	os.WriteFile(bin, []byte(strings.ReplaceAll(fakeBsdtar, "$FAKE_BSDTAR_LOG", logf)), 0o755)
 	restore := setBsdtarPath(bin)
 	defer restore()
 

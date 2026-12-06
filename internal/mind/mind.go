@@ -16,6 +16,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/safego"
+	"strom/internal/store"
 )
 
 // FileOps performs file operations for accepted proposals through Strom's
@@ -98,7 +101,9 @@ type Mind struct {
 	legacyDropped bool
 	now           func() time.Time
 
-	cfgMu       sync.RWMutex
+	cfgMu sync.RWMutex
+	// undoMu serialises UndoAccept (a watch-folder undo runs without mu).
+	undoMu      sync.Mutex
 	models      Models
 	policy      LoadPolicy
 	askConv     AskConverter
@@ -110,6 +115,7 @@ type Mind struct {
 	chatHist    *chatStore
 	keepHistory func() bool
 	ps          *passageStore // §20.2 passages + BM25 (own lock)
+	rob         *robustState  // WP G: model retries (g_retry.go)
 
 	mu                                            sync.RWMutex
 	g                                             *Graph
@@ -193,16 +199,21 @@ func New(opts Options) (*Mind, error) {
 	m := &Mind{opts: opts, dir: opts.Dir, now: opts.Now, models: Lexical{}, policy: alwaysPolicy{},
 		g: newGraph(), vecs: map[string]Vec{}, postings: map[string]map[string]struct{}{},
 		stems: map[string]map[string]struct{}{}, stats: map[string]*Stat{}, rejected: map[string]int64{},
-		never: map[string]bool{}, q: newWorkQueue(), wake: make(chan struct{}, 1), stop: make(chan struct{}), lastEmit: map[string]time.Time{}}
+		never: map[string]bool{}, rob: newRobustState(), q: newWorkQueue(), wake: make(chan struct{}, 1), stop: make(chan struct{}), lastEmit: map[string]time.Time{}}
 	m.settings = m.loadSettings()
 	m.loadLearn()
 	m.ps = newPassageStore(filepath.Join(opts.Dir, "passages"))
 	m.chatHist = newChatStore(filepath.Join(opts.Dir, "chats"))
+	m.chatHist.prune() // caps of the stored conversations, applied on load (WP G)
 	m.evlog = &eventLog{path: filepath.Join(opts.Dir, "events.log"), max: eventLogMax}
 	if err := m.load(); err != nil {
 		logf("mind: load: %v (starting empty)", err)
 	}
 	m.opts.Metadata = gatedMeta{Metadata: m.opts.Metadata, m: m}
+	if backupExclusion && os.MkdirAll(m.ps.dir, 0o700) == nil {
+		excludeFromBackup(m.ps.dir) // before the first passage is stored
+	}
+	m.excludeDerived() // the index is not part of Time Machine backups (o_backup.go)
 	runInitHooks(m)
 	return m, nil
 }
@@ -232,11 +243,12 @@ func (m *Mind) Start() {
 		return
 	}
 	m.wg.Add(5)
-	go m.passageLoop()
-	go m.passageMaintLoop()
-	go m.workerLoop()
-	go m.maintenanceLoop()
-	go m.saverLoop()
+	// each loop is protected (§12.4): a panic is logged and stops only that loop
+	safego.Go("mind.passages", m.passageLoop)
+	safego.Go("mind.passages.maintenance", m.passageMaintLoop)
+	safego.Go("mind.worker", m.workerLoop)
+	safego.Go("mind.maintenance", m.maintenanceLoop)
+	safego.Go("mind.saver", m.saverLoop)
 }
 
 // Close stops the loops and writes a final snapshot.
@@ -297,12 +309,20 @@ func (m *Mind) DefaultSettings() Settings { return m.defaultSettings() }
 
 func (m *Mind) loadSettings() Settings {
 	s := m.defaultSettings()
-	b, err := os.ReadFile(filepath.Join(m.dir, "roots.json"))
-	if err != nil {
-		return s
-	}
 	var f Settings
-	if json.Unmarshal(b, &f) != nil {
+	var b []byte
+	res, err := store.Load(filepath.Join(m.dir, "roots.json"), rootsSpec, func(body []byte) error {
+		var x Settings
+		if err := json.Unmarshal(body, &x); err != nil {
+			return err
+		}
+		f, b = x, body
+		return nil
+	})
+	if err != nil {
+		logf("mind: roots.json: %v", err)
+	}
+	if !res.Found || b == nil {
 		return s
 	}
 	if f.Roots != nil {
@@ -443,7 +463,9 @@ func (m *Mind) UpdateSettings(p SettingsPatch) (Settings, error) {
 			if x == "" {
 				continue
 			}
-			if _, err := filepath.Match(x, "x"); err != nil {
+			// "<folder>/**" (a forgotten folder) is matched as a folder, whatever characters its name has
+			folder := filepath.IsAbs(x) && strings.HasSuffix(x, "/**")
+			if _, err := filepath.Match(x, "x"); err != nil && !folder {
 				return s, errBad("Invalid ignore pattern: %s", x)
 			}
 			ig = append(ig, x)
@@ -490,7 +512,7 @@ func (m *Mind) UpdateSettings(p SettingsPatch) (Settings, error) {
 	old := m.settings
 	m.settings = s
 	m.cfgMu.Unlock()
-	if err := writeFileAtomic(filepath.Join(m.dir, "roots.json"), mustJSON(s), 0o600); err != nil {
+	if err := store.SaveJSON(filepath.Join(m.dir, "roots.json"), rootsSpec, s); err != nil {
 		return s, err
 	}
 	m.learnSettingsChanged(old, s)
@@ -662,6 +684,12 @@ type Status struct {
 	LastScan    int64          `json:"lastScan"`
 	LastCluster int64          `json:"lastCluster"`
 	AI          map[string]any `json:"ai,omitempty"`
+	// WP G: watched roots on a drive that is not there right now (kept),
+	// files waiting for another model attempt, and the end of a pause of
+	// model calls after failures (unix ms).
+	OfflineRoots     []string `json:"offlineRoots,omitempty"`
+	RetryPending     int      `json:"retryPending,omitempty"`
+	ModelPausedUntil int64    `json:"modelPausedUntil,omitempty"`
 }
 
 // QueueStatus describes the inference queue.
@@ -673,7 +701,8 @@ type QueueStatus struct {
 
 // Status returns indexing progress and graph counts.
 func (m *Mind) Status() Status {
-	st := Status{Roots: m.Roots(), EmbedModels: map[string]int{}}
+	st := Status{Roots: m.Roots(), EmbedModels: map[string]int{}, OfflineRoots: m.OfflineRoots()}
+	st.RetryPending, st.ModelPausedUntil = m.RetryStatus()
 	m.mu.RLock()
 	st.Running = m.started && !m.closed && !m.opts.NoWatch
 	for _, n := range m.g.Nodes {

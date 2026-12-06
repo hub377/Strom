@@ -36,11 +36,19 @@ Automatic checks can be switched off in the update window or with
 build yourself has no update check unless its build was given the update key,
 and even then never checks by itself.
 
-**Known limitation.** The engine hands the token to any program that asks
-for its start page. A web page cannot do that, but another program running on
-this Mac, or another user account on it, can, and it then has the access to
-your files that Strom has. A fix is planned (separate credentials for the
-window, the command line and agents; see docs/PLAN.md, AD-1).
+**Who can talk to the engine.** The window, the command line and agents have
+separate credentials (docs/PLAN.md, AD-1). The window's token is given only to
+the page that Strom opens itself, with a launch key that reaches nobody else; a
+program that asks for the start page gets a page without it. The command line
+and agents use the only credential stored on disk (`instance.json`, readable
+only by you): it can show a file in Strom's window and ask what agents may see
+(only the folders you share with agents), nothing else.
+
+**Known limitation.** Until the Strom app sends the engine a credential of its
+own (a later version; the engine already accepts it), the bridge through which
+the app answers model and PDF-text requests also accepts the window's token.
+Another program cannot get that token, but scripts in Strom's own window can
+reach the bridge.
 
 ## Strom Mind
 
@@ -71,7 +79,10 @@ Every folder has a privacy level; subfolders inherit it.
 
 * The level follows the real file. Another spelling of the path (upper and
   lower case, accents) or a link placed in a different folder does not
-  change it.
+  change it. A file with more than one hard link (the same file under
+  several names) gets at most the strictest level set for any folder on its
+  drive, because its other names cannot be seen from one path: a hard link
+  in a Cloud folder never sends a file of an Off or Local folder anywhere.
 * "On this Mac" means a model server at `localhost` / `127.0.0.1`, or Apple's
   on-device model. A model server on another computer is treated like a
   cloud model.
@@ -80,6 +91,26 @@ Every folder has a privacy level; subfolders inherit it.
   in context packs, proposals about them, and their names and locations.
   Strom Mind then knows nothing about those files; the file manager still
   lists them like any others. A folder that is allowed again is scanned again.
+* **Forget this folder** (Settings › Intelligence › Index › Forget…, or
+  "Forget in Strom Mind…" in the context menu of a folder) deletes at once
+  everything Strom Mind keeps about the files inside that folder: their names
+  and locations, text, summaries, passages, fingerprints, links, entities
+  found only there, proposals about them, their lines in the change log,
+  copies in context packs, what the tree learned about them, chat
+  conversations that cited them, and their paths in the model request log
+  (the entries stay, without the paths). Strom then stops reading the folder;
+  a folder inside one Strom reads goes on the ignore list ("Forgotten
+  folders", with Read Again). Your files are not touched.
+* **Delete Strom Mind data** (Settings › Intelligence › Index › Delete Strom
+  Mind Data…) deletes everything Strom Mind keeps in its folder (listed in
+  the table below) and what the tree learned, and starts Strom Mind again,
+  empty. It keeps your privacy levels, model settings and API keys, this
+  month's cloud token count and the gardener's schedule; the folder choice
+  is reset, so Strom reads no folder until you choose again. Your files are
+  not touched.
+* A watched folder on a drive that is unplugged, or a network share that is
+  not connected, is kept as it was until the drive is back; what Strom Mind
+  knows about it is forgotten only when the folder itself is removed.
 * Files that exist only in the cloud (iCloud or OneDrive placeholders) are
   not downloaded by Strom Mind, thumbnails, Duplicates, Compare, checksums or
   preview. They are read when you open or download them yourself.
@@ -91,8 +122,9 @@ Every folder has a privacy level; subfolders inherit it.
   whether it left this Mac) is recorded on your Mac in Settings ›
   Intelligence › Log.
 * API keys are stored in the macOS Keychain (service `cz.strom.ai`). A key
-  is visible in the process list for the moment it is saved; a fix is
-  planned.
+  is never put on a command line, so it does not show up in the process
+  list, not even while it is saved. The tools Strom runs get a minimal
+  environment, so nothing Strom was started with is passed on to them.
 
 ## Tree
 
@@ -105,7 +137,8 @@ What the tree learns from use is kept in Strom's data folder as tree-learned.jso
 which files you opened there, how often and when (the last 30 times per file), favorites, files opened
 together, links you marked as wrong, files whose history you asked to forget, and the place of each branch
 on the picture. "Forget what I did here" deletes all of it except the places of the branches, which say
-nothing about what you did. Nothing of this leaves the Mac.
+nothing about what you did. "Forget this folder" deletes what it learned about the files of that folder, and
+"Delete Strom Mind data" deletes the whole file. Nothing of this leaves the Mac.
 
 ## Experimental features: not in a normal build
 
@@ -132,7 +165,9 @@ index never do. Strom does not send the file anywhere: it stays on this Mac unti
 
 An agent you connect gets 15 tools. It reads only files in folders it may
 see (the table above), never hidden files or folders (names that start with
-a dot), and it gets no counts, names or settings from other folders.
+a dot), and it gets no counts, names or settings from other folders. Its
+search and chat answers are built without them: no "files skipped" counts,
+and no hint that a file it may not see matched.
 
 An agent cannot change, move or delete anything. It can queue a proposal,
 which you accept or reject in Strom, and it can ask Strom to show a file.
@@ -165,7 +200,7 @@ time in System Settings › Privacy & Security.
 |---|---|
 | Settings, including the update settings (`SU…` keys: automatic checks, last check) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
 | A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
-| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and token (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
+| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
@@ -173,7 +208,26 @@ time in System Settings › Privacy & Security.
 | Window preferences (sidebar state, column widths) | the app's web view storage: `~/Library/WebKit/cz.strom.app/`, `~/Library/HTTPStorages/cz.strom.app/` |
 | Only if you used "Connect Claude Desktop": one `strom` entry | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 
-These folders are part of your Time Machine backups like any other data.
+These folders are part of your Time Machine backups like any other data, with one exception: Strom Mind's
+index is excluded from Time Machine (the graph, vectors, passages and their text, the change log, learned working
+folders, chat conversations and the model request log in `mind/`), because it holds what Strom read from your
+files and can be rebuilt from them. Strom marks these items the way `tmutil addexclusion` does. Strom Mind's
+settings in the same folder (privacy levels, the folder choice, model settings) stay in the backup.
+
+Next to some of these files Strom keeps its own safety copies, in the same
+folders and readable only by you: `<name>.bak`, the version before the last
+change (pinned folders, rules, settings files, privacy levels, watched folders,
+model settings), and `<name>.corrupt-<date>`, a damaged file Strom moved aside
+(at most three per file). Strom Mind's learning file and your API key file keep
+no `.bak`, so nothing learned from a folder outlives setting it to Off. Only
+one copy of Strom works on these folders at a time (`strom.lock`; the file
+holds the process number of the copy that has it).
+
+If your privacy levels (`mind/privacy.json`) can't be read and no usable
+safety copy exists, Strom does not guess: Strom Mind stays paused, no model is
+asked anything and agents see nothing until you restore the file or choose
+**Start Over…** in the notice Strom shows (every folder then returns to the
+default level, Local).
 
 On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
 `~/.local/state/strom/`.
@@ -193,6 +247,7 @@ while security delete-generic-password -s cz.strom.ai >/dev/null 2>&1; do :; don
 rm -f ~/.local/bin/strom /opt/homebrew/bin/strom   # if you installed the CLI
 ```
 
-and move `Strom.app` to the Trash. If you connected Claude Desktop, remove the
+and move `Strom.app` to the Trash. (To delete only what Strom Mind stored, without quitting, use Settings ›
+Intelligence › Index › Delete Strom Mind Data….) If you connected Claude Desktop, remove the
 `strom` entry from its configuration file named above. **Settings › Privacy &
 Security › Reset all settings** removes only the settings.

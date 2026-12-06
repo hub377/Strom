@@ -22,6 +22,7 @@ import (
 	"syscall"
 	"time"
 
+	"strom/internal/execx"
 	"strom/internal/platform"
 )
 
@@ -38,6 +39,10 @@ var (
 	actTimeout = 120 * time.Second
 	// actOutputCap caps captured stdout and stderr each.
 	actOutputCap = 64 << 10
+	// actToolDirs are searched, in order, for the tools actions use
+	// (python3, sips, xattr, …): Homebrew, then the system. Never $PATH
+	// (AD-9). Tests override it.
+	actToolDirs = append(filepath.SplitList(actExtraPath), execx.SystemDirs...)
 )
 
 const (
@@ -304,7 +309,7 @@ func (a *API) actionsRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if toolsInArchive(cp) {
-			writeErr(w, http.StatusBadRequest, toolsMsgArchiveRO)
+			fail(w, errReadOnly())
 			return
 		}
 		paths = append(paths, cp)
@@ -323,7 +328,7 @@ func (a *API) actionsRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if toolsInArchive(cwd) {
-		writeErr(w, http.StatusBadRequest, toolsMsgArchiveRO)
+		fail(w, errReadOnly())
 		return
 	}
 	if err := requireDir(cwd); err != nil {
@@ -401,30 +406,16 @@ func actInterpreter(p string) ([]string, error) {
 	return nil, fmt.Errorf("script %s is not executable (chmod +x)", filepath.Base(p))
 }
 
-// actPath is PATH extended with the Homebrew locations.
+// actPath is the PATH of action scripts: the Homebrew locations, then the
+// system folders (the classic minimal-PATH trap of Quick Actions).
 func actPath() string {
-	cur := os.Getenv("PATH")
-	if cur == "" {
-		cur = "/usr/bin:/bin:/usr/sbin:/sbin"
-	}
-	return actExtraPath + ":" + cur
+	return actExtraPath + ":" + execx.DefaultPATH
 }
 
-// actLookPath resolves a tool using the extended PATH.
+// actLookPath resolves a tool in actToolDirs (an absolute name is checked
+// as is). Never $PATH.
 func actLookPath(name string) (string, error) {
-	if strings.ContainsRune(name, '/') {
-		return exec.LookPath(name)
-	}
-	for _, dir := range filepath.SplitList(actPath()) {
-		if dir == "" {
-			continue
-		}
-		p := filepath.Join(dir, name)
-		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
-			return p, nil
-		}
-	}
-	return "", exec.ErrNotFound
+	return execx.Find(name, actToolDirs...)
 }
 
 // actSelEnvMax is the largest selection passed in STROM_SELECTION; bigger
@@ -438,23 +429,18 @@ var actArgMax = 1<<20 - 32<<10
 
 const actTooManyMsg = "Too many items are selected for this action (the argument list would be too long). Select fewer items and run it again."
 
-// actEnv builds the child environment. With selFile set, STROM_SELECTION
-// is replaced by STROM_SELECTION_FILE.
+// actEnv builds the child environment: the minimal one of internal/execx
+// (HOME, USER, language, TMPDIR, …; nothing else of Strom's environment)
+// plus PATH, PWD, STROM_DIR and the selection. With selFile set,
+// STROM_SELECTION is replaced by STROM_SELECTION_FILE.
 func actEnv(cwd string, sel []string, selFile string) []string {
-	env := make([]string, 0, len(os.Environ())+4)
-	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
-		switch k {
-		case "PATH", "PWD", "STROM_DIR", "STROM_SELECTION", "STROM_SELECTION_FILE":
-			continue
-		}
-		env = append(env, kv)
-	}
-	env = append(env, "PATH="+actPath(), "PWD="+cwd, "STROM_DIR="+cwd)
+	extra := []string{"PATH=" + actPath(), "PWD=" + cwd, "STROM_DIR=" + cwd}
 	if selFile != "" {
-		return append(env, "STROM_SELECTION_FILE="+selFile)
+		extra = append(extra, "STROM_SELECTION_FILE="+selFile)
+	} else {
+		extra = append(extra, "STROM_SELECTION="+strings.Join(sel, "\n"))
 	}
-	return append(env, "STROM_SELECTION="+strings.Join(sel, "\n"))
+	return execx.MinimalEnv(extra...)
 }
 
 func actArgBytes(list []string) int {
@@ -494,11 +480,9 @@ func actExec(ctx context.Context, argv []string, cwd string, sel []string) actRu
 	fail := func(msg string) actRun {
 		return actRun{Code: -1, Stderr: msg, Ms: time.Since(start).Milliseconds()}
 	}
-	bin := argv[0]
-	if !strings.ContainsRune(bin, '/') {
-		if p, err := actLookPath(bin); err == nil {
-			bin = p
-		}
+	bin, err := actLookPath(argv[0])
+	if err != nil {
+		return fail(fmt.Sprintf("%s was not found", argv[0]))
 	}
 	selFile := ""
 	if joined := strings.Join(sel, "\n"); len(joined) > actSelEnvMax {
@@ -533,21 +517,12 @@ func actExec(ctx context.Context, argv []string, cwd string, sel []string) actRu
 	defer errF.Close()
 	os.Remove(errF.Name())
 
-	cmd := exec.CommandContext(ctx, bin, argv[1:]...)
-	cmd.Args[0] = argv[0]
-	cmd.Dir = cwd
-	cmd.Env = env
-	cmd.Stdin = nil // /dev/null
-	cmd.Stdout, cmd.Stderr = outF, errF
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error {
-		if cmd.Process != nil {
-			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // whole process group
-			return cmd.Process.Kill()
-		}
-		return nil
+	// Own process group, killed as a whole when ctx ends; stdin /dev/null.
+	cmd, err := execx.Command(ctx, execx.Spec{Name: bin, Args: argv[1:], Argv0: argv[0], Dir: cwd, Env: env,
+		Stdout: outF, Stderr: errF})
+	if err != nil {
+		return fail(err.Error())
 	}
-	cmd.WaitDelay = 2 * time.Second
 	err = cmd.Run()
 	res := actRun{Ms: time.Since(start).Milliseconds()}
 	res.Stdout = actReadCapped(outF, actOutputCap)

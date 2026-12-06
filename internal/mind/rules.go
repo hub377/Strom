@@ -177,7 +177,7 @@ func (m *Mind) ruleHitsLocked(n *Node, s Settings, now time.Time) []ruleHit {
 		if within(n.Path, cr) && n.Path != cr {
 			rel := strings.TrimPrefix(n.Path, cr+"/")
 			first, _, _ := strings.Cut(rel, "/")
-			if first != "" && (first != n.Name || n.Kind == KindFolder) {
+			if first != "" && (first != n.Name || n.Kind == KindFolder) && !isBareYear(first) { // a year folder is no customer
 				add(ruleHit{Type: TypeCustomer, Name: first, Weight: 0.9,
 					Ev: Evidence{Kind: EvCustomer, Text: sprintf("folder “%s” under customer root %s", first, displayPath(cr, m.opts.Home))}})
 			}

@@ -125,17 +125,6 @@ func (m *Mind) genMergesLocked() []*Proposal {
 	return out
 }
 
-// MergeUndo is what is needed to split an accepted merge again. It is kept
-// in the accepted proposal (Proposal.Undo) and saved with the graph.
-type MergeUndo struct {
-	Keep          string         `json:"keep"`
-	KeepAliases   []string       `json:"keepAliases,omitempty"` // aliases of the kept entity before the merge
-	KeepConfirmed bool           `json:"keepConfirmed,omitempty"`
-	Merged        []MergedEntity `json:"merged"`
-	Time          int64          `json:"time"`
-	Undone        int64          `json:"undone,omitempty"` // unix ms, set by UndoMerge
-}
-
 // MergedEntity snapshots one entity that was folded into the kept one.
 type MergedEntity struct {
 	Node  Node        `json:"node"`
@@ -157,7 +146,7 @@ func copyEdge(e *Edge) Edge {
 
 // mergeEntityRecordLocked folds entity id into keep (edges, aliases) and
 // records what is needed to undo it in u.
-func (m *Mind) mergeEntityRecordLocked(keep *Node, id string, u *MergeUndo) error {
+func (m *Mind) mergeEntityRecordLocked(keep *Node, id string, u *AcceptUndo) error {
 	g := m.g
 	o := g.Nodes[id]
 	if o == nil || o.Kind != KindEntity || o.ID == keep.ID {
@@ -193,36 +182,30 @@ func (m *Mind) mergeEntityRecordLocked(keep *Node, id string, u *MergeUndo) erro
 	return nil
 }
 
-// UndoMerge splits an accepted merge again: the merged entities come back
-// with their edges and aliases, and links the merge added to the kept entity
-// are removed (links you made yourself since stay). Returns the proposal.
+// UndoMerge splits an accepted merge again (UndoAccept for merges only).
 func (m *Mind) UndoMerge(id string) (Proposal, error) {
-	m.mu.Lock()
+	m.mu.RLock()
 	p := m.findLocked(id)
+	isMerge := p != nil && p.Kind == PropMerge
+	m.mu.RUnlock()
 	if p == nil {
-		m.mu.Unlock()
 		return Proposal{}, ErrNotFound
 	}
-	if p.Kind != PropMerge || p.Status != StatusAccepted {
-		m.mu.Unlock()
+	if !isMerge {
 		return Proposal{}, errBad("Only an accepted merge can be split again")
 	}
-	u := p.Undo
-	if u == nil {
-		m.mu.Unlock()
-		return Proposal{}, errBad("This merge was made before Strom kept what is needed to split it")
-	}
-	if u.Undone != 0 {
-		m.mu.Unlock()
-		return Proposal{}, errBad("This merge was already split")
-	}
+	return m.UndoAccept(id)
+}
+
+// undoMergeLocked splits a merge again: the merged entities come back
+// with their edges and aliases, and links the merge added to the kept entity
+// are removed (links you made yourself since stay).
+func (m *Mind) undoMergeLocked(u *AcceptUndo) (string, error) {
 	g := m.g
 	keep := g.Nodes[u.Keep]
 	if keep == nil {
-		m.mu.Unlock()
-		return Proposal{}, errBad("The entity that was kept no longer exists")
+		return "", errBad("The entity that was kept no longer exists: it was removed or merged into another entity since")
 	}
-	now := m.nowMs()
 	for i := len(u.Merged) - 1; i >= 0; i-- {
 		rec := u.Merged[i]
 		for _, mv := range rec.Moved {
@@ -230,10 +213,10 @@ func (m *Mind) UndoMerge(id string) (Proposal, error) {
 			cur := g.Edges[k]
 			switch {
 			case cur == nil:
+			case userTouchedSince(cur, u.Time):
+				// you linked it yourself (or accepted a link) since: it stays
 			case mv.Prev == nil:
-				if cur.Source != SrcUser {
-					g.removeEdgeKey(k)
-				}
+				g.removeEdgeKey(k)
 			default:
 				prev := copyEdge(mv.Prev)
 				*cur = prev
@@ -270,17 +253,7 @@ func (m *Mind) UndoMerge(id string) (Proposal, error) {
 			g.link(k, &c)
 		}
 	}
-	nu := *u
-	nu.Undone = now
-	p.Undo = &nu
-	p.Result = sprintf("Split again: %d entities restored", restored)
-	m.dirty = true
-	out := outProposal(p)
-	open := len(m.openLocked())
-	m.mu.Unlock()
-	m.emit("graph", nil)
-	m.emit("proposals", map[string]any{"open": open})
-	return out, nil
+	return sprintf("Split again: %d entities restored", restored), nil
 }
 
 // checkMerge re-checks a merge at accept time: the entities still exist and

@@ -189,10 +189,7 @@ func TestMindAPIBasics(t *testing.T) {
 		t.Errorf("unlink %d %+v", code, ul)
 	}
 	// tree, recluster, pin, hide, rename
-	var rc struct {
-		Created []string `json:"created"`
-	}
-	f.do("POST", "/api/mind/recluster", nil, &rc)
+	f.m.Recluster() // the route /api/mind/recluster is gone (PLAN §3): clustering runs hourly
 	var tree struct {
 		Nodes []mind.TreeNode `json:"nodes"`
 	}
@@ -257,17 +254,14 @@ func TestMindAPIBasics(t *testing.T) {
 	if code := f.do("POST", "/api/mind/pack", map[string]any{"entity": "PYCH-12", "mode": "symlinks"}, &pk); code != 200 || pk.Files != 5 || pk.Path == "" {
 		t.Fatalf("pack %d %+v", code, pk)
 	}
-	var packs struct {
-		Packs []mind.PackInfo `json:"packs"`
-	}
-	f.do("GET", "/api/mind/packs", nil, &packs)
-	if len(packs.Packs) != 1 {
+	packs := f.m.Packs() // no route lists packs any more (PLAN §3); agents see them in /api/mcp/scope
+	if len(packs) != 1 {
 		t.Fatalf("packs %+v", packs)
 	}
 	var md struct {
 		Markdown string `json:"markdown"`
 	}
-	if code := f.do("GET", "/api/mind/pack?"+url.Values{"name": {packs.Packs[0].Name}}.Encode(), nil, &md); code != 200 || !strings.HasPrefix(md.Markdown, "# Context: PYCH-12") {
+	if code := f.do("GET", "/api/mind/pack?"+url.Values{"name": {packs[0].Name}}.Encode(), nil, &md); code != 200 || !strings.HasPrefix(md.Markdown, "# Context: PYCH-12") {
 		t.Errorf("pack get %d", code)
 	}
 	if code := f.do("POST", "/api/mind/pack", map[string]any{"dryRun": true}, nil); code != 400 {
@@ -288,9 +282,8 @@ func TestMindAPIBasics(t *testing.T) {
 	if len(ch.Changes) < 7 {
 		t.Errorf("changes %d", len(ch.Changes))
 	}
-	var dg mind.GardenDigest
-	if code := f.do("GET", "/api/mind/digest?max=5", nil, &dg); code != 200 || dg.Counts["file"] < 7 {
-		t.Errorf("digest %d %+v", code, dg.Counts)
+	if dg := f.m.Digest(5); dg.Counts["file"] < 7 { // the gardener's digest is built in-process; no route (PLAN §3)
+		t.Errorf("digest %+v", dg.Counts)
 	}
 	if code := f.do("GET", "/api/mind/nope", nil, nil); code != 404 {
 		t.Errorf("unknown %d", code)
@@ -598,8 +591,21 @@ func TestMindMCPScope(t *testing.T) {
 
 	// (c) ask searches only visible files; no hidden path reaches a model
 	// (the user's own passage indexing (§20.2) must be finished first: it
-	// legitimately embeds every non-off file)
+	// legitimately embeds every non-off file). The background indexer may
+	// have taken a file off the queue just before the drain and index it a
+	// moment later, so wait until the hidden files' passages are stored.
 	f.drainPassages()
+	for _, n := range []string{"plan", "budget", "risks"} {
+		p := filepath.Join(f.root, "Downloads", "SECRET-1 "+n+".txt")
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if _, err := f.m.PassageAt(p, 0, "", ""); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("passages of %s were never indexed", p)
+			}
+		}
+	}
 	rec := &recModels{}
 	f.m.SetModels(rec)
 	var ask struct {
@@ -661,4 +667,51 @@ func has(list []string, s string) bool {
 		}
 	}
 	return false
+}
+
+// Undo of a graph-only accept: the user can undo once, agents never.
+func TestMindAPIUndoAccept(t *testing.T) {
+	f := newMindFix(t)
+	kick := filepath.Join(f.root, "Documents", "Work", "PYCH-12 Kickoff.txt")
+	var add struct {
+		Added []mind.Proposal `json:"added"`
+	}
+	body := map[string]any{"proposals": []map[string]any{{"kind": "link", "targets": []string{kick}, "entity": map[string]any{"name": "Examplecorp", "type": "customer"}}}}
+	if code := f.do("POST", "/api/mind/proposals", body, &add); code != 200 || len(add.Added) != 1 {
+		t.Fatalf("propose %d %+v", code, add)
+	}
+	id := add.Added[0].ID
+	var acc struct {
+		OK       bool          `json:"ok"`
+		Proposal mind.Proposal `json:"proposal"`
+	}
+	if code := f.do("POST", "/api/mind/proposals/"+id+"/accept", nil, &acc); code != 200 || acc.Proposal.Undo == nil {
+		t.Fatalf("accept %d %+v", code, acc)
+	}
+	var ents struct {
+		Entities []mind.EntityInfo `json:"entities"`
+	}
+	if f.do("GET", "/api/mind/entities?q=Examplecorp", nil, &ents); len(ents.Entities) != 1 {
+		t.Fatalf("entity after accept: %+v", ents)
+	}
+	if code := f.mcp("POST", "/api/mind/proposals/"+id+"/undo", nil, nil); code != 403 {
+		t.Errorf("agent undo %d", code)
+	}
+	var und struct {
+		OK       bool          `json:"ok"`
+		Proposal mind.Proposal `json:"proposal"`
+	}
+	if code := f.do("POST", "/api/mind/proposals/"+id+"/undo", nil, &und); code != 200 || und.Proposal.Undo == nil || und.Proposal.Undo.Undone == 0 {
+		t.Fatalf("undo %d %+v", code, und)
+	}
+	ents.Entities = nil
+	f.do("GET", "/api/mind/entities?q=Examplecorp", nil, &ents)
+	for _, e := range ents.Entities {
+		if e.Name == "Examplecorp" {
+			t.Errorf("entity left after undo: %+v", e)
+		}
+	}
+	if code := f.do("POST", "/api/mind/proposals/"+id+"/undo", nil, nil); code != 400 {
+		t.Errorf("second undo %d", code)
+	}
 }

@@ -27,19 +27,10 @@ import (
 	"strom/internal/platform"
 )
 
-// sfDataless is SF_DATALESS from <sys/stat.h>.
-const sfDataless = 0x40000000
-
 const (
 	cloudNotDownloaded = "cloud"
 	cloudLocal         = "local"
 )
-
-// cloudStatFlags returns the BSD st_flags of fi (0 where unsupported).
-// Tests replace it to simulate dataless files.
-var cloudStatFlags = statFlags
-
-func isDataless(fi os.FileInfo) bool { return cloudStatFlags(fi)&sfDataless != 0 }
 
 const cloudMaxPaths = 1000
 

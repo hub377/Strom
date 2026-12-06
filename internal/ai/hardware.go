@@ -4,11 +4,12 @@ import (
 	"bufio"
 	"context"
 	"os"
-	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	"strom/internal/execx"
 )
 
 // Tier ids (§19.8).
@@ -51,7 +52,7 @@ func (SystemProbe) Probe() Hardware {
 func sysctlInt(name string) int64 {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/usr/sbin/sysctl", "-n", name).Output()
+	out, err := execx.Output(ctx, execx.Spec{Name: "/usr/sbin/sysctl", Args: []string{"-n", name}, Timeout: -1})
 	if err != nil {
 		return 0
 	}

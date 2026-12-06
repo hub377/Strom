@@ -153,7 +153,12 @@ def main():
         check("the engine listens on this computer only", t_local)
 
         def t_page():
-            code, h, raw = req("GET", "/", token=False)
+            # without the launch key (?k=) the page carries no token (AD-1)
+            code, _, raw = req("GET", "/", token=False)
+            assert code == 200, code
+            tok = re.search(r'name="strom-token" content="([^"]*)"', raw.decode("utf-8", "replace"))
+            assert tok and tok.group(1) == "", "the page without the launch key carries a token"
+            code, h, raw = req("GET", url[len(origin):], token=False)
             assert code == 200, code
             csp = h.get("Content-Security-Policy", "")
             for d in ("default-src 'self'", "script-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'"):
@@ -165,7 +170,7 @@ def main():
             state["token"] = tok.group(1)
             ext = re.findall(r'(?:src|href)="((?:https?:)?//[^"]+)"', raw.decode("utf-8", "replace"))
             assert not ext, "the window loads from elsewhere: %s" % ext[:3]
-        check("the window comes with its security policy, its token, and loads nothing from elsewhere", t_page)
+        check("the window comes with its security policy, its token only with the launch key, and loads nothing from elsewhere", t_page)
 
         def t_guard():
             code, _, _ = req("GET", "/api/system", token=False)

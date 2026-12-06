@@ -584,8 +584,9 @@ func TestDecayAndPrune(t *testing.T) {
 	g.setEdge(EdgeIn, "b", "c", 1, SrcObserved, ms)
 	later := now.Add(90 * 24 * time.Hour)
 	pruned := g.decay(later, HalfLife, now)
-	if pruned != 1 || g.edge(EdgeSimilar, "a", "d") != nil {
-		t.Errorf("pruned %d", pruned)
+	// facts learned from the files never decay (WP G); habits do
+	if pruned != 0 || g.edge(EdgeSimilar, "a", "d") == nil || g.edge(EdgeSimilar, "a", "d").Weight != 0.09 {
+		t.Errorf("pruned %d, similar %+v", pruned, g.edge(EdgeSimilar, "a", "d"))
 	}
 	if e := g.edge(EdgeCoUsed, "b", "a"); e == nil || e.Weight < 0.49 || e.Weight > 0.51 {
 		t.Errorf("half-life: %+v", e)

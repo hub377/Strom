@@ -23,13 +23,13 @@ func TestWriteReadRemove(t *testing.T) {
 		t.Fatalf("mode %v %v", fi, err)
 	}
 	inst, err := Read(dir)
-	if err != nil || inst != (Instance{Port: 1234, Token: "tok", PID: 42}) {
+	if err != nil || inst != (Instance{V: InstanceVersion, Port: 1234, Token: "tok", PID: 42}) {
 		t.Fatalf("%+v %v", inst, err)
 	}
 	var raw map[string]any
 	b, _ := os.ReadFile(p)
 	json.Unmarshal(b, &raw)
-	if raw["port"] != 1234.0 || raw["token"] != "tok" || raw["pid"] != 42.0 {
+	if raw["port"] != 1234.0 || raw["token"] != "tok" || raw["pid"] != 42.0 || raw["v"] != 1.0 || raw["headless"] != false {
 		t.Fatalf("json fields %s", b)
 	}
 	Remove(dir, 7) // other pid: kept

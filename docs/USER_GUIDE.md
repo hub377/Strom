@@ -191,6 +191,13 @@ Strom Mind suggests links, new projects, better names, better places and version
 the inbox (the tray button in the toolbar). **Nothing changes until you accept a suggestion**, and every accepted
 change can be undone. Reject a suggestion, or choose "Never for this folder", and Strom adjusts what it suggests.
 
+- **Moves, renames and clean-ups** are undone with ⌘Z, like any file operation.
+- **Links, new entities, merges, projects and watched folders** are undone with **Undo**: in the message that
+  appears after you accept, or in the list of recent accepts at the top of the inbox. Undo takes back only that
+  accept; links you made yourself since stay. If the item changed since (for example you renamed it, merged it or
+  linked more files to it yourself), Strom says why and leaves it as it is.
+- Undo is possible for 30 days after you accept, for the last 50 accepts.
+
 ### Learned working folders
 
 Strom notices folders outside the chosen ones where you really work, for example folders you open on several days
@@ -202,6 +209,25 @@ adds a folder by itself and never suggests system, hidden, app or cache folders.
 Every folder has a privacy level that its subfolders inherit. **Off** makes the folder invisible to Strom Mind:
 its file names never reach search by meaning, the Tree or Net, and anything already derived from it is deleted at
 once. The file manager still lists the files as usual. Details: [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
+
+### Forget a folder, delete Strom Mind data
+
+Two controls remove what Strom Mind has stored. Neither touches your files: they only delete Strom Mind's own data
+on this Mac, and both ask before they do anything.
+
+- **Forget this folder**: in Settings › Intelligence › Index, click **Forget…** next to a folder Strom reads, or
+  choose **Forget in Strom Mind…** in the context menu of a folder (in the file list or the sidebar) that Strom
+  reads or that lies inside one. Strom Mind forgets everything it knows about the files in that folder: their
+  names and locations, their text and passages, links, entities found only there, proposals about them, what the
+  Tree learned from them and chat conversations that cited them. Strom stops reading the folder. A folder inside
+  one Strom reads is listed under **Forgotten folders** in the same pane; **Read Again** reads it again.
+- **Delete Strom Mind data**: Settings › Intelligence › Index › **Delete Strom Mind Data…** deletes everything
+  Strom Mind keeps (the index, passages, entities, links, proposals, learned working folders, what the Tree
+  learned and, in a build with language models, chat history and the model request log) and starts Strom Mind again, empty. The folder choice is reset
+  as well, so Strom reads no folder until you choose again. Privacy levels and model settings are kept.
+
+On a Mac, Strom Mind's index is not part of your Time Machine backups, so a backup does not keep a copy of what
+these controls delete.
 
 ---
 
@@ -247,6 +273,14 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 - **Run Now** applies the rule to existing items too.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
 - A new rule starts disabled: turn it on after checking it.
+- Extract and Compress never download a file that is only in the cloud (iCloud or OneDrive placeholder). Such an
+  item, or a folder that holds one, is skipped and the **Log** says why. Use **Download Now**, then the rule handles
+  the file the next time it runs (or click **Run Now**).
+
+**iPhone Inbox.** The template "iPhone Inbox (iCloud Drive)" creates the folder **Strom Inbox** in iCloud Drive when
+you save the rule (iCloud Drive must be turned on). On your iPhone or iPad, tap **Share › Save to Files › iCloud
+Drive › Strom Inbox**. When a file arrives on the Mac, Strom Mind proposes the folder it belongs in (Proposals Inbox); nothing moves
+until you accept, unless you turn on auto-file.
 
 Rules are stored in `~/Library/Application Support/Strom/rules.json`.
 
@@ -308,9 +342,12 @@ open, reveal or search: it never runs an action or changes files.
 
 ### Local API for scripts
 
-`POST /api/rename/mask` renames with the Multi-Rename syntax (preview, or `"apply": true` for an atomic rename
-with one undo step). The local API listens on 127.0.0.1 only and needs the token from
-`~/Library/Application Support/Strom/instance.json`.
+The local API listens on 127.0.0.1 only and belongs to Strom's own window. The credential in
+`~/Library/Application Support/Strom/instance.json` is for the command line and agents: it can check that Strom
+runs (`GET /api/ping`), open or reveal a path in the window (`POST /api/remote {"cmd":"open"|"reveal","path"}`,
+what `strom <path>` does) and use the agent routes, which see only the folders shared with agents. Everything
+else, for example `POST /api/rename/mask`, answers 403 with `"code":"scope"`; use the Shortcuts actions (Rename
+Files with Mask and the others) for that.
 
 ---
 
@@ -318,7 +355,8 @@ with one undo step). The local API listens on 127.0.0.1 only and needs the token
 
 - Copy and paste, and drag and drop of files, with Finder and every other app; ⌥-drag copies instead of moving.
 - **Quick Look** (⌘Y), **Open With**, **Share** (AirDrop, Mail and more), **Eject** (⌘E), **Connect to
-  Server** (⌘K), iCloud Drive status, and live refresh when files change outside Strom.
+  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`), iCloud Drive status, and live refresh when files
+  change outside Strom.
 - Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
   The preview shows a **Download** button instead.
 - Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›
@@ -364,7 +402,7 @@ Open with ⌘, or **Strom › Settings…**.
 | **Sidebar** | which sections are shown, and their order |
 | **Advanced** | global shortcut, Shortcuts list, and more |
 | **Privacy & Security** | macOS permissions (with Full Disk Access status), reset all settings |
-| **Intelligence** | **Index** (which folders Strom reads, what is indexed) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
+| **Intelligence** | **Index** (which folders Strom reads, what is indexed, Forget… per folder, Delete Strom Mind Data…) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
 
 ---
 
@@ -429,8 +467,8 @@ data](#14-permissions-and-data).
 
 **Known limitations**
 
-- Another program running on this Mac can read the engine's access token from its start page and then use
-  Strom's access to your files. A web page cannot. A fix is planned (see [PLAN.md](PLAN.md), credentials).
+- If you start the engine yourself in a terminal, the link it prints (`STROM_URL=…?k=`) opens the window for as
+  long as the engine runs. Anyone who can read that terminal can use it, so don't share the output.
 - A build made with the Command Line Tools (including Homebrew) runs the app window on Apple silicon only; the
   engine inside is universal. An Intel build needs full Xcode.
 - Shortcuts actions (App Intents) need a build with full Xcode.

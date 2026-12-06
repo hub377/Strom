@@ -32,13 +32,12 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
+	"strom/internal/execx"
 	"strom/internal/finder"
 	"strom/internal/platform"
 )
@@ -225,23 +224,14 @@ func runMdls(ctx context.Context, bin string, files []string) ([]byte, error) {
 		args = append(args, "-name", n)
 	}
 	args = append(args, files...)
-	ctx, cancel := context.WithTimeout(ctx, mdlsTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = time.Second
-	out := &capBuffer{max: 16 << 20}
-	cmd.Stdout = out
-	cmd.Stderr = &capBuffer{max: 4096}
-	err := cmd.Run()
-	if out.full {
+	res, err := execx.Run(ctx, execx.Spec{Name: bin, Args: args, Timeout: mdlsTimeout, MaxStdout: 16 << 20, MaxStderr: 4096})
+	if res.StdoutTruncated {
 		return nil, errors.New("mdls output too large")
 	}
-	if err != nil && out.Len() == 0 {
+	if err != nil && len(res.Stdout) == 0 {
 		return nil, err
 	}
-	return out.Bytes(), nil
+	return res.Stdout, nil
 }
 
 // splitPlists splits concatenated XML plists.

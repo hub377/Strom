@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"strom/internal/platform"
+	"strom/internal/safego"
 )
 
 var errVolumeStalled = &httpError{http.StatusGatewayTimeout,
@@ -35,10 +36,10 @@ func runBounded[T any](ctx context.Context, d time.Duration, fn func() (T, error
 		err error
 	}
 	ch := make(chan res, 1)
-	go func() {
+	safego.Detached("volume.probe", func() {
 		v, err := fn()
 		ch <- res{v, err}
-	}()
+	})
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {

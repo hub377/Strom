@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"strom/internal/safego"
 )
 
 // oEvtOnly is O_EVTONLY from <fcntl.h> (not in package syscall).
@@ -82,7 +84,7 @@ func newWatchBackend(emit func(string)) watchBackend {
 	b := &kqueueBackend{kq: kq, emit: emit, stop: make(chan struct{}), done: make(chan struct{}),
 		fds: map[string]int{}, byFD: map[int]string{}, resyncs: map[string]*time.Timer{}}
 	b.poll = newEditWatcher(emit)
-	go b.loop()
+	safego.Go("watch.kqueue", b.loop)
 	return b
 }
 

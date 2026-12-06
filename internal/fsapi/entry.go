@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"strom/internal/platform"
 )
 
 // Entry is a file-system item as described in the API contract.
@@ -142,7 +144,7 @@ func makeEntry(dir, name string) Entry {
 
 func fillFromInfo(e *Entry, info os.FileInfo) {
 	e.Mtime = info.ModTime().UnixMilli()
-	if isDataless(info) {
+	if platform.IsDataless(info) {
 		e.Cloud = cloudNotDownloaded
 	}
 	if info.IsDir() {

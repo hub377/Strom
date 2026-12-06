@@ -1,12 +1,13 @@
 package fsapi
 
 import (
-	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"strom/internal/store"
 )
 
 const (
@@ -44,12 +45,11 @@ func (a *API) loadPins() []Pin {
 }
 
 func (a *API) loadPinsLocked() []Pin {
-	data, err := os.ReadFile(a.pinsPath())
-	if err != nil {
-		return []Pin{}
-	}
 	var doc pinsDoc
-	if json.Unmarshal(data, &doc) != nil || doc.Pins == nil {
+	if _, err := store.LoadJSON(a.pinsPath(), pinsSpec, &doc); err != nil {
+		appLog("pins: %v", err)
+	}
+	if doc.Pins == nil {
 		return []Pin{}
 	}
 	// Re-validate: the file may have been edited by hand.
@@ -95,37 +95,10 @@ func (a *API) normalizePins(in []Pin) ([]Pin, error) {
 	return out, nil
 }
 
-// savePinsLocked writes pins.json atomically (temp file + rename).
+// savePinsLocked writes pins.json (store: versioned, atomic, previous
+// generation kept as pins.json.bak).
 func (a *API) savePinsLocked(pins []Pin) error {
-	if err := os.MkdirAll(a.opts.ConfigDir, 0o700); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(pinsDoc{Pins: pins}, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(a.opts.ConfigDir, ".pins-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	_, err = tmp.Write(append(data, '\n'))
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(tmpName, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(tmpName, a.pinsPath())
-	}
-	if err != nil {
-		os.Remove(tmpName)
-	}
-	return err
+	return store.SaveJSON(a.pinsPath(), pinsSpec, pinsDoc{Pins: pins})
 }
 
 func (a *API) pins(w http.ResponseWriter, r *http.Request) {

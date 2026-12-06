@@ -7,9 +7,6 @@ import (
 	"syscall"
 )
 
-// detachedAttr puts `ollama serve` into its own process group.
-func detachedAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{Setpgid: true} }
-
 // signalGroup signals the process group led by p (pgid = pid via Setpgid).
 func signalGroup(p *os.Process, kill bool) error {
 	sig := syscall.SIGTERM

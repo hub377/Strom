@@ -3,8 +3,11 @@ package fsapi
 // MCP scope enforcement (DESIGN §19.7, §19.15).
 //
 // `strom-server --mcp` talks to the running server like the CLI does
-// (instance.json: port + token) and marks every request with the header
-// X-Strom-Client: mcp. For such requests the API:
+// (instance.json: port + clientToken) and marks every request with the header
+// X-Strom-Client: mcp. The header is a label, not the boundary (AD-1): every
+// clientToken request on an agent route is treated as an agent request
+// whatever it says (forceAgent in auth.go), and the clientToken reaches no
+// other route but the CLI's. For agent requests the API:
 //
 //   - only serves an allowlist of read endpoints plus /api/remote (reveal),
 //     /api/mcp/scope, /api/mcp/recent and /api/mind/* (whose handlers must
@@ -38,6 +41,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/store"
 )
 
 // MCPClientHeader / MCPClientValue mark requests made by the MCP server.
@@ -116,8 +121,10 @@ func (a *API) MCPPolicy() MCPPolicy {
 // ConfigDir/mind: roots.json {"roots":[…]} (default ~/Documents,
 // ~/Desktop, ~/Downloads), privacy.json {"folders":{path: level}}
 // (default level "local") and ai-settings.json
-// {"mcp":{"allowLocalOnlyForMCP":bool}} (default false). Missing or
-// corrupt files yield the defaults, so the result fails closed.
+// {"mcp":{"allowLocalOnlyForMCP":bool}} (default false). Missing files
+// yield the defaults. privacy.json that exists but can't be used (and has
+// no usable previous copy, privacy.json.bak) fails closed (AD-3): no roots,
+// every path Off, so agents see nothing.
 func (a *API) mcpFallbackPolicy() MCPPolicy {
 	home := a.opts.Home
 	dir := filepath.Join(a.opts.ConfigDir, "mind")
@@ -139,7 +146,17 @@ func (a *API) mcpFallbackPolicy() MCPPolicy {
 		Folders map[string]string `json:"folders"`
 	}
 	levels := map[string]string{}
-	if readJSONFile(filepath.Join(dir, "privacy.json"), &priv) {
+	privPath := filepath.Join(dir, "privacy.json")
+	exists, ok := store.Peek(privPath, store.Spec{Version: 1}, func(b []byte) error {
+		priv.Folders = nil
+		return json.Unmarshal(b, &priv)
+	})
+	if is, bad := store.IssueOf(privPath); (exists && !ok) || (bad && is.Kind == store.KindFailClosed) {
+		pol.Roots, pol.Folders = []string{}, nil
+		pol.Level = func(string) string { return PrivacyOff }
+		return pol
+	}
+	if ok {
 		for k, v := range priv.Folders {
 			if filepath.IsAbs(k) && (v == PrivacyOff || v == PrivacyLocal || v == PrivacyCloud) {
 				levels[filepath.Clean(k)] = v
@@ -412,7 +429,7 @@ func (a *API) MCPAllowsModelText(r *http.Request, path string) bool { return a.M
 // MCPDeny writes the standard 403 for an invisible path. The message does
 // not repeat the path (nothing about a hidden item is echoed).
 func MCPDeny(w http.ResponseWriter, path string) {
-	writeJSON(w, http.StatusForbidden, map[string]any{"error": mcpHiddenMsg, "mcpHidden": true})
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": mcpHiddenMsg, "code": CodeOutsideScope, "mcpHidden": true})
 }
 
 // ---------------------------------------------------------------- gate
@@ -482,7 +499,10 @@ var mcpRoutes = map[string]mcpRoute{
 const mcpProposalsPrefix = "/api/mind/proposals/"
 
 // mcpRouteFor returns the classification of an agent route (false: not an
-// agent route at all).
+// agent route at all). Internal routes are never agent routes: the test hook
+// /api/mind/proposals/run (excluded below) and /api/mind/test/learn; the
+// routes with no caller (finder/prefs, mind/recluster, mind/digest,
+// mind/packs) are gone (PLAN §3, TestRoutesWithNoCaller).
 func mcpRouteFor(path string) (mcpRoute, bool) {
 	if rt, ok := mcpRoutes[path]; ok {
 		return rt, true
@@ -603,7 +623,7 @@ func (a *API) serveMCP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	rt, ok := mcpRouteFor(p)
 	if !ok {
-		writeErr(w, http.StatusForbidden, "Not available to MCP clients: "+p)
+		writeErrCode(w, http.StatusForbidden, CodeScope, "Not available to MCP clients: "+p)
 		return
 	}
 	if !rt.allows(r.Method) {

@@ -26,6 +26,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"strom/internal/execx"
+	"strom/internal/safego"
 )
 
 // OllamaInstall describes a detected Ollama installation.
@@ -63,11 +66,33 @@ type OllamaLauncher interface {
 
 // SystemLauncher is the real launcher. Zero fields mean the real system.
 type SystemLauncher struct {
-	GOOS     string
-	Home     string
-	LookPath func(string) (string, error)
-	Exists   func(path string, dir bool) bool
-	Run      Runner
+	GOOS   string
+	Home   string
+	Getenv func(string) string
+	Exists func(path string, dir bool) bool
+	// Verify checks an ollama executable before it is used (default
+	// execx.VerifyOwned: owned by root or the user, not writable by
+	// everyone).
+	Verify func(path string) error
+	Run    Runner
+}
+
+// OllamaCLIEnv names an ollama executable in a place Strom does not look
+// by itself (absolute path; checked like the others).
+const OllamaCLIEnv = "STROM_OLLAMA_CLI"
+
+func (l SystemLauncher) getenv(k string) string {
+	if l.Getenv != nil {
+		return l.Getenv(k)
+	}
+	return os.Getenv(k)
+}
+
+func (l SystemLauncher) verify(p string) error {
+	if l.Verify != nil {
+		return l.Verify(p)
+	}
+	return execx.VerifyOwned(p)
 }
 
 func (l SystemLauncher) goos() string {
@@ -92,24 +117,28 @@ func (l SystemLauncher) exists(p string, dir bool) bool {
 }
 
 // Detect: darwin — /Applications/Ollama.app or ~/Applications/Ollama.app,
-// and an `ollama` executable in PATH, /opt/homebrew/bin or /usr/local/bin
-// (an app launched from the Dock has a minimal PATH); elsewhere `ollama`
-// in PATH.
+// and an `ollama` executable in /opt/homebrew/bin or /usr/local/bin;
+// elsewhere /usr/local/bin/ollama or /usr/bin/ollama; everywhere first the
+// path in $STROM_OLLAMA_CLI. $PATH is never searched (AD-9), and an
+// executable that fails Verify is ignored.
 func (l SystemLauncher) Detect() OllamaInstall {
 	var inst OllamaInstall
 	home := l.Home
 	if home == "" {
 		home, _ = os.UserHomeDir()
 	}
-	lp := l.LookPath
-	if lp == nil {
-		lp = exec.LookPath
+	cands := []string{"/usr/local/bin/ollama", "/usr/bin/ollama"}
+	if l.goos() == "darwin" {
+		cands = []string{"/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"}
 	}
-	if p, err := lp("ollama"); err == nil && p != "" {
-		if abs, err := filepath.Abs(p); err == nil {
-			p = abs
+	if p := l.getenv(OllamaCLIEnv); p != "" && filepath.IsAbs(p) {
+		cands = append([]string{filepath.Clean(p)}, cands...)
+	}
+	for _, c := range cands {
+		if l.exists(c, false) && l.verify(c) == nil {
+			inst.CLI = c
+			break
 		}
-		inst.CLI = p
 	}
 	if l.goos() == "darwin" {
 		apps := []string{"/Applications/Ollama.app"}
@@ -120,14 +149,6 @@ func (l SystemLauncher) Detect() OllamaInstall {
 			if l.exists(a, true) {
 				inst.App = a
 				break
-			}
-		}
-		if inst.CLI == "" {
-			for _, c := range []string{"/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"} {
-				if l.exists(c, false) {
-					inst.CLI = c
-					break
-				}
 			}
 		}
 	}
@@ -157,6 +178,10 @@ func (l SystemLauncher) Launch(inst OllamaInstall, host, logPath string) (Ollama
 	}
 	if cli == "" {
 		return nil, false, errors.New("the ollama command-line tool was not found (needed for an address other than 127.0.0.1:11434)")
+	}
+	// Only a verified executable is started (AD-9).
+	if err := l.verify(cli); err != nil {
+		return nil, false, fmt.Errorf("ollama was not started: %v", err)
 	}
 	p, err := serveDetached(cli, host, logPath)
 	return p, false, err
@@ -234,17 +259,16 @@ func serveDetached(cli, host, logPath string) (OllamaProcess, error) {
 	}
 	defer f.Close() // the child has its own copy of the descriptor
 	fmt.Fprintf(f, "--- %s Strom runs %s serve (OLLAMA_HOST=%s)\n", time.Now().Format(time.RFC3339), cli, host)
-	cmd := exec.Command(cli, "serve")
-	env := []string{}
-	for _, e := range os.Environ() {
-		if !strings.HasPrefix(e, "OLLAMA_HOST=") {
-			env = append(env, e)
-		}
+	// Detached: its own process group, not killed with Strom's. The minimal
+	// environment plus the user's own OLLAMA_* settings; OLLAMA_HOST is ours.
+	cmd, err := execx.Command(context.Background(), execx.Spec{
+		Name: cli, Args: []string{"serve"}, Dir: "/",
+		Inherit: []string{"OLLAMA_*"}, Env: []string{"OLLAMA_HOST=" + host},
+		Stdout: f, Stderr: f, Detached: true,
+	})
+	if err != nil {
+		return nil, err
 	}
-	cmd.Env = append(env, "OLLAMA_HOST="+host)
-	cmd.Stdout, cmd.Stderr = f, f
-	cmd.Dir = "/"
-	cmd.SysProcAttr = detachedAttr()
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -457,7 +481,8 @@ func (m *ollamaManager) start(manual bool, reason string) (<-chan struct{}, erro
 	ch := m.done
 	m.mu.Unlock()
 	m.emit()
-	go m.run(inst, set.Providers[ProvOllama].BaseURL, ch)
+	baseURL := set.Providers[ProvOllama].BaseURL
+	safego.Go("ai.ollama", func() { m.run(inst, baseURL, ch) })
 	return ch, nil
 }
 
@@ -783,5 +808,5 @@ func (s *Service) AutoStartOllama() {
 	if !ModelsAllowed() {
 		return
 	}
-	go s.ollama.ensureOnce("mind")
+	safego.Detached("ai.ollama.start", func() { s.ollama.ensureOnce("mind") })
 }

@@ -12,18 +12,20 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	"strom/internal/execx"
 	"strom/internal/platform"
+	"strom/internal/store"
 )
 
-// lookPath is exec.LookPath (overridable in tests).
-var lookPath = exec.LookPath
+// lookPath finds a system tool (execx.Tool: fixed folders, never $PATH;
+// overridable in tests).
+var lookPath = execx.Tool
 
 // CommandTimeout bounds every external command (defaults, osascript).
 var CommandTimeout = platform.ExecTimeout("finder-command")
@@ -32,22 +34,19 @@ var CommandTimeout = platform.ExecTimeout("finder-command")
 // standard output.
 type Runner func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error)
 
-// ExecRunner runs commands with os/exec and CommandTimeout.
+// ExecRunner runs commands through internal/execx with CommandTimeout.
 func ExecRunner(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, CommandTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	platform.ProcessGroup(cmd)
+	s := execx.Spec{Name: name, Args: args, Timeout: CommandTimeout}
 	if stdin != nil {
-		cmd.Stdin = bytes.NewReader(stdin)
+		s.Stdin = bytes.NewReader(stdin)
 	}
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
+	res, err := execx.Run(ctx, s)
+	if err != nil {
+		var te *execx.TimeoutError
+		if errors.As(err, &te) || ctx.Err() != nil {
 			return nil, fmt.Errorf("%s timed out", name)
 		}
-		msg := strings.TrimSpace(errb.String())
+		msg := strings.TrimSpace(string(res.Stderr))
 		if len(msg) > 300 {
 			msg = msg[:300]
 		}
@@ -56,7 +55,7 @@ func ExecRunner(ctx context.Context, stdin []byte, name string, args ...string) 
 		}
 		return nil, fmt.Errorf("%s: %v", name, err)
 	}
-	return out.Bytes(), nil
+	return res.Stdout, nil
 }
 
 // Options configures a Service.
@@ -639,11 +638,7 @@ func writeJSONFile(p string, v any) error {
 	if err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p)
+	return store.WriteAtomic(p, append(data, '\n'), 0o600)
 }
 
 // ---------------------------------------------------------------- fixtures

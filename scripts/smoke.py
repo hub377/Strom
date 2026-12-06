@@ -4,7 +4,7 @@ drives the UI with Playwright (Chrome) and checks the core flows.
 
 Usage: python3 scripts/smoke.py [--shots DIR] [--binary PATH]
 """
-import argparse, os, re, shutil, subprocess, sys, tempfile, time, json
+import argparse, os, re, shlex, shutil, subprocess, sys, tempfile, time, json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -357,8 +357,9 @@ def base_config(home):
 
 
 # ---------------------------------------------------------------- Ollama auto-start (§19.14 1.0.1)
-# Extra Strom instances whose PATH starts with a temp bin dir holding a fake `ollama` executable: `ollama serve`
-# runs scripts/fake_ollama.py on $OLLAMA_HOST, writes a pid file and logs every start (calls file).
+# Extra Strom instances whose $STROM_OLLAMA_CLI names a fake `ollama` executable in a temp bin dir (Strom never
+# searches $PATH, AD-9): `ollama serve` runs scripts/fake_ollama.py on $OLLAMA_HOST, writes a pid file and logs
+# every start (calls file). Children get a minimal environment, so the fake's settings are written into it.
 def free_port():
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
@@ -367,10 +368,11 @@ def free_port():
     return port
 
 
-def make_fake_ollama_bin(d: Path):
+def make_fake_ollama_bin(d: Path, env=None):
     d.mkdir(parents=True, exist_ok=True)
     exe = d / "ollama"
-    exe.write_text("#!/bin/sh\nexec %s -I %s \"$@\"\n" % (json.dumps(sys.executable), json.dumps(str(ROOT / "scripts" / "fake_ollama.py"))))
+    exports = "".join("export %s=%s\n" % (k, shlex.quote(str(v))) for k, v in (env or {}).items())
+    exe.write_text("#!/bin/sh\n%sexec %s -I %s \"$@\"\n" % (exports, shlex.quote(sys.executable), shlex.quote(str(ROOT / "scripts" / "fake_ollama.py"))))
     os.chmod(exe, 0o755)
     return d
 
@@ -422,13 +424,12 @@ def kill_pid(pid):
 
 
 def host_has_ollama(path):
-    """Whether this machine has a real Ollama that Strom would detect with this PATH (check (d) then can't run)."""
-    if shutil.which("ollama", path=path):
-        return True
+    """Whether this machine has a real Ollama that Strom would detect (check (d) then can't run). Strom looks only in
+    fixed places, never in $PATH (AD-9)."""
     if sys.platform == "darwin":
         return any(os.path.exists(x) for x in ["/Applications/Ollama.app", os.path.expanduser("~/Applications/Ollama.app"),
                                                  "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"])
-    return False
+    return any(os.path.exists(x) for x in ["/usr/local/bin/ollama", "/usr/bin/ollama"])
 
 
 def start_strom(server_cmd, env, start_dir):
@@ -1476,6 +1477,8 @@ def main():
                 page.screenshot(path=str(shots / "19-smart.png"))
                 page.click("#smart-save")
                 page.locator(".smart-item", has_text="Faktury smart").wait_for(timeout=4000)
+                # the live search results also hold this row: wait for the saved Smart Folder's own view
+                wait_fn(page, "document.querySelector('#breadcrumb').innerText.includes('Faktury smart') && document.querySelectorAll('#file-list .row').length === 2", timeout=6000)
                 page.wait_for_selector(f'.row[data-path="{docs}/Faktury/2026/faktura-2026-11.pdf"]', timeout=6000)
                 paths = page.locator("#file-list .row").evaluate_all("els => els.map(e => e.dataset.path)")
                 assert len(paths) == 2 and all(p.endswith(".pdf") for p in paths), paths
@@ -1892,10 +1895,30 @@ def main():
                 act = page.locator(".rule-act .rule-act-type").first.input_value()
                 assert act == "propose-place", ("action", act)
                 assert page.locator(".rule-act-autofile").count() == 1, "no auto-file switch"
+                # §3 of the plan: short instructions in the editor, and the Inbox folder is created on Save
+                help_text = page.inner_text("#rule-iphone-help")
+                assert "Save to Files" in help_text and "Strom Inbox" in help_text, help_text
+                inbox = home / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "Strom Inbox"
+                assert not inbox.exists(), "inbox exists before the test"
+                if not inbox.parent.exists():   # without iCloud Drive Save explains what is missing and creates nothing
+                    page.click("#rule-save")
+                    wait_fn(page, "/iCloud Drive/.test(document.querySelector('.modal[data-modal=rules] .tl-status').textContent)", timeout=4000)
+                    assert not inbox.exists() and not inbox.parent.exists(), "created a folder without iCloud Drive"
+                    inbox.parent.mkdir(parents=True)
+                page.click("#rule-save")
+                wait_fn(page, "/^Saved/.test(document.querySelector('.modal[data-modal=rules] .tl-status').textContent)", timeout=4000)
+                assert inbox.is_dir(), "Strom Inbox not created"
+                assert not (inbox.parent / "Strom Inbox 2").exists(), "a second inbox was created"
+                rules = page.evaluate("window.strom.api('GET', '/api/rules')")["rules"]
+                saved = [r for r in rules if r["folder"] == str(inbox)]
+                assert len(saved) == 1 and not saved[0]["enabled"], saved
+                # the saved rule still shows the instructions; then remove it again
+                assert page.locator("#rule-iphone-help").count() == 1, "help gone after Save"
+                page.evaluate("(id) => window.strom.api('POST', '/api/rules', {rules: %s.filter((r) => r.id !== id)})" % json.dumps(rules), saved[0]["id"])
                 page.keyboard.press("Escape")
                 if page.locator("#confirm").is_visible():
                     page.click("#confirm-cancel")   # discard the unsaved rule
-            check("v1.0 iPhone Inbox rule template (propose a place)", t_mind_iphone_template)
+            check("v1.0 iPhone Inbox rule template: instructions, Inbox created on Save", t_mind_iphone_template)
 
             def t_mind_commands():
                 ids = {c.get("id") for c in page.evaluate("window.strom.commands()")}
@@ -1930,7 +1953,6 @@ def main():
 
             # ---------------- 1.0.1: Ollama auto-start / stop, "Use AI models" off ----------------
             obase = base / "ollama"
-            fakebin = make_fake_ollama_bin(obase / "bin")
             emptybin = obase / "empty"; emptybin.mkdir(parents=True, exist_ok=True)
             pidfiles = []
             CLEANUP_END.append(lambda: [kill_fakes(pf, pf.with_suffix(".calls")) for pf in pidfiles])
@@ -1947,10 +1969,14 @@ def main():
                 (cfg / "mind" / "ai-settings.json").write_text(json.dumps(settings))
                 pf, calls = obase / (name + ".pid"), obase / (name + ".calls")
                 pidfiles.append(pf)
-                path = os.pathsep.join([str(d) for d in (path_dirs or [fakebin])] + ["/usr/bin", "/bin"])
-                ienv = dict(env, STROM_CONFIG=str(cfg), PATH=path, FAKE_OLLAMA_PIDFILE=str(pf), FAKE_OLLAMA_CALLS=str(calls),
-                            FAKE_OLLAMA_MODELS=",".join(models))
+                fenv = dict(FAKE_OLLAMA_PIDFILE=str(pf), FAKE_OLLAMA_CALLS=str(calls), FAKE_OLLAMA_MODELS=",".join(models))
+                dirs = path_dirs or [make_fake_ollama_bin(obase / ("fake-" + name) / "bin", fenv)]
+                path = os.pathsep.join([str(d) for d in dirs] + ["/usr/bin", "/bin"])
+                ienv = dict(env, STROM_CONFIG=str(cfg), PATH=path, **fenv)
                 ienv.pop("STROM_OLLAMA_LAUNCH", None)
+                ienv.pop("STROM_OLLAMA_CLI", None)
+                if not path_dirs:
+                    ienv["STROM_OLLAMA_CLI"] = str(dirs[0] / "ollama")
                 proc_i, url_i = start_strom(o_cmd, ienv, docs)
                 CLEANUP_END.append(lambda: stop_strom(proc_i))
                 ictx = browser.new_context(viewport={"width": 1280, "height": 780}, bypass_csp=True)

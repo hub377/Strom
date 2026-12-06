@@ -4,5 +4,6 @@ package platform
 
 import "os"
 
-// Only macOS has dataless placeholders.
-func isDatalessInfo(fi os.FileInfo) bool { return false }
+// StatFlags returns the BSD st_flags of fi. Only macOS has them (and
+// dataless placeholders), so it is 0 here.
+func StatFlags(fi os.FileInfo) uint32 { return 0 }

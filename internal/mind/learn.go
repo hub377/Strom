@@ -27,6 +27,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"strom/internal/safego"
+	"strom/internal/store"
 )
 
 // Learner tunables — the one place for the defaults (tests lower them).
@@ -86,18 +89,17 @@ func (m *Mind) learnPath() string { return filepath.Join(m.dir, "learn.json") }
 
 func (m *Mind) loadLearn() {
 	st := newLearnState()
-	if b, err := os.ReadFile(m.learnPath()); err == nil {
-		var f learnState
-		if json.Unmarshal(b, &f) == nil {
-			for k, v := range f.Folders {
-				if v != nil && filepath.IsAbs(k) {
-					st.Folders[filepath.Clean(k)] = v
-				}
-			}
-			for k, v := range f.Removed {
-				st.Removed[k] = v
-			}
+	var f learnState
+	if _, err := store.LoadJSON(m.learnPath(), learnSpec, &f); err != nil {
+		logf("mind: learn.json: %v", err)
+	}
+	for k, v := range f.Folders {
+		if v != nil && filepath.IsAbs(k) {
+			st.Folders[filepath.Clean(k)] = v
 		}
+	}
+	for k, v := range f.Removed {
+		st.Removed[k] = v
 	}
 	m.learnMu.Lock()
 	m.learn = st
@@ -115,12 +117,13 @@ func (m *Mind) saveLearn() error {
 	b, _ := json.Marshal(m.learn)
 	m.learnDirty = false
 	m.learnMu.Unlock()
-	if err := writeFileAtomic(m.learnPath(), b, 0o600); err != nil {
+	if err := store.Save(m.learnPath(), learnSpec, b); err != nil {
 		m.learnMu.Lock()
 		m.learnDirty = true
 		m.learnMu.Unlock()
 		return err
 	}
+	excludeFromBackup(m.learnPath()) // replaced: set the Time Machine exclusion again (o_backup.go)
 	return nil
 }
 
@@ -461,7 +464,7 @@ func (m *Mind) learnSpotlight(dir string) {
 		run()
 		return
 	}
-	go run()
+	safego.Go("mind.learn", run)
 }
 
 // pruneLearnLocked drops old signals, empty folders and stale removals.
@@ -1103,7 +1106,9 @@ func (m *Mind) applyWatchFolder(p *Proposal, opt AcceptOptions) (AcceptResult, e
 	if (external || p.External) && !opt.Confirm {
 		return AcceptResult{}, ErrNeedsConfirm
 	}
+	u := &AcceptUndo{Folder: dir, Time: m.nowMs()}
 	if m.rootOf(s, dir) == "" {
+		u.AddedRoot = true
 		roots := append(append([]string{}, s.Roots...), dir)
 		learned := append(append([]string{}, s.Learned...), dir)
 		if _, err := m.UpdateSettings(SettingsPatch{Roots: roots, Learned: learned}); err != nil {
@@ -1115,6 +1120,10 @@ func (m *Mind) applyWatchFolder(p *Proposal, opt AcceptOptions) (AcceptResult, e
 	ps.mu.Lock()
 	for r := range ps.extra {
 		if within(r, dir) {
+			if u.Extra == nil {
+				u.Extra = map[string]int64{}
+			}
+			u.Extra[r] = ps.extra[r]
 			delete(ps.extra, r)
 			ps.dirty = true
 		}
@@ -1136,12 +1145,12 @@ func (m *Mind) applyWatchFolder(p *Proposal, opt AcceptOptions) (AcceptResult, e
 		}
 		return n
 	}
-	res := AcceptResult{Paths: []string{dir}}
+	res := AcceptResult{Paths: []string{dir}, undo: u}
 	if m.opts.NoWatch {
 		n := queue()
 		res.Result = sprintf("Strom Mind now watches %s (%d %s queued for indexing)", m.tilde(dir), n, plural(n, "file", "files"))
 	} else {
-		go queue()
+		safego.Go("mind.queue", func() { queue() })
 		res.Result = sprintf("Strom Mind now watches %s — indexing in the background", m.tilde(dir))
 	}
 	return res, nil

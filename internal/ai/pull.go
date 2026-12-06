@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/safego"
 )
 
 // Pull states.
@@ -102,7 +104,8 @@ func (r *PullRegistry) Start(model string) (PullView, error) {
 	r.pulls = append(r.pulls, p)
 	r.mu.Unlock()
 	r.emit(p, true)
-	go r.run(ctx, p, NewOllama(pc.BaseURL, r.s.client, 0))
+	ol := NewOllama(pc.BaseURL, r.s.client, 0)
+	safego.Go("ai.pull", func() { r.run(ctx, p, ol) })
 	return p.view(), nil
 }
 

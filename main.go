@@ -5,10 +5,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -20,7 +19,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path"
 	"path/filepath"
@@ -28,16 +26,17 @@ import (
 	"runtime"
 	"strings"
 	"strom/internal/ai"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"strom/internal/appdirs"
 	"strom/internal/cli"
+	"strom/internal/execx"
 	"strom/internal/fsapi"
 	"strom/internal/mcp"
 	"strom/internal/platform"
+	"strom/internal/safego"
 	"strom/web"
 )
 
@@ -73,6 +72,7 @@ func main() {
 	shell := flag.Bool("shell", false, "run as the server of the native Strom.app window: no browser, stable port, exit when stdin closes")
 	reveal := flag.Bool("reveal", false, "CLI: show the given file selected in the running Strom window")
 	mcpMode := flag.Bool("mcp", false, "run as an MCP server on stdio for Claude and other agents (DESIGN §19.7)")
+	headless := flag.Bool("headless", false, "run without a window for an agent (started by --mcp): the Strom app takes the data folder over; exits when its stdin pipe closes")
 	flag.Usage = func() {
 		fmt.Fprintf(flag.CommandLine.Output(), "usage: strom [flags] [--reveal] [path]\n\n"+
 			"With a path (or --reveal) an already running Strom opens it in a new tab;\n"+
@@ -115,6 +115,10 @@ func main() {
 		// The native app (Strom.app/Contents/MacOS/Strom) owns the window and
 		// our lifetime: no browser, no idle exit, quit when its pipe closes.
 		*noBrowser = true
+		*headless = false
+	}
+	if *headless {
+		*noBrowser = true
 	}
 	if *noBrowser && !idleSet {
 		*idle = 0
@@ -129,7 +133,9 @@ func main() {
 
 	// A normal app launch uses a stable port (localStorage is per origin, so
 	// tabs and settings survive restarts) and is single-instance.
-	stable := !portSet && (!*noBrowser || *shell) && !*testMode
+	// $STROM_CONFIG (a private configuration) never takes a stable port.
+	privateConfig := privateConfigDir() != ""
+	stable := !portSet && (!*noBrowser || *shell) && !*testMode && !privateConfig
 
 	// CLI mode: hand the path over to a running instance, if any.
 	var startEvent map[string]any
@@ -146,9 +152,9 @@ func main() {
 		}
 		// Not running: from inside a native Strom.app, start the app itself
 		// (macOS passes the folder to it) instead of a browser window.
-		if !*shell && !*testMode {
+		if !*shell && !*testMode && !privateConfig {
 			if bundle := nativeBundle(); bundle != "" {
-				if err := exec.Command("open", "-a", bundle, target).Run(); err == nil {
+				if _, err := execx.Run(context.Background(), execx.Spec{Name: "/usr/bin/open", Args: []string{"-a", bundle, target}, Timeout: platform.ExecTimeout("open")}); err == nil {
 					return
 				}
 			}
@@ -158,18 +164,14 @@ func main() {
 	}
 
 	// Per-user locations (§12.1): app data, caches, logs, preferences.
-	configDir := fsapi.DefaultConfigDir()
+	// $STROM_CONFIG is honoured in every mode, the shell's included.
 	treeTestMode = *testMode
-	if *testMode {
-		configDir = os.Getenv("STROM_CONFIG")
-		if configDir == "" {
-			if configDir, err = os.MkdirTemp("", "strom-config-"); err != nil {
-				logger.Fatalf("config dir: %v", err)
-			}
-		}
+	configDir, err := resolveConfigDir(*testMode)
+	if err != nil {
+		logger.Fatalf("config dir: %v", err)
 	}
 	dirs := appdirs.Default("")
-	if *testMode {
+	if *testMode || privateConfig {
 		dirs = appdirs.Default(configDir)
 	}
 	dirs.AppSupport = configDir // the same folder the CLI looks in
@@ -179,14 +181,18 @@ func main() {
 	var logFile *appdirs.LogWriter
 	logger, logFile = openLogger(dirs.LogFile(), logger)
 	if logFile != nil {
-		defer logFile.Close()
+		// fatal runtime errors land in strom.log too (in the app stderr goes nowhere)
+		crashToLog(dirs.LogFile(), logger)
+		logFile.OnRotate = func() { crashToLog(dirs.LogFile(), logger) }
 	}
+	log.SetOutput(logger.Writer()) // stray log.Printf / log.Fatal output, too
+	safego.SetLogger(logger.Printf)
 	logger.Printf("Strom %s (build %s) starting", version, build)
 	fsapi.AppVersion, fsapi.AppBuild = version, build
 	fsapi.SetAppLogger(logger)
 
-	// STROM_SETTINGS_FILE=1 (tests) keeps the settings in configDir instead of the defaults domain
-	useDefaults := runtime.GOOS == "darwin" && !*testMode && os.Getenv("STROM_SETTINGS_FILE") != "1"
+	// STROM_SETTINGS_FILE=1 (tests) and $STROM_CONFIG keep the settings in configDir instead of the defaults domain
+	useDefaults := runtime.GOOS == "darwin" && !*testMode && !privateConfig && os.Getenv("STROM_SETTINGS_FILE") != "1"
 	settings := fsapi.NewSettings(fsapi.NewSettingsStore(configDir, useDefaults), configDir)
 	if !startSet {
 		// New window target from Settings › General (newWindow).
@@ -204,14 +210,35 @@ func main() {
 		startDir = home
 	}
 
-	// Plain launch while Strom already runs: open a new tab there instead.
-	if stable && !*shell && flag.NArg() == 0 && !*reveal {
+	// Plain launch while Strom already runs: open a new tab there instead
+	// (with $STROM_CONFIG: only an engine of that same private configuration).
+	if (stable || privateConfig && !*testMode) && !*shell && flag.NArg() == 0 && !*reveal {
 		if _, _, ok, _ := forwardToInstance(cliConfigDir(*testMode), false, startDir, home); ok {
 			return
 		}
 	}
 
-	token := newToken()
+	// AD-2: one engine owns the data folder (strom.lock for our lifetime).
+	lock, err := claimDataFolder(configDir, engineRole{headless: *headless, window: *shell || !*noBrowser}, startDir, logger)
+	if errors.Is(err, errActivated) {
+		logger.Printf("Strom already runs on this data folder: it opened %s", startDir)
+		if *shell {
+			fmt.Fprintln(os.Stdout, "STROM_ACTIVATED")
+			os.Stdout.Sync()
+		}
+		return
+	}
+	if err != nil {
+		logger.Printf("not starting: %v", err)
+		fmt.Fprintf(os.Stderr, "strom: %v\n", err)
+		if logFile != nil {
+			logFile.Close()
+		}
+		os.Exit(1)
+	}
+
+	// AD-1: uiToken (page), clientToken (instance.json), shellToken (stdin handshake, --shell only).
+	creds := fsapi.NewCredentials(*shell)
 
 	ln, err := listen(stable, *port)
 	if err != nil {
@@ -246,49 +273,69 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/", api)
-	mux.Handle("/", staticHandler(static, token, startDir))
+	mux.Handle("/", staticHandler(static, creds, startDir))
 
-	srv := &http.Server{
-		Handler:           fsapi.Guard(token, actualPort, mux),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	// the root context: jobs, Strom Mind and the watchers derive from it (§12.4)
+	rootCtx, cancelRoot := context.WithCancel(context.Background())
+	api.SetRootContext(rootCtx)
+	srv := newHTTPServer(fsapi.GuardWith(creds, actualPort, mux), logger)
+	eng := newEngine(logger, srv, api, cancelRoot)
 
 	if startEvent != nil {
 		api.QueueEvent(startEvent)
 	}
 
-	// instance.json lets `strom <path>` talk to this server.
+	// instance.json lets `strom <path>` and `strom --mcp` talk to this server. It holds only the
+	// clientToken, which reaches the CLI and agent routes and nothing else (AD-1).
 	pid := os.Getpid()
-	if _, err := cli.WriteIfFree(configDir, cli.Instance{Port: actualPort, Token: token, PID: pid}, time.Second); err != nil {
+	if _, err := cli.WriteIfFree(configDir, cli.Instance{Port: actualPort, Token: creds.Client, PID: pid, Headless: *headless}, time.Second); err != nil {
 		logger.Printf("instance file: %v", err)
 	}
-	var cleanupOnce sync.Once
-	cleanup := func() { cleanupOnce.Do(func() { api.Close(); cli.Remove(configDir, pid) }) }
-	defer cleanup()
-	// "Quit Strom" in the UI (App Review 2.4.5(iii)): stop immediately.
+	// step 5 of the shutdown (release), in order: instance.json, then the data folder (AD-2)
+	eng.release = append(eng.release, func() { cli.Remove(configDir, pid) }, lock.Release)
+
+	// "Quit Strom" in the UI (App Review 2.4.5(iii)): the same ordered shutdown.
 	api.SetQuitHandler(func() {
 		logger.Printf("quit requested, exiting")
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		srv.Shutdown(ctx) // open SSE streams are cut after 1 s
-		cancel()
-		cleanup()
-		os.Exit(0)
+		eng.requestStop("quit requested", 0)
 	})
-	sigs := make(chan os.Signal, 1)
+	sigs := make(chan os.Signal, 2)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	go func() {
-		s := <-sigs
-		logger.Printf("received %v, exiting", s)
-		cleanup()
-		os.Exit(0)
-	}()
+	eng.handleSignals(sigs)
 
+	// The launch URL carries the launch key (?k=): only a page loaded with it gets the uiToken.
+	// stdout reaches only whoever started us (the Swift shell's pipe, the MCP server, a test,
+	// or the terminal), so this key stays valid for the whole run.
 	url := fmt.Sprintf("http://127.0.0.1:%d/", actualPort)
-	fmt.Fprintf(os.Stdout, "STROM_URL=%s\n", url)
+	fmt.Fprintf(os.Stdout, "STROM_URL=%s?k=%s\n", url, creds.LaunchKey())
 	os.Stdout.Sync()
+	// A browser gets its URL on its command line, which other programs can read in the process
+	// list: each window the engine opens gets its own single-use key.
+	browserURL := func() string { return url + "?k=" + creds.MintLaunchKey() }
+
+	if *headless {
+		// AD-2: the Strom app takes the data folder over (POST /api/handover).
+		// The ordered shutdown (§12.4) saves, removes instance.json and then
+		// releases strom.lock, so the app's engine can take it.
+		api.SetHandoverHandler(func() {
+			logger.Printf("handing the data folder over to the Strom app, exiting")
+			eng.requestStop("handover to the Strom app", 0)
+		})
+		// The agent's MCP server holds our stdin pipe: exit when it goes away.
+		if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeNamedPipe != 0 {
+			safego.Detached("stdin", func() {
+				_, _ = io.Copy(io.Discard, os.Stdin)
+				logger.Printf("the agent closed the pipe, exiting")
+				eng.requestStop("the agent closed the pipe", 0)
+			})
+		}
+	}
 
 	if *idle > 0 {
-		go watchIdle(*idle, &lastPing, &pinged, logger, func() bool { return api.EventClients() > 0 }, func() { cleanup(); os.Exit(0) })
+		safego.Detached("idle", func() {
+			watchIdle(*idle, &lastPing, &pinged, logger, func() bool { return api.EventClients() > 0 },
+				func() { eng.requestStop("idle", 0) })
+		})
 	}
 
 	if *shell {
@@ -299,32 +346,34 @@ func main() {
 			fmt.Fprintln(os.Stdout, "STROM_SHOW")
 			os.Stdout.Sync()
 		})
-		go func() {
-			_, _ = io.Copy(io.Discard, os.Stdin)
+		safego.Detached("stdin", func() {
+			in := bufio.NewReaderSize(os.Stdin, 4096)
+			readShellHandshake(in, creds, logger)
+			_, _ = io.Copy(io.Discard, in)
 			logger.Printf("native app closed the pipe, exiting")
-			cleanup()
-			os.Exit(0)
-		}()
+			eng.requestStop("native app closed the pipe", 0)
+		})
 	}
 
 	if !*noBrowser {
 		// A CLI request while no window is connected opens a new one (QA2-09).
 		api.SetWindowLauncher(func() {
-			if err := platform.LaunchBrowser(url, logger); err != nil {
+			if err := platform.LaunchBrowser(browserURL(), logger); err != nil {
 				logger.Printf("could not open browser: %v", err)
 			}
 		})
-		go func() {
-			if err := platform.LaunchBrowser(url, logger); err != nil {
-				logger.Printf("could not open browser: %v (open %s manually)", err, url)
+		safego.Detached("browser", func() {
+			if err := platform.LaunchBrowser(browserURL(), logger); err != nil {
+				logger.Printf("could not open browser: %v (open the STROM_URL printed on stdout manually)", err)
 			}
-		}()
+		})
 	}
 
-	if err := srv.Serve(ln); err != nil && err != http.ErrServerClosed {
-		cleanup()
-		logger.Fatalf("serve: %v", err)
+	code := eng.run(func() error { return srv.Serve(ln) })
+	if logFile != nil {
+		logFile.Close()
 	}
+	os.Exit(code)
 }
 
 // openLogger switches logging to the rotating log file (§12.1: 1 MB × 3,
@@ -340,6 +389,7 @@ func openLogger(path string, fallback *log.Logger) (*log.Logger, *appdirs.LogWri
 	if fi, err := os.Stderr.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
 		w = io.MultiWriter(lw, appdirs.RedactWriter{W: os.Stderr})
 	}
+	w = io.MultiWriter(w, safego.LogTap{}) // error lines → last errors (/api/diagnostics)
 	return log.New(w, "", log.LstdFlags), lw
 }
 
@@ -365,7 +415,7 @@ func listen(stable bool, port int) (net.Listener, error) {
 // dir. In --test mode without $STROM_CONFIG the server uses a private temp
 // dir, so there is nothing to find ("").
 func cliConfigDir(testMode bool) string {
-	if d := os.Getenv("STROM_CONFIG"); d != "" {
+	if d := privateConfigDir(); d != "" {
 		return d
 	}
 	if testMode {
@@ -443,12 +493,28 @@ func watchIdle(idle time.Duration, lastPing *atomic.Int64, pinged *atomic.Bool, 
 	}
 }
 
-func newToken() string {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		log.Fatalf("token: %v", err)
+// readShellHandshake reads the first line the Swift shell writes to our stdin:
+// {"v":1,"shellToken":"…","launchKey":"…"} (AD-1). A shell that sends nothing
+// (Strom 1.2.0 and older) leaves this blocked until it closes the pipe, and the
+// engine keeps the compatibility path for the native bridge (fsapi/auth.go).
+// After a valid handshake the engine prints STROM_HANDSHAKE=ok; from then on the
+// native bridge answers to the shellToken only.
+func readShellHandshake(in *bufio.Reader, creds *fsapi.Credentials, logger *log.Logger) {
+	line, err := in.ReadSlice('\n')
+	if len(bytes.TrimSpace(line)) == 0 && err != nil {
+		return // pipe closed without a line
 	}
-	return hex.EncodeToString(b)
+	if err != nil && err != io.EOF {
+		logger.Printf("shell handshake: first line unreadable (%v), ignored", err)
+		return
+	}
+	if err := creds.ApplyHandshake(bytes.TrimSpace(line)); err != nil {
+		logger.Printf("shell handshake: %v, ignored", err)
+		return
+	}
+	logger.Printf("shell handshake accepted: the native bridge now needs the shell's token")
+	fmt.Fprintln(os.Stdout, "STROM_HANDSHAKE=ok")
+	os.Stdout.Sync()
 }
 
 func isDir(p string) bool {
@@ -506,9 +572,10 @@ func noCache(w http.ResponseWriter) {
 	w.Header().Set("Expires", "0")
 }
 
-// staticHandler serves the embedded UI; index.html gets the token and start
-// folder injected.
-func staticHandler(static fs.FS, token, start string) http.Handler {
+// staticHandler serves the embedded UI. index.html gets the start folder and,
+// only when the request carries a valid launch key (?k=, AD-1), the uiToken;
+// without it the page shows how to open Strom.
+func staticHandler(static fs.FS, creds *fsapi.Credentials, start string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -532,6 +599,10 @@ func staticHandler(static fs.FS, token, start string) http.Handler {
 			}
 		}
 		if name == "index.html" {
+			token := ""
+			if creds.CheckLaunchKey(r.URL.Query().Get("k"), r.Method == http.MethodGet) {
+				token = creds.UI
+			}
 			data = injectMeta(data, token, start)
 		}
 		noCache(w)

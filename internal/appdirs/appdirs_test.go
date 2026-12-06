@@ -59,6 +59,9 @@ func TestRedact(t *testing.T) {
 	if !strings.Contains(out, "path=/x&t=[redacted]") || !strings.Contains(out, "&size=1") {
 		t.Fatalf("over-redacted: %s", out)
 	}
+	if out := Redact("open http://127.0.0.1:47321/?k=Base64urlKey_- now"); out != "open http://127.0.0.1:47321/?k=[redacted] now" {
+		t.Fatalf("launch key not redacted: %s", out)
+	}
 }
 
 func TestLogWriterRotation(t *testing.T) {
@@ -68,6 +71,11 @@ func TestLogWriterRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.MaxSize = 100
+	rotations := 0
+	w.OnRotate = func() {
+		rotations++
+		w.Write([]byte("rotated\n")) // called outside the lock: the hook may log
+	}
 	lg := log.New(w, "", 0)
 	for i := 0; i < 40; i++ {
 		lg.Printf("line %02d %s", i, strings.Repeat("x", 20))
@@ -75,8 +83,8 @@ func TestLogWriterRotation(t *testing.T) {
 	lg.Printf("token %s", strings.Repeat("f", 64))
 	w.Close()
 	files, _ := filepath.Glob(filepath.Join(dir, "strom.log*"))
-	if len(files) != LogKeep {
-		t.Fatalf("files %v", files)
+	if len(files) != LogKeep || rotations == 0 {
+		t.Fatalf("files %v, OnRotate called %d times", files, rotations)
 	}
 	for _, f := range files {
 		fi, _ := os.Stat(f)

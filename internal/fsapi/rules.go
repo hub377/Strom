@@ -28,6 +28,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"strom/internal/store"
 )
 
 const (
@@ -361,18 +363,11 @@ var rulesFileMu sync.Mutex
 // logged; a missing or corrupt file yields no rules.
 func (a *API) loadRules() []Rule {
 	rulesFileMu.Lock()
-	data, err := os.ReadFile(a.rulesPath())
+	var doc rulesDoc
+	_, err := store.LoadJSON(a.rulesPath(), rulesSpec, &doc)
 	rulesFileMu.Unlock()
 	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			appLog("rules: %v", err)
-		}
-		return []Rule{}
-	}
-	var doc rulesDoc
-	if err := json.Unmarshal(data, &doc); err != nil {
-		appLog("rules: %s is invalid: %v", a.rulesPath(), err)
-		return []Rule{}
+		appLog("rules: %v", err)
 	}
 	out := make([]Rule, 0, len(doc.Rules))
 	ids := map[string]bool{}
@@ -399,41 +394,15 @@ func (a *API) loadRules() []Rule {
 	return out
 }
 
-// saveRules writes rules.json atomically (temp file + rename, 0600).
+// saveRules writes rules.json (store: versioned, atomic, 0600, previous
+// generation kept as rules.json.bak).
 func (a *API) saveRules(rules []Rule) error {
 	rulesFileMu.Lock()
 	defer rulesFileMu.Unlock()
-	if err := os.MkdirAll(a.opts.ConfigDir, 0o700); err != nil {
-		return err
-	}
 	if rules == nil {
 		rules = []Rule{}
 	}
-	data, err := json.MarshalIndent(rulesDoc{Rules: rules}, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(a.opts.ConfigDir, ".rules-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	if err = tmp.Chmod(0o600); err == nil {
-		_, err = tmp.Write(append(data, '\n'))
-	}
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(name, a.rulesPath())
-	}
-	if err != nil {
-		os.Remove(name)
-	}
-	return err
+	return store.SaveJSON(a.rulesPath(), rulesSpec, rulesDoc{Rules: rules})
 }
 
 // ---------------------------------------------------------------- handlers

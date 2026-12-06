@@ -8,6 +8,8 @@ import (
 	"os"
 	"strconv"
 	"unicode/utf8"
+
+	"strom/internal/platform"
 )
 
 // rawTypes maps lowercase extensions to the Content-Type served by /api/raw.
@@ -79,7 +81,7 @@ func openRegular(p string) (*os.File, os.FileInfo, error) {
 	if !fi.Mode().IsRegular() {
 		return nil, nil, badRequest("Not a regular file: %s", p)
 	}
-	if isDataless(fi) { // A-01: preview never downloads
+	if platform.IsDataless(fi) { // A-01: preview never downloads
 		return nil, nil, errCloudOnly
 	}
 	f, err := os.Open(p)

@@ -151,8 +151,14 @@ start_engine() {
     bad "private server started" "no instance.json in the private config after 30 s"
     tail -15 "$WORK/engine.err" 2>/dev/null | sed 's/^/        /' | tee -a "$REPORT"; return 1
   fi
-  PORT="$(json 'd["port"]' < "$INSTANCE")"; TOKEN="$(json 'd["token"]' < "$INSTANCE")"
+  PORT="$(json 'd["port"]' < "$INSTANCE")"
   BASE="http://127.0.0.1:$PORT"
+  # instance.json holds only the clientToken (CLI and agents); the checks below act as the window does, with the page
+  # token, which the engine gives only to the page opened with the launch URL it printed (STROM_URL=…?k=…, AD-1)
+  local LAUNCH=""
+  for _ in $(seq 1 40); do LAUNCH="$(sed -n 's/^STROM_URL=//p' "$WORK/engine.out" | head -1)"; [[ -n "$LAUNCH" ]] && break; sleep 0.25; done
+  TOKEN="$(curl -s --max-time 10 "$LAUNCH" | sed -n 's/.*name="strom-token" content="\([0-9a-f]*\)".*/\1/p' | head -1)"
+  if [[ -z "$TOKEN" ]]; then bad "page token from the launch URL" "STROM_URL line: ${LAUNCH:-none}"; return 1; fi
   if [[ "$(json 'd["pid"]' < "$INSTANCE")" == "$ENGINE_PID" ]]; then ok "private server started (pid $ENGINE_PID, config $CFG)"
   else bad "instance.json does not belong to the server this script started" "pid $(json 'd["pid"]' < "$INSTANCE") vs $ENGINE_PID"; return 1; fi
   return 0

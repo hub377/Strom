@@ -11,13 +11,14 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
+
+	"strom/internal/execx"
 )
 
 // Platform is the OS integration layer used by the API.
@@ -490,9 +491,17 @@ func run(name string, args ...string) error {
 	return nil
 }
 
-// start launches a command without waiting for it to finish.
+// start launches a command without waiting for it to finish (a GUI app
+// that lives on its own: no timeout; the process is reaped when it exits).
 func start(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	return startIn("", name, args...)
+}
+
+func startIn(dir, name string, args ...string) error {
+	cmd, err := execx.Command(context.Background(), execx.Spec{Name: name, Args: args, Dir: dir, Detached: true})
+	if err != nil {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package fsapi
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -106,9 +107,25 @@ func TestActionsList(t *testing.T) {
 	}
 }
 
+// bxExit is the exit code of a run (an integer "code" in a 200 answer). An
+// error answer's "code" is the string error code instead (DESIGN "Error
+// codes"), read here as 0.
+type bxExit int
+
+func (c *bxExit) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		*c = 0
+		return nil
+	}
+	var n int
+	err := json.Unmarshal(b, &n)
+	*c = bxExit(n)
+	return err
+}
+
 type bxRun struct {
 	OK        bool     `json:"ok"`
-	Code      int      `json:"code"`
+	Code      bxExit   `json:"code"`
 	Stdout    string   `json:"stdout"`
 	Stderr    string   `json:"stderr"`
 	Ms        int64    `json:"ms"`
@@ -400,7 +417,10 @@ echo "$*" >> `+logf+`
 for last; do :; done
 case "$last" in *clean*) echo "xattr: $last: No such xattr: com.apple.quarantine" >&2; exit 1;; esac
 `), 0o755)
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	// Tools are found in fixed folders, never through $PATH (AD-9).
+	oldDirs := actToolDirs
+	actToolDirs = append([]string{bin}, oldDirs...)
+	defer func() { actToolDirs = oldDirs }()
 	oldOS := actGOOS
 	actGOOS = "darwin"
 	defer func() { actGOOS = oldOS }()

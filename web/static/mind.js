@@ -45,7 +45,7 @@
     s.appendChild(u);
     return s;
   }
-  const toast = (m, k) => { if (has('toast')) S().toast(m, k || 'info'); };
+  const toast = (m, k, ms, action) => { if (has('toast')) S().toast(m, k || 'info', ms, action); };
   const announce = (m) => { if (has('announce')) S().announce(m); };
   const basename = (p) => { const s = String(p || '').replace(/\/+$/, ''); const i = s.lastIndexOf('/'); return i >= 0 ? s.slice(i + 1) : s; };
   const dirname = (p) => { const s = String(p || '').replace(/\/+$/, ''); const i = s.lastIndexOf('/'); return i > 0 ? s.slice(0, i) : '/'; };
@@ -112,6 +112,7 @@
     rename: (id, name) => call('POST', '/api/mind/rename', { id, name }),
     hide: (id, hidden) => call('POST', '/api/mind/hide', { id, hidden }),
     proposals: () => call('GET', '/api/mind/proposals'),
+    accepted: () => call('GET', '/api/mind/proposals?status=accepted&limit=30'),   // recent accepts, for Undo
     accept: (id, body) => call('POST', '/api/mind/proposals/' + encodeURIComponent(id) + '/accept', body || {}),
     reject: (id, body) => call('POST', '/api/mind/proposals/' + encodeURIComponent(id) + '/reject', body || {}),
     ask: (q) => call('POST', '/api/mind/ask', { q }),
@@ -119,6 +120,8 @@
     garden: () => call('POST', '/api/mind/garden', {}),
     log: (o) => call('GET', '/api/mind/log' + qs(o || {})),
     reindex: (path) => call('POST', '/api/mind/reindex', path ? { path } : {}),
+    forget: (path) => call('POST', '/api/mind/forget', { path }),                 // WP O: Forget this folder
+    deleteAll: () => call('POST', '/api/mind/delete-all', { confirm: true }),     // WP O: Delete Strom Mind data
     privacy: (path, level) => call('POST', '/api/mind/privacy', { path, level }),
     privacyList: () => call('GET', '/api/mind/privacy'),
     key: (provider, key) => call('POST', '/api/mind/settings', { keys: { [provider]: key } }),   // §19.14: "" deletes
@@ -171,6 +174,25 @@
     return '';
   }
   const KIND_LABEL = { link: 'Link', entity: 'New entity', merge: 'Merge', name: 'Rename', place: 'Move', cluster: 'New project', version: 'Versions', 'watch-folder': 'Watch folder' };
+  // accepts the engine can undo (PLAN §3); moves, renames and Trash go through ⌘Z instead
+  const UNDO_KINDS = ['link', 'entity', 'merge', 'cluster', 'watch-folder'];
+  const UNDO_CHIP = { link: 'Linked', entity: 'Created', merge: 'Merged', cluster: 'Grouped', 'watch-folder': 'Watching' };
+  function canUndo(p) {
+    const u = p && p.raw && p.raw.undo;
+    return !!(p && p.status === 'accepted' && UNDO_KINDS.includes(p.kind) && u && !u.undone && !u.expired);
+  }
+  // undoes an accepted proposal; true when it was undone
+  async function undoAccept(p) {
+    try {
+      const r = await call('POST', '/api/mind/proposals/' + encodeURIComponent(p.id) + '/undo', {});
+      st.undoable = arr(st.undoable).filter((x) => x.id !== p.id);
+      toast((r && r.proposal && r.proposal.result) || (p.kind === 'merge' ? 'Merge undone' : 'Undone'), 'success');
+      document.dispatchEvent(new CustomEvent('strom:mind-proposals'));
+      if (p.kind === 'watch-folder') { API.roots().then((rd) => { if (rd && rd.settings) st.mindSettings = rd.settings; }).catch(() => {}); loadStatus().then(schedulePoll); }
+      loadTree().then(renderSection);
+      return true;
+    } catch (err) { toast(notAvail(err) ? 'Undo isn’t available' : errText(err), 'error'); return false; }
+  }
   const TYPE_LABEL = { customer: 'Customer', project: 'Project', person: 'Person', topic: 'Topic', year: 'Year', doctype: 'Document type' };
   function normProposal(p) {
     if (!p || !p.id) return null;
@@ -267,11 +289,14 @@
   }
   async function loadProposals() {
     try {
-      const d = await API.proposals();
-      const all = arr(Array.isArray(d) ? d : pick(d, 'proposals', 'items')).map(normProposal).filter(Boolean);
+      const [d, acc] = await Promise.all([API.proposals(), API.accepted().catch(() => null)]);
+      const list = (x) => arr(Array.isArray(x) ? x : pick(x, 'proposals', 'items')).map(normProposal).filter(Boolean);
+      const all = list(d);
       st.proposals = all.filter((p) => p.status === 'open');
-      // accepted merges that can still be split again
-      st.undoable = all.filter((p) => p.kind === 'merge' && p.status === 'accepted' && p.raw && p.raw.undo && !p.raw.undo.undone).slice(0, 10);
+      // recent accepts that can still be undone (links, entities, merges, groups, watched folders), newest first
+      const seen = new Set();
+      st.undoable = all.concat(acc ? list(acc) : []).filter((p) => canUndo(p) && !seen.has(p.id) && seen.add(p.id))
+        .sort((a, b) => (+b.raw.undo.time || 0) - (+a.raw.undo.time || 0)).slice(0, 10);
     } catch (err) { st.proposals = []; }
     renderBadge();
     document.dispatchEvent(new CustomEvent('strom:mind-proposals'));
@@ -1147,7 +1172,7 @@
     const status = h('div', { class: 'mind-inbox-status', role: 'status', 'aria-live': 'polite' });
     const list = h('div', { class: 'mind-props', role: 'list', 'aria-label': 'Open proposals' });
     ctx.body.append(status, list);
-    ctx.foot.append(h('span', { class: 'tl-hint mind-foot-hint', text: 'Accepting changes the meaning graph, or moves/renames files with Undo. Nothing changes until you accept.' }), kit.btn('Done', { primary: true, onClick: () => ctx.close() }));
+    ctx.foot.append(h('span', { class: 'tl-hint mind-foot-hint', text: 'Accepting changes the meaning graph, or moves/renames files. Both can be undone. Nothing changes until you accept.' }), kit.btn('Done', { primary: true, onClick: () => ctx.close() }));
     if (garden) garden.addEventListener('click', async () => { garden.disabled = true; await runGardener(status); garden.disabled = false; });
     const draw = () => {
       if (!kit.isActive(ctx)) return;
@@ -1161,18 +1186,12 @@
         list.appendChild(note);
       }
       for (const u of arr(st.undoable)) {
-        const ub = h('button', { type: 'button', class: 'tl-btn mind-undo-merge', 'aria-label': 'Undo merge: ' + u.title }, 'Undo merge');
+        const ub = h('button', { type: 'button', class: 'tl-btn mind-undo' + (u.kind === 'merge' ? ' mind-undo-merge' : ''), 'aria-label': 'Undo: ' + u.title }, 'Undo');
         ub.addEventListener('click', async () => {
           ub.disabled = true;
-          try {
-            await call('POST', '/api/mind/proposals/' + encodeURIComponent(u.id) + '/undo', {});
-            st.undoable = arr(st.undoable).filter((x) => x.id !== u.id);
-            toast('Merge undone', 'success');
-            loadTree().then(renderSection);
-            draw();
-          } catch (err) { ub.disabled = false; toast(errText(err), 'error'); }
+          if (await undoAccept(u)) draw(); else ub.disabled = false;
         });
-        list.appendChild(h('div', { class: 'mind-undo-row', role: 'listitem' }, h('span', { class: 'mind-chip static kind-merge', text: 'Merged' }), h('span', { class: 'mind-prop-title', text: u.title }), ub));
+        list.appendChild(h('div', { class: 'mind-undo-row', role: 'listitem', 'data-id': u.id, 'data-kind': u.kind }, h('span', { class: 'mind-chip static kind-' + u.kind, text: UNDO_CHIP[u.kind] || 'Accepted' }), h('span', { class: 'mind-prop-title', text: u.title }), ub));
       }
       if (!ps.length) { list.appendChild(h('div', { class: 'tl-empty mind-props-empty', text: 'No open proposals. Strom suggests links, names and places as it learns; the gardener reviews everything weekly.' })); return; }
       for (const p of ps) list.appendChild(proposalCard(p, status));
@@ -1270,10 +1289,13 @@
         st.proposals = st.proposals.filter((x) => x.id !== p.id);
         const bad = arr(r && r.files).filter((f) => f && f.ok === false);
         if (bad.length) st.staleNote = { head: 'Some files were not changed:', files: bad };
-        if (p.kind === 'merge' && r && r.proposal && r.proposal.undo && !r.proposal.undo.undone) st.undoable = [normProposal(r.proposal)].filter(Boolean).concat(st.undoable || []);
+        const np = r && r.proposal ? normProposal(r.proposal) : null;
+        const undoable = np && canUndo(np);
+        if (undoable) st.undoable = [np].concat(arr(st.undoable).filter((x) => x.id !== np.id)).slice(0, 10);
         renderBadge();
         const msg = (r && r.result ? r.result + (['place', 'name', 'version'].includes(p.kind) ? ' — ⌘Z to undo' : '') : '') || (p.kind === 'place' ? 'Moved — ⌘Z to undo' : p.kind === 'name' ? 'Renamed — ⌘Z to undo' : p.kind === 'version' ? 'Older versions moved to the Trash — ⌘Z to undo' : 'Accepted');
-        toast(msg, 'success');
+        // graph-only accepts: the toast offers Undo (also listed at the top of the inbox)
+        toast(msg, 'success', 0, undoable ? { label: 'Undo', run: () => { undoAccept(np); } } : null);
         if (status) status.textContent = 'Accepted: ' + p.title;
         card.remove();
         document.dispatchEvent(new CustomEvent('strom:mind-proposals'));
@@ -1523,7 +1545,12 @@
     const fill = (els) => { if (!isActive()) return; holder.textContent = ''; for (const e of els.flat()) if (e) holder.appendChild(e); };
     const kit = { row, note, sep, labelFor, copyable, pushBtn, flashSaved, isActive, rebuild, fill };
     const builders = { models: subModels, routing: subRouting, privacy: subPrivacy, agents: subAgents, log: subLog,
-      index: (k) => (window.StromChat && window.StromChat.indexPane ? window.StromChat.indexPane(k, { saveAIWith, aiSettings, statusBadge }) : [k.row('', k.note('The passage index isn’t available.'))]) };   // §20.5 (chat.js)
+      index: async (k) => {   // §20.5 (chat.js), then the data controls (WP O), which are in every build
+        let base;
+        try { base = window.StromChat && window.StromChat.indexPane ? await window.StromChat.indexPane(k, { saveAIWith, aiSettings, statusBadge }) : [k.row('', k.note('The passage index isn’t available.'))]; }
+        catch (err) { base = [k.row('', k.note('Couldn’t load the index status: ' + errText(err)))]; }
+        return arr(base).concat(await dataRows(k));
+      } };
     Promise.resolve().then(() => builders[setSub](kit)).then(fill).catch((err) => fill([row('', note(notAvail(err) ? 'This part of Strom Mind isn’t available yet.' : 'Couldn’t load: ' + errText(err)))]));
     return out;
   }
@@ -1618,6 +1645,10 @@
       }
       if (p.key) ctl.push(keyField(k, p, !!pc.hasKey));
       out.push(row(p === PROVIDERS[0] ? 'Providers:' : '', ...ctl));
+      // saved model names the provider retired or deprecated (1.2.0): a warning, not silent use
+      for (const w of ((d && Array.isArray(d.modelWarnings)) ? d.modelWarnings : []).filter((x) => x && x.provider === p.id)) {
+        out.push(row('', h('div', { class: 'set-note mind-network-note mind-model-warning', role: 'note', 'data-field': w.field || '', text: w.message || ('Outdated model: ' + w.model) })));
+      }
       if (p.url && p.id !== 'ollama' && provLocality(p.id) === 'network') out.push(row('', h('div', { class: 'set-note mind-network-note', id: 'mind-network-' + p.id, text: NETWORK_NOTE })));
     }
     out.push(row('', note('Cloud providers are used only for tasks you route to them and only for folders whose privacy is set to Cloud.')));
@@ -1785,6 +1816,103 @@
     try { await API.reindex(path); toast('Reindexing started'); loadStatus().then(schedulePoll); }
     catch (err) { toast(notAvail(err) ? 'Reindexing isn’t available' : errText(err), 'error'); }
   }
+  // ------------------------------------------------------------------ data controls (WP O): Forget this folder, Delete Strom Mind data
+  // Neither touches the user's files: they only remove what Strom Mind keeps in its own folder.
+  const watchedRoots = () => arr(st.mindSettings && st.mindSettings.roots);
+  // a folder Strom Mind reads: a watched folder, a folder inside one, or one that holds one
+  function watches(path) {
+    if (!path || !available()) return false;
+    return watchedRoots().some((r) => path === r || path.startsWith(r + '/') || r.startsWith(path + '/'));
+  }
+  async function afterDataChange() {
+    await loadStatus();
+    await Promise.all([loadTree(), loadProposals()]).catch(() => null);
+    renderSection();
+    updateRelated(true);
+  }
+  async function forgetFolder(path) {
+    const kit = K();
+    if (!path || !kit) return false;
+    const roots = watchedRoots();
+    const inside = !roots.includes(path) && roots.some((r) => path.startsWith(r + '/'));
+    const ok = await kit.confirmDlg({
+      title: 'Forget ' + quote(basename(path) || path) + '?', path, danger: true, okLabel: 'Forget',
+      text: 'Strom Mind forgets everything it knows about the files in this folder: their names, text and passages, links, entities found only there, proposals about them and what the tree learned from them. ' +
+        (inside ? 'Strom stops reading this folder; it is listed under Forgotten folders in Settings › Intelligence › Index, where you can read it again.' : 'Strom stops reading this folder.') +
+        ' The files themselves are not touched.'
+    });
+    if (!ok) return false;
+    try {
+      const r = await API.forget(path);
+      if (r && r.settings) st.mindSettings = r.settings;
+      const n = (r && +r.files) || 0;
+      toast(`Strom Mind forgot ${quote(basename(path) || path)}` + (n ? ` (${num(n)} ${plural(n, 'file')})` : ''), 'success');
+      afterDataChange();
+      return true;
+    } catch (err) { toast(notAvail(err) ? 'Forgetting a folder isn’t available' : 'Couldn’t forget the folder: ' + errText(err), 'error'); return false; }
+  }
+  async function deleteAllData() {
+    const kit = K();
+    if (!kit) return false;
+    let pick = true;
+    try { const rd = await API.roots(); pick = !!(rd && rd.pick); } catch (_) { /* the app's wording */ }
+    const ok = await kit.confirmDlg({
+      title: 'Delete all Strom Mind data?', danger: true, okLabel: 'Delete Data',
+      text: 'Strom Mind deletes everything it has stored on this Mac: the index of your files, their text and passages, entities, links, proposals, ' +
+        (modelsOn() ? 'chat history, the model request log ' : '') + 'and what the tree learned. ' +
+        (pick ? 'The folder choice is reset too: Strom reads no folder until you choose again. ' : 'The folder choice goes back to the default folders. ') +
+        'Your files are not touched; privacy levels and model settings are kept. This can’t be undone.'
+    });
+    if (!ok) return false;
+    if (window.stromTree && stromTree.isOpen && stromTree.isOpen()) stromTree.close();   // it would keep what it learned
+    try {
+      const r = await API.deleteAll();
+      st.mindSettings = (r && r.settings) || null;
+      toast(pick ? 'Strom Mind data deleted. Choose the folders Strom reads when you want it to read again.' : 'Strom Mind data deleted', 'success');
+      afterDataChange();
+      return true;
+    } catch (err) { toast(notAvail(err) ? 'Deleting Strom Mind data isn’t available' : 'Couldn’t delete Strom Mind data: ' + errText(err), 'error'); return false; }
+  }
+  // Settings › Intelligence › Index: the folders with Forget…, forgotten folders with Read Again, Delete Strom Mind Data…
+  async function dataRows(k) {
+    const { row, note, sep, pushBtn } = k;
+    let rd = null;
+    try { rd = await API.roots(); } catch (err) { if (notAvail(err)) return []; }
+    const ms = (rd && rd.settings) || st.mindSettings || {};
+    st.mindSettings = ms;
+    const out = [sep()];
+    const roots = arr(ms.roots);
+    const list = h('div', { class: 'mind-list', id: 'mind-forget-roots', role: 'list', 'aria-label': 'Folders Strom reads' });
+    for (const r of roots) {
+      const b = h('button', { type: 'button', class: 'set-mini mind-forget-btn', 'data-path': r, 'aria-label': 'Forget ' + tildify(r), title: 'Forget what Strom Mind knows about this folder and stop reading it' }, 'Forget…');
+      b.addEventListener('click', async () => { if (await forgetFolder(r)) k.rebuild(); });
+      list.appendChild(h('div', { class: 'mind-list-row', role: 'listitem', 'data-path': r }, sv('ft-folder', 'fi'), h('span', { class: 'mind-list-path', text: tildify(r), title: r }), b));
+    }
+    if (!roots.length) list.appendChild(h('div', { class: 'mind-dim', text: 'No folders: Strom reads nothing.' }));
+    const choose = window.stromPick ? pushBtn('Choose…', { id: 'mind-index-choose-btn', onClick: async () => { if (await window.stromPick.open()) { afterDataChange(); k.rebuild(); } } }) : null;
+    out.push(row('Folders Strom reads:', list, choose));
+    // folders forgotten inside a watched folder are on the ignore list as "<folder>/**"
+    const ignores = arr(ms.ignores);
+    const forgotten = ignores.filter((x) => x.startsWith('/') && x.endsWith('/**')).map((x) => x.slice(0, -3));
+    if (forgotten.length) {
+      const fl = h('div', { class: 'mind-list', id: 'mind-forgotten', role: 'list', 'aria-label': 'Forgotten folders' });
+      for (const x of forgotten) {
+        const b = h('button', { type: 'button', class: 'set-mini mind-read-again-btn', 'data-path': x, 'aria-label': 'Read ' + tildify(x) + ' again' }, 'Read Again');
+        b.addEventListener('click', async () => {
+          try { await saveMind({ ignores: ignores.filter((y) => y !== x + '/**') }); k.flashSaved(true); toast('Strom reads ' + quote(basename(x)) + ' again'); afterDataChange(); k.rebuild(); }
+          catch (err) { k.flashSaved(false); toast(errText(err), 'error'); }
+        });
+        fl.appendChild(h('div', { class: 'mind-list-row', role: 'listitem', 'data-path': x }, sv('ft-folder', 'fi'), h('span', { class: 'mind-list-path', text: tildify(x), title: x }), b));
+      }
+      out.push(row('Forgotten folders:', fl));
+    }
+    out.push(row('', note('Forget: Strom Mind forgets what it learned from the files in a folder (names, text, links, proposals) and stops reading it. The files are not touched. Folders in the sidebar and in the file list offer it in their context menu too.')));
+    out.push(sep());
+    const del = pushBtn('Delete Strom Mind Data…', { id: 'mind-delete-all', cls: 'danger', onClick: async () => { if (await deleteAllData()) k.rebuild(); } });
+    out.push(row('Strom Mind data:', del));
+    out.push(row('', note('Deletes everything Strom Mind keeps on this Mac and starts it again, empty. Your files, privacy levels and model settings are kept. Strom Mind’s index is not part of Time Machine backups.')));
+    return out;
+  }
   // Agents: MCP config snippet, Copy, "Add to Claude Desktop" (§19.7, contract §19.15)
   async function subAgents(k) {
     const { row, note, sep, copyable, pushBtn } = k;
@@ -1894,6 +2022,8 @@
       case 'settings': if (has('openTool')) S().openTool('settings', { pane: 'intelligence' }); break;
       case 'why': openWhy(ctx.entries); break;
       case 'reindex': reindex(); break;
+      case 'forget': { const e = (ctx.entries || [])[0]; const p = ctx.path || (e && e.isDir ? e.path : ''); if (p) forgetFolder(p); break; }
+      case 'delete-data': deleteAllData(); break;
       default: break;
     }
   }
@@ -1949,6 +2079,7 @@
     available, navSection, navActivate, navKey, navMenu, command, ask, restore, settingsPane,
     openEntity, openCluster, openInbox, openPack, openWhy, toggleRelated, runGardener, toEntry, renderSection,
     models: () => st.models, loadModels, hasModels: modelsOn,
+    watches, forgetFolder, deleteAllData,   // WP O data controls
     // for the chat model chip: 'running' | 'installed' | 'missing' | 'unreachable' | 'off' | …, and whether a model is downloaded
     ollamaState: () => { try { return ollamaUIState(modelsInfo()); } catch (_) { return 'unknown'; } },
     modelInstalled: (name) => { try { const mi = modelsInfo(); return mi.installedModels.some((x) => x.name === name || x.name === name + ':latest'); } catch (_) { return true; } },

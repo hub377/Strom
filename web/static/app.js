@@ -96,6 +96,8 @@
   // ------------------------------------------------------------------ API
   class ApiError extends Error { constructor(msg, status, extra) { super(msg); this.status = status; if (extra && extra.settingsUrl) this.settingsUrl = extra.settingsUrl; if (extra) this.data = extra; } }
   async function api(method, url, data, signal) {
+    // a page opened without the launch key has no token (auth.js shows how to open Strom): ask nothing
+    if (!TOKEN) throw new ApiError('This page was not opened from Strom.', 403);
     const opts = { method, headers: { 'X-Strom-Token': TOKEN }, cache: 'no-store' };
     if (signal) opts.signal = signal;
     if (method === 'GET' && data) url += '?' + new URLSearchParams(data).toString();
@@ -114,27 +116,81 @@
     return json;
   }
   // QA2-10: the server was restarted (new per-launch token): this window can't talk to it any more.
-  // Reload picks up the new token from index.html; tabs are saved in localStorage first.
+  // The new token reaches only a window opened with the new launch key (AD-1): the Strom app opens one itself,
+  // in a browser the engine opens a new window or prints the link. Tabs are saved in localStorage first.
   let restartShown = false;
   function serverRestarted() {
-    if (restartShown || (typeof quitting !== 'undefined' && quitting)) return;
+    if (restartShown || !TOKEN || (typeof quitting !== 'undefined' && quitting)) return;
     restartShown = true;
     try { saveTabs(); } catch (e) { /* ignore */ }
+    try { if (window.StromAuth) window.StromAuth.forget(); } catch (e) { /* ignore */ }
     const b = document.createElement('div');
     b.id = 'restart-banner';
     b.setAttribute('role', 'alert');
-    b.innerHTML = '<span>Strom was restarted. Reload this window to continue.</span><button type="button" class="btn primary">Reload</button>';
-    b.querySelector('button').addEventListener('click', () => location.reload());
+    b.innerHTML = '<span>Strom was restarted. Open it again from the Strom app or with the link printed in the terminal; your tabs are kept.</span><button type="button" class="btn primary">Close</button>';
+    b.querySelector('button').addEventListener('click', () => { window.close(); b.remove(); });
     document.body.append(b);
     b.querySelector('button').focus();
   }
-  // probe the page itself: when the server answers again with a new token, reload automatically
+  // AD-3: problems with Strom's data files (GET /api/stores): a file saved by a newer Strom (read-only), a damaged
+  // file restored from its previous copy or reset, privacy settings that could not be read (Strom Mind paused,
+  // agents see nothing). One banner per problem; dismissed for this window session.
+  let storeIssuesBusy = null;
+  function showStoreIssues() {   // one request at a time; a call during one runs once more afterwards
+    if (storeIssuesBusy) { storeIssuesBusy.again = true; return; }
+    storeIssuesBusy = { again: false };
+    renderStoreIssues().finally(() => { const again = storeIssuesBusy.again; storeIssuesBusy = null; if (again) showStoreIssues(); });
+  }
+  async function renderStoreIssues() {
+    let d;
+    try { d = await apiGet('/api/stores'); } catch (e) { return; }
+    const issues = (d && Array.isArray(d.issues)) ? d.issues : [];
+    let seen = {};
+    try { seen = JSON.parse(sessionStorage.getItem('strom.storeIssues') || '{}') || {}; } catch (e) { seen = {}; }
+    document.querySelectorAll('.store-banner').forEach((b) => b.remove());
+    let top = 12;
+    for (const is of issues) {
+      const id = is.file + ':' + is.kind + ':' + is.at;
+      if (seen[id] && is.kind !== 'failClosed') continue;
+      const b = document.createElement('div');
+      b.className = 'store-banner';
+      b.dataset.file = is.file; b.dataset.kind = is.kind;
+      b.setAttribute('role', 'alert');
+      b.style.top = top + 'px';
+      const span = document.createElement('span');
+      span.textContent = is.message || (is.file + ': ' + is.kind);
+      b.append(span);
+      if (is.kind === 'failClosed') {
+        const reset = document.createElement('button');
+        reset.type = 'button'; reset.className = 'btn'; reset.textContent = 'Start Over…';
+        reset.addEventListener('click', async () => {
+          const ok = await strConfirm({ title: 'Start the privacy settings over?', danger: true, okLabel: 'Start Over',
+            text: 'Every folder returns to the default level (Local), so Strom Mind may read folders you had set to Off. Set them to Off again afterwards. The damaged file stays next to the new one.' });
+          if (!ok) return;
+          try { await apiPost('/api/stores/reset', { file: is.file }); toast('Privacy settings started over'); } catch (e) { toast(e.message); }
+          showStoreIssues();
+        });
+        b.append(reset);
+      }
+      const close = document.createElement('button');
+      close.type = 'button'; close.className = 'btn primary'; close.textContent = 'OK';
+      close.addEventListener('click', () => {
+        seen[id] = 1;
+        try { sessionStorage.setItem('strom.storeIssues', JSON.stringify(seen)); } catch (e) { /* private mode */ }
+        b.remove();
+      });
+      b.append(close);
+      document.body.append(b);
+      top += b.offsetHeight + 8;
+    }
+  }
+  // probe the server: when it answers again but no longer knows this window's token, it was restarted
   async function checkRestart() {
     try {
-      const r = await fetch('/', { cache: 'no-store' });
-      if (!r.ok) return false;
-      const m = /name="strom-token" content="([^"]*)"/.exec(await r.text());
-      if (m && m[1] && m[1] !== TOKEN) { serverRestarted(); return true; }
+      const r = await fetch('/api/ping', { cache: 'no-store', headers: { 'X-Strom-Token': TOKEN } });
+      if (r.status !== 403) return false;
+      const j = await r.json().catch(() => null);
+      if (j && j.error === 'invalid token') { serverRestarted(); return true; }
     } catch (e) { /* still down */ }
     return false;
   }
@@ -260,7 +316,12 @@
   }
   let systemPromise = null;
   function loadSystem() {
-    if (!systemPromise) systemPromise = apiGet('/api/system').then((d) => (SYSTEM = d || {})).catch(() => { systemPromise = null; return (SYSTEM = SYSTEM || {}); });
+    if (!systemPromise) systemPromise = apiGet('/api/system').then((d) => {
+      SYSTEM = d || {};
+      const caps = SYSTEM.capabilities;
+      if (caps && typeof caps.quickLookThumbnails === 'boolean') THUMB_ANY = caps.quickLookThumbnails;
+      return SYSTEM;
+    }).catch(() => { systemPromise = null; return (SYSTEM = SYSTEM || {}); });
     return systemPromise;
   }
 
@@ -744,7 +805,10 @@
   }
 
   // ------------------------------------------------------------------ thumbnails (icons view, /api/thumb)
-  const THUMB_ANY = /Mac/i.test(navigator.platform || navigator.userAgent || '');   // qlmanage renders almost every type on macOS
+  const IS_MAC = /Mac/i.test(navigator.platform || navigator.userAgent || '');
+  // Quick Look (qlmanage) renders almost every type; /api/system capabilities.quickLookThumbnails says whether the
+  // engine can use it (not off macOS, not in --test mode). Until it has answered, guess from the platform.
+  let THUMB_ANY = IS_MAC;
   const THUMB_EXT = new Set('png jpg jpeg jpe gif bmp webp heic heif tif tiff avif ico icns psd svg pdf mp4 mov m4v avi mkv webm key pages numbers docx xlsx pptx doc xls ppt rtf'.split(' '));
   const THUMB_EXT_PLAIN = new Set('png jpg jpeg jpe gif'.split(' '));
   const thumbs = new Map();     // key -> blob URL ('' = no thumbnail)
@@ -2474,6 +2538,7 @@
     if (pin) items.push(pin, { sep: true });
     const vol = ejectableVolume(p);
     if (vol) items.push({ action: 'eject', label: `Eject “${vol.name || displayName(p)}”`, icon: 'i-eject', key: '⌘E' }, { sep: true });
+    if (window.StromMind && StromMind.watches && StromMind.watches(p)) items.push({ action: 'mind-forget', label: 'Forget in Strom Mind…', icon: 'i-mind' }, { sep: true });   // WP O
     checkPasteboard();
     items.push(
       { action: 'paste', label: 'Paste', icon: 'i-paste', key: '⌘V', disabled: !canPaste() },
@@ -2489,6 +2554,7 @@
         else if (it.action === 'unpin') removePin(p);
         else if (it.action === 'paste') paste(p);
         else if (it.action === 'eject') ejectVolume(vol);
+        else if (it.action === 'mind-forget') StromMind.forgetFolder(p);
         else if (it.action === 'copy-path' || it.action === 'copy-path-posix') copyText(p);
         else if (it.action === 'copy-path-quoted') copyText(shellQuote(p));
         else if (it.action === 'copy-path-tilde') copyText(prettyPath(p));
@@ -3032,6 +3098,7 @@
       items.push({ sep: true },
         { action: 'mind-related', label: 'Show Related', icon: 'i-mind', key: '⌥⌘R' },
         { action: 'mind-why', label: 'Why Is This Here?', icon: 'i-info', disabled: !single });
+      if (single && single.isDir && StromMind.watches && StromMind.watches(single.path)) items.push({ action: 'mind-forget', label: 'Forget in Strom Mind…', icon: 'i-mind' });   // WP O
       if (StromMind.hasModels && StromMind.hasModels()) items.push({ action: 'mind-pack', label: 'Make Context Pack…', icon: 'i-pack' });
       if (window.StromChat && StromChat.available && StromChat.available()) items.push({ action: 'mind-chat-selection', label: sel.length > 1 ? 'Ask About These Files…' : 'Ask About This File…', icon: 'i-chat' });
     }
@@ -3257,7 +3324,7 @@
         else toast('Strom Mind isn’t available', 'error');
         break;
       }
-      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': {
+      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': case 'mind-forget': {
         const M = window.StromMind;
         if (M && typeof M.command === 'function') M.command(action.slice(5), Object.assign({ entries: ctx.entries || selectedEntries() }, ctx));
         else toast('Strom Mind isn’t available', 'error');
@@ -4708,7 +4775,7 @@
     if (mod && !e.shiftKey && !e.altKey && code === 'KeyQ') { e.preventDefault(); quitApp(); return; }
     if (mod && !e.shiftKey && !e.altKey && code === 'KeyK') { e.preventDefault(); openTool('connect'); return; }
     // action keys ⌃⌥1…9 (§16.6; Mac only — on other systems Ctrl is the command key)
-    if (THUMB_ANY && e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && /^Digit[1-9]$/.test(code) && !typing) {
+    if (IS_MAC && e.ctrlKey && e.altKey && !e.metaKey && !e.shiftKey && /^Digit[1-9]$/.test(code) && !typing) {
       e.preventDefault();
       const T = tools();
       if (T && typeof T.runSlot === 'function') T.runSlot(+code.slice(5), selectedEntries());
@@ -5958,6 +6025,7 @@
       else if (m.type === 'settings') { reloadSettings(); loadWorkspaces(); loadSmart(); }
       else if (m.type === 'open' && m.path) remoteOpen(m.path);
       else if (m.type === 'mind') document.dispatchEvent(new CustomEvent('strom:mind', { detail: m }));   // §19.10
+      else if (m.type === 'stores') showStoreIssues();   // AD-3: a data file problem found after the window opened
       else if (m.type === 'reveal' && m.path) { try { window.focus(); } catch (e) { /* ignore */ } reveal(m.path); }
     };
   }
@@ -6124,7 +6192,7 @@
     entries: () => S.view.slice(),
     otherPane: () => (S.dual ? paneCur(1 - AP) : null),
     select: (paths) => selectPaths(paths),
-    toast: (msg, kind) => toast(msg, kind || 'info'),
+    toast: (msg, kind, ms, action) => toast(msg, kind || 'info', ms, action),   // action: { label, run } adds a button
     confirm: (o) => strConfirm(o || {}),
     commands: () => commandList(),
     recentFolders: () => recent.slice(),
@@ -6258,6 +6326,7 @@
     loadWorkspaces();
     await Promise.race([loadSmart(), new Promise((r) => setTimeout(r, 1500))]);   // a restored smart-folder tab needs the list
     restoreTabs();
+    showStoreIssues();   // AD-3 banners (after the first stores were read)
     AP = inS = 0;
     applyDualLayout();
     renderTabs();

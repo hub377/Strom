@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -29,6 +28,7 @@ import (
 	"time"
 
 	"strom/internal/appdirs"
+	"strom/internal/execx"
 	"strom/internal/platform"
 )
 
@@ -371,12 +371,10 @@ func thumbQuickLook(p string, size int) ([]byte, string, error) {
 		return nil, "", err
 	}
 	defer os.RemoveAll(tmp)
-	ctx, cancel := context.WithTimeout(context.Background(), thumbQLTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, thumbQLBin, "-t", "-s", strconv.Itoa(size), "-o", tmp, p)
-	platform.ProcessGroup(cmd)
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
+	if _, err := execx.Run(context.Background(), execx.Spec{Name: thumbQLBin,
+		Args: []string{"-t", "-s", strconv.Itoa(size), "-o", tmp, p}, Timeout: thumbQLTimeout}); err != nil {
+		var te *execx.TimeoutError
+		if errors.As(err, &te) {
 			appLog("qlmanage timed out after %s", thumbQLTimeout)
 		}
 		return nil, "", errNoThumb

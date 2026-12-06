@@ -45,14 +45,20 @@ package fsapi
 //   * No Unicode normalisation (Go's stdlib has no NFC): names are kept as
 //     given. The JS version rewrites NFD names to NFC, so an NFD name the
 //     mask leaves untouched counts as "changed" there but not here.
-//   * Case mapping is locale-independent (Go's unicode tables; ß → SS is
-//     special-cased for upper case). The UI used the browser locale.
+//   * Case mapping is locale-independent: JS toUpperCase/toLowerCase
+//     without a locale (one-to-many mappings such as ß → SS, ﬁ → FI,
+//     İ → i̇ and the final sigma are mirrored). The UI uses the browser
+//     locale, which only differs for Turkish, Azeri and Lithuanian.
+//
+// web/jstest/mask-vectors.json holds the parity vectors both engines are
+// tested against (rename_mask_vectors_test.go, web/jstest/mask.test.js).
 //   * Conflicts compare names case-insensitively on macOS (like
 //     /api/batchrename); on other systems exactly. tools.js always folds.
 
 import (
 	"encoding/json"
 	"math"
+	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -103,6 +109,8 @@ func (n *jsNum) UnmarshalJSON(b []byte) error {
 }
 
 // numOr mirrors tools.js numOr: empty → d; Number(t) if finite, else d.
+// Number accepts the integer prefixes 0x, 0o and 0b (no sign) besides
+// decimal literals.
 func (n jsNum) numOr(d float64) float64 {
 	if n.isNum {
 		if math.IsInf(n.num, 0) || math.IsNaN(n.num) {
@@ -110,9 +118,31 @@ func (n jsNum) numOr(d float64) float64 {
 		}
 		return n.num
 	}
-	t := strings.TrimSpace(n.text)
+	t := strings.TrimFunc(n.text, jsIsSpace)
 	if t == "" {
 		return d
+	}
+	if len(t) > 2 && t[0] == '0' {
+		base := 0
+		switch t[1] {
+		case 'x', 'X':
+			base = 16
+		case 'o', 'O':
+			base = 8
+		case 'b', 'B':
+			base = 2
+		}
+		if base != 0 {
+			i, ok := new(big.Int).SetString(t[2:], base)
+			if !ok {
+				return d
+			}
+			f, _ := new(big.Float).SetInt(i).Float64()
+			if math.IsInf(f, 0) {
+				return d
+			}
+			return f
+		}
 	}
 	f, err := strconv.ParseFloat(t, 64)
 	if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
@@ -125,7 +155,7 @@ func (n jsNum) numOr(d float64) float64 {
 func (n jsNum) parseIntJS() (int, bool) {
 	t := n.text
 	if n.isNum {
-		t = strconv.FormatFloat(n.num, 'f', -1, 64)
+		t = jsNumberString(n.num) // parseInt(1e21) reads "1e+21"
 	}
 	t = strings.TrimLeftFunc(t, jsIsSpace)
 	neg := false
@@ -278,7 +308,7 @@ func maskNeedsMeta(o *MaskOptions) bool {
 
 // maskMetaValue makes a metadata string usable in a file name.
 func maskMetaValue(s string) string {
-	return strings.TrimSpace(strings.NewReplacer("/", "-", "\x00", "").Replace(s))
+	return strings.TrimFunc(strings.NewReplacer("/", "-", "\x00", "").Replace(s), jsIsSpace) // String.prototype.trim
 }
 
 // maskMetaToken expands [T] [TY] [TM] [TD] [Th] [Tm] [Ts] (date taken,
@@ -439,17 +469,90 @@ func jsIsSpace(r rune) bool {
 	return r >= 0x2000 && r <= 0x200A
 }
 
+// jsUpperSpecial are the unconditional one-to-many upper-case mappings of
+// Unicode's SpecialCasing.txt that JS toUpperCase applies and Go's
+// one-rune tables cannot (the Latin, Armenian and basic Greek ones; the
+// Greek Extended iota forms are left out).
+var jsUpperSpecial = map[rune]string{
+	0x00DF: "SS", 0x0149: "\u02BCN", 0x01F0: "J\u030C", 0x0390: "\u0399\u0308\u0301", 0x03B0: "\u03A5\u0308\u0301",
+	0x0587: "\u0535\u0552", 0x1E96: "H\u0331", 0x1E97: "T\u0308", 0x1E98: "W\u030A", 0x1E99: "Y\u030A", 0x1E9A: "A\u02BE",
+	0xFB00: "FF", 0xFB01: "FI", 0xFB02: "FL", 0xFB03: "FFI", 0xFB04: "FFL", 0xFB05: "ST", 0xFB06: "ST",
+	0xFB13: "\u0544\u0546", 0xFB14: "\u0544\u0535", 0xFB15: "\u0544\u053B", 0xFB16: "\u054E\u0546", 0xFB17: "\u0544\u053D",
+}
+
+// jsUpper mirrors String.prototype.toUpperCase (no locale).
 func jsUpper(s string) string {
-	u := strings.ToUpper(s)
-	if strings.ContainsRune(u, 'ß') {
-		u = strings.ReplaceAll(u, "ß", "SS")
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if m, ok := jsUpperSpecial[r]; ok {
+			b.WriteString(m)
+		} else {
+			b.WriteRune(unicode.ToUpper(r))
+		}
 	}
-	return u
+	return b.String()
+}
+
+// jsLower mirrors String.prototype.toLowerCase (no locale): "İ" becomes
+// "i̇" (i + U+0307) and a capital sigma at the end of a word becomes "ς"
+// (SpecialCasing's Final_Sigma: after a cased letter, not before one,
+// case-ignorable characters such as "’" or "." skipped).
+func jsLower(s string) string {
+	if !strings.ContainsAny(s, "\u0130\u03A3") {
+		return strings.ToLower(s)
+	}
+	rs := []rune(s)
+	var b strings.Builder
+	b.Grow(len(s) + 2)
+	for i, r := range rs {
+		switch r {
+		case 0x0130:
+			b.WriteString("i\u0307")
+		case 0x03A3:
+			if jsFinalSigma(rs, i) {
+				b.WriteRune(0x03C2)
+			} else {
+				b.WriteRune(0x03C3)
+			}
+		default:
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return b.String()
+}
+
+func jsFinalSigma(rs []rune, i int) bool {
+	j := i - 1
+	for j >= 0 && jsCaseIgnorable(rs[j]) {
+		j--
+	}
+	if j < 0 || !jsCased(rs[j]) {
+		return false
+	}
+	j = i + 1
+	for j < len(rs) && jsCaseIgnorable(rs[j]) {
+		j++
+	}
+	return j == len(rs) || !jsCased(rs[j])
+}
+
+func jsCased(r rune) bool {
+	return unicode.IsUpper(r) || unicode.IsLower(r) || unicode.IsTitle(r) ||
+		unicode.Is(unicode.Other_Lowercase, r) || unicode.Is(unicode.Other_Uppercase, r)
+}
+
+func jsCaseIgnorable(r rune) bool {
+	switch r {
+	case '\'', '.', ':', 0x00B7, 0x0387, 0x05F4, 0x2018, 0x2019, 0x2024, 0x2027, 0xFE13, 0xFE52, 0xFE55, 0xFF07, 0xFF0E, 0xFF1A:
+		return true
+	}
+	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk)
 }
 
 // titleCase mirrors s.toLocaleLowerCase().replace(/(^|[\s_\-.(\[{])(\p{L})/gu, upper).
 func titleCase(s string) string {
-	s = strings.ToLower(s)
+	s = jsLower(s)
 	var b strings.Builder
 	b.Grow(len(s))
 	prevSep := true // ^
@@ -579,17 +682,44 @@ func compileFind(o *MaskOptions) (re *regexp.Regexp, reError string) {
 	return re, ""
 }
 
-// formatJSNumber mirrors String(n) for the counter's magnitude.
-func formatJSNumber(v float64) string {
-	if v == math.Trunc(v) && math.Abs(v) < 1e21 {
-		return strconv.FormatFloat(v, 'f', 0, 64)
+// jsNumberString mirrors String(n) for a finite number (Number::toString:
+// plain digits from 1e-6 up to 1e21, exponent form outside, e.g. "1e+21",
+// "1e-7").
+func jsNumberString(v float64) string {
+	if v == 0 {
+		return "0"
 	}
-	return strconv.FormatFloat(v, 'f', -1, 64)
+	sign := ""
+	if v < 0 {
+		sign, v = "-", -v
+	}
+	e := strconv.FormatFloat(v, 'e', -1, 64) // shortest digits: "d.ddde±XX"
+	mant, exp, _ := strings.Cut(e, "e")
+	digits := strings.Replace(mant, ".", "", 1)
+	x, _ := strconv.Atoi(exp)
+	k, n := len(digits), x+1
+	switch {
+	case k <= n && n <= 21:
+		return sign + digits + strings.Repeat("0", n-k)
+	case 0 < n && n <= 21:
+		return sign + digits[:n] + "." + digits[n:]
+	case -6 < n && n <= 0:
+		return sign + "0." + strings.Repeat("0", -n) + digits
+	}
+	es, x := "+", n-1 // the exponent
+	if x < 0 {
+		es, x = "-", -x
+	}
+	m := digits[:1]
+	if k > 1 {
+		m += "." + digits[1:]
+	}
+	return sign + m + "e" + es + strconv.Itoa(x)
 }
 
 func maskKey(dir, name string) string {
 	if maskFoldCase {
-		return dir + "\x00" + strings.ToLower(name)
+		return dir + "\x00" + jsLower(name)
 	}
 	return dir + "\x00" + name
 }
@@ -621,7 +751,7 @@ func computeMask(list []maskEntry, o *MaskOptions, others []maskEntry) maskResul
 	for i, e := range list {
 		base, ext := maskSplitName(e.Name, e.IsDir)
 		n := start + float64(i)*step
-		counter := formatJSNumber(math.Abs(n))
+		counter := jsNumberString(math.Abs(n))
 		if len(counter) < digits {
 			counter = strings.Repeat("0", digits-len(counter)) + counter
 		}
@@ -646,7 +776,7 @@ func computeMask(list []maskEntry, o *MaskOptions, others []maskEntry) maskResul
 		case "upper":
 			name = jsUpper(name)
 		case "lower":
-			name = strings.ToLower(name)
+			name = jsLower(name)
 		case "title":
 			name = titleCase(name)
 		}
@@ -673,7 +803,7 @@ func computeMask(list []maskEntry, o *MaskOptions, others []maskEntry) maskResul
 		problem := ""
 		sameAsOld := n == r.Name
 		if maskFoldCase {
-			sameAsOld = strings.ToLower(n) == strings.ToLower(r.Name)
+			sameAsOld = jsLower(n) == jsLower(r.Name)
 		}
 		switch {
 		case strings.TrimFunc(n, jsIsSpace) == "":
@@ -787,7 +917,7 @@ func (a *API) renameMaskHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if toolsInArchive(p) {
-			fail(w, badRequest(toolsMsgArchiveRO))
+			fail(w, errReadOnly())
 			return
 		}
 		e, err := maskEntryFor(p)
@@ -828,6 +958,9 @@ func (a *API) renameMaskHandler(w http.ResponseWriter, r *http.Request) {
 		for _, row := range res.Rows {
 			if row.Conflict != "" {
 				resp["error"] = row.Name + ": " + row.Conflict
+				if row.Conflict == "An item with this name already exists" {
+					resp["code"] = CodeExists
+				}
 				break
 			}
 		}
@@ -852,7 +985,7 @@ func (a *API) renameMaskHandler(w http.ResponseWriter, r *http.Request) {
 	results, err := a.runBatchRename(items, true)
 	resp["results"] = results
 	if err != nil {
-		resp["error"] = errMessage(err)
+		resp["error"], resp["code"] = errMessage(err), errCode(err)
 		writeJSON(w, statusOf(err), resp)
 		return
 	}

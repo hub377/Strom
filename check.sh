@@ -97,6 +97,9 @@ if command -v node >/dev/null 2>&1; then
   step "node --test web/jstest/theme.test.js (Appearance: System, Light, Dark)" "$WORK/jstest-theme.log" node --test web/jstest/theme.test.js
   step "node --test web/jstest/glass.test.js (native look: SF Symbols, drag regions, system fonts)" "$WORK/jstest-glass.log" node --test web/jstest/glass.test.js
   step "node --test web/jstest/look.test.js (Look: Mac or Classic, switched live)" "$WORK/jstest-look.log" node --test web/jstest/look.test.js
+  step "node --test web/jstest/mask.test.js (Multi-Rename mask: the JS engine on the vectors shared with Go)" "$WORK/jstest-mask.log" node --test web/jstest/mask.test.js
+  step "node --test web/jstest/auth.test.js (the page's credential: launch key, token kept per window)" "$WORK/jstest-auth.log" node --test web/jstest/auth.test.js
+  step "node --test web/jstest/lint.test.js (JS lint: parses, strict mode, nothing the CSP forbids, no leftovers)" "$WORK/jstest-lint.log" node --test web/jstest/lint.test.js
 fi
 step "go build" "$WORK/build.log" "$GO" build -o "$WORK/strom-bin" .
 # the full smoke suite also covers the model features, which only an experimental build has

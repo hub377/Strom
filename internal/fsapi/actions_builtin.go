@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -17,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"strom/internal/execx"
 	"strom/internal/platform"
 )
 
@@ -253,11 +253,8 @@ func (a *API) shortcutNames() []string {
 	if !c.at.IsZero() && time.Since(c.at) < actShortcutsTTL {
 		return c.names
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), platform.ExecTimeout("shortcuts"))
-	defer cancel()
-	cmd := exec.CommandContext(ctx, actShortcutsBin, "list")
-	platform.ProcessGroup(cmd)
-	out, err := cmd.Output()
+	out, err := execx.Output(context.Background(), execx.Spec{Name: actShortcutsBin, Args: []string{"list"},
+		Timeout: platform.ExecTimeout("shortcuts")})
 	var names []string
 	if err == nil {
 		for _, l := range strings.Split(string(out), "\n") {

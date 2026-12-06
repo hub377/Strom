@@ -24,10 +24,29 @@ if you want.
 
 ## Scope and design
 
-Strom's engine listens on `127.0.0.1` only, needs a random per-launch token for every request, and rejects
+Strom's engine listens on `127.0.0.1` only, needs a random per-launch credential for every request, and rejects
 requests from web pages. It reads only the folders you choose, installs no code except signed updates you
 allow, and runs your action scripts only when they and their folder belong to you and are not writable by
-others. What Strom stores, and where, is described in [PRIVACY.md](PRIVACY.md).
+others. The programs it starts come from fixed system locations (never found through `PATH`), get a minimal
+environment, are stopped with everything they started when they time out, and never get an API key or a password
+on their command line, where other programs could read it. What Strom stores, and where, is described in
+[PRIVACY.md](PRIVACY.md).
 
-Known limitation: another program running on the same Mac can obtain the engine's token from its start page.
-A fix is planned ([PLAN.md](docs/PLAN.md), AD-1). Reports about other ways to reach the engine are welcome.
+The engine has three credentials, one per job ([PLAN.md](docs/PLAN.md) AD-1, [DESIGN.md](docs/DESIGN.md) §3):
+
+* **The window's token** is put into the start page only when the page is opened with the launch key that the
+  engine gives to whoever started it (the Strom app's private pipe, or the terminal). A program that simply
+  asks for the start page gets a page without a token. A browser window the engine opens itself gets a key that
+  works once and expires after two minutes.
+* **The command line and agents** use the only credential written to disk (`instance.json`, readable only by
+  you). It can check that Strom runs, show a file in the window, and call the agent routes, which see only the
+  folders you share with agents. Everything else is refused.
+* **The Strom app** will get a credential of its own, sent to the engine through a private pipe. It alone will
+  reach the bridge through which the app answers model and PDF-text requests for the engine.
+
+Still open (until the Strom app sends its own credential; the engine already accepts it): the app of this
+version reads the window's token from the start page, so the bridge also accepts the window's token while the
+engine runs inside the app. A program on the same Mac cannot get that token any more, but the window's own
+scripts can reach the bridge. Programs running under your account can of course read your files directly;
+what the engine no longer does is give them more than the command-line credential allows. Reports about other
+ways to reach the engine are welcome.

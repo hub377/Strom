@@ -47,14 +47,16 @@ func TestStaticHandler(t *testing.T) {
 		"app.js":     {Data: []byte("console.log(1)")},
 		"app.css":    {Data: []byte("body{}")},
 	}
-	h := staticHandler(fsys, "tok", "/start")
+	creds := fsapi.NewCredentials(false)
+	h := staticHandler(fsys, creds, "/start")
+	key := "?k=" + creds.LaunchKey()
 	for path, want := range map[string]string{"/": "text/html", "/index.html": "text/html", "/app.js": "text/javascript", "/app.css": "text/css"} {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path+key, nil))
 		if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), want) || !strings.Contains(rec.Header().Get("Cache-Control"), "no-cache") {
 			t.Errorf("%s: %d %q %q", path, rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
 		}
-		if want == "text/html" && !strings.Contains(rec.Body.String(), `content="tok"`) {
+		if want == "text/html" && !strings.Contains(rec.Body.String(), `content="`+creds.UI+`"`) {
 			t.Errorf("%s: token not injected", path)
 		}
 	}
@@ -70,7 +72,7 @@ func TestStaticSecurityHeaders(t *testing.T) {
 		"index.html": {Data: []byte("<html><head></head></html>")},
 		"app.js":     {Data: []byte("1")},
 	}
-	h := staticHandler(fsys, "tok", "/")
+	h := staticHandler(fsys, &fsapi.Credentials{UI: "tok"}, "/")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if got := rec.Header().Get("Content-Security-Policy"); got != indexCSP {
@@ -207,9 +209,9 @@ func TestInstanceLifecycleAndCLIForward(t *testing.T) {
 	if err != nil || !strings.HasPrefix(line, "STROM_URL=") {
 		t.Fatalf("no URL: %q %v", line, err)
 	}
-	base := strings.TrimSpace(strings.TrimPrefix(line, "STROM_URL="))
+	base, launch := launchURL(t, line)
 
-	// instance.json: 0600, port/token/pid of the server
+	// instance.json: 0600, port/token/pid of the server; the token is the clientToken only
 	inst, err := cli.Read(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -218,9 +220,20 @@ func TestInstanceLifecycleAndCLIForward(t *testing.T) {
 	if fi.Mode().Perm() != 0o600 || inst.PID != srv.Process.Pid || !strings.HasSuffix(base, ":"+strconv.Itoa(inst.Port)+"/") || len(inst.Token) != 64 {
 		t.Fatalf("instance %+v mode %v url %s", inst, fi.Mode(), base)
 	}
+	uiTok := pageToken(t, launch)
+	if raw, _ := os.ReadFile(cli.Path(cfg)); uiTok == inst.Token || strings.Contains(string(raw), uiTok) || strings.Contains(string(raw), strings.SplitN(launch, "?k=", 2)[1]) {
+		t.Fatalf("instance.json holds more than the clientToken: %s", raw)
+	}
+	// the clientToken is limited to the CLI and agent routes
+	if code, body := tokenRequest(t, "GET", base+"api/places", inst.Token); code != 403 || !strings.Contains(body, `"code":"scope"`) {
+		t.Fatalf("clientToken on /api/places: %d %s", code, body)
+	}
+	if code, _ := tokenRequest(t, "GET", base+"api/events?t="+inst.Token, ""); code != 403 {
+		t.Fatalf("clientToken as t= on /api/events: %d", code)
+	}
 
 	// subscribe to events (t query param), then run the CLI client
-	resp, err := http.Get(base + "api/events?t=" + inst.Token)
+	resp, err := http.Get(base + "api/events?t=" + uiTok)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("events: %v %v", err, resp)
 	}
@@ -325,7 +338,7 @@ func TestWatchIdleSSELiveness(t *testing.T) {
 
 func TestFrameProtection(t *testing.T) {
 	fsys := fstest.MapFS{"index.html": {Data: []byte("<html><head></head></html>")}, "app.js": {Data: []byte("1")}}
-	h := fsapi.Guard("tok", 80, staticHandler(fsys, "tok", "/"))
+	h := fsapi.Guard("tok", 80, staticHandler(fsys, &fsapi.Credentials{UI: "tok"}, "/"))
 	for _, p := range []string{"/", "/app.js"} {
 		req := httptest.NewRequest("GET", p, nil)
 		req.Host = "127.0.0.1:80"
@@ -468,13 +481,14 @@ func TestSettingsStartQuitAndLog(t *testing.T) {
 	if err != nil || !strings.HasPrefix(line, "STROM_URL=") {
 		t.Fatalf("no URL: %q %v", line, err)
 	}
-	base := strings.TrimSpace(strings.TrimPrefix(line, "STROM_URL="))
-	resp, err := http.Get(base)
+	base, launch := launchURL(t, line)
+	resp, err := http.Get(launch)
 	if err != nil {
 		t.Fatal(err)
 	}
 	page, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
+	uiTok := pageToken(t, launch)
 	if !strings.Contains(string(page), `name="strom-start" content="`+work+`"`) {
 		t.Fatalf("start folder not taken from settings")
 	}
@@ -489,7 +503,7 @@ func TestSettingsStartQuitAndLog(t *testing.T) {
 	}
 
 	req, _ := http.NewRequest("POST", base+"api/quit", strings.NewReader("{}"))
-	req.Header.Set("X-Strom-Token", inst.Token)
+	req.Header.Set("X-Strom-Token", uiTok)
 	resp, err = http.DefaultClient.Do(req)
 	if err != nil || resp.StatusCode != 200 {
 		t.Fatalf("quit: %v %v", err, resp)
@@ -509,8 +523,8 @@ func TestSettingsStartQuitAndLog(t *testing.T) {
 	if err != nil || !strings.Contains(string(logData), "Strom "+version) || !strings.Contains(string(logData), "quit requested") {
 		t.Fatalf("log %q %v", logData, err)
 	}
-	if strings.Contains(string(logData), inst.Token) {
-		t.Fatal("token in log")
+	if strings.Contains(string(logData), inst.Token) || strings.Contains(string(logData), uiTok) || strings.Contains(string(logData), strings.SplitN(launch, "?k=", 2)[1]) {
+		t.Fatal("token or launch key in log")
 	}
 }
 
@@ -563,7 +577,7 @@ func TestTreePageIsCompleteLocalAndClean(t *testing.T) {
 		treeTestMode = test
 		defer func() { treeTestMode = false }()
 		rec := httptest.NewRecorder()
-		staticHandler(static, "tok", "/").ServeHTTP(rec, httptest.NewRequest("GET", "/"+name, nil))
+		staticHandler(static, &fsapi.Credentials{UI: "tok"}, "/").ServeHTTP(rec, httptest.NewRequest("GET", "/"+name, nil))
 		return rec
 	}
 	if rec := get(false, treeTestFlag); rec.Code != 200 || rec.Body.Len() != 0 {

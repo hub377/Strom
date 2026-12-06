@@ -141,12 +141,47 @@ func TestKeysNeverExposed(t *testing.T) {
 
 func TestKeychainCommands(t *testing.T) {
 	var calls [][]string
+	var inputs []string
 	var mu sync.Mutex
 	store := map[string]string{}
-	k := NewKeychain(func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	// splitSecurity splits a `security -i` line (double quotes, backslash
+	// escapes) like the tool does.
+	splitSecurity := func(line string) []string {
+		var out []string
+		var cur strings.Builder
+		in, esc, have := false, false, false
+		for _, r := range strings.TrimRight(line, "\n") {
+			switch {
+			case esc:
+				cur.WriteRune(r)
+				esc = false
+			case r == '\\' && in:
+				esc = true
+			case r == '"':
+				in, have = !in, true
+			case r == ' ' && !in:
+				if have || cur.Len() > 0 {
+					out = append(out, cur.String())
+				}
+				cur.Reset()
+				have = false
+			default:
+				cur.WriteRune(r)
+			}
+		}
+		if have || cur.Len() > 0 {
+			out = append(out, cur.String())
+		}
+		return out
+	}
+	k := NewKeychain(func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		calls = append(calls, append([]string{name}, args...))
+		if len(args) == 1 && args[0] == "-i" {
+			inputs = append(inputs, string(stdin))
+			args = splitSecurity(string(stdin))
+		}
 		acct := ""
 		for i, a := range args {
 			if a == "-a" {
@@ -169,20 +204,47 @@ func TestKeychainCommands(t *testing.T) {
 	if v, err := k.Get("openai"); err != nil || v != "" {
 		t.Fatalf("missing key %q %v", v, err)
 	}
-	if err := k.Set("openai", "sk-1"); err != nil {
+	const secret = `sk-1"x\\y`
+	if err := k.Set("openai", secret); err != nil {
 		t.Fatal(err)
 	}
 	k2 := NewKeychain(k.Run)
-	if v, _ := k2.Get("openai"); v != "sk-1" {
+	if v, _ := k2.Get("openai"); v != secret {
 		t.Errorf("get %q", v)
 	}
-	want := []string{"/usr/bin/security", "add-generic-password", "-U", "-s", "cz.strom.ai", "-a", "openai"}
-	if strings.Join(calls[1][:7], " ") != strings.Join(want, " ") || calls[1][len(calls[1])-2] != "-w" {
-		t.Errorf("add argv %v", calls[1])
+	// The key goes to `security -i` on stdin, never into argv (G1-07, G2-03).
+	for _, c := range calls {
+		if strings.Contains(strings.Join(c, " "), "sk-1") {
+			t.Errorf("key in argv: %v", c)
+		}
+	}
+	if strings.Join(calls[1], " ") != "/usr/bin/security -i" || len(inputs) != 1 ||
+		!strings.HasPrefix(inputs[0], `add-generic-password -U -s "cz.strom.ai" -a "openai" -l "Strom AI (openai)" -w `) {
+		t.Errorf("add %v %q", calls[1], inputs)
 	}
 	k2.Delete("openai")
 	if v, _ := k2.Get("openai"); v != "" {
 		t.Error("deleted key still cached")
+	}
+	// A save the Keychain did not store exactly is an error and leaves no key.
+	bad := NewKeychain(func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case len(args) == 1 && args[0] == "-i":
+			store["openai"] = "mangled"
+		case args[0] == "find-generic-password":
+			return []byte(store["openai"] + "\n"), nil
+		case args[0] == "delete-generic-password":
+			delete(store, "openai")
+		}
+		return nil, nil
+	})
+	if err := bad.Set("openai", "sk-2"); err == nil {
+		t.Error("mismatching save accepted")
+	}
+	if _, ok := store["openai"]; ok {
+		t.Error("wrong key left behind")
 	}
 }
 

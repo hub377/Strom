@@ -15,52 +15,48 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"strom/internal/store"
 )
 
 // FileName is the instance file inside the config directory.
 const FileName = "instance.json"
 
+// InstanceVersion is the format of instance.json ("v"; PLAN AD-2).
+const InstanceVersion = 1
+
 // Instance describes a running Strom server.
 type Instance struct {
-	Port  int    `json:"port"`
+	// V is the format version (InstanceVersion; 0 in files of older
+	// versions).
+	V    int `json:"v"`
+	Port int `json:"port"`
+	// Token is the clientToken (AD-1): it reaches /api/ping, /api/remote,
+	// /api/handover and the agent routes (through the agent filter), nothing
+	// else. The page token is never written to disk.
 	Token string `json:"token"`
 	PID   int    `json:"pid"`
+	// Headless is true for an engine without a window (started for an
+	// agent): the Strom app takes the data folder over from it (POST
+	// /api/handover).
+	Headless bool `json:"headless"`
 }
 
 // Path returns <configDir>/instance.json.
 func Path(configDir string) string { return filepath.Join(configDir, FileName) }
 
-// Write atomically stores inst as <configDir>/instance.json with mode 0600.
+// Write atomically stores inst as <configDir>/instance.json with mode 0600
+// (store.WriteAtomic: temp file, fsync, rename, folder fsync).
 func Write(configDir string, inst Instance) (string, error) {
-	if err := os.MkdirAll(configDir, 0o700); err != nil {
-		return "", err
+	if inst.V == 0 {
+		inst.V = InstanceVersion
 	}
 	data, err := json.Marshal(inst)
 	if err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp(configDir, ".instance-*.json")
-	if err != nil {
-		return "", err
-	}
-	tmp := f.Name()
-	if err := f.Chmod(0o600); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return "", err
-	}
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return "", err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return "", err
-	}
 	dst := Path(configDir)
-	if err := os.Rename(tmp, dst); err != nil {
-		os.Remove(tmp)
+	if err := store.WriteAtomic(dst, data, 0o600); err != nil {
 		return "", err
 	}
 	return dst, nil
@@ -191,6 +187,13 @@ func (c *Client) Ping() error { return c.do(http.MethodGet, "/api/ping", nil) }
 // Remote sends {"cmd","path"} to /api/remote.
 func (c *Client) Remote(cmd, path string) error {
 	return c.do(http.MethodPost, "/api/remote", map[string]string{"cmd": cmd, "path": path})
+}
+
+// Handover asks a headless instance to save, give up the data folder and
+// exit (POST /api/handover, PLAN AD-2). A *RejectedError with status 409
+// means the instance has a window and keeps the folder.
+func (c *Client) Handover() error {
+	return c.do(http.MethodPost, "/api/handover", map[string]any{})
 }
 
 // Forward sends cmd ("open" | "reveal") for path to the instance recorded

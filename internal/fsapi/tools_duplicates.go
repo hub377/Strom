@@ -17,6 +17,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"strom/internal/platform"
 )
 
 func init() {
@@ -130,7 +132,7 @@ func findDuplicatesEx(ctx context.Context, root string, hidden bool, minSize int
 		if err != nil {
 			return nil
 		}
-		if isDataless(info) {
+		if platform.IsDataless(info) {
 			skippedCloud++
 			return nil
 		}

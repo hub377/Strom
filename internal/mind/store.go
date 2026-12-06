@@ -20,6 +20,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"strom/internal/store"
 )
 
 var logger = log.New(io.Discard, "", 0)
@@ -52,60 +54,19 @@ type snapshot struct {
 	LastCluster int64            `json:"lastCluster"`
 	LastScan    int64            `json:"lastScan"`
 	LastPropose int64            `json:"lastPropose"`
+	// Retry: files waiting for another model attempt (WP G; absent in
+	// snapshots written before 1.2.0, which load unchanged).
+	Retry map[string]retryEntry `json:"retry,omitempty"`
 }
 
+// writeFileAtomic and writeStreamAtomic write durably (temp file, fsync,
+// rename, folder fsync: store.WriteAtomic).
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	_, err = tmp.Write(data)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(name, perm)
-	}
-	if err == nil {
-		err = os.Rename(name, path)
-	}
-	if err != nil {
-		os.Remove(name)
-	}
-	return err
+	return store.WriteAtomic(path, data, perm)
 }
 
 func writeStreamAtomic(path string, perm os.FileMode, fn func(w io.Writer) error) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	bw := bufio.NewWriterSize(tmp, 1<<16)
-	err = fn(bw)
-	if err == nil {
-		err = bw.Flush()
-	}
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Chmod(name, perm)
-	}
-	if err == nil {
-		err = os.Rename(name, path)
-	}
-	if err != nil {
-		os.Remove(name)
-	}
-	return err
+	return store.WriteStreamAtomic(path, perm, fn)
 }
 
 // Save writes the snapshot (and vectors when changed) if dirty.
@@ -117,6 +78,10 @@ func (m *Mind) Save() error {
 	if !m.dirty && !m.vecDirty {
 		m.mu.Unlock()
 		return nil
+	}
+	if store.ReadOnly(filepath.Join(m.dir, "graph.json.gz")) {
+		m.mu.Unlock()
+		return nil // written by a newer Strom: left as it is (AD-3)
 	}
 	snap := snapshot{Version: snapshotVersion, Saved: m.nowMs(), Stats: map[string]*Stat{}, Rejected: map[string]int64{},
 		Never: map[string]bool{}, NextProp: m.nextProp, NextCluster: m.nextClus, LastDecay: m.lastDecay,
@@ -144,6 +109,12 @@ func (m *Mind) Save() error {
 	for k, v := range m.never {
 		snap.Never[k] = v
 	}
+	if len(m.rob.retry) > 0 {
+		snap.Retry = make(map[string]retryEntry, len(m.rob.retry))
+		for k, v := range m.rob.retry {
+			snap.Retry[k] = v
+		}
+	}
 	var vecs map[string]Vec
 	if m.vecDirty {
 		vecs = make(map[string]Vec, len(m.vecs))
@@ -165,6 +136,7 @@ func (m *Mind) Save() error {
 	if err == nil && vecs != nil {
 		err = writeVectors(filepath.Join(m.dir, "vectors.bin"), vecs)
 	}
+	m.excludeDerived() // the files were replaced: their Time Machine exclusion is set again
 	if err != nil {
 		m.mu.Lock()
 		m.dirty = true
@@ -209,10 +181,18 @@ func (m *Mind) load() error {
 	var snap snapshot
 	gpath := filepath.Join(m.dir, "graph.json.gz")
 	if err := json.NewDecoder(zr).Decode(&snap); err != nil {
-		c, _ := keepCopy(gpath, fmt.Sprintf("unreadable-%d", time.Now().Unix()))
-		return fmt.Errorf("%w (copy kept at %s)", err, c)
+		// AD-3: move the damaged index aside (the newest three are kept); it
+		// is rebuilt from the folders
+		f.Close()
+		c, _ := store.Quarantine(gpath)
+		store.Report(gpath, "Strom Mind index", false, store.Issue{Kind: store.KindReset, Quarantined: filepath.Base(c),
+			Message: "The Strom Mind index was damaged; it is being rebuilt from your folders. The damaged file was kept as " + filepath.Base(c) + "."})
+		return fmt.Errorf("%w (moved aside as %s)", err, c)
 	}
 	if snap.Version > snapshotVersion {
+		// AD-3: never overwrite an index written by a newer Strom
+		store.Report(gpath, "Strom Mind index", true, store.Issue{Kind: store.KindNewer, Version: snap.Version,
+			Message: fmt.Sprintf("The Strom Mind index was saved by a newer version of Strom (format %d). It is left as it is and nothing new is saved.", snap.Version)})
 		c, _ := keepCopy(gpath, fmt.Sprintf("v%d", snap.Version))
 		return fmt.Errorf("snapshot version %d is newer than supported (copy kept at %s)", snap.Version, c)
 	}
@@ -257,7 +237,16 @@ func (m *Mind) load() error {
 	if snap.Never != nil {
 		m.never = snap.Never
 	}
+	for id, e := range snap.Retry {
+		if n := g.Nodes[id]; n != nil && n.Kind == KindFile {
+			m.rob.retry[id] = e
+		}
+	}
+	m.pruneStoresLocked() // caps and expiry (WP G, g_caps.go)
 	m.nextProp, m.nextClus = snap.NextProp, snap.NextCluster
+	if m.pruneUndoLocked() {
+		m.dirty = true
+	}
 	m.lastDecay, m.lastCluster, m.lastScan, m.lastPropose = snap.LastDecay, snap.LastCluster, snap.LastScan, snap.LastPropose
 	if vecs, err := readVectors(filepath.Join(m.dir, "vectors.bin")); err == nil {
 		for id, v := range vecs {
@@ -448,6 +437,7 @@ func (l *eventLog) append(v any) {
 			l.size = fi.Size()
 		}
 		l.f = f
+		excludeFromBackup(l.path)
 	}
 	if l.size+int64(len(b)) > l.max {
 		l.f.Close()
@@ -458,6 +448,7 @@ func (l *eventLog) append(v any) {
 			return
 		}
 		l.f, l.size = f, 0
+		excludeFromBackup(l.path)
 	}
 	n, _ := l.f.Write(b)
 	l.size += int64(n)

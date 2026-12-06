@@ -143,9 +143,12 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	}
 	tick := time.NewTicker(evKeepalive)
 	defer tick.Stop()
+	drain := a.draining()
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-drain: // shutting down (§12.4): end the stream so the server can stop
 			return
 		case data := <-ch:
 			if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {

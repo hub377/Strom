@@ -455,7 +455,7 @@
   // same as rename_mask.go: "/" → "-", NUL removed
   const nameSafe = (v) => String(v === undefined || v === null ? '' : Array.isArray(v) ? v.join(', ') : v).replace(/\//g, '-').replace(/\u0000/g, '').trim();
   function fmtDuration(sec) {
-    if (sec === undefined || sec === null || sec === '' || !isFinite(+sec)) return '';
+    if (sec === undefined || sec === null || sec === '' || !isFinite(+sec) || +sec <= 0) return '';   // like rename_mask.go: no duration → empty
     const t = Math.round(+sec), p = (x) => String(x).padStart(2, '0');
     const hh = Math.floor(t / 3600), mm = Math.floor((t % 3600) / 60), ss = t % 60;
     return hh ? `${hh}-${p(mm)}-${p(ss)}` : `${p(mm)}-${p(ss)}`;
@@ -478,8 +478,8 @@
       }
     }
     switch (t) {
-      case 'W': return m.width ? String(m.width) : '';
-      case 'H': return m.height ? String(m.height) : '';
+      case 'W': return m.width > 0 ? String(m.width) : '';
+      case 'H': return m.height > 0 ? String(m.height) : '';
       case 'Dur': return fmtDuration(m.duration);
       case 'Cam': return nameSafe(m.camera);
       case 'Artist': return nameSafe(m.artist);
@@ -2898,6 +2898,14 @@
     ['propose-place', 'Propose a place (Strom Mind)']   // §19.11
   ];
   const RULE_ACTION_LABEL = Object.fromEntries(RULE_ACTIONS);
+  // §19.11 iPhone Inbox: the folder is created on Save (when iCloud Drive is set up) and the editor explains how to use it
+  const IPHONE_INBOX = '~/Library/Mobile Documents/com~apple~CloudDocs/Strom Inbox';
+  const isIphoneInbox = (f) => tildify(String(f || '')).replace(/\/+$/, '') === IPHONE_INBOX;
+  const IPHONE_INBOX_HELP = [
+    'Strom creates the folder “Strom Inbox” in iCloud Drive when you save this rule.',
+    'On your iPhone or iPad: in Photos, Camera scans or any app, tap Share › Save to Files › iCloud Drive › Strom Inbox.',
+    'When a file arrives on this Mac, Strom Mind proposes the folder it belongs in (Proposals Inbox). Nothing moves until you accept, unless you turn on auto-file below.'
+  ];
   const RULE_TEMPLATES = [
     { key: 'screenshots', label: 'Screenshots → Pictures/Screenshots/{YYYY}-{MM}', rule: {
       name: 'Screenshots', folder: '~/Desktop', match: 'all',
@@ -2921,7 +2929,7 @@
       actions: [{ type: 'move', to: '~/Pictures/{TY}/{TY}-{TM}' }] } },
     // §19.11: files arriving from the iPhone (iCloud Drive) get a Mind "place" proposal; filed only when accepted
     { key: 'iphone', label: 'iPhone Inbox (iCloud Drive) → ask Strom Mind for the best place', rule: {
-      name: 'iPhone Inbox', folder: '~/Library/Mobile Documents/com~apple~CloudDocs/Strom Inbox', match: 'any',
+      name: 'iPhone Inbox', folder: IPHONE_INBOX, match: 'any',
       conditions: [{ field: 'name', op: 'matches', value: '*' }],
       actions: [{ type: 'propose-place' }] } }
   ];
@@ -3192,6 +3200,9 @@
           field('Name', name),
           h('div', { class: 'rule-folder-row' }, field('Folder', folder), useCur),
           h('div', { class: 'rule-opts' }, rec.el, field('Apply to', applySel))),
+        isIphoneInbox(r.folder) ? h('div', { class: 'rule-section rule-help', id: 'rule-iphone-help', role: 'note', 'aria-label': 'How the iPhone Inbox works' },
+          h('div', { class: 'rule-section-head' }, h('span', { text: 'How the iPhone Inbox works' })),
+          IPHONE_INBOX_HELP.map((t) => h('p', { class: 'rule-hint', text: t }))) : null,
         h('div', { class: 'rule-section' },
           h('div', { class: 'rule-section-head' }, h('span', { text: 'If' }), matchSel, h('span', { text: 'of these conditions are met:' })),
           conds, addCond),
@@ -3202,7 +3213,22 @@
     }
 
     // ---- buttons
+    // The iPhone Inbox folder does not exist until someone creates it: create it (not "Strom Inbox 2") inside iCloud Drive.
+    // Asked without 404 probes: /api/places lists iCloud Drive only when it exists, its listing shows the Inbox.
+    async function ensureIphoneInbox() {
+      const places = await api('GET', '/api/places');
+      const drive = ((places && places.sections) || []).filter((x) => x.id === 'quick').flatMap((x) => x.items || []).find((x) => x && x.icon === 'cloud' && !x.pinned);
+      if (!drive) throw new Error('iCloud Drive isn\'t set up on this Mac, so the Strom Inbox can\'t be created. Turn on iCloud Drive in System Settings › your name › iCloud, or choose another folder.');
+      const name = basename(IPHONE_INBOX);
+      const listing = await api('GET', '/api/list?hidden=1&path=' + encodeURIComponent(drive.path));
+      const have = ((listing && listing.entries) || []).find((e) => e.name === name);
+      if (have && have.isDir) return false;
+      if (have) throw new Error('“' + name + '” in iCloud Drive is not a folder.');
+      await api('POST', '/api/mkdir', { path: drive.path, name });
+      return true;
+    }
     async function persistEditing() {
+      if (isIphoneInbox(editing.folder) && await ensureIphoneInbox()) toast('Created “Strom Inbox” in iCloud Drive', 'success');
       const r = clone(editing);
       const next = editingIsNew ? rules.concat([r]) : rules.map((x) => (x.id === r.id ? r : x));
       const before = new Set(rules.map((x) => x.id));
