@@ -41,6 +41,9 @@ func TestE2EHandoverToApp(t *testing.T) {
 	if _, isErr, text := p.tool("strom_list", map[string]any{}); isErr {
 		t.Fatalf("strom_list: %s", text)
 	}
+	if _, isErr, text := p.tool("strom_passages", map[string]any{"question": "contract"}); isErr {
+		t.Fatalf("strom_passages: %s", text)
+	}
 	head, err := cli.Read(cfg)
 	if err != nil || !head.Headless || head.V != cli.InstanceVersion || store.LockOwner(cfg) != head.PID {
 		t.Fatalf("headless instance %+v %v (lock owner %d)", head, err, store.LockOwner(cfg))
@@ -77,7 +80,12 @@ func TestE2EHandoverToApp(t *testing.T) {
 	if err != nil || inst.PID != app.Process.Pid || inst.Headless || store.LockOwner(cfg) != app.Process.Pid {
 		t.Fatalf("after handover: %+v %v", inst, err)
 	}
-	// the agent goes on, through the app's engine
+	// the agent goes on, through the app's engine: first with a POST that
+	// carries no idempotency key (ask, passages, chat), which must not keep
+	// using the engine that is gone
+	if _, isErr, text := p.tool("strom_passages", map[string]any{"question": "contract"}); isErr {
+		t.Fatalf("strom_passages after handover: %s", text)
+	}
 	if _, isErr, text := p.tool("strom_list", map[string]any{}); isErr {
 		t.Fatalf("strom_list after handover: %s", text)
 	}

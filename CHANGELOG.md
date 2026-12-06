@@ -104,6 +104,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   text of an Off folder (or of a Local one, or of the context pack folder)
   inside a shared folder. Agents are now judged by the real folder, like
   Strom Mind, whatever the spelling or accents.
+* **Fixed: agents' questions failed after Strom restarted.** When the Strom
+  app took over from an agent's engine, or Strom was quit or restarted,
+  `strom_ask`, `strom_passages`, `strom_chat` and semantic search kept
+  calling the engine that was gone and failed until the agent happened to
+  list or search files. They now go on through the running Strom (or start
+  one) at once; a question whose connection broke after it was sent is still
+  not asked twice.
 
 ## Unreleased — Documentation
 

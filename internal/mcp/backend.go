@@ -159,17 +159,24 @@ type instanceBackend struct {
 }
 
 func (ib *instanceBackend) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	b, err := ib.connect(ctx, false)
+	b, err := ib.connect(ctx, nil)
 	if err != nil {
 		return err
 	}
 	err = b.Do(ctx, method, path, query, body, out)
-	// A write is sent again only when it carries an idempotency key.
-	if err != nil && isConnErr(err) && ctx.Err() == nil && (method == http.MethodGet || idempotencyKey(ctx) != "") {
-		// Strom quit or restarted: look again (and start one if needed).
-		if b, err2 := ib.connect(ctx, true); err2 == nil {
-			return b.Do(ctx, method, path, query, body, out)
-		}
+	if err == nil || !isConnErr(err) || ctx.Err() != nil {
+		return err
+	}
+	// Strom quit or restarted, so this engine is gone for every later call
+	// too. The request is sent again only when it cannot have arrived (the
+	// connection was refused) or is safe to repeat: a GET, or a write with an
+	// idempotency key. Otherwise the next call looks again.
+	if method != http.MethodGet && idempotencyKey(ctx) == "" && !isDialErr(err) {
+		ib.drop(b)
+		return err
+	}
+	if b, err2 := ib.connect(ctx, b); err2 == nil {
+		return b.Do(ctx, method, path, query, body, out)
 	}
 	return err
 }
@@ -179,17 +186,34 @@ func isConnErr(err error) bool {
 	return errors.As(err, &ne) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET)
 }
 
-// connect returns a live backend. With refresh the cached one is dropped.
-// Only one caller looks for or starts Strom at a time; the lock is never
-// held while waiting for it, so Close and cancellation are not blocked.
-func (ib *instanceBackend) connect(ctx context.Context, refresh bool) (*httpBackend, error) {
+// isDialErr reports a connection that could not be made: nothing was sent.
+func isDialErr(err error) bool {
+	var ne *net.OpError
+	return errors.As(err, &ne) && ne.Op == "dial"
+}
+
+// drop forgets b if it is still the engine in use, so the next call reads
+// instance.json again (and starts a headless engine if none answers).
+func (ib *instanceBackend) drop(b *httpBackend) {
+	ib.mu.Lock()
+	if ib.cur == b {
+		ib.cur = nil
+	}
+	ib.mu.Unlock()
+}
+
+// connect returns a live backend other than stale (nil: the cached one is
+// fine), looking again when it has none. Only one caller looks for or
+// starts Strom at a time; the lock is never held while waiting for it, so
+// Close and cancellation are not blocked.
+func (ib *instanceBackend) connect(ctx context.Context, stale *httpBackend) (*httpBackend, error) {
 	for {
 		ib.mu.Lock()
 		if ib.stopped {
 			ib.mu.Unlock()
 			return nil, errors.New("shutting down")
 		}
-		if ib.cur != nil && !refresh {
+		if ib.cur != nil && ib.cur != stale {
 			b := ib.cur
 			ib.mu.Unlock()
 			return b, nil
@@ -197,8 +221,7 @@ func (ib *instanceBackend) connect(ctx context.Context, refresh bool) (*httpBack
 		if wait := ib.connecting; wait != nil {
 			ib.mu.Unlock()
 			select {
-			case <-wait:
-				refresh = false // the other caller has just looked
+			case <-wait: // the other caller has just looked
 				continue
 			case <-ctx.Done():
 				return nil, ctx.Err()
