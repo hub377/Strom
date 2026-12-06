@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -48,6 +49,7 @@ var OnPrivacyChange func(path, oldLevel, newLevel string)
 const (
 	identityTTL    = 5 * time.Second // folder identities and parent-directory results
 	parentCacheMax = 2048            // parent directories kept in the LRU
+	maxFolderKeys  = 8               // identities remembered per configured folder
 )
 
 // A stat of a configured folder on a network share that stopped answering
@@ -67,10 +69,18 @@ type fsOps struct {
 	sameFile     func(a, b os.FileInfo) bool
 	evalSymlinks func(string) (string, error)
 	now          func() time.Time
+	key          func(os.FileInfo) (fileKey, bool) // device + inode, when the platform says
 }
 
 func osFS() fsOps {
-	return fsOps{stat: os.Stat, lstat: os.Lstat, sameFile: os.SameFile, evalSymlinks: filepath.EvalSymlinks, now: time.Now}
+	return fsOps{stat: os.Stat, lstat: os.Lstat, sameFile: os.SameFile, evalSymlinks: filepath.EvalSymlinks, now: time.Now, key: fileKeyOf}
+}
+
+// fileKey is a file's identity as numbers (device + inode, what os.SameFile
+// compares), so it can be kept in privacy.json and survive a restart.
+type fileKey struct {
+	Dev uint64 `json:"dev"`
+	Ino uint64 `json:"ino"`
 }
 
 // folderID is one configured folder with the identity it had when last
@@ -81,14 +91,28 @@ type folderID struct {
 	fi    os.FileInfo
 }
 
+// privacyDoc is privacy.json. IDs remembers, per configured folder, the
+// identities it had at its path (oldest first): a folder renamed or moved
+// on its volume is still found by them, so its level follows it (PRIVACY.md
+// "the level follows the real file").
+type privacyDoc struct {
+	Folders map[string]string    `json:"folders"`
+	IDs     map[string][]fileKey `json:"ids,omitempty"`
+}
+
 // privSnap is an immutable view of the configuration: built (with the disk
 // calls that takes) before it is installed, replaced, never modified, so
 // readers load it without a lock and nothing holds a lock across the disk.
 type privSnap struct {
 	folders map[string]string
-	ids     []folderID // sorted by path
-	anyID   bool       // at least one folder has an identity
-	at      time.Time
+	ids     []folderID           // sorted by path
+	keys    map[string][]fileKey // remembered identities per folder (privacyDoc.IDs)
+	// moved holds the remembered identities that are not at their folder's
+	// path now (renamed or moved away, or replaced there): the most
+	// restrictive level per identity.
+	moved map[fileKey]match
+	anyID bool // at least one folder has an identity (current or remembered)
+	at    time.Time
 }
 
 // Privacy holds per-folder levels (ConfigDir/mind/privacy.json:
@@ -145,9 +169,8 @@ func NewPrivacy(path string) *Privacy { return newPrivacy(path, osFS()) }
 func newPrivacy(path string, ops fsOps) *Privacy {
 	p := &Privacy{path: path, fs: ops, cache: map[string]*list.Element{}, lru: list.New(), stalled: map[string]time.Time{}}
 	folders := map[string]string{}
-	var f struct {
-		Folders map[string]string `json:"folders"`
-	}
+	keys := map[string][]fileKey{}
+	var f privacyDoc
 	if _, err := store.LoadJSON(path, privacySpec, &f); err != nil {
 		// AD-3: privacy settings that can't be read (damaged with no usable
 		// previous copy, unreadable, or newer and unusable) must not fall
@@ -163,24 +186,93 @@ func newPrivacy(path string, ops fsOps) *Privacy {
 			folders[filepath.Clean(k)] = v
 		}
 	}
-	p.snap.Store(p.buildSnap(folders, nil))
+	for k, ks := range f.IDs {
+		if k = filepath.Clean(k); folders[k] != "" && len(ks) > 0 {
+			keys[k] = ks[max(0, len(ks)-maxFolderKeys):]
+		}
+	}
+	sn, learned := p.buildSnap(folders, keys, nil)
+	p.snap.Store(sn)
+	if learned && !p.failClosed.Load() {
+		_ = p.save(sn) // best effort; a read-only (newer) file is never written
+	}
 	return p
 }
 
-// buildSnap looks up the identities of folders (prev: the view they
-// replace, for folders that do not answer). No lock is held meanwhile.
-func (p *Privacy) buildSnap(folders map[string]string, prev *privSnap) *privSnap {
+// buildSnap looks up the identities of folders (keys: their remembered
+// identities; prev: the view they replace, for folders that do not answer).
+// No lock is held meanwhile. learned is true when a folder was found at its
+// path with an identity not remembered yet (worth saving).
+func (p *Privacy) buildSnap(folders map[string]string, keys map[string][]fileKey, prev *privSnap) (sn *privSnap, learned bool) {
 	fis := p.statFolders(folders, prev)
-	sn := &privSnap{folders: folders, at: p.fs.now()}
+	sn = &privSnap{folders: folders, keys: map[string][]fileKey{}, moved: map[fileKey]match{}, at: p.fs.now()}
 	for k, v := range folders {
 		f := folderID{path: k, level: v, fi: fis[k]}
+		ks := keys[k]
+		var cur fileKey
+		hasCur := false
 		if f.fi != nil {
+			sn.anyID = true
+			if p.fs.key != nil {
+				cur, hasCur = p.fs.key(f.fi)
+			}
+			if hasCur && !slices.Contains(ks, cur) {
+				ks = append(slices.Clone(ks), cur)
+				ks = ks[max(0, len(ks)-maxFolderKeys):]
+				learned = true
+			}
+		}
+		if len(ks) > 0 {
+			sn.keys[k] = ks
+		}
+		for _, id := range ks {
+			if hasCur && id == cur {
+				continue
+			}
+			m := match{level: v, source: k}
+			if old, ok := sn.moved[id]; ok {
+				m = moreRestrictive(old, m)
+			}
+			sn.moved[id] = m
 			sn.anyID = true
 		}
 		sn.ids = append(sn.ids, f)
 	}
 	sort.Slice(sn.ids, func(i, j int) bool { return sn.ids[i].path < sn.ids[j].path })
-	return sn
+	return sn, learned
+}
+
+// save writes the settings of sn with the identities it remembers.
+func (p *Privacy) save(sn *privSnap) error {
+	return store.SaveJSON(p.path, privacySpec, privacyDoc{Folders: sn.folders, IDs: sn.keys})
+}
+
+// movedMatch: fi is a configured folder that was renamed or moved away
+// from its path (found by a remembered identity).
+func (sn *privSnap) movedMatch(fi os.FileInfo, key func(os.FileInfo) (fileKey, bool)) (match, bool) {
+	if len(sn.moved) == 0 || key == nil {
+		return match{}, false
+	}
+	k, ok := key(fi)
+	if !ok {
+		return match{}, false
+	}
+	m, ok := sn.moved[k]
+	return m, ok
+}
+
+// restrictTo applies a moved folder's level found at or below the place
+// where (m, ok) was decided: it may make the answer stricter, never looser,
+// so a remembered identity (or a reused inode number) can't open anything.
+func restrictTo(m match, ok bool, moved match) (match, bool) {
+	base := DefaultLevel
+	if ok {
+		base = m.level
+	}
+	if levelRank(moved.level) < levelRank(base) {
+		return moved, true
+	}
+	return m, ok
 }
 
 // identity is the identity folder had in sn (nil: missing, or sn is nil).
@@ -262,12 +354,28 @@ func (p *Privacy) snapshot() *privSnap {
 		return sn
 	}
 	defer p.refreshing.Store(false)
-	next := p.buildSnap(sn.folders, sn)
-	if p.snap.CompareAndSwap(sn, next) { // a Set meanwhile installed a newer view
+	next, learned := p.buildSnap(sn.folders, sn.keys, sn)
+	if p.snap.CompareAndSwap(sn, next) { // fails when a Set installed a newer view meanwhile
 		p.clearCache()
+		if learned {
+			p.saveLearned(next)
+		}
 		return next
 	}
 	return p.snap.Load()
+}
+
+// saveLearned writes identities a refresh found, so a rename while Strom is
+// not running is still followed after the next start.
+func (p *Privacy) saveLearned(sn *privSnap) {
+	if p.FailClosed() {
+		return
+	}
+	p.wmu.Lock()
+	defer p.wmu.Unlock()
+	if p.snap.Load() == sn { // else a Set wrote a newer view, which has them
+		_ = p.save(sn)
+	}
 }
 
 func (p *Privacy) clearCache() {
@@ -303,17 +411,32 @@ func (sn *privSnap) matchFI(fi os.FileInfo, same func(a, b os.FileInfo) bool) (f
 }
 
 // walkMatch walks start and its ancestors upward and returns the deepest
-// ancestor that is a configured folder.
+// ancestor that is a configured folder. A configured folder that was
+// renamed or moved away and is passed on the way restricts the answer.
 func (p *Privacy) walkMatch(sn *privSnap, start string) (match, bool) {
-	a := start
-	for {
+	var moved match
+	hasMoved := false
+	for a := start; ; {
 		if fi, err := p.fs.stat(a); err == nil {
 			if f, ok := sn.matchFI(fi, p.fs.sameFile); ok {
-				return match{level: f.level, source: f.path, explicit: a == start}, true
+				m := match{level: f.level, source: f.path, explicit: a == start}
+				if hasMoved {
+					return restrictTo(m, true, moved)
+				}
+				return m, true
+			}
+			if mm, ok := sn.movedMatch(fi, p.fs.key); ok {
+				if hasMoved {
+					mm = moreRestrictive(moved, mm)
+				}
+				moved, hasMoved = mm, true
 			}
 		}
 		parent := filepath.Dir(a)
 		if parent == a {
+			if hasMoved {
+				return restrictTo(match{}, false, moved)
+			}
 			return match{}, false
 		}
 		a = parent
@@ -489,6 +612,9 @@ func (p *Privacy) Effective(path string) PrivacyInfo {
 				m, ok = match{level: f.level, source: f.path, explicit: true}, true
 			} else {
 				m, ok = p.parentMatch(sn, parent)
+				if mm, hit := sn.movedMatch(fi, p.fs.key); hit {
+					m, ok = restrictTo(m, ok, mm)
+				}
 			}
 		}
 	}
@@ -586,14 +712,21 @@ func (p *Privacy) Set(path, level string) error {
 	for k, v := range cur.folders {
 		next[k] = v
 	}
+	keys := make(map[string][]fileKey, len(cur.keys))
+	for k, v := range cur.keys {
+		keys[k] = v
+	}
 	if level == "inherit" || level == "" {
+		// the owner removed the setting: its remembered identities go too
 		delete(next, path)
+		delete(keys, path)
 	} else {
 		next[path] = level
 	}
-	err := store.SaveJSON(p.path, privacySpec, map[string]any{"folders": next})
+	sn, _ := p.buildSnap(next, keys, cur)
+	err := p.save(sn)
 	if err == nil {
-		p.snap.Store(p.buildSnap(next, cur))
+		p.snap.Store(sn)
 		p.clearCache()
 	}
 	p.wmu.Unlock()
@@ -682,12 +815,13 @@ func (p *Privacy) ResetFailClosed() error {
 		return nil
 	}
 	store.Clear(p.path)
-	if err := store.SaveJSON(p.path, privacySpec, map[string]any{"folders": map[string]string{}}); err != nil {
+	if err := store.SaveJSON(p.path, privacySpec, privacyDoc{Folders: map[string]string{}}); err != nil {
 		store.Report(p.path, privacySpec.Name, true, store.Issue{Kind: store.KindFailClosed,
 			Message: "Strom Mind is paused and agents see nothing: the privacy settings could not be written (" + err.Error() + ")."})
 		return err
 	}
-	p.snap.Store(p.buildSnap(map[string]string{}, nil))
+	sn, _ := p.buildSnap(map[string]string{}, nil, nil)
+	p.snap.Store(sn)
 	p.clearCache()
 	p.failClosed.Store(false) // after the new view: no reader sees the old one as open
 	return nil

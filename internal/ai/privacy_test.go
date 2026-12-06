@@ -51,6 +51,21 @@ func (f *fakeFS) link(path, target string) {
 	f.nodes[f.fold(path)] = &fnode{id: f.next, link: target, real: path}
 }
 
+// rename moves path (and everything below it) to to, keeping the nodes:
+// the same folder under another name, as a rename or move on one volume.
+func (f *fakeFS) rename(from, to string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ff, ft := f.fold(from), f.fold(to)
+	for k, n := range f.nodes {
+		if k == ff || strings.HasPrefix(k, ff+"/") {
+			delete(f.nodes, k)
+			n.real = to + n.real[len(from):]
+			f.nodes[ft+k[len(ff):]] = n
+		}
+	}
+}
+
 type fakeInfo struct {
 	n    *fnode
 	name string
@@ -125,6 +140,7 @@ func (f *fakeFS) ops() fsOps {
 			return real, err
 		},
 		now: func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.clock },
+		key: func(fi os.FileInfo) (fileKey, bool) { return fileKey{Dev: 1, Ino: uint64(fi.(fakeInfo).n.id)}, true },
 	}
 }
 
@@ -546,4 +562,87 @@ func TestPrivacyHungFolderDoesNotBlockOthers(t *testing.T) {
 	unhang()
 	wantLevel(t, p, "/Volumes/NAS/Private/a.txt", LevelOff)
 	wantLevel(t, p, "/volumes/nas/private/a.txt", LevelOff)
+}
+
+// PRIVACY.md: the level follows the real file. A folder renamed or moved on
+// its volume keeps the level it was given (by its remembered identity, also
+// after a restart), but a remembered identity never loosens what applies at
+// the new place, and it goes when the owner removes the setting.
+func TestPrivacyLevelFollowsRenamedFolder(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Docs", "/Docs/Medical", "/Docs/Work", "/Moved", "/Open", "/Locked"} {
+		f.add(d, true)
+	}
+	f.add("/Docs/Medical/x.pdf", false)
+	f.add("/Docs/Work/y.txt", false)
+	f.add("/Open/z.txt", false)
+	pp := filepath.Join(t.TempDir(), "privacy.json")
+	p := newPrivacy(pp, f.ops())
+	for _, s := range [][2]string{{"/Docs", LevelCloud}, {"/Docs/Medical", LevelOff}, {"/Docs/Work", LevelLocal},
+		{"/Moved", LevelCloud}, {"/Open", LevelCloud}, {"/Locked", LevelOff}} {
+		if err := p.Set(s[0], s[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantLevel(t, p, "/Docs/Medical/x.pdf", LevelOff)
+	f.rename("/Docs/Medical", "/Docs/Medical 2025")
+	f.rename("/Docs/Work", "/Moved/Work")
+	f.rename("/Open", "/Locked/Open")
+	for _, q := range []*Privacy{p, nil} {
+		if q == nil {
+			q = newPrivacy(pp, f.ops()) // a restart: the identities come from privacy.json
+		}
+		f.advance(2 * identityTTL) // past the cached identities
+		wantLevel(t, q, "/Docs/Medical 2025/x.pdf", LevelOff)
+		wantLevel(t, q, "/Docs/Medical 2025", LevelOff)
+		wantLevel(t, q, "/Docs/Medical 2025/not-yet-there.txt", LevelOff)
+		wantLevel(t, q, "/Moved/Work/y.txt", LevelLocal)
+		wantLevel(t, q, "/Locked/Open/z.txt", LevelOff) // Cloud moved into Off stays Off
+		wantLevel(t, q, "/Docs/other.txt", LevelCloud)
+	}
+	// a choice made at the new place wins over the remembered one
+	if err := p.Set("/Docs/Medical 2025", LevelLocal); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, p, "/Docs/Medical 2025/x.pdf", LevelLocal)
+	if err := p.Set("/Docs/Medical 2025", "inherit"); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, p, "/Docs/Medical 2025/x.pdf", LevelOff)
+	// removing the old setting lets the folder inherit
+	if err := p.Set("/Docs/Medical", "inherit"); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, p, "/Docs/Medical 2025/x.pdf", LevelCloud)
+}
+
+// The same on the real file system: rename an Off folder inside a Cloud
+// folder and look again after the cached identities expired, then restart.
+func TestPrivacyRealDiskRenameKeepsLevel(t *testing.T) {
+	root := t.TempDir()
+	docs := filepath.Join(root, "Documents")
+	med := filepath.Join(docs, "Medical")
+	os.MkdirAll(med, 0o755)
+	os.WriteFile(filepath.Join(med, "x.pdf"), []byte("x"), 0o644)
+	var cmu sync.Mutex
+	clock := time.Now()
+	ops := osFS()
+	ops.now = func() time.Time { cmu.Lock(); defer cmu.Unlock(); return clock }
+	pp := filepath.Join(root, "privacy.json")
+	p := newPrivacy(pp, ops)
+	if err := p.Set(docs, LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Set(med, LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	renamed := filepath.Join(docs, "Medical 2025")
+	if err := os.Rename(med, renamed); err != nil {
+		t.Fatal(err)
+	}
+	cmu.Lock()
+	clock = clock.Add(2 * identityTTL)
+	cmu.Unlock()
+	wantLevel(t, p, filepath.Join(renamed, "x.pdf"), LevelOff)
+	wantLevel(t, NewPrivacy(pp), filepath.Join(renamed, "x.pdf"), LevelOff)
 }

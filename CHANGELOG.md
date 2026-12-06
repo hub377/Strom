@@ -34,6 +34,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   waited for that share. Strom now waits at
   most 2 seconds for such a folder, keeps its level, and leaves it alone for
   30 seconds before asking again.
+* **Fixed: a renamed or moved folder lost its privacy level.** Renaming an
+  Off or Local folder (in Finder or in Strom), or moving it on the same
+  drive, made it inherit the level of its new parent within seconds, so a
+  Cloud parent could let Strom Mind read it and send its text to a cloud
+  model. The folder now keeps its level, also after a restart; a remembered
+  level only ever makes the new place stricter.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own
