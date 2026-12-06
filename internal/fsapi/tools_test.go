@@ -369,7 +369,9 @@ func TestDuplicates(t *testing.T) {
 		t.Errorf("hello group %+v", g1)
 	}
 	for _, p := range g1.Paths {
-		if strings.Contains(p, ".hidden") || strings.Contains(p, ".app") || strings.Contains(p, "link") {
+		// only the part inside the test folder: the temp folder's own path may contain "link" or ".app"
+		rel, err := filepath.Rel(f.root, p)
+		if err != nil || strings.Contains(rel, ".hidden") || strings.Contains(rel, ".app") || strings.Contains(rel, "link") {
 			t.Errorf("should be skipped: %s", p)
 		}
 	}
