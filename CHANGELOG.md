@@ -121,8 +121,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: decisions about forgotten files kept their paths.** Rejected
   suggestions, "never for this folder" choices, suggestions to move files into
   the folder, undo data of a merge and what Strom noticed about folders you
-  visit still named the files and folders after Forget or Off. They are now
+  visit still named the files and folders after Forget or Off, and a name
+  suggested for one of those files stayed in what Strom learned. They are now
   deleted with the rest.
+* **Fixed: Off was not completed after a restart.** When Strom Mind was not
+  running as a folder was set to Off, was stopped before the deletion
+  finished, or kept data from an older version, conversations, change-log
+  lines, pack copies and older copies of its index could keep what came from
+  that folder. Strom Mind now completes the deletion when it starts, and Off
+  also deletes the copies of the index set aside earlier.
 * **Fixed: a chat answer could bring back a deleted conversation.** When an
   answer was still being written while you deleted its conversation, cleared
   the history, forgot or turned Off a folder it drew on, or deleted Strom

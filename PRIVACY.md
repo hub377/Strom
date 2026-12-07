@@ -96,9 +96,14 @@ Every folder has a privacy level; subfolders inherit it.
   from your visits there, and their names and locations.
   Names of customers, projects, people and topics found only in those files
   go too, even when you confirmed or pinned them; only names you typed in
-  yourself stay, and a name with no file behind it is never sent to a model.
+  yourself stay (and names accepted from a suggestion long ago, when Strom
+  can no longer tell where they came from), and a name with no file behind
+  it is never sent to a model.
   In chat conversations, the first answer that drew on those files goes with
   everything after it (a conversation that began with them is deleted).
+  Copies of Strom Mind's index set aside earlier (an older format, a
+  damaged file) are deleted too. If Strom Mind was not running, or was
+  stopped before it finished, it completes this when it next starts.
   This holds whichever spelling or link you used to choose the folder. A
   folder inside it that keeps its own level (Local or Cloud) is not Off and
   keeps everything. Strom Mind then knows nothing about the Off files; the
