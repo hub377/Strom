@@ -113,8 +113,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a file shown from the command line or by an agent took over the
   window.** `strom --reveal` and an agent's "show in Strom" replaced the folder
   and selection of the tab you were using, so your next key press could act on
-  that file. The file now opens in a new tab; while you are working in the
-  window, the tab opens in the background and a toast offers Show.
+  that file. The file now opens in a new tab; once you have used the window,
+  the tab opens in the background (one tab, reused until you look at it) and a
+  toast offers Show.
 * **Fixed: turning on a folder rule for all items acted without asking.** A
   rule set to "All items, also existing ones" handled every matching item
   already in the folder as soon as its switch was turned on, while the status

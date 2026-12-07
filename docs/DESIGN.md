@@ -452,7 +452,7 @@ Backend notes (v0.2 implementation):
 * `strom [--reveal] [path]` (same binary, also `Contents/MacOS/strom-cli` symlink-able to `/usr/local/bin/strom`): if instance.json exists and `/api/ping` answers → POST `/api/remote` and exit 0; else start normally with `--start path`.
 * Use from Shortcuts: *Run Shell Script* → `/Applications/Strom.app/Contents/MacOS/strom "$1"` with input as arguments; README documents a "Open in Strom" Quick Action recipe.
 * `build-mac.sh` adds `Contents/MacOS/strom-cli` wrapper and `scripts/install-cli.sh` (symlink to `/usr/local/bin/strom`, asks for sudo only if needed).
-* The page shows a reveal (SSE `{"type":"reveal"}`: `strom --reveal`, `strom <file>`, the agents' `strom_open`) in a new tab with the item selected; the user's tab keeps its folder and selection. While the user works in the window (it has focus and has had a key press or click since it loaded), the tab opens in the background and a toast "Shown in a new tab: <name>" offers **Show**, so a key press meant for their own selection can't act on the item instead. A tab that already shows the item's folder with nothing selected (a window just opened for the item) selects it in place.
+* The page shows a reveal (SSE `{"type":"reveal"}`: `strom --reveal`, `strom <file>`, the agents' `strom_open`) in a new tab with the item selected; the user's tab keeps its folder and selection. Once the user has used the window (a key press or click since it loaded), the tab opens in the background, also while the window doesn't have focus (the window is brought forward), and a toast "Shown in a new tab: <name>" offers **Show**, so a key press meant for their own selection can't act on the item instead. A later reveal reuses that tab (`remoteReveal` flag, cleared when the user switches to it) instead of adding one more. In a window not used yet, the window goes to the item: a tab that already shows the item's folder with nothing selected (a window just opened for the item) selects it in place, otherwise a new tab is activated.
 
 ### 9.6 UI contract additions (frontend)
 | Feature | Selectors / behaviour |
@@ -474,7 +474,7 @@ Backend notes (v0.2 implementation):
 | Copy path menu | context menu `copy-path` becomes submenu: `copy-path-posix`, `copy-path-quoted`, `copy-path-tilde`, `copy-path-url`, `copy-name`. |
 | Duplicate | ⌘D/Ctrl+D (**Ctrl+D no longer trash**; trash = Delete/⌘⌫) → copy to same folder (`name 2`). |
 | New from template | `#cmd-new-file` becomes split: default txt; menu `.new-template[data-ext="txt\|md\|rtf\|html\|"]`. |
-| Live refresh | EventSource `/api/events?t=TOKEN`: `changed` refreshes panes showing that dir; `open` → new tab in active pane (+ `window.focus()`); `reveal` → navigate to parent and select. |
+| Live refresh | EventSource `/api/events?t=TOKEN`: `changed` refreshes panes showing that dir; `open` → new tab in active pane (+ `window.focus()`); `reveal` → the item selected in a new tab, in the background with a **Show** toast once the user has used the window; in place only when the active tab shows that folder with nothing selected (§9.5). |
 
 ### 9.7 Frontend module split and hook interface (v0.3)
 Two frontend modules are developed in parallel:

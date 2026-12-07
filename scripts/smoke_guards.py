@@ -229,8 +229,17 @@ def main():
                 assert page.evaluate("window.strom.current()") == str(docs), "the reveal changed the user's folder"
                 assert page.evaluate("window.strom.selection().map((e) => e.path)") == [mine], "the reveal replaced the user's selection"
                 assert page.evaluate("window.strom.tabs()")[-1] == str(other)
+                # the user switched to another app (the window lost focus): a second reveal still keeps their tab,
+                # and reuses the reveal tab they haven't looked at instead of adding one more
+                page.evaluate("document.hasFocus = () => false")
+                remote("reveal", str(other / "contract.txt"))
+                page.wait_for_timeout(800)
+                page.evaluate("delete document.hasFocus")
+                assert page.evaluate("window.strom.tabs().length") == tabs + 1, "a second reveal added another tab"
+                assert page.evaluate("window.strom.current()") == str(docs), "an unfocused reveal changed the user's folder"
+                assert page.evaluate("window.strom.selection().map((e) => e.path)") == [mine], "an unfocused reveal replaced the selection"
                 page.locator("#toast .t-action").click()   # "Show" goes to the item
-                wait_for(f"window.strom.selection().map((e) => e.path).join() === {json.dumps(str(other / 'plan.txt'))}")
+                wait_for(f"window.strom.selection().map((e) => e.path).join() === {json.dumps(str(other / 'contract.txt'))}")
             check("a reveal from the CLI or an agent keeps the user's tab and selection", t_remote_reveal)
 
             def t_rule_all_items():

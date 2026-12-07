@@ -5099,6 +5099,7 @@
     S.navSeq++; S.searchSeq++; clearTimeout(searchTimer);   // drop in-flight loads of the old tab
     S.active = i;
     const t = S.tabs[i];
+    t.remoteReveal = false;   // a reveal's tab the user has looked at is theirs: a later reveal leaves it alone
     loadTab(t);
     el.search.value = t.searchText || '';
     el.searchClear.hidden = !el.search.value;
@@ -6057,24 +6058,39 @@
     };
   }
   // A reveal from the CLI or an agent (SSE). It never takes the user's place: their tab keeps its folder and
-  // selection, and the item is selected in a new tab. While they work in this window (it has focus and they
-  // have used it), that tab opens in the background, so a key press meant for their own selection can't act
-  // on the item instead (Delete would trash it); a toast offers to show it. Otherwise (a window opened for
-  // the item, the user in another app) the window goes to the item.
+  // selection, and the item is selected in a new tab. Once they have used this window (a key press or click
+  // since it loaded), that tab opens in the background, also while they are in another app, so a key press
+  // meant for their own selection can't act on the item instead (Delete would trash it); a toast offers to
+  // show it, and a later reveal reuses that tab while they haven't looked at it. In a window not used yet
+  // (one opened for the item) the window goes to the item.
   let usedHere = false;
   for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => { usedHere = true; }, true);
   function remoteReveal(path) {
     const parent = dirname(path);
     if (!parent || inS !== AP) return;
-    if (!(usedHere && document.hasFocus())) {
+    if (!usedHere) {
       try { window.focus(); } catch (e) { /* ignore */ }
       // nothing of the user's to keep (a window just opened in this folder): select it right here
       if (!S.search && S.cur === parent && !S.sel.size) reveal(path);
       else newTab(parent, { activate: true, select: [path] });
       return;
     }
+    if (!document.hasFocus()) { try { window.focus(); } catch (e) { /* ignore */ } }
     const pi = AP;
-    const t = newTab(parent, { activate: false, select: [path] });
+    // reuse the tab of an earlier reveal the user hasn't looked at yet, so repeated reveals don't pile up tabs
+    const ri = S.tabs.findIndex((x, i) => x.remoteReveal && i !== S.active);
+    let t;
+    if (ri >= 0) {
+      t = makeTab(parent, { sel: new Set([path]), anchor: path, focus: path, remoteReveal: true });
+      S.tabs[ri] = t;
+      renderTabs();
+      scheduleSaveTabs();
+      const n = $(`.tab[data-id="${t.id}"]`, el.tabList);
+      if (n) { n.classList.add('flash'); setTimeout(() => n.classList.remove('flash'), 600); }
+    } else {
+      t = newTab(parent, { activate: false, select: [path] });
+      t.remoteReveal = true;
+    }
     toast(`Shown in a new tab: ${basename(path)}`, 'info', 0, { label: 'Show', run: () => {
       if (AP !== pi) activatePane(pi);
       const i = S.tabs.indexOf(t);

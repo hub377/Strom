@@ -390,9 +390,9 @@ strom ~/Projects                    # opens the folder in a new tab of the runni
 strom --reveal invoice.pdf          # shows the file selected, in a new tab
 ```
 
-If Strom is running, the request goes to that window. If not, a new window starts in that folder. A file shown
-while you are working in the window opens in a background tab, and a message offers **Show**: your own tab and
-selection stay as they were.
+If Strom is running, the request goes to that window. If not, a new window starts in that folder. Once you have
+used the window, a file shown opens in a background tab (one tab, reused until you look at it), and a message
+offers **Show**: your own tab and selection stay as they were.
 
 ---
 
