@@ -124,6 +124,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   hidden name and appear only when complete (not yet the folder a folder
   rule's Extract action creates); Compare and sync never list Strom's own
   temporary items, even with hidden items shown.
+* **Fixed: folder rules moved folders that were still being filled.** A rule
+  for folders (for example "kind is folder → move") waited for files to stop
+  growing but not for folders, so it moved a folder that Finder, an unzip or a
+  sync app was still copying into, and the rest of the files went nowhere.
+  Now a rule leaves a folder alone until nothing in it has changed for a
+  moment, and handles it on its next run.
 
 ## Unreleased — Documentation
 
