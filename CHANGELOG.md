@@ -95,9 +95,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: the window's token could reach the browser.** Open Image in New
   Window or Open Video in New Window on the preview handed its address, with
   the window's token, to the default browser and its history; Copy Video
-  Address and Copy Image put it on the clipboard. The Strom app now opens no
-  address on this Mac outside its window and no longer offers those items
-  (nor Download, or Share for a video).
+  Address and Copy Image put it on the clipboard, and dragging the preview
+  picture into a browser, a text field or a folder carried it along. The
+  Strom app now opens no address on this Mac outside its window and no longer
+  offers those items (nor Download, or Share for a video), and the preview's
+  picture, video and the thumbnails can no longer be dragged out.
 * **Fixed: opening a file when Strom was not running.** `strom report.pdf`,
   `strom --reveal invoice.pdf`, a Quick Action or a `strom://open` link for a
   file started Strom in the home folder or the saved tabs, with nothing
