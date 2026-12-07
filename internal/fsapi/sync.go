@@ -40,6 +40,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -110,13 +111,10 @@ func (a *API) syncRoots(l, r string) (string, string, error) {
 			return "", "", err
 		}
 	}
-	if isWithin(left, right) || isWithin(right, left) {
+	// by identity, not spelling: a case variant or a firmlink path of a
+	// folder inside the other would make the plan copy a folder into itself
+	if intoItself(left, right) || intoItself(right, left) {
 		return "", "", badRequest("The two folders must be different and not inside each other")
-	}
-	if rl, err := filepath.EvalSymlinks(left); err == nil {
-		if rr, err := filepath.EvalSymlinks(right); err == nil && (isWithin(rl, rr) || isWithin(rr, rl)) {
-			return "", "", badRequest("The two folders must be different and not inside each other")
-		}
 	}
 	return left, right, nil
 }
@@ -421,6 +419,7 @@ func (j *job) runSync() error {
 	j.setTotal(total)
 
 	var cum JobCounts
+	listed := map[string]map[string]bool{} // folder listings, for syncOnDisk
 	for i, s := range copies {
 		if err := j.wait(); err != nil {
 			return err
@@ -435,11 +434,11 @@ func (j *job) runSync() error {
 			j.syncDone(cum)
 			continue
 		}
-		warn, err := j.syncCopy(src, dst, droot, s.Rel, u)
-		res.Warning = warn
+		target, warn, err := j.syncCopy(src, dst, droot, s.Rel, u, listed)
+		res.Target, res.Warning = target, warn
 		if err != nil {
 			res.Error = errMessage(err)
-			if !pathExists(dst) {
+			if !pathExists(target) {
 				res.Target = ""
 			}
 		}
@@ -450,6 +449,7 @@ func (j *job) runSync() error {
 		cum = addCounts(cum, counts[i])
 		j.syncDone(cum)
 	}
+	written := syncWritten(copies, paths)
 	for _, s := range deletes {
 		if err := j.wait(); err != nil {
 			return err
@@ -457,7 +457,13 @@ func (j *job) runSync() error {
 		_, dst, droot := paths(s)
 		res := JobResult{Source: dst}
 		j.setCurrent(dst)
-		if why := syncStale(sp.plan, sp.left, sp.right, s); why != "" {
+		why := syncStale(sp.plan, sp.left, sp.right, s)
+		if fi, err := os.Lstat(dst); why == "" && err == nil {
+			if k, ok := fileKeyOf(fi); ok && written[k] {
+				why = "is the same item as one this sync copies to"
+			}
+		}
+		if why != "" {
 			res.Skipped = true
 			res.Warning = "Not deleted: “" + s.Rel + "” " + why + ". Compare the folders again."
 			j.addResult(res)
@@ -474,7 +480,7 @@ func (j *job) runSync() error {
 			tr, res.Warning, err = j.a.trashItem(dst)
 			if err == nil {
 				res.Target = tr.Target
-				u.replaced = append(u.replaced, replacedItem{dst, tr.Target, tr.Restorable && tr.Target != ""})
+				u.replaced = append(u.replaced, replacedOf(dst, tr))
 				u.changed = append(u.changed, filepath.Dir(dst))
 			}
 		}
@@ -488,15 +494,102 @@ func (j *job) runSync() error {
 	return nil
 }
 
-// syncCopy copies src to dst (replacing dst via the Trash). Missing parent
-// folders are created; the topmost one counts as created for undo.
-func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) {
+// syncWritten returns the items the copy steps of a run write to (whether
+// they ran or were skipped), with every folder above them up to the root,
+// by identity. A delete step never removes one of them: on a volume that
+// ignores case or Unicode normalisation, "report.pdf" is the "Report.pdf" a
+// copy step writes, and deleting it would remove the copy (or, when the
+// copy was skipped, the only copy on that side).
+func syncWritten(copies []syncStep, paths func(syncStep) (string, string, string)) map[fileKey]bool {
+	out := map[fileKey]bool{}
+	for _, s := range copies {
+		_, dst, droot := paths(s)
+		for d := dst; d != droot && isWithin(d, droot); d = filepath.Dir(d) {
+			if fi, err := os.Lstat(d); err == nil {
+				if k, ok := fileKeyOf(fi); ok {
+					out[k] = true
+				}
+			}
+		}
+	}
+	return out
+}
+
+// syncOnDisk returns dst spelled as its folder lists it. On a volume that
+// ignores case or Unicode normalisation, the plan's name (the left side's
+// "Report.pdf") can be an item the folder lists as "report.pdf". Replacing
+// it under that spelling keeps the destination's name (sync never renames)
+// and lets undo put the old item back under the name it had. listed caches
+// the folder listings of one run; a folder is read only when an item in it
+// is replaced.
+func syncOnDisk(dst string, listed map[string]map[string]bool) string {
+	dir, base := filepath.Dir(dst), filepath.Base(dst)
+	read := func() map[string]bool {
+		names := map[string]bool{}
+		if f, err := os.Open(dir); err == nil {
+			ns, _ := f.Readdirnames(-1)
+			f.Close()
+			for _, n := range ns {
+				names[n] = true
+			}
+		}
+		listed[dir] = names
+		return names
+	}
+	names, ok := listed[dir]
+	if !ok {
+		names = read()
+	}
+	if names[base] {
+		return dst
+	}
+	if ok { // the cached listing may predate the item: read it again
+		if names = read(); names[base] {
+			return dst
+		}
+	}
+	fi, err := os.Lstat(dst)
+	if err != nil {
+		return dst
+	}
+	want, ok := fileKeyOf(fi)
+	if !ok {
+		return dst
+	}
+	var hits []string
+	for n := range names {
+		if fi, err := os.Lstat(filepath.Join(dir, n)); err == nil {
+			if k, ok := fileKeyOf(fi); ok && k == want {
+				hits = append(hits, n)
+			}
+		}
+	}
+	if len(hits) == 0 {
+		return dst
+	}
+	// a hard link under an unrelated name is the same item too; prefer the
+	// spelling that differs only in case (accents written another way do not
+	// fold, hence the fallback)
+	sort.Strings(hits)
+	for _, n := range hits {
+		if strings.EqualFold(n, base) {
+			return filepath.Join(dir, n)
+		}
+	}
+	return filepath.Join(dir, hits[0])
+}
+
+// syncCopy copies src to dst (replacing dst via the Trash) and returns the
+// path it wrote: dst, or the existing item's own spelling of it (see
+// syncOnDisk). Missing parent folders are created; the topmost one counts
+// as created for undo.
+func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo, listed map[string]map[string]bool) (string, string, error) {
 	j.setCurrent(src)
 	if err := syncSafeParents(droot, rel); err != nil {
-		return "", err
+		return dst, "", err
 	}
 	if _, err := os.Lstat(src); err != nil {
-		return "", err
+		return dst, "", err
 	}
 	parent := filepath.Dir(dst)
 	var warns []string
@@ -506,18 +599,19 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) 
 			top = d
 		}
 		if err := os.MkdirAll(parent, 0o755); err != nil {
-			return "", err
+			return dst, "", err
 		}
 		syncAddCreated(u, top)
 		u.changed = append(u.changed, filepath.Dir(top))
 	}
 	_, derr := os.Lstat(dst)
 	if derr != nil && !errors.Is(derr, fs.ErrNotExist) {
-		return "", derr
+		return dst, "", derr
 	}
 	var rep platform.CopyReport
 	var err error
 	if derr == nil {
+		dst = syncOnDisk(dst, listed)
 		// A-02: the old item stays until the new content is complete
 		var rr replaceResult
 		rr, err = j.a.replaceInto(src, dst, false, j.ctl())
@@ -526,7 +620,7 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) 
 			if rr.warn != "" {
 				warns = append(warns, rr.warn)
 			}
-			u.replaced = append(u.replaced, replacedItem{dst, rr.trash.Target, rr.trash.Restorable && rr.trash.Target != ""})
+			u.replaced = append(u.replaced, replacedOf(dst, rr.trash))
 		}
 	} else {
 		rep, err = platform.CopyTreeCtl(src, dst, j.ctl())
@@ -539,18 +633,18 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) 
 		if derr != nil {
 			if isCancel(err) && pathExists(dst) {
 				syncAddCreated(u, dst)
-				return joinWarnings(warns), err
+				return dst, joinWarnings(warns), err
 			}
 			platform.CleanupFailedCopy(dst, err)
 		}
-		return joinWarnings(warns), err
+		return dst, joinWarnings(warns), err
 	}
 	// keep the source's modification time so the next plan sees "same"
 	if fi, err := os.Lstat(src); err == nil && fi.Mode()&os.ModeSymlink == 0 {
 		os.Chtimes(dst, time.Now(), fi.ModTime())
 	}
 	syncAddCreated(u, dst)
-	return joinWarnings(warns), nil
+	return dst, joinWarnings(warns), nil
 }
 
 // syncAddCreated records p unless it lies inside an already created item.

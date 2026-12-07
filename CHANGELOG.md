@@ -160,6 +160,51 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   longer cached by the browser. The browser's own Reload therefore asks you to
   open Strom again (start it again or open the terminal link); ⌘R (Ctrl+R)
   still refreshes the folder. In the Strom app a reload works as before.
+* **Fixed: Checksums and Compare Folders hung on a named pipe.** A FIFO in
+  the selection, or on both sides of a compare with "compare contents", kept
+  the dialog spinning for good. It is now reported as not a regular file and
+  the rest of the result comes back.
+* **Fixed: three renames could still replace a file another program had
+  just created.** Multi-Rename (and its rollback after an error), undoing a
+  rename and Extract Here checked that the name was free and then renamed,
+  so an item another program put there in between was replaced without a
+  trace. They now never replace anything: Extract Here takes the next free
+  name, the others stop and say that the name is already taken.
+* **Fixed: Undo could put back the wrong item from the Trash.** After the
+  Trash was emptied and another item with the same name was trashed, undoing
+  an older "Move to Trash" (or a copy, sync or rule that replaced an item)
+  moved that other item into the old folder. Undo now checks that the Trash
+  still holds the very item Strom moved there and otherwise says it is no
+  longer in the Trash.
+* **Fixed: Undo History could undo more steps than you confirmed.** A copy
+  that finished or a folder rule that ran while "Undo 3 steps?" was open was
+  undone as a fourth step. Undo now stops and asks you to check the list
+  again when a step was added after the list was shown. The context menu's
+  "Undo <step>" item likewise undoes only the step it names.
+* **Fixed: a job waiting for your decision vanished when the window
+  reloaded.** A copy waiting on a name conflict, or a paused job, lost its
+  dialog and its Cancel button after the page reloaded, kept one of the two
+  job slots and could leave later copies stuck at "Preparing…" until Strom
+  restarted. The window now shows such jobs again, with their dialog and
+  buttons, as soon as it reconnects.
+* **Fixed: a folder could be copied into itself over and over.** With a
+  destination typed in another case (`~/documents/projects` for
+  `~/Documents/projects`) or reached through a firmlink path, copying
+  Documents into it was not recognised as copying a folder into itself: the
+  copy wrote dozens of nested copies until the path was too long, and could
+  fill the disk. Sync accepted two such nested folders in the same way. Both
+  now say the folder can't be copied into itself, or that the two folders
+  are inside each other. Moving an item into its own folder by another
+  spelling no longer renames it to "name 2".
+* **Fixed: Mirror sync could delete a backup after a rename that only
+  changed upper and lower case.** Renaming `report.pdf` to `Report.pdf` and
+  then mirroring with "delete extra items" planned a copy and a delete; the
+  copy was skipped and the delete moved the backup's only copy to the
+  Trash. Compare Folders and Sync now treat names that the disk sees as one
+  item (case, and accents written in two ways) as one row, and a sync never
+  deletes an item it copies under another spelling. Newer content is
+  written under the backup's own spelling, so the backup keeps its names
+  and Undo puts the old file back under its old name.
 
 ## Unreleased — Documentation
 

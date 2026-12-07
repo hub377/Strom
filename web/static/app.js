@@ -3035,6 +3035,7 @@
     }
     if (it.action === 'new-template') { run('new-file', { ext: it.data.ext }); return; }
     if (it.action === 'open-with-app') { openWith(it.entries || ctx.entries || selectedEntries(), it.data.app); return; }
+    if (it.action === 'undo') { undo(it.data ? it.data.top : null); return; }
     run(it.action, ctx);
   }
 
@@ -3118,7 +3119,8 @@
       { action: 'new-file', label: 'New file', icon: 'i-new-file', colored: true, disabled: ro, sub: ro ? null : templateItems },
       { sep: true },
       { action: 'paste', label: 'Paste', icon: 'i-paste', key: '⌘V', disabled: !canPaste() || ro },
-      { action: 'undo', label: S.undo.length ? `Undo ${S.undo[0].label}` : 'Undo', icon: 'i-undo', key: '⌘Z', disabled: !S.undo.length },
+      // the item names S.undo[0]: it undoes that entry or nothing (top, §17.3)
+      { action: 'undo', label: S.undo.length ? `Undo ${S.undo[0].label}` : 'Undo', data: S.undo.length ? { top: S.undo[0].id } : null, icon: 'i-undo', key: '⌘Z', disabled: !S.undo.length },
       { action: 'refresh', label: 'Refresh', icon: 'i-refresh', key: '⌘R' },
       { sep: true },
       { action: 'view', label: 'View', icon: 'i-view-' + (S.viewMode || 'details'), sub: viewSub },
@@ -4227,12 +4229,14 @@
     emit('undo', S.undo.slice());   // Undo History panel (§17.3)
   }
   let undoBusy = false;
-  async function undo() {
+  // Undo the newest entry (⌘Z). `top`: the id of the entry a menu item named; the engine then
+  // refuses (409, nothing undone) when a newer entry was recorded since the menu was drawn.
+  async function undo(top) {
     if (undoBusy) return;
     undoBusy = true;
     cancelRename();
     let r;
-    try { r = await apiPost('/api/undo', {}); }
+    try { r = await apiPost('/api/undo', top == null ? {} : { top: +top }); }
     catch (e) { undoBusy = false; toast(e.status === 409 && !S.undo.length ? 'Nothing to undo' : e.message, 'error'); refreshUndo(); return; }
     undoBusy = false;
     toast(`Undone: ${(r && r.label) || 'last action'}`, 'success');
@@ -4243,13 +4247,14 @@
     for (const r2 of S.roots) if (r2.node.dataset.loaded) loadChildren(r2.node).then(() => markCurrent());
     refreshUndo();
   }
-  // Undo History (§17.3): undo entry `id` and everything newer, newest first → {ok, undone, error?}
-  async function undoTo(id) {
+  // Undo History (§17.3): undo entry `id` and everything newer, newest first → {ok, undone, error?}.
+  // `top`: the newest entry the user saw; the engine refuses (409) when a newer one arrived since.
+  async function undoTo(id, top) {
     if (undoBusy) return { ok: false, undone: [], error: 'An undo is already running' };
     undoBusy = true;
     cancelRename();
     let r;
-    try { r = await apiPost('/api/undo', { id: +id }); }
+    try { r = await apiPost('/api/undo', top == null ? { id: +id } : { id: +id, top: +top }); }
     catch (e) { r = Object.assign({ undone: [] }, e.data || {}, { ok: false, error: e.message }); }
     undoBusy = false;
     const n = (r.undone || []).length;
@@ -6228,7 +6233,7 @@
     }),
     undo: () => undo(),
     undoItems: () => S.undo.slice(),                            // §17.3 newest first
-    undoTo: (id) => undoTo(id),
+    undoTo: (id, top) => undoTo(id, top),
     // v0.8 workspaces (§17.4) and smart folders (§17.5)
     workspaces: () => WORKSPACES.map((w) => JSON.parse(JSON.stringify(w))),
     saveWorkspaces: (list) => saveWorkspaces(list),            // → Promise<normalized list>

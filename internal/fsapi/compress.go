@@ -4,6 +4,7 @@ package fsapi
 
 import (
 	"archive/zip"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -258,9 +259,16 @@ func (a *API) extract(w http.ResponseWriter, r *http.Request) {
 				if err != nil {
 					break
 				}
-				t := platform.UniquePath(dest, de.Name(), de.IsDir())
-				if err = os.Rename(filepath.Join(tmp, de.Name()), t); err == nil {
-					created = append(created, t)
+				// the free name may be taken before the rename (a download
+				// finishing): never replace it, take the next free name
+				for try := 0; ; try++ {
+					t := platform.UniquePath(dest, de.Name(), de.IsDir())
+					if err = renameExcl(filepath.Join(tmp, de.Name()), t); err == nil {
+						created = append(created, t)
+					}
+					if !errors.Is(err, fs.ErrExist) || try >= 100 {
+						break
+					}
 				}
 			}
 			if err != nil { // roll back what was already moved

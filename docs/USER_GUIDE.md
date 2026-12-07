@@ -146,6 +146,11 @@ identical. Copy single items across, or press **Synchronize…** to plan a sync:
 The plan is shown before it runs. Each pair is checked again just before it is copied, so a file that changed
 in the meantime is never overwritten by mistake.
 
+On a Mac disk, names that differ only in upper and lower case (`Report.pdf` and `report.pdf`) are the same
+item, so compare and sync treat them as one: a file renamed only in case is not copied again and never
+deleted from the other side, and the other side keeps its old spelling, also when newer content is copied
+over it.
+
 ![Comparing a project folder with its backup](images/compare.png)
 
 ---

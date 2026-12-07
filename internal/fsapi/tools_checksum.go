@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 
 	"strom/internal/platform"
 )
@@ -42,8 +43,15 @@ func ckNewHash(algo string) (func() hash.Hash, bool) {
 }
 
 // toolsHashFile streams the regular file p through h and returns hex.
+// The kind is checked before the file is opened: opening a FIFO for reading
+// waits for a writer, and neither ctx nor the compare budget could end that
+// wait. O_NONBLOCK covers a file swapped for a FIFO after the check; the
+// opened descriptor is checked again.
 func toolsHashFile(ctx context.Context, p string, mk func() hash.Hash) (string, error) {
-	f, err := os.Open(p)
+	if err := toolsHashable(p, nil); err != nil {
+		return "", err
+	}
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return "", err
 	}
@@ -52,20 +60,35 @@ func toolsHashFile(ctx context.Context, p string, mk func() hash.Hash) (string, 
 	if err != nil {
 		return "", err
 	}
-	if fi.IsDir() {
-		return "", badRequest("Not a file: %s", p)
-	}
-	if platform.IsDataless(fi) { // A-01: never download to hash
-		return "", errCloudOnly
-	}
-	if !fi.Mode().IsRegular() {
-		return "", badRequest("Not a regular file: %s", p)
+	if err := toolsHashable(p, fi); err != nil {
+		return "", err
 	}
 	h := mk()
 	if _, err := io.Copy(h, toolsCtxReader{ctx, f}); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// toolsHashable reports why p (described by fi, or stat'ed when fi is nil)
+// can't be hashed: folders, FIFOs, devices, sockets and cloud-only files.
+func toolsHashable(p string, fi os.FileInfo) error {
+	if fi == nil {
+		var err error
+		if fi, err = os.Stat(p); err != nil {
+			return err
+		}
+	}
+	if fi.IsDir() {
+		return badRequest("Not a file: %s", p)
+	}
+	if platform.IsDataless(fi) { // A-01: never download to hash
+		return errCloudOnly
+	}
+	if !fi.Mode().IsRegular() {
+		return badRequest("Not a regular file: %s", p)
+	}
+	return nil
 }
 
 func (a *API) checksum(w http.ResponseWriter, r *http.Request) {

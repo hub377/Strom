@@ -4,6 +4,7 @@ package fsapi
 // DESIGN 9.3 / feature P.
 //
 // Events (one JSON object per `data:` line):
+//   {"type":"job","job":Job}              see jobs.go; on connect, one per unfinished job
 //   {"type":"changed","dir":P}            after every NotifyChanged
 //   {"type":"open","path":P,"newTab":true}  from /api/remote cmd=open
 //   {"type":"reveal","path":P}            from /api/remote cmd=reveal
@@ -148,6 +149,21 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := fmt.Fprint(w, "retry: 2000\n: connected\n\n"); err != nil {
 		return
+	}
+	// A page that loads again (reload, restarted web content process) or
+	// reconnects learns about the jobs that are still open. One waiting for
+	// a conflict decision or paused emits nothing until someone acts on it,
+	// so without this its dialog and buttons would be gone for good while it
+	// keeps its worker slot. A live event queued meanwhile follows and is at
+	// least as new.
+	for _, v := range a.jobs().unfinished() {
+		data, err := json.Marshal(map[string]any{"type": "job", "job": v})
+		if err != nil {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
+			return
+		}
 	}
 	if err := rc.Flush(); err != nil {
 		return
