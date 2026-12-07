@@ -583,7 +583,13 @@ func ruleTrashStep(orig string, tr platform.TrashResult) ruleUndoStep {
 	return s
 }
 
+// ruleUndoStepHook runs before each step of a rule undo (tests: a slow undo).
+var ruleUndoStepHook func(s ruleUndoStep)
+
 func (a *API) undoRuleStep(s ruleUndoStep) error {
+	if h := ruleUndoStepHook; h != nil {
+		h(s)
+	}
 	switch s.kind {
 	case "move":
 		if !pathExists(s.to) {
@@ -640,7 +646,10 @@ func (a *API) undoRuleStep(s ruleUndoStep) error {
 // recordRuleUndo registers one undo entry for a run of rule ruleID. An item
 // the undo puts back where the run found it (a move, rename or trash step
 // undone) is noted in that rule's memo (rulesEngine.noteUndone): otherwise
-// the rule would count it as new and handle it again at its next run.
+// the rule would count it as new and handle it again at its next run. The
+// rule holds those paths (holdUndone) from before the first step until the
+// note: every restored item schedules the rule's folder, and an undo can
+// outlast the debounce and stable wait (a large move back across volumes).
 func (a *API) recordRuleUndo(ruleID, label string, steps []ruleUndoStep) {
 	if len(steps) == 0 {
 		return
@@ -662,13 +671,24 @@ func (a *API) recordRuleUndo(ruleID, label string, steps []ruleUndoStep) {
 		// new file (a move across volumes), so a tag step on it skips the
 		// identity check
 		restored := map[string]bool{}
+		var held []string
+		for _, s := range steps {
+			if s.kind == "move" || (s.kind == "trash" && s.restorable) {
+				held = append(held, s.from)
+			}
+		}
+		e := a.runningRulesEngine()
+		if e != nil {
+			e.holdUndone(ruleID, held)
+			defer e.releaseUndone(ruleID, held)
+		}
 		for i := len(steps) - 1; i >= 0; i-- {
 			s := steps[i]
 			if s.kind == "tags" && restored[s.from] {
 				s.tagEdit.item = nil
 			}
 			if err := a.undoRuleStep(s); err != nil {
-				a.noteRuleUndone(ruleID, restored)
+				e.noteUndone(ruleID, restored)
 				a.recordRuleUndo(ruleID, label, steps[:i+1]) // QA2-13: the rest stays undoable
 				return err
 			}
@@ -676,26 +696,18 @@ func (a *API) recordRuleUndo(ruleID, label string, steps []ruleUndoStep) {
 				restored[s.from] = true
 			}
 		}
-		a.noteRuleUndone(ruleID, restored)
+		e.noteUndone(ruleID, restored)
 		return nil
 	})
 }
 
-// noteRuleUndone tells the rules engine (if it runs) which items an undo of
-// rule ruleID's run put back.
-func (a *API) noteRuleUndone(ruleID string, restored map[string]bool) {
-	if len(restored) == 0 {
-		return
+// runningRulesEngine returns the rules engine if it has been created (nil
+// otherwise; its methods accept a nil receiver where noted).
+func (a *API) runningRulesEngine() *rulesEngine {
+	if v, ok := a.lookupState("rules"); ok {
+		return v.(*rulesEngine)
 	}
-	v, ok := a.lookupState("rules")
-	if !ok {
-		return
-	}
-	paths := make([]string, 0, len(restored))
-	for p := range restored {
-		paths = append(paths, p)
-	}
-	v.(*rulesEngine).noteUndone(ruleID, paths)
+	return nil
 }
 
 // ---------------------------------------------------------------- actions

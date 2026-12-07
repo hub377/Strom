@@ -3,6 +3,7 @@ package fsapi
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -101,5 +102,50 @@ func TestRulesUndoChangedItemDue(t *testing.T) {
 	f.setMtime("Downloads/x.pdf", time.Now().Add(time.Minute))
 	if out := e.runRule(rules[0], runAuto); out.processed != 1 || !f.exists("Documents/x.pdf") {
 		t.Fatalf("changed item not handled: %+v", out)
+	}
+}
+
+// TestRulesSlowUndoNotRedone: an undo that takes longer than the rule's
+// debounce and stable wait (a large move back across volumes, a slow share)
+// still keeps the rule from handling the items it has put back so far: the
+// rule's own automatic runs, scheduled by each restored item, find them held.
+func TestRulesSlowUndoNotRedone(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("Downloads")
+	f.mkdirB("Documents")
+	rules := f.saveRules(map[string]any{"id": "slow", "name": "PDFs", "enabled": false, "folder": in, "applyTo": "all",
+		"conditions": []any{cond("ext", "is", "pdf")},
+		"actions":    []any{map[string]any{"type": "move", "to": "~/Documents"}}})
+	const n = 5
+	for i := 0; i < n; i++ {
+		f.write("Downloads/x"+strconv.Itoa(i)+".pdf", "example")
+	}
+	e := f.api.rulesEngine()
+	if out := e.runRule(rules[0], runAuto); out.processed != n {
+		t.Fatalf("first run %+v", out)
+	}
+	// each step waits until an automatic run has had a chance to see the
+	// items put back so far (debounce 40 ms + stable wait 30 ms)
+	old := ruleUndoStepHook
+	ruleUndoStepHook = func(s ruleUndoStep) {
+		if out := e.runRule(rules[0], runAuto); out.processed != 0 {
+			t.Errorf("automatic run during the undo handled %d items", out.processed)
+		}
+	}
+	t.Cleanup(func() { ruleUndoStepHook = old })
+	if code := f.do("POST", "/api/undo", nil, nil); code != 200 {
+		t.Fatalf("undo %d", code)
+	}
+	ruleUndoStepHook = old
+	e.mu.Lock()
+	e.guard = map[string]time.Time{}
+	e.mu.Unlock()
+	if out := e.runRule(rules[0], runAuto); out.processed != 0 {
+		t.Fatalf("automatic run after the undo handled %d items", out.processed)
+	}
+	for i := 0; i < n; i++ {
+		if !f.exists("Downloads/x" + strconv.Itoa(i) + ".pdf") {
+			t.Errorf("x%d.pdf not in Downloads", i)
+		}
 	}
 }
