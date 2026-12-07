@@ -123,6 +123,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   from its first name, also showed the old name in every answer. Agents now
   find entities only by the name they see, and know a renamed entity by an id
   made from its new name.
+* **Fixed: agents saw suggestions made from files they may not see.** A
+  suggested link that only hidden files supported was listed to agents, and
+  the confidence of suggested links, topics and places counted related files
+  in folders not shared with them. Agents now see a link only when at least
+  two files they can see support it, with confidence worked out from those
+  files.
 
 ## Unreleased — Documentation
 

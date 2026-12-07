@@ -117,8 +117,8 @@ func TestP1AgentLinkEvidenceNamesVisibleFilesOnly(t *testing.T) {
 	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "quarterly figures")
 	f.m.Scan()
 	f.m.ProcessAll()
-	// two hidden invoices and one visible file, all about PRJ-4711
-	for _, to := range []string{f.hiddenFiles[0], f.hiddenFiles[3], f.sh("Project Alpha/Budget PRJ-4711 alpha.txt")} {
+	// two hidden invoices and two visible files, all about PRJ-4711
+	for _, to := range []string{f.hiddenFiles[0], f.hiddenFiles[3], f.sh("Project Alpha/Budget PRJ-4711 alpha.txt"), f.sh("Project Alpha/Minutes PRJ-4711 alpha.txt")} {
 		if c := f.do("POST", "/api/mind/link", map[string]any{"from": q, "to": to}, nil); c != 200 {
 			t.Fatalf("link %s: %d", to, c)
 		}
@@ -144,7 +144,8 @@ func TestP1AgentLinkEvidenceNamesVisibleFilesOnly(t *testing.T) {
 	for _, p := range agentProposals(t, a) {
 		if p.ID == id {
 			found = true
-			if len(p.Evidence) != 1 || !strings.Contains(p.Evidence[0], "Budget PRJ-4711 alpha.txt") {
+			ev := strings.Join(p.Evidence, "\n")
+			if len(p.Evidence) != 2 || !strings.Contains(ev, "Budget PRJ-4711 alpha.txt") || !strings.Contains(ev, "Minutes PRJ-4711 alpha.txt") {
 				t.Errorf("evidence the agent sees: %q", p.Evidence)
 			}
 		}
@@ -404,6 +405,58 @@ func TestP1AgentEntityIDFollowsTheName(t *testing.T) {
 	line = string(s.call("tools/call", map[string]any{"name": "strom_entity", "arguments": map[string]any{"name": agentID}}))
 	if !strings.Contains(line, "Plan PRJ-4711") {
 		t.Errorf("strom_entity by the agent id: %s", line)
+	}
+	a.noLeaks()
+}
+
+// Proposals made from what agents cannot see are not listed to them, nor
+// counted: a rule-made link that only hidden files support (its confidence
+// counts them).
+func TestP1AgentProposalsMadeFromHiddenFiles(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "quarterly figures")
+	f.m.Scan()
+	f.m.ProcessAll()
+	for _, to := range []string{f.hiddenFiles[0], f.hiddenFiles[3], f.sh("Project Alpha/" + visMarker + " notes 1.txt")} {
+		if c := f.do("POST", "/api/mind/link", map[string]any{"from": q, "to": to}, nil); c != 200 {
+			t.Fatalf("link %s: %d", to, c)
+		}
+	}
+	f.m.GenerateProposals()
+	var ui struct {
+		Proposals []mind.Proposal `json:"proposals"`
+	}
+	f.do("GET", "/api/mind/proposals?status=open&limit=500", nil, &ui)
+	hidden := map[string]bool{}
+	for _, p := range ui.Proposals {
+		if p.Kind == mind.PropLink && p.CreatedBy == "rules" && len(p.Paths) == 1 && p.Paths[0] == q && p.To == "e:project:prj-4711" {
+			hidden[p.ID] = true
+		}
+	}
+	if len(hidden) != 1 {
+		t.Fatalf("the user does not see the rule-made link of %s: %+v", q, ui.Proposals)
+	}
+	var list struct {
+		Proposals []mind.Proposal `json:"proposals"`
+		Open      int             `json:"open"`
+	}
+	_, b := a.do("GET", "/api/mind/proposals", p1q("status", "open", "limit", "500"), nil)
+	if err := json.Unmarshal(b, &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range list.Proposals {
+		if hidden[p.ID] {
+			t.Errorf("the agent sees %s %s: %+v", p.CreatedBy, p.Kind, p)
+		}
+	}
+	if list.Open != len(list.Proposals) {
+		t.Errorf("the agent's open count %d counts proposals it is not shown (%d listed)", list.Open, len(list.Proposals))
+	}
+	for id := range hidden {
+		if c, _ := a.do("GET", "/api/mind/proposals/"+id, nil, nil); c != 404 {
+			t.Errorf("agent GET proposal %s: %d", id, c)
+		}
 	}
 	a.noLeaks()
 }

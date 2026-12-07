@@ -116,11 +116,12 @@ func TestAgentProposalLinkEvidenceNamesVisibleFiles(t *testing.T) {
 	f := newFix(t)
 	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "figures", 0)
 	v := f.write("Documents/Shared/Project/Plan PRJ-4711.txt", "plan", 0)
+	v2 := f.write("Documents/Shared/Project/Budget PRJ-4711.txt", "budget", 0)
 	h1 := f.write("Documents/Local/HR/Bonus user A PRJ-4711.txt", "bonus", 0)
 	h2 := f.write("Documents/Local/HR/Bonus user B PRJ-4711.txt", "bonus", 0)
 	f.index()
 	f.locked(func(g *Graph) {
-		for _, o := range []string{h1, h2, v} {
+		for _, o := range []string{h1, h2, v, v2} {
 			g.setEdge(EdgeLinked, g.byPathNode(q).ID, g.byPathNode(o).ID, 1, SrcUser, 1)
 		}
 	})
@@ -135,7 +136,9 @@ func TestAgentProposalLinkEvidenceNamesVisibleFiles(t *testing.T) {
 		t.Fatalf("the user's evidence does not name the hidden files, the test proves nothing: %+v", link)
 	}
 	ap, ok := f.m.AgentProposal(link, f.sharedOnly())
-	if !ok || len(ap.Evidence) != 1 || ap.Evidence[0] != "related file “Plan PRJ-4711.txt” is about PRJ-4711" {
+	ev := strings.Join(ap.Evidence, "\n")
+	if !ok || len(ap.Evidence) != 2 || !strings.Contains(ev, "related file “Plan PRJ-4711.txt” is about PRJ-4711") ||
+		!strings.Contains(ev, "related file “Budget PRJ-4711.txt” is about PRJ-4711") {
 		t.Fatalf("evidence for the agent: %v %q", ok, ap.Evidence)
 	}
 }
@@ -403,5 +406,185 @@ func TestAgentIDsFollowTheCurrentName(t *testing.T) {
 	}
 	if _, ok := f.m.P1Lookup("e:project:client-b"); ok {
 		t.Error("P1Lookup resolves the engine id of the other renamed entity")
+	}
+}
+
+// ruleLinkFix makes a file in Shared/Inbox related to two visible files
+// about PRJ-4711 and to one visible file that is not, plus (withHidden)
+// the given hidden files. It returns the rule-made link of the inbox file.
+func ruleLinkFix(t *testing.T, hidden map[string]string) (*fix, Proposal) {
+	f := newFix(t)
+	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "figures", 0)
+	rel := []string{
+		f.write("Documents/Shared/Project/Plan PRJ-4711.txt", "plan", 0),
+		f.write("Documents/Shared/Project/Budget PRJ-4711.txt", "budget", 0),
+		f.write("Documents/Shared/Misc/Gamma notes.txt", "notes", 0),
+	}
+	for name, body := range hidden {
+		rel = append(rel, f.write("Documents/Local/HR/"+name, body, 0))
+	}
+	f.index()
+	f.locked(func(g *Graph) {
+		for _, o := range rel {
+			g.setEdge(EdgeLinked, g.byPathNode(q).ID, g.byPathNode(o).ID, 1, SrcUser, 1)
+		}
+	})
+	f.m.GenerateProposals()
+	for _, p := range f.m.Proposals("open", 0) {
+		if p.Kind == PropLink && p.To == "e:project:prj-4711" && len(p.Paths) == 1 && p.Paths[0] == q {
+			return f, p
+		}
+	}
+	t.Fatalf("no rule-made link for %s: %+v", q, f.m.Proposals("open", 0))
+	return nil, Proposal{}
+}
+
+// A rule-made link needs two related files about the entity. An agent is
+// shown it only when two of them are files it can see, with the confidence
+// the rules give from those files alone (the stored one counts the related
+// files the agent cannot see).
+func TestAgentRuleLinkFromVisibleFilesOnly(t *testing.T) {
+	// related files the agent cannot see make the confidence lower
+	_, alone := ruleLinkFix(t, nil)
+	f, p := ruleLinkFix(t, map[string]string{"Salary list.txt": "salary", "Payroll memo.txt": "payroll"})
+	if p.Confidence == alone.Confidence {
+		t.Fatalf("hidden related files do not change the confidence (%v), the test proves nothing", p.Confidence)
+	}
+	ap, ok := f.m.AgentProposal(p, f.sharedOnly())
+	if !ok || ap.Confidence != alone.Confidence {
+		t.Errorf("confidence for the agent = %v (shown %v), want %v as without the hidden files (stored %v)", ap.Confidence, ok, alone.Confidence, p.Confidence)
+	}
+	// a link that only hidden files support is not shown at all
+	f = newFix(t)
+	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "figures", 0)
+	f.write("Documents/Shared/Project/Plan PRJ-4711.txt", "plan", 0)
+	rel := []string{
+		f.write("Documents/Shared/Misc/Gamma notes.txt", "notes", 0),
+		f.write("Documents/Local/HR/Bonus user A PRJ-4711.txt", "bonus", 0),
+		f.write("Documents/Local/HR/Bonus user B PRJ-4711.txt", "bonus", 0),
+	}
+	f.index()
+	f.locked(func(g *Graph) {
+		for _, o := range rel {
+			g.setEdge(EdgeLinked, g.byPathNode(q).ID, g.byPathNode(o).ID, 1, SrcUser, 1)
+		}
+	})
+	f.m.GenerateProposals()
+	found := false
+	for _, p := range f.m.Proposals("open", 0) {
+		if p.Kind == PropLink && p.To == "e:project:prj-4711" && len(p.Paths) == 1 && p.Paths[0] == q {
+			found = true
+			if f.m.AgentProposalShown(p, f.sharedOnly()) {
+				t.Errorf("a link only hidden files support is shown to the agent: %+v", p)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no rule-made link from the hidden files, the test proves nothing")
+	}
+}
+
+// harbourTopic is the rules' topic "Harbour" for five visible files in two
+// folders, most of them in one cluster, plus (withHidden) one more in a
+// folder agents cannot see; its confidence is the one GenerateProposals
+// stores.
+func harbourTopic(t *testing.T, withHidden bool) (*fix, Proposal, []string) {
+	f := newFix(t)
+	var vis []string
+	for i, dir := range []string{"Shared/North", "Shared/South", "Shared/North", "Shared/South", "Shared/North"} {
+		vis = append(vis, f.write(sprintf("Documents/%s/Harbour notes %c.txt", dir, 'a'+i), "notes", 0))
+	}
+	all := vis
+	if withHidden {
+		all = append(all, f.write("Documents/Hidden/Harbour notes x.txt", "notes", 0))
+	}
+	f.index()
+	var topic Proposal
+	f.locked(func(g *Graph) {
+		g.put(&Node{ID: "c:900", Kind: KindCluster, Name: "Group one", Label: "Group one", Created: 1})
+		for _, p := range all {
+			g.setEdge(EdgeBelongs, g.byPathNode(p).ID, "c:900", 1, SrcInferred, 1)
+		}
+		for _, c := range f.m.genEntitiesLocked() {
+			if c.Entity != nil && c.Entity.Name == "Harbour" {
+				c.CreatedBy = "rules"
+				c.Features = f.m.featuresLocked(c)
+				c.Confidence = f.m.adjustLocked(c.Kind, c.Features, c.Confidence)
+				if c.confCap > 0 && c.Confidence > c.confCap {
+					c.Confidence = c.confCap
+				}
+				topic = cloneProposal(c)
+			}
+		}
+	})
+	if topic.Entity == nil {
+		t.Fatal("no topic proposal for Harbour")
+	}
+	var ids []string
+	f.locked(func(g *Graph) {
+		for _, p := range vis {
+			ids = append(ids, g.byPathNode(p).ID)
+		}
+	})
+	return f, topic, ids
+}
+
+// A rule-made topic lists at most 200 files as targets, but its stored
+// confidence counts every file with the word, in every folder. An agent
+// gets the confidence the rules give for the targets it is shown.
+func TestAgentRuleTopicConfidenceFromTargets(t *testing.T) {
+	_, alone, _ := harbourTopic(t, false)
+	f, topic, vis := harbourTopic(t, true)
+	if topic.Confidence == alone.Confidence {
+		t.Fatalf("the hidden file does not change the confidence (%v), the test proves nothing", topic.Confidence)
+	}
+	topic.Targets = vis // as when the word is in more than 200 names
+	ap, ok := f.m.AgentProposal(topic, f.sharedOnly())
+	if !ok || ap.Confidence != alone.Confidence {
+		t.Errorf("confidence for the agent = %v (shown %v), want %v as without the hidden file (stored %v)", ap.Confidence, ok, alone.Confidence, topic.Confidence)
+	}
+}
+
+// placeFix files an inbox file next to the two visible files it is used
+// with, plus (withHidden) a hidden one in a folder agents cannot see.
+func placeFix(t *testing.T, withHidden bool) (*fix, Proposal) {
+	f := newFix(t)
+	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "figures", 0)
+	rel := []string{
+		f.write("Documents/Shared/Project/Plan.txt", "plan", 0),
+		f.write("Documents/Shared/Project/Budget.txt", "budget", 0),
+	}
+	if withHidden {
+		rel = append(rel, f.write("Documents/Local/HR/Salary list.txt", "salary", 0))
+	}
+	f.index()
+	f.locked(func(g *Graph) {
+		for _, o := range rel {
+			g.setEdge(EdgeCoUsed, g.byPathNode(q).ID, g.byPathNode(o).ID, 1, SrcObserved, 1)
+		}
+	})
+	f.m.GenerateProposals()
+	for _, p := range f.m.Proposals("open", 0) {
+		if p.Kind == PropPlace && len(p.Paths) == 1 && p.Paths[0] == q {
+			return f, p
+		}
+	}
+	t.Fatalf("no place proposal for %s: %+v", q, f.m.Proposals("open", 0))
+	return nil, Proposal{}
+}
+
+// The rules' confidence that a file belongs in a folder is the share of the
+// votes of its related files; an agent gets the share among the files it
+// can see.
+func TestAgentRulePlaceConfidenceFromVisibleFiles(t *testing.T) {
+	_, alone := placeFix(t, false)
+	f, p := placeFix(t, true)
+	if p.Confidence == alone.Confidence {
+		t.Fatalf("the hidden vote does not change the confidence (%v), the test proves nothing", p.Confidence)
+	}
+	ap, ok := f.m.AgentProposal(p, f.sharedOnly())
+	if !ok || ap.Confidence != alone.Confidence || strings.Join(ap.Evidence, "|") != strings.Join(alone.Evidence, "|") {
+		t.Errorf("place for the agent: shown %v, confidence %v evidence %q; want %v %q as without the hidden file (stored %v)",
+			ok, ap.Confidence, ap.Evidence, alone.Confidence, alone.Evidence, p.Confidence)
 	}
 }

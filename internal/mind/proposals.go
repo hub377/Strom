@@ -1595,7 +1595,7 @@ func (m *Mind) genPlacesLocked() []*Proposal {
 		if par == nil || !m.isInboxFolder(s, par.Path) {
 			continue
 		}
-		if p := m.placeCandidateLocked(n, s, 0.6); p != nil {
+		if p := m.placeCandidateLocked(n, s, 0.6, nil); p != nil {
 			out = append(out, p)
 		}
 	}
@@ -1605,7 +1605,8 @@ func (m *Mind) genPlacesLocked() []*Proposal {
 // placeCandidateLocked computes where n should live: folders of its
 // similar/version/co-used/derived files and folders where most files about
 // its entities are vote. minVote is the minimum winning vote.
-func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Proposal {
+// With vis set only the files vis shows vote (AgentProposal).
+func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64, vis Visible) *Proposal {
 	curDir := filepath.Dir(n.Path)
 	skip := func(dir string) bool { return dir == curDir || m.isInboxFolder(s, dir) }
 	votes := map[string]float64{}
@@ -1620,7 +1621,7 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Propo
 	total := 0.0
 	for _, e := range m.g.edgesOf(n.ID, EdgeSimilar, EdgeVersionOf, EdgeCoUsed, EdgeDerived) {
 		o := m.g.Nodes[e.Other(n.ID)]
-		if o == nil || o.Gone != 0 {
+		if o == nil || o.Gone != 0 || vis != nil && !vis(o.Path) {
 			continue
 		}
 		op := m.g.Nodes[m.parentOf(o.ID)]
@@ -1650,6 +1651,15 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Propo
 			continue
 		}
 		fs := m.g.filesOf(en.ID, 0.5)
+		if vis != nil {
+			var shown []string
+			for _, f := range fs {
+				if vis(m.g.Nodes[f].Path) {
+					shown = append(shown, f)
+				}
+			}
+			fs = shown
+		}
 		if len(fs) > 300 {
 			continue
 		}
@@ -1770,7 +1780,7 @@ func (m *Mind) placeFor(path string) (*Proposal, error) {
 	if n == nil {
 		return nil, nil
 	}
-	p := m.placeCandidateLocked(n, s, 0.5)
+	p := m.placeCandidateLocked(n, s, 0.5, nil)
 	if p == nil {
 		return nil, nil
 	}
