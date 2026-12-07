@@ -115,6 +115,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   quoted text and file names, and were sent along with follow-up questions.
   Now Off removes them from the conversation, and an earlier answer goes with
   a follow-up only to a model that the folders it came from still allow.
+* **Fixed: the search index kept words of forgotten files.** After Forget or
+  Off, Strom Mind's search index on disk still held the paths of the files and
+  every word of their text until a rare clean-up. It is now cleaned at once.
 
 ## Unreleased — Documentation
 

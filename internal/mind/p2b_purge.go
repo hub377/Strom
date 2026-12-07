@@ -261,6 +261,7 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool) int
 		}
 	}
 	sort.Strings(paths)
+	dropped := false
 	for i, p := range paths {
 		if i > 0 && paths[i-1] == p {
 			continue
@@ -276,6 +277,22 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool) int
 		delete(ps.unread, p)
 		delete(ps.force, p)
 		ps.dirty = true
+		dropped = true
+	}
+	// BM25 keeps removed passages as tombstones (their path and every word)
+	// until it compacts; the saved index must not hold them after a purge,
+	// also those left from an earlier version of a purged file
+	if len(ps.bm.Docs) > ps.bm.LiveN {
+		need, seen := dropped, map[string]bool{}
+		for i := 0; !need && i < len(ps.bm.Docs); i++ {
+			if d := ps.bm.Docs[i]; !d.Live && !seen[d.File] {
+				seen[d.File] = true
+				need = node(d.File)
+			}
+		}
+		if need {
+			ps.bm.compact()
+		}
 	}
 	ps.mu.Unlock()
 	return len(touched)
@@ -385,15 +402,10 @@ func (m *Mind) purgePacks(match func(string) bool) {
 // or a failed save between the privacy change and the end of the purge).
 // Idempotent; cheap when there is nothing to do.
 func (m *Mind) sweepOffDerived() {
-	memo := map[string]bool{}
-	offNode := func(p string) bool {
-		if v, ok := memo[p]; ok {
-			return v
-		}
-		ai, _, _ := m.allowedReal(p)
-		memo[p] = !ai
-		return !ai
-	}
+	// the level check takes no lock of Mind: it runs under the graph and
+	// passage locks too (purgeMatching)
+	al := m.pathAliases()
+	sel := &purgeSel{onlyOff: true, m: m, models: m.getModels(), aliases: func() [][2]string { return al }, off: map[string]bool{}}
 	m.mu.RLock()
 	var cands []string
 	for id, n := range m.g.Nodes {
@@ -417,7 +429,7 @@ func (m *Mind) sweepOffDerived() {
 	m.mu.RUnlock()
 	off := map[string]bool{}
 	for _, p := range cands {
-		if offNode(p) {
+		if sel.isOff(p) {
 			off[p] = true
 		}
 	}
@@ -425,8 +437,8 @@ func (m *Mind) sweepOffDerived() {
 	ps.mu.RLock()
 	indexed := sortedKeys(ps.files)
 	ps.mu.RUnlock()
-	for _, p := range indexed { // no lock held: the link check reads the passage store too
-		if !off[p] && offNode(p) {
+	for _, p := range indexed {
+		if !off[p] && sel.isOff(p) {
 			off[p] = true
 		}
 	}
@@ -435,36 +447,23 @@ func (m *Mind) sweepOffDerived() {
 	}
 	// the folders of those files that are Off themselves: everything Off
 	// inside them goes, as in PurgeDerived
-	var dirs []string
 	for p := range off {
-		if d := filepath.Dir(p); !containsStr(dirs, d) && offNode(d) {
-			dirs = append(dirs, d)
+		if d := filepath.Dir(p); !containsStr(sel.forms, d) && sel.isOff(d) {
+			sel.forms = append(sel.forms, d)
 		}
 	}
 	m.mu.RLock()
 	var more []string
 	for _, n := range m.g.Nodes {
-		if (n.Kind == KindFile || n.Kind == KindFolder) && !off[n.Path] && underAny(n.Path, dirs) {
+		if (n.Kind == KindFile || n.Kind == KindFolder) && sel.inside(n.Path) {
 			more = append(more, n.Path)
 		}
 	}
 	m.mu.RUnlock()
 	for _, p := range more { // looked up now, not under the graph lock
-		offNode(p)
+		sel.isOff(p)
 	}
-	match := func(p string) bool {
-		if off[p] {
-			return true
-		}
-		if !underAny(p, dirs) {
-			return false
-		}
-		v, ok := memo[p]
-		if !ok { // events.log lines and pack entries: no graph lock is held
-			v = offNode(p)
-		}
-		return v
-	}
+	match := func(p string) bool { return off[p] || sel.node(p) }
 	n := m.purgeWith(match, func(p string) bool { return off[p] })
 	m.chatHist.dropFrom(match)
 	if n > 0 {
