@@ -305,20 +305,26 @@ func (a *API) trackOpenTemp(dir string) {
 // exiting.
 func (a *API) Close() {
 	a.closing.Store(true)
-	// the temp folders first: a close hook can wait longer than the shutdown
-	// budget (Strom Mind's loops finish the file they are on), and the
-	// engine exits once the budget is spent (§12.4)
+	// the temp folders are removed beside the close hooks: a hook can wait
+	// longer than the shutdown budget (Strom Mind's loops finish the file
+	// they are on) and the engine exits once the budget is spent, while a
+	// large extracted folder must not delay Strom Mind's save either (§12.4)
 	t := a.openTempState()
 	t.mu.Lock()
 	dirs := t.dirs
 	t.dirs = nil
 	t.mu.Unlock()
-	for _, d := range dirs {
-		os.RemoveAll(d)
-	}
+	removed := make(chan struct{})
+	go func() {
+		defer close(removed)
+		for _, d := range dirs {
+			os.RemoveAll(d)
+		}
+	}()
 	for _, h := range closeHooks {
 		h(a)
 	}
+	<-removed
 }
 
 // SweepOpenTemps removes strom-open-* folders in tmpDir ("" = os.TempDir())
