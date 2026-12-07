@@ -123,7 +123,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   copied it back over the good original. Now these items are written under a
   hidden name and appear only when complete (not yet the folder a folder
   rule's Extract action creates); Compare and sync never list Strom's own
-  temporary items, even with hidden items shown.
+  temporary items, even with hidden items shown. If another app creates the
+  same name while a copy or sync is still writing, a copy that then fails or
+  is cancelled never deletes, lists or undoes that app's item, and when the
+  unfinished copy itself goes missing the message says the copy was
+  interrupted.
 * **Fixed: folder rules moved folders that were still being filled.** A rule
   for folders (for example "kind is folder → move") waited for files to stop
   growing but not for folders, so it moved a folder that Finder, an unzip or a
