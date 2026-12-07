@@ -103,9 +103,9 @@ func NormalizeTag(t Tag) Tag {
 // the attribute. Writers share equal strings, so the top array may refer
 // to one string object many times: 16,000 refs to one 32 KB string fit in
 // 64 KB and would come out as 16,000 tags of 32 KB, written out again on
-// every listing. A stored name takes at least one byte per output byte
-// (UTF-16 names: two stored bytes for at most three UTF-8 bytes), so twice
-// the attribute size never refuses a value Finder writes.
+// every listing. A name stored once gives at most 1.5 output bytes per
+// stored byte (ASCII one, UTF-16 two stored bytes for at most three UTF-8
+// bytes), so twice the attribute size never refuses a value Finder writes.
 const tagNameBytesPerByte = 2
 
 // DecodeTags parses the attribute value. Names are unique, compared
