@@ -131,6 +131,8 @@ Times are Unix **milliseconds**. Paths are absolute POSIX paths.
 | POST | `/api/reveal` | `{"path":P}` | `{"ok":true}` — show in Finder |
 | POST | `/api/terminal` | `{"path":dir}` | `{"ok":true}` — open Terminal at dir |
 
+`/api/rename`: a new name that the volume resolves to the item itself (letter case, Unicode normalisation on APFS/HFS+) is a respelling of that item, not a conflict; for a file with several hard links only a case change is, as a rename onto another link would do nothing.
+
 ### `/api/system`: apiVersion and capabilities
 
 `GET /api/system` (Settings, About; DESIGN §12) also carries the API contract (PLAN WP H):

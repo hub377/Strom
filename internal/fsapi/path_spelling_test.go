@@ -170,3 +170,56 @@ func TestSpotlightHitsUnderALinkToTheRoot(t *testing.T) {
 		t.Fatalf("%d %+v", code, res)
 	}
 }
+
+// On a volume that finds a name under another spelling, the new name finds
+// the item itself. A respelling that strings.EqualFold does not see (NFD
+// "Café" from an old disk retyped as NFC, or İ against i + U+0307) was
+// refused as "already exists".
+func TestRenameToAnotherSpellingOfItsOwnName(t *testing.T) {
+	ci := caseFoldingDir(t)
+	f := newFixture(t)
+	var from, to string
+	for _, pair := range [][2]string{
+		{"Café.txt", "Café.txt"}, // NFD → NFC (APFS, HFS+)
+		{"İx.txt", "i̇x.txt"},     // full case folding (ciopfs)
+	} {
+		p := filepath.Join(ci, pair[0])
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		a, _ := os.Lstat(p)
+		if b, err := os.Lstat(filepath.Join(ci, pair[1])); err == nil && os.SameFile(a, b) && !strings.EqualFold(pair[0], pair[1]) {
+			from, to = pair[0], pair[1]
+			break
+		}
+		os.Remove(p)
+	}
+	if from == "" {
+		t.Skip("this file system tells the spellings apart")
+	}
+	var pr pathResp
+	if c := f.post("/api/rename", map[string]any{"path": filepath.Join(ci, from), "newName": to}, &pr); c != 200 || pr.Path != filepath.Join(ci, to) {
+		t.Fatalf("rename: %d %+v", c, pr)
+	}
+	if des, err := os.ReadDir(ci); err != nil || len(des) != 1 || des[0].Name() != to {
+		t.Fatalf("listing after the rename: %v %v", des, err)
+	}
+}
+
+// A second hard link is the same file under another name: renaming onto it
+// would do nothing and still report success, so it stays a conflict.
+func TestRenameOntoAHardLinkIsAConflict(t *testing.T) {
+	f := newFixture(t)
+	a := f.write("a.txt", "x")
+	b := filepath.Join(f.root, "b.txt")
+	if err := os.Link(a, b); err != nil {
+		t.Skip(err)
+	}
+	var pr pathResp
+	if c := f.post("/api/rename", map[string]any{"path": a, "newName": "b.txt"}, &pr); c != 409 {
+		t.Errorf("rename onto a hard link: %d %+v", c, pr)
+	}
+	if !exists(a) || !exists(b) {
+		t.Error("a name is gone")
+	}
+}

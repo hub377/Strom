@@ -114,6 +114,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   the path bar, or as a smart folder's scope) dropped every Spotlight hit, so
   content searches and smart folders that search contents stayed empty. Hits
   are now matched to the folder itself, whatever its spelling.
+* **Fixed: renaming to another spelling of the same name.** On a disk that
+  treats two spellings as one name in more ways than upper and lower case
+  (for example two encodings of an accented letter), renaming an item to
+  the other spelling failed with “already exists”. The item is now renamed.
+  A second hard link of the same file still counts as taken.
 
 ## Unreleased — Documentation
 
