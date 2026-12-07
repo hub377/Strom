@@ -63,7 +63,8 @@ var ErrXattrUnsupported = errors.New("extended attributes are not supported here
 // link itself (Linux). Tags are never written to a link's target instead.
 var ErrTagsOnSymlink = errors.New("tags can't be set on a symbolic link here")
 
-// ErrTagsTooLarge is returned for a tag attribute above tagMaxXattr.
+// ErrTagsTooLarge is returned for a tag attribute above tagMaxXattr, and
+// for one whose names add up to more than it can hold (see DecodeTags).
 var ErrTagsTooLarge = errors.New("the tags attribute is too large")
 
 // tagMaxXattr caps the tag attribute ReadTags accepts. Finder writes well
@@ -97,7 +98,19 @@ func NormalizeTag(t Tag) Tag {
 	return Tag{Name: strings.TrimSpace(strings.ReplaceAll(t.Name, "\n", " ")), Color: colorName(colorIndex(t.Color))}
 }
 
-// DecodeTags parses the attribute value.
+// tagNameBytesPerByte bounds the names DecodeTags returns by the size of
+// the attribute. Writers share equal strings, so the top array may refer
+// to one string object many times: 16,000 refs to one 32 KB string fit in
+// 64 KB and would come out as 16,000 tags of 32 KB, written out again on
+// every listing. A stored name takes at least one byte per output byte
+// (UTF-16 names: two stored bytes for at most three UTF-8 bytes), so twice
+// the attribute size never refuses a value Finder writes.
+const tagNameBytesPerByte = 2
+
+// DecodeTags parses the attribute value. Names are unique, compared
+// case-insensitively like Finder (the first one wins), and their bytes,
+// duplicates included, add up to at most twice the size of data; a value
+// past that is refused with ErrTagsTooLarge.
 func DecodeTags(data []byte) ([]Tag, error) {
 	if len(data) == 0 {
 		return []Tag{}, nil
@@ -110,20 +123,29 @@ func DecodeTags(data []byte) ([]Tag, error) {
 	if !ok {
 		return nil, fmt.Errorf("tags: expected an array, got %T", pl)
 	}
-	out := make([]Tag, 0, len(arr))
+	budget := tagNameBytesPerByte * len(data)
+	seen := map[string]bool{}
+	out := make([]Tag, 0, min(len(arr), 64))
 	for _, e := range arr {
 		s, ok := e.(string)
 		if !ok {
 			continue
+		}
+		// Charged before anything else is done with the name, so a
+		// repeated long name costs no more than its share of the budget.
+		if budget -= len(s); budget < 0 {
+			return nil, fmt.Errorf("%w: the names add up to more than the attribute holds", ErrTagsTooLarge)
 		}
 		name, idx := s, 0
 		if i := strings.LastIndexByte(s, '\n'); i >= 0 {
 			name = s[:i]
 			idx, _ = strconv.Atoi(s[i+1:])
 		}
-		if name == "" {
+		k := strings.ToLower(name)
+		if name == "" || seen[k] {
 			continue
 		}
+		seen[k] = true
 		out = append(out, Tag{Name: name, Color: colorName(idx)})
 	}
 	return out, nil

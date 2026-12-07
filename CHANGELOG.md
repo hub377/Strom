@@ -102,8 +102,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Finder tags had been crafted to point many entries at the same data (it can
   arrive in an archive, on a disk or a share) made Strom use gigabytes of
   memory each time its folder was shown. Tag values above 64 KB are no longer
-  read, and Strom stops decoding any property list that asks for far more
-  work than its size allows.
+  read, Strom stops decoding any property list that asks for far more work
+  than its size allows, and a tag value that names one long tag over and over
+  is refused instead of being listed once per mention.
 * **Fixed: tagging a symbolic link tagged the file it points to.** Tagging
   or untagging a link, from the menu or a folder rule, changed the file the
   link points to, which could be in another folder or on another volume, and
