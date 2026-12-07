@@ -124,7 +124,7 @@ Times are Unix **milliseconds**. Paths are absolute POSIX paths.
 | POST | `/api/mkdir` | `{"path":parent,"name":"Nová složka"}` | `{"path":created}` — if name exists, auto-suffix `Nová složka 2`, `3`… |
 | POST | `/api/newfile` | `{"path":parent,"name":"Nový textový dokument.txt"}` | `{"path":created}` same suffixing (before extension) |
 | POST | `/api/rename` | `{"path":P,"newName":"x"}` | `{"path":newPath}` — 409 if target exists; 400 if name contains `/` or is empty |
-| POST | `/api/copy` | `{"sources":[...],"dest":dir}` | `{"results":[{"source","target","error"?}]}` — recursive, preserves mode & mtime; name conflict ⇒ `name 2.ext`; copying into itself ⇒ error |
+| POST | `/api/copy` | `{"sources":[...],"dest":dir}` | `{"results":[{"source","target","error"?}]}` — recursive, preserves mode & mtime; name conflict ⇒ `name 2.ext`; copying into itself ⇒ error (folders compared as file system objects, so a destination typed in another case, a firmlink path such as `/System/Volumes/Data/Users/…` or a symlink is caught too; the same check guards moves, jobs, rules and the two folders of a sync) |
 | POST | `/api/move` | `{"sources":[...],"dest":dir}` | same shape; `os.Rename`, falls back to copy+delete across devices; moving to same dir is a no-op |
 | POST | `/api/trash` | `{"paths":[...]}` | `{"results":[{"source","target","error"?}]}` |
 | POST | `/api/open` | `{"path":P}` | `{"ok":true}` — open with default app |

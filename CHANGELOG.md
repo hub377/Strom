@@ -124,6 +124,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   job slots and could leave later copies stuck at "Preparing…" until Strom
   restarted. The window now shows such jobs again, with their dialog and
   buttons, as soon as it reconnects.
+* **Fixed: a folder could be copied into itself over and over.** With a
+  destination typed in another case (`~/documents/projects` for
+  `~/Documents/projects`) or reached through a firmlink path, copying
+  Documents into it was not recognised as copying a folder into itself: the
+  copy wrote dozens of nested copies until the path was too long, and could
+  fill the disk. Sync accepted two such nested folders in the same way. Both
+  now say the folder can't be copied into itself, or that the two folders
+  are inside each other. Moving an item into its own folder by another
+  spelling no longer renames it to "name 2".
 
 ## Unreleased — Documentation
 

@@ -110,13 +110,10 @@ func (a *API) syncRoots(l, r string) (string, string, error) {
 			return "", "", err
 		}
 	}
-	if isWithin(left, right) || isWithin(right, left) {
+	// by identity, not spelling: a case variant or a firmlink path of a
+	// folder inside the other would make the plan copy a folder into itself
+	if intoItself(left, right) || intoItself(right, left) {
 		return "", "", badRequest("The two folders must be different and not inside each other")
-	}
-	if rl, err := filepath.EvalSymlinks(left); err == nil {
-		if rr, err := filepath.EvalSymlinks(right); err == nil && (isWithin(rl, rr) || isWithin(rr, rl)) {
-			return "", "", badRequest("The two folders must be different and not inside each other")
-		}
 	}
 	return left, right, nil
 }

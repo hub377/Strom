@@ -25,14 +25,38 @@ func isWithin(p, dir string) bool {
 }
 
 // intoItself reports whether placing src (a directory) into dest would put
-// it inside itself, comparing both literal and symlink-resolved paths.
+// it inside itself. The folders are compared as file system objects, not
+// by spelling: on a Mac one folder has many paths (names that differ only
+// in case or Unicode normalisation on APFS, firmlinks such as
+// /System/Volumes/Data/Users, symlinks), and a copy into its own subfolder
+// keeps walking into the copy it is writing until the path is too long.
+// dest and each folder above it, as given and with symlinks resolved, are
+// compared with src.
 func intoItself(src, dest string) bool {
 	if isWithin(dest, src) {
 		return true
 	}
-	rs, err1 := filepath.EvalSymlinks(src)
-	rd, err2 := filepath.EvalSymlinks(dest)
-	return err1 == nil && err2 == nil && isWithin(rd, rs)
+	si, err := os.Stat(src)
+	if err != nil {
+		return false
+	}
+	starts := []string{dest}
+	if rd, err := filepath.EvalSymlinks(dest); err == nil && rd != dest {
+		starts = append(starts, rd)
+	}
+	for _, d := range starts {
+		for {
+			if fi, err := os.Stat(d); err == nil && os.SameFile(si, fi) {
+				return true
+			}
+			parent := filepath.Dir(d)
+			if parent == d {
+				break
+			}
+			d = parent
+		}
+	}
+	return false
 }
 
 // copyItem copies src into the directory dest and returns the new path and
@@ -64,14 +88,14 @@ func copyItem(src, dest string) (string, platform.CopyReport, error) {
 }
 
 // sameDir reports whether a and b are the same directory, also when one is
-// reached through a symlink.
+// reached through a symlink or spelled differently (see intoItself).
 func sameDir(a, b string) bool {
 	if a == b {
 		return true
 	}
-	ra, err1 := filepath.EvalSymlinks(a)
-	rb, err2 := filepath.EvalSymlinks(b)
-	return err1 == nil && err2 == nil && ra == rb
+	ai, err1 := os.Stat(a)
+	bi, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(ai, bi)
 }
 
 // moveItem moves src into the directory dest and returns the new path.
