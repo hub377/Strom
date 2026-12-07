@@ -22,14 +22,14 @@ func (f *fix) chatFileHas(id, s string) bool {
 func TestOffPurgesChatHistory(t *testing.T) {
 	f := newFix(t)
 	f.m.Close()
-	acme := filepath.Join(f.docs, "Acme")
+	exampleLtd := filepath.Join(f.docs, "Example Ltd")
 	shared := filepath.Join(f.docs, "Shared")
-	tm := &testModels{cloud: []string{acme, shared}}
+	tm := &testModels{cloud: []string{exampleLtd, shared}}
 	f.open()
 	hm := &histModels{testModels: tm, msgs: map[string][]ChatMessage{}}
 	f.m.SetModels(hm)
 	f.m.SetOSText(nil)
-	f.write("Documents/Acme/contract.txt", "ACMESECRET merger price 9999 EUR for Project Alpha.", 0)
+	f.write("Documents/Example Ltd/contract.txt", "EXAMPLESECRET merger price 9999 EUR for Project Alpha.", 0)
 	f.write("Documents/Shared/news.txt", "Public harbour news: the harbour opens in May.", 0)
 	f.index()
 	f.m.IndexPassagesNow(context.Background())
@@ -47,16 +47,16 @@ func TestOffPurgesChatHistory(t *testing.T) {
 	}
 	// conversation 1: harbour, then the merger, then harbour again
 	d1 := ask("", "What does the harbour news say?", shared)
-	ask(d1.ConversationID, "What is the merger price?", acme)
+	ask(d1.ConversationID, "What is the merger price?", exampleLtd)
 	ask(d1.ConversationID, "And when does the harbour open?", shared)
 	// conversation 2 starts with the merger
-	d2 := ask("", "Summarise the merger contract.", acme)
-	if !f.chatFileHas(d1.ConversationID, "contract.txt") || !f.chatFileHas(d2.ConversationID, "ACMESECRET") {
-		t.Fatal("setup: the conversations do not cite the Acme file")
+	d2 := ask("", "Summarise the merger contract.", exampleLtd)
+	if !f.chatFileHas(d1.ConversationID, "contract.txt") || !f.chatFileHas(d2.ConversationID, "EXAMPLESECRET") {
+		t.Fatal("setup: the conversations do not cite the Example Ltd file")
 	}
 
-	tm.off = []string{acme}
-	f.m.PurgeDerived(acme)
+	tm.off = []string{exampleLtd}
+	f.m.PurgeDerived(exampleLtd)
 
 	cv, err := f.m.ChatGet(d1.ConversationID)
 	if err != nil {
@@ -65,7 +65,7 @@ func TestOffPurgesChatHistory(t *testing.T) {
 	if len(cv.Turns) != 2 || cv.Turns[0].Text != "What does the harbour news say?" {
 		t.Errorf("conversation 1 after Off: %d turns, first %q", len(cv.Turns), cv.Turns[0].Text)
 	}
-	for _, s := range []string{"ACMESECRET", "contract.txt", acme, "merger"} {
+	for _, s := range []string{"EXAMPLESECRET", "contract.txt", exampleLtd, "merger"} {
 		if f.chatFileHas(d1.ConversationID, s) {
 			t.Errorf("conversation 1 on disk still holds %q", s)
 		}
@@ -93,15 +93,15 @@ func TestOffPurgesChatHistory(t *testing.T) {
 func TestHistoryRecheckedAgainstCurrentLevels(t *testing.T) {
 	f := newFix(t)
 	f.m.Close()
-	acme := filepath.Join(f.docs, "Acme")
+	exampleLtd := filepath.Join(f.docs, "Example Ltd")
 	beta := filepath.Join(f.docs, "Beta")
 	shared := filepath.Join(f.docs, "Shared")
-	tm := &testModels{cloud: []string{acme, beta, shared}}
+	tm := &testModels{cloud: []string{exampleLtd, beta, shared}}
 	f.open()
 	hm := &histModels{testModels: tm, msgs: map[string][]ChatMessage{}}
 	f.m.SetModels(hm)
 	f.m.SetOSText(nil)
-	f.write("Documents/Acme/contract.txt", "ACMESECRET merger price 9999 EUR.", 0)
+	f.write("Documents/Example Ltd/contract.txt", "EXAMPLESECRET merger price 9999 EUR.", 0)
 	f.write("Documents/Beta/budget.txt", "BETASECRET project budget 5000 EUR.", 0)
 	f.write("Documents/Shared/news.txt", "Public harbour news: the harbour opens in May.", 0)
 	f.index()
@@ -116,11 +116,11 @@ func TestHistoryRecheckedAgainstCurrentLevels(t *testing.T) {
 		}
 		return d
 	}
-	d := ask("", "What is the merger price?", acme)
+	d := ask("", "What is the merger price?", exampleLtd)
 	ask(d.ConversationID, "What is the project budget?", beta)
 	ask(d.ConversationID, "What does the harbour news say?", shared)
-	// Acme becomes Off (the purge has not run yet), Beta becomes Local
-	tm.off = []string{acme}
+	// Example Ltd becomes Off (the purge has not run yet), Beta becomes Local
+	tm.off = []string{exampleLtd}
 	tm.cloud = []string{shared}
 	hm.steps = []ChatStep{{Provider: "ollama", Model: "m"}}
 	ask(d.ConversationID, "Anything else about the harbour?", shared)
