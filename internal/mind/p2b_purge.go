@@ -16,6 +16,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"strom/internal/store"
 )
 
 // PurgeDerived removes, for every file inside root (a folder or a single
@@ -81,10 +83,25 @@ func (m *Mind) purgeWith(node, pass func(string) bool, sel *purgeSel, emit bool)
 	if err := m.Save(); err != nil {
 		logf("mind: purge: save: %v", err)
 	}
+	m.dropOldCopies("purge")
 	if emit {
 		m.emitIndex()
 	}
 	return set
+}
+
+// dropOldCopies removes what the stores set aside and what still holds the
+// purged files: the previous generation and quarantined copies of the graph
+// and of learn.json (internal/store), and the copies of the graph and the
+// passage index kept beside them (keepCopy).
+func (m *Mind) dropOldCopies(what string) {
+	for _, n := range []string{"graph.json.gz", "learn.json"} {
+		if err := store.DropCopies(filepath.Join(m.dir, n)); err != nil {
+			logf("mind: %s: old copies of %s: %v", what, n, err)
+		}
+	}
+	dropKeptCopies(filepath.Join(m.dir, "graph.json.gz"))
+	dropKeptCopies(m.passages().indexPath())
 }
 
 // purgeSel decides which stored paths a purge of root removes: those inside

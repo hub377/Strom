@@ -200,3 +200,51 @@ func TestStartRelabelsAcceptedEntitiesOfOlderVersion(t *testing.T) {
 		t.Errorf("the accepted gardener name outlived Off")
 	}
 }
+
+// Off and Forget remove the copies the stores set aside, which still hold
+// the purged files: quarantined and previous generations of the graph and
+// learn.json, and the copies of the graph and the passage index kept for a
+// format change or an unreadable file.
+func TestPurgeDropsSetAsideCopies(t *testing.T) {
+	for _, forget := range []bool{false, true} {
+		t.Run(map[bool]string{false: "off", true: "forget"}[forget], func(t *testing.T) {
+			f := newFix(t)
+			f.m.Close()
+			vault := filepath.Join(f.docs, "Vault")
+			tm := &testModels{}
+			f.open()
+			f.m.SetModels(tm)
+			f.m.SetOSText(nil)
+			f.write("Documents/Vault/a.txt", "The xenoquartzite letter.", 0)
+			f.write("Documents/Other/y.txt", "Plain text.", 0)
+			f.index()
+			f.m.IndexPassagesNow(context.Background())
+			idx := f.m.passages().indexPath()
+			copies := []string{
+				filepath.Join(f.dir, "graph.json.gz.corrupt-20261201-101010"),
+				filepath.Join(f.dir, "graph.json.gz.v1"),
+				filepath.Join(f.dir, "learn.json.corrupt-20261201-101010"),
+				idx + ".unreadable-1796000000",
+				idx + ".v99",
+			}
+			for _, c := range copies {
+				if err := os.WriteFile(c, []byte("Vault/a.txt xenoquartzite"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if forget {
+				if _, err := f.m.ForgetFolder(vault); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				tm.off = []string{vault}
+				f.m.PurgeDerived(vault)
+			}
+			for _, c := range copies {
+				if _, err := os.Stat(c); err == nil {
+					t.Errorf("%s remains", filepath.Base(c))
+				}
+			}
+		})
+	}
+}

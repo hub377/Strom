@@ -143,13 +143,10 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	if err := m.Save(); err != nil {
 		logf("mind: forget: save: %v", err)
 	}
-	// damaged copies of the index and of what the folder learner noticed,
-	// set aside by internal/store, still hold the folder's files
-	for _, n := range []string{"graph.json.gz", "learn.json"} {
-		if err := store.DropCopies(filepath.Join(m.dir, n)); err != nil {
-			logf("mind: forget: old copies of %s: %v", n, err)
-		}
-	}
+	// damaged or older copies of the index and of what the folder learner
+	// noticed, set aside by internal/store and keepCopy, still hold the
+	// folder's files
+	m.dropOldCopies("forget")
 	if changed {
 		m.requestScan()
 	}
