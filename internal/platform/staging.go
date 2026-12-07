@@ -142,13 +142,31 @@ func (j *StagingJournal) rewrite(left []StagingEntry) error {
 		line, _ := json.Marshal(stagingRecord{Op: "add", Path: e.Path, Origin: e.Origin, T: e.Added.Unix()})
 		b = append(append(b, line...), '\n')
 	}
+	// durable before it replaces the file: a power cut right after the
+	// rename must not bring back an empty file that lost the entries still
+	// listed (a move's content held under a temp name among them)
 	tmp := j.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, j.path); err != nil {
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync() // F_FULLFSYNC on macOS
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, j.path)
+	}
+	if err != nil {
 		os.Remove(tmp)
 		return err
+	}
+	if d, err := os.Open(filepath.Dir(j.path)); err == nil {
+		d.Sync() // best effort: makes the rename durable
+		d.Close()
 	}
 	return nil
 }
