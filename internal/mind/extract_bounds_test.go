@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 )
 
 // buildPDF numbers objs from 1 and points the trailer at object 1.
@@ -203,6 +204,170 @@ func TestPDFCMapIsBounded(t *testing.T) {
 	}
 	if got := strings.TrimSpace(segs[0].Text); got != "b" {
 		t.Errorf("one-byte destination: %q", got)
+	}
+}
+
+// onePagePDF is a one-page PDF whose page shows content with the fonts of
+// fontDict; more objects follow from number 5 on.
+func onePagePDF(content, fontDict string, more ...string) []byte {
+	objs := []string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font " + fontDict + " >> >>",
+		pdfStream("", []byte(content))}
+	return buildPDF(append(objs, more...)...)
+}
+
+func TestPDFCMapScanIsBounded(t *testing.T) {
+	// A ToUnicode stream of millions of empty or invalid entries maps
+	// nothing, yet every entry used to be collected in memory before any
+	// was charged (and kept running past the timeout).
+	font := "<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>"
+	for _, c := range []struct{ name, cmap string }{
+		{"empty bfchar pairs", "beginbfchar\n" + strings.Repeat("<>", 2<<20) + "\nendbfchar"},
+		{"invalid bfrange lines", "beginbfrange\n" + strings.Repeat("<0><0><>", 1<<20) + "\nendbfrange"},
+		{"bfrange array of empty entries", "beginbfrange\n<0000> <FFFF> [" + strings.Repeat("<>", 2<<20) + "]\nendbfrange"},
+	} {
+		pdf := onePagePDF("BT /F1 12 Tf <0041> Tj ET", "<< /F1 5 0 R >>", font, pdfStream("", []byte(c.cmap)))
+		if n := allocated(func() { ExtractPDFBytes(context.Background(), pdf) }); n > 32<<20 {
+			t.Errorf("%s: a %d KB CMap allocated %d MB", c.name, len(c.cmap)>>10, n>>20)
+		}
+	}
+	// lines that map nothing still leave room for the ones that do
+	cmap := "beginbfrange\n" + strings.Repeat("<0><0><>\n", 1000) + "<0041> <0041> <0062>\nendbfrange"
+	segs, err := ExtractPDFBytes(context.Background(), onePagePDF("BT /F1 12 Tf <0041> Tj ET", "<< /F1 5 0 R >>", font, pdfStream("", []byte(cmap))))
+	if err != nil || strings.TrimSpace(segs[0].Text) != "b" {
+		t.Errorf("segs = %v, err = %v", segs, err)
+	}
+}
+
+func TestPDFCMapAllowanceIsFair(t *testing.T) {
+	// Font A's crafted CMap stands for 2 million codes; twelve fonts share
+	// one full 65 536-code map; font C has a small map of its own. A may not
+	// use up what the others need, and the shared map is read once.
+	var huge []string
+	for i := 0; i < 32; i++ {
+		huge = append(huge, fmt.Sprintf("<%02X000000> <%02X00FFFF> <0041>", i, i))
+	}
+	fonts := "<< /A 5 0 R "
+	more := []string{
+		"<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 6 0 R >>",
+		pdfStream("", []byte("begincmap\n32 beginbfrange\n"+strings.Join(huge, "\n")+"\nendbfrange\nendcmap")),
+		pdfStream("", []byte("begincmap\n1 beginbfrange\n<0000> <FFFF> <0000>\nendbfrange\nendcmap")),
+		"<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 9 0 R >>",
+		pdfStream("", []byte("begincmap\n1 beginbfchar\n<0042> <007A007A>\nendbfchar\nendcmap")),
+	}
+	for i := 0; i < 12; i++ {
+		fonts += fmt.Sprintf("/B%d %d 0 R ", i, 10+i)
+		more = append(more, "<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 7 0 R >>")
+	}
+	fonts += "/C 8 0 R >>"
+	pdf := onePagePDF("BT /A 12 Tf <00000000> Tj /B11 12 Tf <0051> Tj /C 12 Tf <0042> Tj ET", fonts, more...)
+	var segs []Segment
+	var err error
+	if n := allocated(func() { segs, err = ExtractPDFBytes(context.Background(), pdf) }); n > 128<<20 {
+		t.Errorf("a %d KB PDF allocated %d MB for its CMaps", len(pdf)>>10, n>>20)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, "fonts after a huge CMap", segs[0].Text, "Q", "zz")
+}
+
+func TestPDFObjectStreamHeaderIsBounded(t *testing.T) {
+	// /N says a million objects and the header lists them (5 MB): the
+	// whole header used to be split into strings and every entry kept
+	// (the page, object 5, is the stream's first object)
+	page := "<< /Type /Page /Parent 3 0 R /Contents 4 0 R >>"
+	hdr := "5 0 " + strings.Repeat(fmt.Sprintf("1 %d ", len(page)), 1<<20)
+	pdf := buildPDF("<< /Type /Catalog /Pages 3 0 R >>",
+		pdfStream(fmt.Sprintf("/Type /ObjStm /N %d /First %d", 1<<20+1, len(hdr)), []byte(hdr+page)),
+		"<< /Type /Pages /Kids [5 0 R] /Count 1 >>",
+		pdfStream("", []byte("BT (object stream page) Tj ET")))
+	var segs []Segment
+	n := allocated(func() { segs, _ = ExtractPDFBytes(context.Background(), pdf) })
+	if n > 32<<20 {
+		t.Errorf("a %d KB object stream header allocated %d MB", len(hdr)>>10, n>>20)
+	}
+	if len(segs) == 0 || segs[0].Loc != "page:1" || !strings.Contains(segs[0].Text, "object stream page") {
+		t.Errorf("segs = %v", segs)
+	}
+}
+
+func TestPDFSharedArraysAreReadOnce(t *testing.T) {
+	// 100 pages point at one /Contents array of 50 000 references: each
+	// page used to keep its own copy of all of them
+	refs := "[" + strings.Repeat("4 0 R ", 50000) + "]"
+	objs := []string{"<< /Type /Catalog /Pages 2 0 R >>", "", refs, pdfStream("", []byte("BT (shared content) Tj ET"))}
+	kids := ""
+	for i := 0; i < 100; i++ {
+		kids += fmt.Sprintf("%d 0 R ", 5+i)
+		objs = append(objs, "<< /Type /Page /Parent 2 0 R /Contents 3 0 R >>")
+	}
+	objs[1] = "<< /Type /Pages /Kids [" + kids + "] /Count 100 >>"
+	pdf := buildPDF(objs...)
+	var segs []Segment
+	if n := allocated(func() { segs, _ = ExtractPDFBytes(context.Background(), pdf) }); n > 32<<20 {
+		t.Errorf("shared /Contents: a %d KB PDF allocated %d MB", len(pdf)>>10, n>>20)
+	}
+	if len(segs) != 100 || !strings.Contains(segs[99].Text, "shared content") {
+		t.Errorf("%d pages", len(segs))
+	}
+	// 100 page-tree nodes share one /Kids array of 4096 references
+	objs = []string{"<< /Type /Catalog /Pages 2 0 R >>", "", "[" + strings.Repeat("4 0 R ", 4096) + "]",
+		"<< /Type /Page /Contents 5 0 R >>", pdfStream("", []byte("BT (one page) Tj ET"))}
+	kids = ""
+	for i := 0; i < 100; i++ {
+		kids += fmt.Sprintf("%d 0 R ", 6+i)
+		objs = append(objs, "<< /Type /Pages /Kids 3 0 R >>")
+	}
+	objs[1] = "<< /Type /Pages /Kids [" + kids + "] >>"
+	pdf = buildPDF(objs...)
+	if n := allocated(func() { segs, _ = ExtractPDFBytes(context.Background(), pdf) }); n > 32<<20 {
+		t.Errorf("shared /Kids: a %d KB PDF allocated %d MB", len(pdf)>>10, n>>20)
+	}
+	if len(segs) != 1 || !strings.Contains(segs[0].Text, "one page") {
+		t.Errorf("segs = %v", segs)
+	}
+}
+
+func TestPDFLongDifferencesAreBounded(t *testing.T) {
+	// a /Differences array of 4 million names (12 MB that compress to a
+	// few KB) used to be split into strings first
+	enc := "<< /Differences [65 /B " + strings.Repeat("/a ", 4<<20) + "] >>"
+	pdf := onePagePDF("BT /F1 12 Tf (A) Tj ET", "<< /F1 5 0 R >>", "<< /Type /Font /Subtype /Type1 /Encoding "+enc+" >>")
+	var segs []Segment
+	var err error
+	if n := allocated(func() { segs, err = ExtractPDFBytes(context.Background(), pdf) }); n > 48<<20 {
+		t.Errorf("a %d MB /Differences array allocated %d MB", len(enc)>>20, n>>20)
+	}
+	if err != nil || strings.TrimSpace(segs[0].Text) != "B" {
+		t.Errorf("segs = %v, err = %v", segs, err)
+	}
+}
+
+func TestPDFUnbalancedFontDictHonoursTheDeadline(t *testing.T) {
+	// A font dict of 65 536 unclosed "<<" (under 1 KB compressed) made every
+	// entry re-read the rest of the dict: quadratic work that ignored the
+	// deadline and kept one of the two extractor slots busy for minutes.
+	page := "<< /Type /Page /Parent 3 0 R /Contents 4 0 R /Resources << /Font << " + strings.Repeat("/a<< ", 65536) + " >>"
+	data := "5 0 " + page
+	pdf := buildPDF("<< /Type /Catalog /Pages 3 0 R >>",
+		pdfStream("/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode", zlibBytes(data)),
+		"<< /Type /Pages /Kids [5 0 R] /Count 1 >>", pdfStream("", []byte("BT (page text) Tj ET")))
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	done := make(chan struct{})
+	var segs []Segment
+	go func() {
+		defer close(done)
+		segs, _ = ExtractPDFBytes(ctx, pdf)
+	}()
+	select {
+	case <-done:
+	case <-time.After(6 * time.Second):
+		t.Fatalf("a %d-byte PDF still runs 4 s after its deadline", len(pdf))
+	}
+	if len(segs) == 0 || segs[0].Loc != "page:1" || !strings.Contains(segs[0].Text, "page text") {
+		t.Errorf("segs = %v", segs)
 	}
 }
 

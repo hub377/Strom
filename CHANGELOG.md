@@ -103,11 +103,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Strom Mind indexed it, and again after every restart. An array inside an
   array is now skipped without being read, and the file is read like any
   other.
-* **Fixed: small crafted PDFs could use gigabytes of memory.** A content
-  stream listed thousands of times on a page, overlapping object-stream
-  entries or a ToUnicode CMap whose few lines stand for millions of codes are
-  now read within fixed limits. A CMap range with a one-byte destination no
-  longer makes the whole PDF unreadable.
+* **Fixed: small crafted PDFs could use gigabytes of memory or keep reading
+  past the time limit.** Nested arrays, a content stream listed thousands of
+  times on a page, one long array shared by thousands of pages, an object
+  stream whose header claims millions of objects, overlapping object-stream
+  entries, a ToUnicode CMap whose few lines stand for millions of codes or
+  that holds millions of empty entries, a long /Differences array, and an
+  unbalanced font dictionary are now read within fixed limits. One font's
+  CMap can no longer use up what the other fonts of the file need. A CMap
+  range with a one-byte destination no longer makes the whole PDF unreadable.
 * **Fixed: small crafted spreadsheets and presentations could use gigabytes of
   memory.** An .xlsx whose cells all repeat one long shared string, an .ods
   cell repeated 50 times, or a slide listed thousands of times no longer

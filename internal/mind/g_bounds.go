@@ -10,12 +10,15 @@ package mind
 // yet, so timed-out work cannot pile up.
 //
 // What an extractor builds from that input is bounded too, because a small
-// file can multiply its text without expanding much: one shared string in
-// thousands of spreadsheet cells, a cell repeated 50 times, a slide or a
-// PDF content stream listed thousands of times, a CMap line that stands for
-// 65 536 entries. Every extraction gathers at most extractTextFactor times
-// MaxExtractText bytes of text (textBudget) and then stops reading, and the
-// ToUnicode maps of one PDF hold at most maxCMapBytes.
+// file can multiply its text or its bookkeeping without expanding much: one
+// shared string in thousands of spreadsheet cells, a cell repeated 50 times,
+// a slide or PDF content stream listed thousands of times, one array shared
+// by thousands of PDF pages, a CMap line that stands for 65 536 entries, an
+// object stream header that claims millions of objects. Every extraction
+// gathers at most extractTextFactor times MaxExtractText bytes of text
+// (textBudget) and then stops reading; the limits below cap what is kept
+// per PDF page, object stream and CMap; and long lists in the input are
+// read one entry at a time, never collected in full first.
 
 import (
 	"archive/zip"
@@ -34,11 +37,18 @@ var (
 	maxZipEntries          = 20000
 	maxInflateStream       = 64 << 20 // one PDF stream
 	maxGoExtractors        = 2
-	maxCMapBytes           = 16 << 20 // ToUnicode map entries of one PDF (keys, values and cmapEntryCost each)
+	maxCMapBytes           = 64 << 20 // ToUnicode maps of one PDF (keys, values and cmapEntryCost per entry or line read)
+	maxCMapFontBytes       = 8 << 20  // one ToUnicode map: more than a full 65 536-code font needs, so one map cannot starve the others
+	maxObjStmEntries       = 1 << 16  // objects read from one object stream (writers put about 100-200 in one)
+	maxObjStmTotal         = 1 << 20  // objects read from all object streams of one PDF
+	maxPageContents        = 4096     // content streams of one PDF page
+	maxPageFonts           = 4096     // font entries read from one page's resources
+	maxPageKids            = 1 << 16  // entries read from one /Kids array of the page tree
 )
 
-// cmapEntryCost is roughly what one map entry costs beyond its key and value.
-const cmapEntryCost = 64
+// cmapEntryCost is roughly what one map entry costs beyond its key and value
+// (measured: a Go map of short strings keeps about 90 bytes per entry).
+const cmapEntryCost = 96
 
 // extractTextFactor: an extraction stops gathering text at this many times
 // MaxExtractText. normalizeSegments keeps MaxExtractText bytes after it has
