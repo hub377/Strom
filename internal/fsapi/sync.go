@@ -447,6 +447,7 @@ func (j *job) runSync() error {
 		cum = addCounts(cum, counts[i])
 		j.syncDone(cum)
 	}
+	written := syncWritten(copies, paths)
 	for _, s := range deletes {
 		if err := j.wait(); err != nil {
 			return err
@@ -454,7 +455,13 @@ func (j *job) runSync() error {
 		_, dst, droot := paths(s)
 		res := JobResult{Source: dst}
 		j.setCurrent(dst)
-		if why := syncStale(sp.plan, sp.left, sp.right, s); why != "" {
+		why := syncStale(sp.plan, sp.left, sp.right, s)
+		if fi, err := os.Lstat(dst); why == "" && err == nil {
+			if k, ok := fileKeyOf(fi); ok && written[k] {
+				why = "is the same item as one this sync copies (the names differ only in case or accents)"
+			}
+		}
+		if why != "" {
 			res.Skipped = true
 			res.Warning = "Not deleted: “" + s.Rel + "” " + why + ". Compare the folders again."
 			j.addResult(res)
@@ -483,6 +490,27 @@ func (j *job) runSync() error {
 		j.syncDone(cum)
 	}
 	return nil
+}
+
+// syncWritten returns the items the copy steps of a run write to (whether
+// they ran or were skipped), with every folder above them up to the root,
+// by identity. A delete step never removes one of them: on a volume that
+// ignores case or Unicode normalisation, "report.pdf" is the "Report.pdf" a
+// copy step writes, and deleting it would remove the copy (or, when the
+// copy was skipped, the only copy on that side).
+func syncWritten(copies []syncStep, paths func(syncStep) (string, string, string)) map[fileKey]bool {
+	out := map[fileKey]bool{}
+	for _, s := range copies {
+		_, dst, droot := paths(s)
+		for d := dst; d != droot && isWithin(d, droot); d = filepath.Dir(d) {
+			if fi, err := os.Lstat(d); err == nil {
+				if k, ok := fileKeyOf(fi); ok {
+					out[k] = true
+				}
+			}
+		}
+	}
+	return out
 }
 
 // syncCopy copies src to dst (replacing dst via the Trash). Missing parent

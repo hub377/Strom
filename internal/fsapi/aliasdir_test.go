@@ -43,8 +43,11 @@ func caseInsensitiveDir(t *testing.T) string {
 	}
 	back, mnt := t.TempDir(), t.TempDir()
 	// use_ino: every spelling of a name has the backing file's inode, as on
-	// APFS (otherwise FUSE numbers each spelling on its own)
-	if out, err := exec.Command(bin, back, mnt, "-o", "use_ino,readdir_ino,hard_remove").CombinedOutput(); err != nil {
+	// APFS (otherwise FUSE numbers each spelling on its own). No kernel
+	// caching: the kernel keeps one entry per spelling, and a cached one
+	// would still show an item that was replaced through another spelling.
+	opts := "use_ino,readdir_ino,hard_remove,entry_timeout=0,negative_timeout=0,attr_timeout=0,direct_io"
+	if out, err := exec.Command(bin, back, mnt, "-o", opts).CombinedOutput(); err != nil {
 		t.Skipf("ciopfs: %v %s", err, out)
 	}
 	// runs before the temp folders are removed (cleanups run last first)

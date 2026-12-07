@@ -133,6 +133,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   now say the folder can't be copied into itself, or that the two folders
   are inside each other. Moving an item into its own folder by another
   spelling no longer renames it to "name 2".
+* **Fixed: Mirror sync could delete a backup after a rename that only
+  changed upper and lower case.** Renaming `report.pdf` to `Report.pdf` and
+  then mirroring with "delete extra items" planned a copy and a delete; the
+  copy was skipped and the delete moved the backup's only copy to the
+  Trash. Compare Folders and Sync now treat names that the disk sees as one
+  item (case, and accents written in two ways) as one row, and a sync never
+  deletes an item it copies under another spelling.
 
 ## Unreleased — Documentation
 
