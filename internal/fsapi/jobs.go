@@ -11,7 +11,8 @@ package fsapi
 //	POST /api/jobs/{id}/resolve       {"action":"replace"|"skip"|"keepboth","applyAll":bool} → Job
 //
 // SSE: {"type":"job","job":Job} on every state change and at most every
-// 250 ms while progressing. At most two jobs run at once; the others wait
+// 250 ms while progressing, and for every unfinished job when a page
+// connects to /api/events. At most two jobs run at once; the others wait
 // in state "queued" (FIFO). Finished jobs are kept for 10 minutes (max 50).
 
 import (
@@ -287,6 +288,20 @@ func (m *jobManager) get(id string) *job {
 		}
 	}
 	return nil
+}
+
+// unfinished returns the jobs that have not finished, oldest first.
+func (m *jobManager) unfinished() []JobView {
+	m.mu.Lock()
+	list := append([]*job(nil), m.jobs...)
+	m.mu.Unlock()
+	var out []JobView
+	for _, j := range list {
+		if v := j.view(); v.State != jobDone && v.State != jobFailed && v.State != jobCancelled {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func (m *jobManager) add(j *job) {

@@ -118,6 +118,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   that finished or a folder rule that ran while "Undo 3 steps?" was open was
   undone as a fourth step. Undo now stops and asks you to check the list
   again when a step was added after the list was shown.
+* **Fixed: a job waiting for your decision vanished when the window
+  reloaded.** A copy waiting on a name conflict, or a paused job, lost its
+  dialog and its Cancel button after the page reloaded, kept one of the two
+  job slots and could leave later copies stuck at "Preparing…" until Strom
+  restarted. The window now shows such jobs again, with their dialog and
+  buttons, as soon as it reconnects.
 
 ## Unreleased — Documentation
 

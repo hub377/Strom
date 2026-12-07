@@ -539,7 +539,7 @@ Core wires: Ctrl/⌘+M → `open('rename')`, ⌘⇧P/Ctrl+Shift+P → `open('pal
   Totals are computed by a fast pre-scan (state `running`, `total` filled as soon as known).
 * `POST /api/jobs/{id}/pause|resume|cancel` → Job. Cancel stops after the current file chunk, removes the partially written file, keeps completed items (and records undo for them).
 * **Conflicts** with `conflict:"ask"`: job enters `waiting` with `conflict = {"source":Entry,"target":Entry,"remaining":n}`; `POST /api/jobs/{id}/resolve` `{"action":"replace"|"skip"|"keepboth","applyAll":bool}`. Replace moves the old target to Trash first (undoable), never deletes. Replacing a directory with a directory = merge (recurse with the same policy); file↔dir mismatch → only skip/keepboth allowed.
-* Events: SSE `{"type":"job","job":Job}` on every state change and at most every 250 ms during progress. Finished jobs are kept 10 min (max 50).
+* Events: SSE `{"type":"job","job":Job}` on every state change and at most every 250 ms during progress, and once for every unfinished job (queued, running, paused, waiting) when a page connects to `/api/events`: a page that loads again (reload, restarted web content process) gets back the conflict dialog of a waiting job and the buttons of a paused one, which emit nothing until someone acts on them. Finished jobs are kept 10 min (max 50).
 * Copy throughput: 1 MiB buffers, `copy_file_range`/`clonefile` not required; preserve mode/mtime as today; progress updated per chunk.
 * Each finished job records one undo entry (like the sync endpoints) and calls NotifyChanged.
 
