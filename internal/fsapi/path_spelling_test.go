@@ -201,8 +201,17 @@ func TestRenameToAnotherSpellingOfItsOwnName(t *testing.T) {
 	if c := f.post("/api/rename", map[string]any{"path": filepath.Join(ci, from), "newName": to}, &pr); c != 200 || pr.Path != filepath.Join(ci, to) {
 		t.Fatalf("rename: %d %+v", c, pr)
 	}
-	if des, err := os.ReadDir(ci); err != nil || len(des) != 1 || des[0].Name() != to {
-		t.Fatalf("listing after the rename: %v %v", des, err)
+	des, err := os.ReadDir(ci)
+	var names []string
+	for _, d := range des {
+		// a FUSE mount (ciopfs) keeps a file removed while still open as
+		// .fuse_hidden*: not an item the rename made
+		if !strings.HasPrefix(d.Name(), ".fuse_hidden") {
+			names = append(names, d.Name())
+		}
+	}
+	if err != nil || len(names) != 1 || names[0] != to {
+		t.Fatalf("listing after the rename: %q %v", names, err)
 	}
 }
 
