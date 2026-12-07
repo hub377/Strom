@@ -110,6 +110,8 @@ var settingSpecs = map[string]settingSpec{
 	// v0.8 (§17.4 / §17.5): json arrays, validated by their modules
 	"workspaces":   {kind: kindJSON, def: emptyArrayDef, validate: validateWorkspacesSetting},
 	"smartFolders": {kind: kindJSON, def: emptyArrayDef, validate: validateSmartSetting},
+	// Connect to Server (§15.3): addresses without passwords
+	"recentServers": {kind: kindJSON, def: emptyArrayDef, validate: validateRecentServersSetting},
 }
 
 func emptyArrayDef() any { return []any{} }
@@ -259,6 +261,7 @@ type Settings struct {
 
 	mu       sync.Mutex
 	migrated bool
+	scrubbed bool
 	cache    map[string]any // stored values
 	cachedAt time.Time
 }
@@ -284,8 +287,45 @@ func (s *Settings) storedLocked() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !s.scrubbed {
+		s.scrubbed = true
+		m = s.scrubLocked(m)
+	}
 	s.cache, s.cachedAt = m, time.Now()
 	return m, nil
+}
+
+// scrubLocked rewrites, once per run, recent servers that an earlier
+// version stored with the password typed into the address, so the
+// password does not stay in the preferences file and its backups. A
+// stored value that is not a list of addresses is removed: nothing can use
+// it, and it may hold such a password too.
+func (s *Settings) scrubLocked(m map[string]any) map[string]any {
+	const key = "recentServers"
+	v, ok := m[key]
+	if !ok {
+		return m
+	}
+	nv, err := validateRecentServersSetting(v)
+	if err == nil && sameSettingValue(v, nv) {
+		return m
+	}
+	next := make(map[string]any, len(m))
+	for k, x := range m {
+		next[k] = x
+	}
+	if err != nil {
+		err = s.store.Apply(nil, []string{key})
+		delete(next, key)
+	} else {
+		err = s.store.Apply(map[string]any{key: nv}, nil)
+		next[key] = nv
+	}
+	if err != nil {
+		settingsLog("could not clean the stored recent servers: %v", err)
+		return m
+	}
+	return next
 }
 
 // Effective returns all settings with defaults applied.

@@ -358,8 +358,9 @@ Files with Mask and the others) for that.
 
 - Copy and paste, and drag and drop of files, with Finder and every other app; ⌥-drag copies instead of moving.
 - **Quick Look** (⌘Y), **Open With**, **Share** (AirDrop, Mail and more), **Eject** (⌘E), **Connect to
-  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`), iCloud Drive status, and live refresh when files
-  change outside Strom.
+  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`; a password typed into the address is used for that
+  connection only and is not kept in the recent servers), iCloud Drive status, and live refresh when files change
+  outside Strom.
 - Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
   The preview shows a **Download** button instead.
 - Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›

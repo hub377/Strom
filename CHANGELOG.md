@@ -104,6 +104,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Settings › Advanced. Git status no longer runs the file-system monitor or
   hooks that a folder's own `.git` settings name, so a downloaded project can
   no longer start a command of its choosing that way.
+* **Fixed: a Connect to Server password was kept in plain text.** A password
+  typed into the address (`smb://name:password@server/share`) was saved with
+  the recent servers in the preferences file, passed on the command line of
+  `defaults` and shown in the list, the address field and the message. Recent
+  servers are now kept and shown without the password, and passwords an
+  earlier version saved are removed when Strom starts. macOS asks for the
+  password the next time.
 
 ## Unreleased — Documentation
 

@@ -10,9 +10,11 @@ package fsapi
 // share and asks for credentials; the new volume appears via SSE "places".
 // --test: validated, then a logged no-op {"ok":true,"noop":true}; other OS:
 // 501. Recent servers are kept by the frontend in the settings key
-// "recentServers" (an unknown key, stored as-is).
+// "recentServers" (at most 10, stored without passwords, see
+// validateRecentServersSetting).
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,6 +26,9 @@ import (
 var connectSchemes = map[string]bool{"smb": true, "afp": true, "nfs": true}
 
 const connectMaxURL = 2048
+
+// connectMaxRecent is how many recent servers the settings keep.
+const connectMaxRecent = 10
 
 var connectTimeout = platform.ExecTimeout("connect")
 
@@ -60,6 +65,61 @@ func validateServerURL(raw string) (string, error) {
 		return "", badRequest("Server address needs a server name: %s", s)
 	}
 	return scheme + s[len(u.Scheme):], nil
+}
+
+// serverURLWithoutPassword removes the password from an address's user
+// info: smb://user:secret@host/share → smb://user@host/share. The
+// authority ends at the first "/", "?" or "#" and the user info at its
+// last "@" (RFC 3986), the rule the dialog's withoutPassword uses too. An
+// address without "://" is read as starting with the authority, so a
+// password is dropped there as well.
+func serverURLWithoutPassword(s string) string {
+	pre, rest := "", s
+	if i := strings.Index(s, "://"); i >= 0 {
+		pre, rest = s[:i+3], s[i+3:]
+	}
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	auth := rest[:end]
+	at := strings.LastIndex(auth, "@")
+	if at < 0 {
+		return s
+	}
+	user, _, _ := strings.Cut(auth[:at], ":")
+	return pre + user + auth[at:] + rest[end:]
+}
+
+// validateRecentServersSetting normalises the settings key recentServers:
+// a list of at most connectMaxRecent addresses, kept without passwords. A
+// password typed into the address is for that one connection (it reaches
+// macOS on stdin, see connectHandler); the recent list is written to the
+// preferences file, its backups and, on macOS, the argv of `defaults
+// write`, where it must never appear (AD-9).
+func validateRecentServersSetting(v any) (any, error) {
+	list, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("must be a list of server addresses")
+	}
+	out := make([]any, 0, len(list))
+	seen := map[string]bool{}
+	for _, e := range list {
+		s, ok := e.(string)
+		if !ok {
+			return nil, fmt.Errorf("must be a list of server addresses")
+		}
+		s = serverURLWithoutPassword(strings.TrimSpace(s))
+		if s == "" || len(s) > connectMaxURL || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+		if len(out) == connectMaxRecent {
+			break
+		}
+	}
+	return out, nil
 }
 
 // appleScriptString quotes s as an AppleScript string literal.

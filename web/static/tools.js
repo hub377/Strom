@@ -2779,12 +2779,28 @@
     if (/[\s\u0000-\u001f]/.test(v)) return { error: 'The address can’t contain spaces or control characters' };
     return { url: scheme + v.slice(m[1].length) };
   }
+  // smb://user:secret@host/share → smb://user@host/share. A password typed into the address is for this one
+  // connection: the engine hands it to macOS on stdin (AD-9). It is never kept in the recent servers (the
+  // preferences file) or shown again; macOS asks for it next time. The engine applies the same rule.
+  function withoutPassword(url) {
+    const m = /^((?:[a-z][a-z0-9+.-]*:\/\/)?)([^/?#]*)([\s\S]*)$/i.exec(String(url || ''));
+    const at = m[2].lastIndexOf('@');
+    if (at < 0) return m[0];
+    return m[1] + m[2].slice(0, at).split(':')[0] + m[2].slice(at) + m[3];
+  }
   function recentServers() {
     const st = hook('settings', {}) || {};
-    return (Array.isArray(st.recentServers) ? st.recentServers : []).filter((x) => typeof x === 'string' && x).slice(0, CONNECT_MAX_RECENT);
+    return (Array.isArray(st.recentServers) ? st.recentServers : []).filter((x) => typeof x === 'string' && x)
+      .map(withoutPassword).filter((x, i, all) => all.indexOf(x) === i).slice(0, CONNECT_MAX_RECENT);
   }
   function saveRecentServers(list) {
-    hook('setSettings', null, { recentServers: list.slice(0, CONNECT_MAX_RECENT) });
+    hook('setSettings', null, { recentServers: list.map(withoutPassword).slice(0, CONNECT_MAX_RECENT) });
+  }
+  // Puts a connected address first in the recent servers; returns it as it may be shown (no password).
+  function rememberServer(url) {
+    const shown = withoutPassword(url);
+    saveRecentServers([shown, ...recentServers().filter((x) => x !== shown)]);
+    return shown;
   }
 
   function openConnect() {
@@ -2851,10 +2867,10 @@
         input.focus();
         return;
       }
-      saveRecentServers([n.url, ...recentServers().filter((x) => x !== n.url)]);
+      const shown = rememberServer(n.url);
       ctx.setBusy(false);
       ctx.close();
-      toast(`Connecting to ${n.url}… The server appears under Volumes once it’s mounted.`, 'info');
+      toast(`Connecting to ${shown}… The server appears under Volumes once it’s mounted.`, 'info');
     }
     clearBtn.addEventListener('click', () => { saveRecentServers([]); renderRecent(); input.focus(); });
     goBtn.addEventListener('click', connect);
@@ -4004,6 +4020,7 @@
     // shared helpers for extension modules (mind.js)
     kit: { h, btn, field, check, icon, spinner, openModal, closeModal, confirmDlg, toast, api, copyText, fmtSize, fmtDate, num, count, quote, tildify, basename, dirname, focusFirst, isActive: (c) => active === c, current: () => active },
     _mr: { computeRename, applyMask, substrSpec, fmtDuration }, // for tests
+    _connect: { normalizeServerURL, withoutPassword, recentServers, rememberServer }, // for tests
     _fuzzy: fuzzy
   };
 })();
