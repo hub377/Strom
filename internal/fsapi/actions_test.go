@@ -618,8 +618,14 @@ func TestActionsVariablesDocumented(t *testing.T) {
 	}
 	guide := read("docs/USER_GUIDE.md")
 	design := read("docs/DESIGN.md")
-	design = design[strings.Index(design, "### 9.4 Actions"):]
-	design = design[:strings.Index(design, "\n### ")]
+	i := strings.Index(design, "### 9.4 Actions")
+	if i < 0 {
+		t.Fatal("DESIGN.md has no section 9.4 Actions")
+	}
+	design = design[i:]
+	if j := strings.Index(design, "\n### "); j > 0 {
+		design = design[:j]
+	}
 	for n := range names {
 		for doc, text := range map[string]string{"actions README": actReadme, "USER_GUIDE.md": guide, "DESIGN.md §9.4": design} {
 			if !strings.Contains(text, "`"+n+"`") {

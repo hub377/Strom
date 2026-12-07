@@ -119,11 +119,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Look for its thumbnail, which could start downloading it. Such items now
   show their type icon and the cloud badge, like other files that are only in
   the cloud.
-* **Corrected: large selections in action scripts.** For a selection whose
-  paths add up to more than 256 KiB, an action gets `STROM_SELECTION_FILE` (a
-  file with one path per line) instead of `STROM_SELECTION`. The user guide,
-  DESIGN and the README in the actions folder now say so; before, a script
-  that read only `STROM_SELECTION` saw nothing selected.
+* **Fixed: large selections were missing from the action docs.** For a
+  selection whose paths add up to more than 256 KiB, an action gets
+  `STROM_SELECTION_FILE` (a file with one path per line) instead of
+  `STROM_SELECTION`. No document said so, and a script that read only
+  `STROM_SELECTION` saw nothing selected. The user guide, DESIGN and the
+  README written into a new actions folder now describe it.
 
 ## Unreleased — Documentation
 
