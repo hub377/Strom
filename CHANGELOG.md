@@ -121,8 +121,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   and sync acted on it, and because it was dated "now", sync rated it newer
   than the original: "update" kept the broken backup for good and "two-way"
   copied it back over the good original. Now these items are written under a
-  hidden name and appear only when complete; Compare and sync never list
-  Strom's own temporary items, even with hidden items shown.
+  hidden name and appear only when complete (not yet the folder a folder
+  rule's Extract action creates); Compare and sync never list Strom's own
+  temporary items, even with hidden items shown.
 
 ## Unreleased — Documentation
 

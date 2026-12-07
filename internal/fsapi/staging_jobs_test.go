@@ -7,6 +7,7 @@ package fsapi
 
 import (
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -309,5 +310,57 @@ func TestStagedSyncCopyNeverTakesAnotherWritersItem(t *testing.T) {
 	}
 	if !exists(final) || readFile(t, final) != "someone else's" {
 		t.Fatal("the cancelled sync's undo removed the other app's file")
+	}
+}
+
+// A folder rule's "compress" writes its archive under a hidden temp name
+// too: while it runs (and after a crash) no partial archive is visible
+// under the real name, where it looked complete.
+func TestRuleCompressShowsNothingUnderFinalName(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("Inbox")
+	// incompressible content, so that writing the archive takes a while
+	data := make([]byte, 24<<20)
+	rand.New(rand.NewSource(1)).Read(data)
+	if err := os.WriteFile(filepath.Join(in, "big.bin"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := f.mkdirB("Archives")
+	final := filepath.Join(out, "big.bin.zip")
+	var seen []int64
+	stop := make(chan struct{})
+	watched := make(chan struct{})
+	go func() {
+		defer close(watched)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if fi, err := os.Lstat(final); err == nil {
+				seen = append(seen, fi.Size())
+			}
+			time.Sleep(200 * time.Microsecond)
+		}
+	}()
+	e := f.api.rulesEngine()
+	e.stableWait = 0
+	r := Rule{ID: "z", Name: "Z", Folder: in, Match: "all", Conditions: []RuleCondition{{"ext", "is", "bin"}},
+		Actions: []RuleAction{{Type: "compress", To: out}}}
+	res := e.runRule(r, runAuto)
+	close(stop)
+	<-watched
+	fi, err := os.Lstat(final)
+	if res.processed != 1 || err != nil {
+		t.Fatalf("rule %+v: %v", res, err)
+	}
+	for _, n := range seen {
+		if n != fi.Size() {
+			t.Fatalf("a partial archive was visible under the final name while the rule wrote it (%d of %d bytes)", n, fi.Size())
+		}
+	}
+	if tmp := hiddenTemps(t, out); len(tmp) != 0 {
+		t.Errorf("temp left behind: %v", tmp)
 	}
 }

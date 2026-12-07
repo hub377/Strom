@@ -991,12 +991,12 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			res.Target = t
 			return cur, false, false, nil
 		}
-		created, err := createUnique(dir, name, false)
+		// under a hidden temp name until complete, like a compress job
+		// (adverse-storage#1): never a partial archive under the real name
+		created, err := stageNew(dir, name, false, func(tmp string) error {
+			return writeZipNew(tmp, []string{cur}, filepath.Dir(cur), nil)
+		}, false)
 		if err != nil {
-			return cur, false, true, err
-		}
-		if err := writeZip(created, []string{cur}, filepath.Dir(cur)); err != nil {
-			os.Remove(created)
 			return cur, false, true, err
 		}
 		res.Target = created

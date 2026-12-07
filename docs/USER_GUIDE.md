@@ -81,6 +81,7 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
   archive or an extracted folder appears under its name only when it is complete (until then it is a hidden
   `.strom-…` item), so a paused job or a crash never leaves a half-written file that looks finished; after a
   crash Strom removes such leftovers at the next start. Cancelling a folder copy keeps the files already copied.
+  Not covered yet: the new folder a folder rule's extract action creates.
 - **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**. If Finder can't
   do it (Strom may not control Finder, or Finder doesn't answer), Strom moves the item into the Trash of its own
   disk itself. An item on a disk without a Trash (a network share) stays where it is, with Finder's error; Strom
