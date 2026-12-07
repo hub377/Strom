@@ -389,3 +389,46 @@ func TestRulesCrossRuleLoopSlowRuns(t *testing.T) {
 		t.Fatalf("%d renames, names %v", renames, got)
 	}
 }
+
+// rules-memo.json is written again after a failed write, even when the memo
+// does not change in the meantime, and never after the engine has stopped.
+func TestRulesMemoFlushRetriesAndStopsAtClose(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	p := f.write("in/a.txt", "a")
+	e := f.api.rulesEngine()
+	r := f.saveRules(map[string]any{"id": "t", "name": "Tag", "enabled": false, "folder": in, "applyTo": "all",
+		"conditions": []any{cond("ext", "is", "txt")},
+		"actions":    []any{map[string]any{"type": "tag", "tags": []string{"Red"}}}})[0]
+	memoFile := filepath.Join(f.cfg, rulesMemoFile)
+	os.Remove(memoFile)
+	if err := os.MkdirAll(filepath.Join(memoFile, "x"), 0o755); err != nil { // the write fails
+		t.Fatal(err)
+	}
+	e.runRule(r, runAuto)
+	if err := os.RemoveAll(memoFile); err != nil {
+		t.Fatal(err)
+	}
+	e.flushMemo() // nothing changed since the failed write
+	readMemo := func() rulesMemoDoc {
+		var doc rulesMemoDoc
+		data, err := os.ReadFile(memoFile)
+		if err != nil {
+			t.Fatalf("memo not written after a failed write: %v", err)
+		}
+		json.Unmarshal(data, &doc)
+		return doc
+	}
+	if _, ok := readMemo().Rules["t"][p]; !ok {
+		t.Fatal("handled item missing from the memo file")
+	}
+	f.api.Close()
+	os.Remove(memoFile)
+	e.mu.Lock()
+	e.memoDirty = true
+	e.mu.Unlock()
+	e.flushMemo()
+	if _, err := os.Stat(memoFile); err == nil {
+		t.Fatal("memo written after the engine stopped")
+	}
+}

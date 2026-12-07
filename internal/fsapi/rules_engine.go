@@ -164,6 +164,9 @@ type rulesEngine struct {
 	saveMu sync.Mutex // serialises save+arm
 	// memoSaveMu serialises writes of rules-memo.json (taken before mu).
 	memoSaveMu sync.Mutex
+	// memoStopped (under memoSaveMu): close wrote the memo for the last
+	// time; nothing writes rules-memo.json after the engine has stopped
+	memoStopped bool
 
 	mu        sync.Mutex
 	rules     []Rule
@@ -257,10 +260,21 @@ func (e *rulesEngine) loadMemo(rules []Rule) {
 	}
 }
 
-// flushMemo writes rules-memo.json if the memo changed since the last write.
-func (e *rulesEngine) flushMemo() {
+// flushMemo writes rules-memo.json if the memo changed since the last
+// successful write.
+func (e *rulesEngine) flushMemo() { e.writeMemo(false) }
+
+// writeMemo is flushMemo; final is the last write, by close: later calls
+// (a detached arm that ends after close) write nothing.
+func (e *rulesEngine) writeMemo(final bool) {
 	e.memoSaveMu.Lock()
 	defer e.memoSaveMu.Unlock()
+	if e.memoStopped {
+		return
+	}
+	if final {
+		e.memoStopped = true
+	}
 	e.mu.Lock()
 	if !e.memoDirty {
 		e.mu.Unlock()
@@ -300,6 +314,11 @@ func (e *rulesEngine) flushMemo() {
 	e.mu.Unlock()
 	if err := store.SaveJSON(e.memoPath(), rulesMemoSpec, doc); err != nil {
 		appLog("rules: memo: %v", err)
+		// written again by the next flush, even if the memo does not
+		// change until then
+		e.mu.Lock()
+		e.memoDirty = true
+		e.mu.Unlock()
 	}
 }
 
@@ -1015,6 +1034,8 @@ func (e *rulesEngine) close() {
 	e.mu.Unlock()
 	e.cancel()
 	e.wg.Wait()
+	// what the runs cut short by the shutdown handled is kept
+	e.writeMemo(true)
 	if watching {
 		if v, ok := e.a.lookupState("watch"); ok {
 			v.(*watchHub).setInternal(rulesWatchID, nil, nil)
