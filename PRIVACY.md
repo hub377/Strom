@@ -88,7 +88,9 @@ Every folder has a privacy level; subfolders inherit it.
   cloud model.
 * Setting a folder to **Off** deletes at once what Strom Mind derived from
   its files: text, summaries, names, fingerprints, chat passages and copies
-  in context packs, proposals about them, and their names and locations.
+  in context packs, proposals about them, what it learned from your
+  decisions about them (rejected suggestions, "never for this folder") and
+  from your visits there, and their names and locations.
   Names of customers, projects, people and topics found only in those files
   go too, even when you confirmed or pinned them; only names you typed in
   yourself stay, and a name with no file behind it is never sent to a model.
@@ -103,8 +105,9 @@ Every folder has a privacy level; subfolders inherit it.
   "Forget in Strom Mind…" in the context menu of a folder) deletes at once
   everything Strom Mind keeps about the files inside that folder: their names
   and locations, text, summaries, passages, fingerprints, links, entities
-  found only there, proposals about them, their lines in the change log,
-  copies in context packs, what the tree learned about them, chat
+  found only there, proposals about them, what it learned from your
+  decisions about them, their lines in the change log, copies in context
+  packs, what the tree learned about them, chat
   conversations that cited them, and their paths in the model request log
   (the entries stay, without the paths). Strom then stops reading the folder;
   a folder inside one Strom reads goes on the ignore list ("Forgotten

@@ -23,7 +23,10 @@ import (
 // the extracted passages (store, BM25 index and the stored text), model-
 // extracted entity links, similarity links, and the entities that only those
 // links kept alive; the copies of those files and their facts in context
-// packs; their paths in events.log and the recent-changes list. The result
+// packs; proposals about them and what Strom learned from decisions and
+// visits there (rejected suggestions, statistics, "never" folders, undo
+// records, the folder learner's signals); their paths in events.log and the
+// recent-changes list. The result
 // is saved before it returns (a restart does not bring anything back) and
 // nothing from root is written to events.log afterwards while it is Off.
 // It returns the number of files that were purged (file nodes and indexed
@@ -46,16 +49,19 @@ func (m *Mind) PurgeDerived(root string) (files int) {
 		return 0
 	}
 	sel := m.newPurgeSel(root, true) // before any lock is taken
-	n := m.purgeWith(sel.node, sel.passage)
+	n := m.purgeWith(sel.node, sel.passage, sel)
 	m.chatHist.dropFrom(sel.passage)
 	return n
 }
 
 // purgeWith removes the stored data of the paths node and pass select (see
-// purgeMatching), their lines in events.log and their copies in context
-// packs, and saves. Returns the number of files purged.
-func (m *Mind) purgeWith(node, pass func(string) bool) int {
-	set := m.purgeMatching(node, pass)
+// purgeMatching), what Strom learned about them (sel.names: rejected
+// suggestions, statistics, "never" folders; learn.json), their lines in
+// events.log and their copies in context packs, and saves. Returns the
+// number of files purged.
+func (m *Mind) purgeWith(node, pass func(string) bool, sel *purgeSel) int {
+	set := m.purgeMatching(node, pass, sel)
+	m.purgeLearn(node, sel)
 	m.purgeEventsLog(node)
 	m.purgePacks(node)
 	if err := m.passages().save(true); err != nil {
@@ -146,10 +152,77 @@ func (s *purgeSel) passage(p string) bool {
 	return s.isOff(p)
 }
 
+// names reports whether key, a key of what Strom learned from decisions (a
+// rejected proposal's signature, a statistics feature, a "never" folder),
+// names a path the purge selects.
+func (s *purgeSel) names(key string) bool {
+	for _, p := range namedPaths(key, s.forms) {
+		if s.isOff(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// root reports whether p is root itself under one of its spellings.
+func (s *purgeSel) root(p string) bool { return containsStr(s.forms, p) }
+
+// namedPaths returns the paths inside one of forms that key names. Such keys
+// hold paths as "p:<path>", "folder:<path>", "dest:<path>" or bare, between
+// "|" (fields) and "," (the targets of a signature); a file name may contain
+// either, so a path is recognised by where a form starts and ends, and runs
+// to the next field or target.
+func namedPaths(key string, forms []string) []string {
+	var out []string
+	for _, f := range forms {
+		for from := 0; from < len(key); {
+			i := strings.Index(key[from:], f)
+			if i < 0 {
+				break
+			}
+			i += from
+			from = i + 1
+			if i > 0 && !strings.ContainsRune("|,:", rune(key[i-1])) {
+				continue
+			}
+			end := i + len(f)
+			if f != "/" && end < len(key) && !strings.ContainsRune("/|,", rune(key[end])) {
+				continue
+			}
+			p := key[i:]
+			if j := strings.IndexByte(key[end:], '|'); j >= 0 {
+				p = key[i : end+j]
+			}
+			if j := nextTarget(p[len(f):]); j >= 0 {
+				p = p[:len(f)+j]
+			}
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// nextTarget returns where the next target of a signature starts in s (a ","
+// before "p:/" or a node id), or -1.
+func nextTarget(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] != ',' {
+			continue
+		}
+		for _, pre := range []string{"p:/", "f:", "d:", "e:", "c:"} {
+			if strings.HasPrefix(s[i+1:], pre) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 // purgeMatching clears the graph data of file nodes whose path satisfies
-// node and the passage data of paths that satisfy pass. Returns the number of
+// node and the passage data of paths that satisfy pass, and what Strom
+// learned from decisions about them (purgeLearnedLocked). Returns the number of
 // distinct files touched.
-func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool) int {
+func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool, sel *purgeSel) int {
 	touched := map[string]bool{}
 
 	m.mu.Lock()
@@ -208,29 +281,14 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool) int
 		if (e.Kind == KindEntity && e.Origin != "user") || (e.Kind == KindCluster && !e.UserLabel) {
 			m.g.remove(eid)
 			m.dirty = true
+			ids = append(ids, eid)
 		}
 	}
-	// proposals about those files carry their names in titles and targets
 	gone := map[string]bool{}
 	for _, id := range ids {
 		gone[id] = true
 	}
-	keptProps := m.props[:0:0]
-	for _, pr := range m.props {
-		drop := false
-		for _, t := range pr.Targets {
-			if gone[t] || (filepath.IsAbs(t) && node(filepath.Clean(t))) {
-				drop = true
-				break
-			}
-		}
-		if drop {
-			m.dirty = true
-			continue
-		}
-		keptProps = append(keptProps, pr)
-	}
-	m.props = keptProps
+	m.purgeLearnedLocked(node, sel, gone)
 	// recent changes of those files
 	kept := m.changes[:0:0]
 	for _, c := range m.changes {
@@ -296,6 +354,133 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool) int
 	}
 	ps.mu.Unlock()
 	return len(touched)
+}
+
+// purgeLearnedLocked removes, for the purged nodes (gone: files, folders and
+// the entities and clusters they left behind) and paths (node, sel.names):
+//
+//   - proposals about them: by target, by the entity or cluster they link
+//     to, by destination folder, by watched folder; their titles name them;
+//   - undo records that hold a link of a purged node (a merge keeps every
+//     link of the merged entity, with evidence naming folders): only the
+//     marker stays, as for an undo too old to keep;
+//   - rejected signatures, statistics features and "never" folders that name
+//     them (paths, entity ids), except a rejected suggestion to watch root
+//     itself (see purgeLearn).
+//
+// The caller holds m.mu.
+func (m *Mind) purgeLearnedLocked(node func(string) bool, sel *purgeSel, gone map[string]bool) {
+	path := func(p string) bool { return p != "" && filepath.IsAbs(p) && node(filepath.Clean(p)) }
+	keptProps := m.props[:0:0]
+	for _, pr := range m.props {
+		drop := gone[pr.To] || path(pr.Dest) || path(pr.Folder)
+		for _, t := range pr.Targets {
+			if drop {
+				break
+			}
+			drop = gone[t] || path(t)
+		}
+		if drop {
+			m.dirty = true
+			continue
+		}
+		if u := pr.Undo; u != nil && !u.Expired && undoNames(u, gone, path) {
+			pr.Undo = &AcceptUndo{Time: u.Time, Undone: u.Undone, Expired: true}
+			m.dirty = true
+		}
+		keptProps = append(keptProps, pr)
+	}
+	m.props = keptProps
+	// keys: "p:<path>", "folder:<path>", "dest:<path>", bare paths, node ids
+	// ("e:<type>:<name>" names the entity), "<type>:<name>" of an entity
+	names := func(k string) bool {
+		if sel != nil && sel.names(k) {
+			return true
+		}
+		for _, tok := range strings.FieldsFunc(k, func(r rune) bool { return r == '|' || r == ',' }) {
+			tok = strings.TrimPrefix(strings.TrimPrefix(tok, "entity:"), "to:")
+			if gone[tok] || gone["e:"+tok] {
+				return true
+			}
+		}
+		return false
+	}
+	for k := range m.rejected {
+		if f, ok := strings.CutPrefix(k, PropWatchFolder+"|"); ok && sel != nil && sel.root(f) {
+			continue // keeps the learner from suggesting root again at once, as learn.Removed does
+		}
+		if names(k) {
+			delete(m.rejected, k)
+			m.dirty = true
+		}
+	}
+	for k := range m.stats {
+		if names(k) {
+			delete(m.stats, k)
+			m.dirty = true
+		}
+	}
+	for k := range m.never {
+		if names(k) {
+			delete(m.never, k)
+			m.dirty = true
+		}
+	}
+}
+
+// undoNames reports whether an undo record holds a purged node or path.
+func undoNames(u *AcceptUndo, gone map[string]bool, path func(string) bool) bool {
+	if gone[u.Node] || gone[u.Keep] || path(u.Folder) {
+		return true
+	}
+	for _, e := range u.Edges {
+		if gone[e.From] || gone[e.To] {
+			return true
+		}
+	}
+	for _, me := range u.Merged {
+		for _, e := range me.Edges {
+			if gone[e.From] || gone[e.To] {
+				return true
+			}
+		}
+		for _, mv := range me.Moved {
+			if gone[mv.File] {
+				return true
+			}
+		}
+	}
+	for r := range u.Extra {
+		if path(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// purgeLearn removes what the folder learner noticed about purged paths
+// (learn.json): their signals, and the record of watched folders inside them
+// that the owner stopped watching. The record of root itself stays: it only
+// names the folder the owner chose to forget or set to Off, and keeps the
+// learner from suggesting it again at once.
+func (m *Mind) purgeLearn(node func(string) bool, sel *purgeSel) {
+	m.learnMu.Lock()
+	defer m.learnMu.Unlock()
+	if m.learn == nil {
+		return
+	}
+	for f := range m.learn.Folders {
+		if node(f) {
+			delete(m.learn.Folders, f)
+			m.learnDirty = true
+		}
+	}
+	for r := range m.learn.Removed {
+		if node(r) && (sel == nil || !sel.root(r)) {
+			delete(m.learn.Removed, r)
+			m.learnDirty = true
+		}
+	}
 }
 
 // purgeEventsLog rewrites events.log (and its rotated copy) without the
@@ -464,7 +649,7 @@ func (m *Mind) sweepOffDerived() {
 		sel.isOff(p)
 	}
 	match := func(p string) bool { return off[p] || sel.node(p) }
-	n := m.purgeWith(match, func(p string) bool { return off[p] })
+	n := m.purgeWith(match, func(p string) bool { return off[p] }, sel)
 	m.chatHist.dropFrom(match)
 	if n > 0 {
 		logf("mind: purged derived data of %d files in folders set to Off", n)

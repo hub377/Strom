@@ -118,6 +118,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: the search index kept words of forgotten files.** After Forget or
   Off, Strom Mind's search index on disk still held the paths of the files and
   every word of their text until a rare clean-up. It is now cleaned at once.
+* **Fixed: decisions about forgotten files kept their paths.** Rejected
+  suggestions, "never for this folder" choices, suggestions to move files into
+  the folder, undo data of a merge and what Strom noticed about folders you
+  visit still named the files and folders after Forget or Off. They are now
+  deleted with the rest.
 
 ## Unreleased — Documentation
 

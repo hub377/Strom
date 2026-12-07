@@ -124,7 +124,7 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	// 3. everything derived from its files, names included, whatever their
 	// privacy level
 	sel := m.newPurgeSel(dir, false)
-	res.Files = m.purgeWith(sel.node, sel.passage)
+	res.Files = m.purgeWith(sel.node, sel.passage, sel)
 
 	// 4. recent opens of files that are gone (co-use sessions)
 	m.mu.Lock()
