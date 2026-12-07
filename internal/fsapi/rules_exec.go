@@ -461,13 +461,7 @@ func (cr *compiledRule) skipName(name string) bool {
 	if strings.HasPrefix(name, ".") && !cr.hiddenOK {
 		return true
 	}
-	ext := extOf(name)
-	for _, t := range ruleTempExts {
-		if ext == t && !cr.tempOK[t] {
-			return true
-		}
-	}
-	return false
+	return ruleTempName(name) && !cr.tempOK[extOf(name)]
 }
 
 func (cr *compiledRule) matches(it *ruleItem, now time.Time) bool {
