@@ -163,14 +163,16 @@ func (m *Mind) agentShownLocked(n *Node, vis Visible) bool {
 
 // agentLabelLocked is the name of an aggregate for a scoped client. Entity
 // names are kept (the entity has a visible member); a cluster label is
-// recomputed from the visible members unless every member is visible.
+// recomputed from the visible members, unless it is the user's label and
+// every member is visible. A machine label is always recomputed: it is
+// made from entity names when the clusters are made, and it would keep the
+// earlier name of an entity renamed since.
 func (m *Mind) agentLabelLocked(n *Node, vis Visible) string {
 	if vis == nil || n.Kind != KindCluster {
 		return n.DisplayName()
 	}
-	all := m.g.filesOf(n.ID, 0)
 	seen := m.filesV(n.ID, 0, vis)
-	if len(seen) == len(all) {
+	if n.UserLabel && len(seen) == len(m.g.filesOf(n.ID, 0)) {
 		return n.DisplayName()
 	}
 	return m.labelForFilesLocked(seen)
@@ -516,6 +518,7 @@ type agentRulesView struct {
 	set        bool
 	evidence   []string
 	confidence float64
+	label      string // a cluster's label, when the rules named one
 }
 
 // agentRulesViewLocked works out again, from the files vis shows, the
@@ -525,7 +528,10 @@ type agentRulesView struct {
 // a new topic (genEntitiesLocked: its targets) or a place
 // (placeCandidateLocked: the files and entities that vote for the folder).
 // The stored evidence names related files wherever they are, and the stored
-// confidence counts them.
+// confidence counts them. The label and the evidence of a new cluster
+// (genClustersLocked) are worked out again from its visible files, with
+// entities by their current names: the stored ones keep the names entities
+// had when the proposal was made.
 func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) string) (agentRulesView, bool) {
 	var v agentRulesView
 	switch {
@@ -534,7 +540,7 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 		if n < 2 {
 			return v, false
 		}
-		v = agentRulesView{true, ev, m.adjustLocked(p.Kind, p.Features, base)}
+		v = agentRulesView{true, ev, m.adjustLocked(p.Kind, p.Features, base), ""}
 	case p.CreatedBy == "rules" && p.Kind == PropEntity && p.Entity != nil:
 		files := m.agentFilesLocked(p.Targets, vis)
 		folders := map[string]bool{}
@@ -546,7 +552,7 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 		if nameOnly {
 			c = math.Min(c, NameOnlyConfidenceCap)
 		}
-		v = agentRulesView{true, ev, c}
+		v = agentRulesView{true, ev, c, ""}
 	case (p.CreatedBy == "rules" || p.CreatedBy == "rule") && p.Kind == PropPlace && len(p.Targets) == 1:
 		n := m.g.Nodes[p.Targets[0]]
 		minVote := 0.6 // genPlacesLocked; placeFor (a watch folder's rule) asks 0.5
@@ -564,7 +570,12 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 		if pc.confCap > 0 {
 			c = math.Min(c, pc.confCap)
 		}
-		v = agentRulesView{true, pc.Evidence, c}
+		v = agentRulesView{true, pc.Evidence, c, ""}
+	case p.CreatedBy == "rules" && p.Kind == PropCluster:
+		// the label and the evidence name entities as they were called when
+		// the proposal was made (genClustersLocked)
+		ev, _ := m.clusterEvidenceLocked(m.agentFilesLocked(p.Targets, vis))
+		v = agentRulesView{true, ev, p.Confidence, m.agentClusterLabelLocked(p, vis)}
 	}
 	if v.set && v.evidence == nil {
 		v.evidence = []string{}
@@ -580,7 +591,9 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 //     (a label made from hidden members, or the user's label of a cluster
 //     with hidden members, is never shown);
 //   - a result that names a label or an earlier name the agent may not read
-//     is written again (accepted link or cluster) or left out;
+//     is written again (accepted link or cluster) or left out, and so is a
+//     detail or an evidence line that names one (the rules write names as
+//     they are when the proposal is made);
 //   - the evidence and the confidence of a rule-made link, topic or place
 //     (they name and count related files wherever these are) are computed
 //     again from the files the agent can see (agentRulesViewLocked);
@@ -620,6 +633,9 @@ func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
 	if rv.set {
 		// the rules name related files and count files the agent cannot see
 		c.Evidence, c.Confidence = rv.evidence, rv.confidence
+		if rv.label != "" {
+			c.Label = rv.label
+		}
 	}
 	if !agentOwnWords(p.CreatedBy) {
 		c.Detail, c.Evidence = "", []string{}
@@ -633,6 +649,20 @@ func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
 			c.Label = m.agentClusterLabelLocked(&c, vis)
 		}
 	}
+	// the rules and agents write names as they are when the proposal is made
+	// (a merge's evidence names both entities): a text that names one the
+	// agent may not read any more, such as the earlier name of an entity the
+	// user renamed, is left out
+	if containsAnyFold(c.Detail, hidden) {
+		c.Detail = ""
+	}
+	ev := []string{}
+	for _, e := range c.Evidence {
+		if !containsAnyFold(e, hidden) {
+			ev = append(ev, e)
+		}
+	}
+	c.Evidence = ev
 	c.Title = m.titleLocked(&c, label)
 	if containsAnyFold(c.Result, hidden) {
 		c.Result = ""

@@ -122,7 +122,8 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   when it came from files they may not see. The entity's id, which is made
   from its first name, also showed the old name in every answer. Agents now
   find entities only by the name they see, and know a renamed entity by an id
-  made from its new name.
+  made from its new name; a cluster label or a suggestion's text that still
+  names the old one is worked out again or left out for them.
 * **Fixed: agents saw suggestions made from files they may not see.** A
   suggested link that only hidden files supported was listed to agents, and
   the confidence of suggested links, topics and places counted related files

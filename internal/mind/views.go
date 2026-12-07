@@ -988,13 +988,11 @@ func (m *Mind) filesV(id string, minW float64, vis Visible) []string {
 }
 
 // labelV is the display name of an entity/cluster for a scoped client: a
-// machine cluster label that may come from hidden files is recomputed from
-// the visible ones (user labels and entity names are kept).
+// machine cluster label is recomputed from the visible files (it may come
+// from hidden files, or name an entity by a name it had when the clusters
+// were made); user labels and entity names are kept.
 func (m *Mind) labelV(n *Node, visibleFiles []string, vis Visible) string {
 	if vis == nil || n.Kind != KindCluster || n.UserLabel {
-		return n.DisplayName()
-	}
-	if len(visibleFiles) == len(m.g.filesOf(n.ID, 0)) {
 		return n.DisplayName()
 	}
 	return m.labelForFilesLocked(visibleFiles)

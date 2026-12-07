@@ -1,6 +1,7 @@
 package mind
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -619,5 +620,108 @@ func TestAgentRulePlaceConfidenceFromVisibleFiles(t *testing.T) {
 	if !ok || ap.Confidence != alone.Confidence || strings.Join(ap.Evidence, "|") != strings.Join(alone.Evidence, "|") {
 		t.Errorf("place for the agent: shown %v, confidence %v evidence %q; want %v %q as without the hidden file (stored %v)",
 			ok, ap.Confidence, ap.Evidence, alone.Confidence, alone.Evidence, p.Confidence)
+	}
+}
+
+// The rules write names as they are when a proposal is made: a merge's
+// evidence names both entities. After the user renames one of them, an
+// agent's copy of the open proposal does not spell the earlier name (it may
+// come from files agents cannot see), in the detail and evidence either.
+func TestAgentProposalLeavesOutEarlierNames(t *testing.T) {
+	f := newFix(t)
+	f.write("Documents/Hidden/ZQX-9137 contract.txt", "contract", 0)
+	v := f.write("Documents/Shared/notes.txt", "notes", 0)
+	f.write("Documents/Shared/Project Beta/Beta plan PRJ-2001.txt", "plan", 0)
+	f.index()
+	ent, other := f.entityByName("ZQX-9137"), f.entityByName("PRJ-2001")
+	if ent == nil || other == nil {
+		t.Fatal("entities missing from the fixture")
+	}
+	if _, err := f.m.Link(v, ent.ID, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	merge := Proposal{ID: "p900", Kind: PropMerge, Targets: []string{other.ID, ent.ID}, CreatedBy: "rules", Status: StatusOpen,
+		Detail:   "Keeps “PRJ-2001”, folds in “ZQX-9137”.",
+		Evidence: []string{"“PRJ-2001” and “ZQX-9137” are the same name written differently", "both are projects"}}
+	vis := f.sharedOnly()
+	if ap, ok := f.m.AgentProposal(merge, vis); !ok || ap.Detail != merge.Detail || len(ap.Evidence) != 2 {
+		t.Fatalf("before the rename the agent reads the rules' texts as they are: %v %+v", ok, ap)
+	}
+	if _, err := f.m.Rename(ent.ID, "Client A"); err != nil {
+		t.Fatal(err)
+	}
+	ap, ok := f.m.AgentProposal(merge, vis)
+	if !ok {
+		t.Fatal("the merge is not shown to the agent")
+	}
+	b, _ := json.Marshal(ap)
+	if out := f.m.AgentIDs().Out(string(b)); strings.Contains(strings.ToLower(out), "zqx") { // ids as the gate writes them
+		t.Errorf("the agent's copy spells the earlier name: %s", out)
+	}
+	if len(ap.Evidence) != 1 || ap.Evidence[0] != "both are projects" {
+		t.Errorf("evidence without the earlier name is left out too: %q", ap.Evidence)
+	}
+	if up, _ := f.m.AgentProposal(merge, nil); up.Detail != merge.Detail || len(up.Evidence) != 2 {
+		t.Errorf("the user's view changed: %+v", up)
+	}
+}
+
+// A machine-made cluster label is made from entity names when the clusters
+// are made, so after the user renames an entity it spells the earlier name
+// until the next reclustering, and so do the label and the evidence of the
+// rules' proposal of that cluster. Agents get them worked out from the
+// names of now; the user's view is unchanged.
+func TestAgentClusterLabelUsesCurrentNames(t *testing.T) {
+	f := newFix(t)
+	for _, n := range []string{"a", "b", "c", "d", "e", "f"} {
+		f.write("Documents/Shared/Work/ZQX-9137 notes "+n+".txt", "notes about the harbour project "+n, 0)
+	}
+	f.index()
+	f.m.Recluster()
+	vis := f.sharedOnly()
+	cs := f.m.Clusters(false)
+	if len(cs) != 1 || cs[0].Label != "ZQX-9137" {
+		t.Fatalf("clusters of the fixture: %+v", cs)
+	}
+	id := cs[0].ID
+	var prop Proposal
+	f.locked(func(g *Graph) {
+		for _, c := range f.m.genClustersLocked() {
+			c.CreatedBy, c.Status = "rules", StatusOpen
+			prop = cloneProposal(c)
+		}
+	})
+	if prop.To != id || !strings.Contains(prop.Label+strings.Join(prop.Evidence, "|"), "ZQX-9137") {
+		t.Fatalf("the rules' proposal of the cluster: %+v", prop)
+	}
+	if l, _ := f.m.AgentLabel(id, vis); l != "ZQX-9137" {
+		t.Fatalf("agent label before the rename = %q", l)
+	}
+	if _, err := f.m.Rename(f.entityByName("ZQX-9137").ID, "Client A"); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := f.m.AgentLabel(id, vis); l != "Client A" {
+		t.Errorf("AgentLabel after the rename = %q", l)
+	}
+	if cs := f.m.Clusters(false, vis); len(cs) != 1 || cs[0].Label != "Client A" {
+		t.Errorf("agent clusters after the rename: %+v", cs)
+	}
+	if vl, err := f.m.List(id, "", vis); err != nil || vl.Title != "Client A" {
+		t.Errorf("agent list of the cluster: %v %q", err, vl.Title)
+	}
+	if nd, err := f.m.AgentNode(id, vis); err != nil || nd.Node.Label != "Client A" {
+		t.Errorf("agent node of the cluster: %v %+v", err, nd.Node)
+	}
+	ap, ok := f.m.AgentProposal(prop, vis)
+	b, _ := json.Marshal(ap)
+	if out := f.m.AgentIDs().Out(string(b)); !ok || strings.Contains(strings.ToLower(out), "zqx") ||
+		ap.Label != "Client A" || ap.Title != "These 6 files form “Client A”" || len(ap.Evidence) != 2 || ap.Evidence[0] != "6 files are about Client A" {
+		t.Errorf("the rules' proposal of the cluster for the agent: %v %s", ok, out)
+	}
+	if cs := f.m.Clusters(false); cs[0].Label != "ZQX-9137" {
+		t.Errorf("the user's label changed before reclustering: %+v", cs)
+	}
+	if up, _ := f.m.AgentProposal(prop, nil); up.Label != "ZQX-9137" {
+		t.Errorf("the user's proposal changed: %+v", up)
 	}
 }

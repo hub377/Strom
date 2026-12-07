@@ -1823,22 +1823,29 @@ func (m *Mind) genClustersLocked() []*Proposal {
 		if len(fs) < 5 {
 			continue
 		}
-		folders := map[string]bool{}
-		for _, f := range fs {
-			folders[m.parentOf(f)] = true
-		}
-		top := m.topEntitiesLocked(fs, 3)
-		var ev []string
-		for _, t := range top {
-			if e := m.g.Nodes[t.id]; e != nil {
-				ev = append(ev, sprintf("%d files are about %s", t.n, e.Name))
-			}
-		}
-		ev = append(ev, sprintf("spread over %d folder(s)", len(folders)))
-		conf := 0.45 + 0.04*math.Min(8, float64(len(fs))/5) + 0.05*math.Min(3, float64(len(folders)-1))
+		ev, folders := m.clusterEvidenceLocked(fs)
+		conf := 0.45 + 0.04*math.Min(8, float64(len(fs))/5) + 0.05*math.Min(3, float64(folders-1))
 		out = append(out, &Proposal{Kind: PropCluster, Targets: fs, To: c.ID, Label: c.Label,
 			Title: sprintf("These %d files form “%s”", len(fs), c.Label), Confidence: math.Min(0.9, conf), Evidence: ev})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].To < out[j].To })
 	return out
+}
+
+// clusterEvidenceLocked is the evidence of a cluster proposal for files fs
+// (the entities most of them are about, by their current names, and the
+// folders they are in) and the number of those folders.
+func (m *Mind) clusterEvidenceLocked(fs []string) ([]string, int) {
+	folders := map[string]bool{}
+	for _, f := range fs {
+		folders[m.parentOf(f)] = true
+	}
+	ev := []string{}
+	for _, t := range m.topEntitiesLocked(fs, 3) {
+		if e := m.g.Nodes[t.id]; e != nil {
+			ev = append(ev, sprintf("%d files are about %s", t.n, e.Name))
+		}
+	}
+	ev = append(ev, sprintf("spread over %d folder(s)", len(folders)))
+	return ev, len(folders)
 }
