@@ -268,8 +268,9 @@ The tree never changes files: it opens them and shows them in Folders. What it l
 ### Folder rules
 
 **Tools › Folder Rules…** watches folders while Strom is running and handles new files: move or copy (for
-example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}.{ext}` or Multi-Rename tokens), add
-or remove tags, extract, compress, run a shortcut or an action script, or move to the Trash.
+example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}` or Multi-Rename tokens; the new
+name leaves out the extension, which the file keeps), add or remove tags, extract, compress, run a shortcut or an
+action script, or move to the Trash.
 
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.

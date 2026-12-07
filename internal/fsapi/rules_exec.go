@@ -730,6 +730,20 @@ func (x *ruleExec) replaceOld(cur, target, old string, move bool) error {
 	return nil
 }
 
+// ruleRenameMask returns the mask of a rename action as the mask engine
+// takes it: the new name without the extension, which the item keeps. Until
+// 1.2.0 the rule editor's placeholder and the user guide showed
+// "{YYYY}-{MM}-{DD} {name}.{ext}", so a mask that ends in ".{ext}" (or
+// ".[E]") would give the item its extension twice: that ending is dropped.
+func ruleRenameMask(m string) string {
+	for _, suffix := range []string{".{ext}", ".[E]"} {
+		if strings.HasSuffix(m, suffix) && len(m) > len(suffix) {
+			return strings.TrimSuffix(m, suffix)
+		}
+	}
+	return m
+}
+
 // renameKeepingOthers renames cur to target; an existing, different item
 // at target is never overwritten (a case-only rename of the same file is
 // fine).
@@ -853,7 +867,7 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		return cur, true, false, nil
 
 	case "rename":
-		mask := expandRuleTokensMeta(ac.Mask, cur, fi, x.a.metaOne)
+		mask := expandRuleTokensMeta(ruleRenameMask(ac.Mask), cur, fi, x.a.metaOne)
 		me := maskEntry{Path: cur, Name: filepath.Base(cur), IsDir: isDir && !isPackageName(filepath.Base(cur)), Mtime: fi.ModTime()}
 		if maskNeedsMeta(&MaskOptions{Mask: &mask}) {
 			m := x.a.metaOne(cur)

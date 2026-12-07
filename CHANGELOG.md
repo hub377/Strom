@@ -107,6 +107,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   of the rename in Strom's data folder gives every item its old name back, at
   the latest when Strom next starts. An error now names every item that could
   not get its old name back.
+* **Fixed: a folder rule's rename gave files a second extension.** The mask
+  shown by the rule editor and the user guide, `{YYYY}-{MM}-{DD} {name}.{ext}`,
+  renamed `invoice.pdf` to `2026-12-07 invoice.pdf.pdf`. The mask is the name
+  without the extension, which the file keeps; a mask that ends in `.{ext}`
+  no longer adds it twice. The editor and the guide now show
+  `{YYYY}-{MM}-{DD} {name}`.
 
 ## Unreleased — Documentation
 
