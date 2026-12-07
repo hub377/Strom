@@ -239,6 +239,40 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   (for example two encodings of an accented letter), renaming an item to
   the other spelling failed with “already exists”. The item is now renamed.
   A second hard link of the same file still counts as taken.
+* **Fixed: proposals showed agents the names of clusters made from hidden
+  files.** When an agent proposed a link to a cluster that also holds files it
+  may not see, the title, the result after you accepted it and the undo record
+  named the cluster by its full label or your own name for it, and proposals
+  from the gardener carried its wording to the agent. Agents now see the label
+  they see everywhere else, no undo record, and no detail, evidence or cluster
+  name that the gardener, a model or you wrote.
+* **Fixed: link suggestions named hidden files to agents.** The evidence of a
+  suggested link ("related file … is about …") could name files in folders
+  that are not shared with agents, for example a Local file you opened
+  together with a shared one. Agents now read only the related files they can
+  see, and the counts and group names of a suggested topic come from those
+  files, too.
+* **Fixed: agents saw context packs made from a hidden folder.** A context
+  pack made from a folder lists no files, and agents saw such a pack, with the
+  folder's name and your purpose text, even when the folder was not shared
+  with them. Agents now see only packs that list files, all of which they may
+  see.
+* **Fixed: agents could find out an entity's earlier names.** After you
+  renamed or merged an entity, agents could still search for it and look it
+  up by its old name, so trying parts of a name told them the old one, even
+  when it came from files they may not see. The entity's id, which is made
+  from its first name, also showed the old name in every answer. Agents now
+  find entities only by the name they see, and know a renamed entity by an id
+  made from its new name; a cluster label or a suggestion's text that still
+  names the old one is worked out again or left out for them.
+* **Fixed: agents saw suggestions made from files they may not see.** A
+  suggested link that only hidden files supported was listed to agents, and
+  the confidence of suggested links, topics and places counted related files
+  in folders not shared with them. Suggestions of a new file name or a new
+  entity that the gardener, a model or you wrote were listed with that name.
+  Agents now see a link only when at least two files they can see support it,
+  with confidence worked out from those files, and no longer see new names
+  that others wrote.
 
 ## Unreleased — Documentation
 

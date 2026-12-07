@@ -143,7 +143,7 @@ func (m *Mind) scopeFilter(ctx context.Context, sc ChatScope, vis Visible) (func
 		m.mu.RLock()
 		var n *Node
 		if sc.Kind == "entity" {
-			n = m.g.lookupEntity(sc.Value)
+			n = m.agentEntityLocked(sc.Value, vis)
 		} else if x := m.g.Nodes[sc.Value]; x != nil && x.Kind == KindCluster {
 			n = x
 		}
@@ -402,7 +402,7 @@ func (m *Mind) retrieve(ctx context.Context, question string, sc ChatScope, k in
 	}
 
 	// 4. graph boost
-	entFiles, clusterOf := m.graphBoostSets(question)
+	entFiles, clusterOf := m.graphBoostSets(question, vis)
 	topCluster := ""
 	if len(cands) > 0 {
 		topCluster = clusterOf[cands[0].file]
@@ -519,8 +519,9 @@ func round4(x float64) float64 { return float64(int64(x*1e6+0.5)) / 1e6 }
 
 // graphBoostSets returns the paths of files about entities named in the
 // question (plus "c:<cluster>" keys for those files' clusters) and each
-// file's cluster.
-func (m *Mind) graphBoostSets(question string) (map[string]bool, map[string]string) {
+// file's cluster. For a scoped client (vis set) an entity is named by its
+// name, not an alias: the order of the answer would tell what an alias holds.
+func (m *Mind) graphBoostSets(question string, vis Visible) (map[string]bool, map[string]string) {
 	toks := Tokens(question)
 	ents := map[string]bool{}
 	m.mu.RLock()
@@ -531,7 +532,7 @@ func (m *Mind) graphBoostSets(question string) (map[string]bool, map[string]stri
 			if len(phrase) < 2 || stopWords[phrase] {
 				continue
 			}
-			if id, ok := m.g.alias[phrase]; ok {
+			if id, ok := m.g.alias[phrase]; ok && (vis == nil || m.g.isNameKey(phrase)) {
 				if e := m.g.Nodes[id]; e != nil && e.Type != TypeDoctype && e.Type != TypeYear {
 					ents[id] = true
 					i = j - 1

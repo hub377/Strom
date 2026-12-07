@@ -454,6 +454,33 @@ func (g *Graph) lookupEntity(nameOrID string) *Node {
 	return nil
 }
 
+// lookupEntityName is lookupEntity without the aliases: an id or the
+// entity's current name (folded). Agents look entities up this way, because
+// an alias may be an earlier name that came from files they cannot see.
+func (g *Graph) lookupEntityName(nameOrID string) *Node {
+	if n := g.Nodes[nameOrID]; n != nil && n.Kind == KindEntity {
+		return n
+	}
+	return g.lookupEntityByName(nameOrID)
+}
+
+// lookupEntityByName resolves the current name of an entity (folded): no
+// id, no alias.
+func (g *Graph) lookupEntityByName(name string) *Node {
+	k := aliasKey(name)
+	if n := g.Nodes[g.alias[k]]; n != nil && k != "" && aliasKey(n.Name) == k {
+		return n
+	}
+	return nil
+}
+
+// isNameKey reports whether the folded phrase k is the current name of the
+// entity g.alias maps it to (not one of its aliases).
+func (g *Graph) isNameKey(k string) bool {
+	n := g.Nodes[g.alias[k]]
+	return n != nil && aliasKey(n.Name) == k
+}
+
 // ensureEntity returns the entity for (t, name), creating it if needed.
 // Known names/aliases of any type resolve to the existing entity of the
 // same type, or any type when the existing one is user-confirmed.

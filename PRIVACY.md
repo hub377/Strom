@@ -184,7 +184,15 @@ and no hint that a file it may not see matched.
 An agent cannot change, move or delete anything. It can queue a proposal,
 which you accept or reject in Strom, and it can ask Strom to show a file.
 Strom writes the title of such a proposal itself, shows which agent sent it,
-and refuses agent proposals that would trash or merge. A context pack made
+and refuses agent proposals that would trash or merge. The proposals an agent
+can list name clusters the way its other answers do, and leave out the details
+and evidence that the gardener, a model or you wrote. Proposals of a new file
+name or a new entity written by the gardener, a model or you are not listed to
+agents at all, and suggestions that Strom made from files an agent may not see
+are listed only when the files it can see support them, with evidence and
+confidence from those files alone. An agent finds an entity only by the name
+it sees; a renamed entity has an id made from its new name, so nothing an
+agent gets spells the old one. A context pack made
 by an agent is a list of references; no copies are written. The chat tool
 answers only with "Agents may use Strom's model" turned on in Settings ›
 Intelligence › Agents.

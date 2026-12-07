@@ -242,8 +242,10 @@ func (m *Mind) List(idOrName, doctype string, scope ...Visible) (VirtualList, er
 	vis := firstVis(scope)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.g.Nodes[idOrName]
-	if n == nil {
+	var n *Node
+	if vis != nil {
+		n = m.agentRefLocked(idOrName) // agent ids, never an alias
+	} else if n = m.g.Nodes[idOrName]; n == nil {
 		n = m.g.lookupEntity(idOrName)
 	}
 	if n == nil || (n.Kind != KindEntity && n.Kind != KindCluster) {
@@ -299,6 +301,8 @@ func (m *Mind) entityInfoLocked(n *Node, vis Visible) EntityInfo {
 }
 
 // Entities lists entities matching q (name/alias substring, folded) and type.
+// A scoped client (an agent) matches names only: the aliases are never
+// given out, and a match on them would tell what they hold.
 func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo {
 	vis := firstVis(scope)
 	if limit <= 0 || limit > 1000 {
@@ -315,7 +319,7 @@ func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo
 		if fq != "" {
 			hit := strings.Contains(Fold(n.Name), fq)
 			for _, a := range n.Aliases {
-				hit = hit || strings.Contains(Fold(a), fq)
+				hit = hit || vis == nil && strings.Contains(Fold(a), fq)
 			}
 			if !hit {
 				continue
@@ -327,9 +331,18 @@ func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo
 		}
 		out = append(out, info)
 	}
+	// an agent's order never follows engine ids: the id of a renamed entity
+	// spells its earlier name (p1_agentids.go)
+	key := func(e EntityInfo) string { return e.ID }
+	if vis != nil {
+		key = func(e EntityInfo) string { return entityID(e.Type, e.Name) }
+	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Count != out[j].Count {
 			return out[i].Count > out[j].Count
+		}
+		if ki, kj := key(out[i]), key(out[j]); ki != kj {
+			return ki < kj
 		}
 		return out[i].ID < out[j].ID
 	})
@@ -678,7 +691,7 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 	var cand map[string]bool
 	why := map[string][]string{}
 	for _, en := range q.Entities {
-		e := m.g.lookupEntity(en)
+		e := m.entityForLocked(en, vis)
 		if e == nil {
 			return []Result{}, nil // unknown entity: nothing matches
 		}
@@ -824,7 +837,11 @@ var askFiller = map[string]bool{"find": true, "show": true, "files": true, "file
 
 // KeywordQuery converts q without a model: entity names/aliases (n-grams),
 // doctype words, years and relative dates, the rest becomes text.
-func (m *Mind) KeywordQuery(q string) StructuredQuery {
+func (m *Mind) KeywordQuery(q string) StructuredQuery { return m.keywordQuery(q, nil) }
+
+// keywordQuery is KeywordQuery for a client: for a scoped client (vis set)
+// entity names only, never aliases.
+func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 	var sq StructuredQuery
 	toks := Tokens(q)
 	used := make([]bool, len(toks))
@@ -859,7 +876,7 @@ func (m *Mind) KeywordQuery(q string) StructuredQuery {
 			if len(phrase) < 2 {
 				continue
 			}
-			if id, ok := m.g.alias[phrase]; ok {
+			if id, ok := m.g.alias[phrase]; ok && (vis == nil || m.g.isNameKey(phrase)) {
 				e := m.g.Nodes[id]
 				if e == nil {
 					continue
@@ -926,7 +943,7 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 			}
 		}
 	}
-	sq := m.KeywordQuery(q)
+	sq := m.keywordQuery(q, firstVis(scope))
 	sq.Limit = limit
 	rs, err := m.Query(sq, scope...)
 	if err != nil {
@@ -971,13 +988,11 @@ func (m *Mind) filesV(id string, minW float64, vis Visible) []string {
 }
 
 // labelV is the display name of an entity/cluster for a scoped client: a
-// machine cluster label that may come from hidden files is recomputed from
-// the visible ones (user labels and entity names are kept).
+// machine cluster label is recomputed from the visible files (it may come
+// from hidden files, or name an entity by a name it had when the clusters
+// were made); user labels and entity names are kept.
 func (m *Mind) labelV(n *Node, visibleFiles []string, vis Visible) string {
 	if vis == nil || n.Kind != KindCluster || n.UserLabel {
-		return n.DisplayName()
-	}
-	if len(visibleFiles) == len(m.g.filesOf(n.ID, 0)) {
 		return n.DisplayName()
 	}
 	return m.labelForFilesLocked(visibleFiles)

@@ -108,7 +108,7 @@ var tools = []*Tool{
 		Name: "strom_entities", Title: "List entities",
 		Description: "List Strom Mind entities (customers, projects, people, topics, years, document types), optionally filtered by text and type.",
 		Input: obj(map[string]*Schema{
-			"query": str("filter text (name or alias)"),
+			"query": str("filter text (part of the name)"),
 			"type":  enum("entity type", "", "customer", "project", "person", "topic", "year", "doctype"),
 			"limit": limitArg(100, 1000),
 		}),
@@ -116,8 +116,8 @@ var tools = []*Tool{
 	},
 	{
 		Name: "strom_entity", Title: "Entity details",
-		Description: "One Strom Mind entity by name: aliases, its files and a timeline by month.",
-		Input:       obj(map[string]*Schema{"name": nonEmpty("entity name or alias")}, "name"),
+		Description: "One Strom Mind entity by name or id: its files and a timeline by month.",
+		Input:       obj(map[string]*Schema{"name": nonEmpty("entity name or id (as strom_entities gives it)")}, "name"),
 		ReadOnly:    true, Idempotent: true, run: mindGet("/api/mind/entity", "name", "name"),
 	},
 	{
