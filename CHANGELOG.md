@@ -98,6 +98,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: Checksums and Compare Folders hung on a named pipe.** A FIFO in
+  the selection, or on both sides of a compare with "compare contents", kept
+  the dialog spinning for good. It is now reported as not a regular file and
+  the rest of the result comes back.
 
 ## Unreleased — Documentation
 
