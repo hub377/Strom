@@ -202,7 +202,7 @@ time in System Settings › Privacy & Security.
 | A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
 | Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
-| While a Multi-Rename runs, the old and new names of its items, so that Strom can give them their old names back if it stops in the middle (removed when the rename ends) | `~/Library/Application Support/Strom/rename-journal/` |
+| While a Multi-Rename runs, the old and new names of its items and their file IDs, so that Strom can give them their old names back if it stops in the middle (removed when the rename ends; if a disk was not connected, once Strom has given the names back) | `~/Library/Application Support/Strom/rename-journal/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
 | Log (at most 3 files of 1 MB: operations and errors with file paths, never file contents or tokens) | `~/Library/Logs/Strom/` |

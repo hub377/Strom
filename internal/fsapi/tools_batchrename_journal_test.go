@@ -201,6 +201,17 @@ func TestBatchRenameVolumeLostMidBatch(t *testing.T) {
 	if !f.exists("vol/trip a.txt") || !f.exists("vol/b.txt") || !f.exists("vol/c.txt") {
 		t.Fatalf("names: %v", dirNames(t, vol))
 	}
+	if !strings.Contains(errMessage(err), "Strom tries again when it next starts") {
+		t.Fatalf("error does not say what happens next: %q", errMessage(err))
+	}
+	// the next start gives a.txt its old name back
+	brRestart(t, f)
+	if got := strings.Join(dirNames(t, vol), ","); got != "a.txt,b.txt,c.txt" || f.read("vol/a.txt") != "a" {
+		t.Fatalf("names after the restart: %v", got)
+	}
+	if j := brJournals(t, f.cfg); len(j) != 0 {
+		t.Fatalf("journal left: %v", j)
+	}
 }
 
 // A swap needs a temporary name. When the rollback can't reach the item
@@ -261,6 +272,21 @@ func TestBatchRenameRefusedWithoutJournal(t *testing.T) {
 	}
 }
 
+// A step that can't be recorded in the journal does not run.
+func TestBatchRenameStopsWhenAStepCanNotBeRecorded(t *testing.T) {
+	f := bxNew(t)
+	a := f.write("a.txt", "A")
+	b := f.write("b.txt", "B")
+	orig := brOpenMarks
+	brOpenMarks = func(p string) (*os.File, error) { return os.Open(p) } // read-only: every mark fails
+	defer func() { brOpenMarks = orig }()
+	_, err := f.api.runBatchRename([]brItem{{Path: a, NewName: "x.txt"}, {Path: b, NewName: "y.txt"}}, true)
+	if err == nil || statusOf(err) != 500 {
+		t.Fatalf("batch should be refused: %v", err)
+	}
+	brWant(t, f, "", map[string]string{"a.txt": "A", "b.txt": "B"})
+}
+
 // Items whose new name is free move straight to it; only cycles use a
 // temporary name, one per cycle.
 func TestBatchRenameStepsUseTempNamesOnlyForCycles(t *testing.T) {
@@ -303,7 +329,7 @@ func TestBatchRenameStepsUseTempNamesOnlyForCycles(t *testing.T) {
 func brPlant(t *testing.T, cfg string, steps []brStep, marks string) string {
 	t.Helper()
 	p := filepath.Join(cfg, brJournalDir, "planted"+brJournalExt)
-	if err := brWriteHead(p, steps); err != nil {
+	if err := brWriteJournal(p, steps, nil); err != nil {
 		t.Fatal(err)
 	}
 	fh, err := os.OpenFile(p, os.O_WRONLY|os.O_APPEND, 0)
@@ -315,8 +341,18 @@ func brPlant(t *testing.T, cfg string, steps []brStep, marks string) string {
 	return p
 }
 
+// brInoOf is the file ID of the item at p.
+func brInoOf(t *testing.T, p string) uint64 {
+	t.Helper()
+	fi, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return brIno(fi)
+}
+
 // A rollback that was itself cut short is finished at the next start,
-// whether or not its last rename got its mark.
+// whether or not its last undo took place or got its mark.
 func TestBatchRenameRecoveryFinishesARollback(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -324,21 +360,25 @@ func TestBatchRenameRecoveryFinishesARollback(t *testing.T) {
 		// where a's and b's items are when Strom stopped
 		atTmp, atA, atB string
 	}{
-		{"marked", "+0\n+1\n+2\n-2\n", "A", "B", ""},
-		{"last rename not marked", "+0\n+1\n+2\n", "A", "B", ""},
-		{"mark cut off", "+0\n+1\n+2\n-", "A", "B", ""},
+		{"marked", "+0\n+1\n+2\n<2\n-2\n", "A", "B", ""},
+		{"last undo not marked", "+0\n+1\n+2\n<2\n", "A", "B", ""},
+		{"last undo did not run", "+0\n+1\n+2\n<2\n", "", "B", "A"},
+		{"mark cut off", "+0\n+1\n+2\n<2\n-", "A", "B", ""},
+		{"second undo not marked", "+0\n+1\n+2\n<2\n-2\n<1\n", "A", "", "B"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := bxNew(t)
 			a, b := filepath.Join(f.root, "a.txt"), filepath.Join(f.root, "b.txt")
 			tmp := filepath.Join(f.root, brTempPrefix+"0123456789abcdef")
-			// swap a↔b: a→tmp, b→a, tmp→b
-			steps := []brStep{{From: a, To: tmp, Item: 0, Temp: true}, {From: b, To: a, Item: 1}, {From: tmp, To: b, Item: 0}}
+			ino := map[string]uint64{}
 			for p, c := range map[string]string{tmp: tc.atTmp, a: tc.atA, b: tc.atB} {
 				if c != "" {
 					os.WriteFile(p, []byte(c), 0o644)
+					ino[c] = brInoOf(t, p)
 				}
 			}
+			// swap a↔b: a→tmp, b→a, tmp→b
+			steps := []brStep{{From: a, To: tmp, Item: 0, Ino: ino["A"], Temp: true}, {From: b, To: a, Item: 1, Ino: ino["B"]}, {From: tmp, To: b, Item: 0, Ino: ino["A"]}}
 			brPlant(t, f.cfg, steps, tc.marks)
 			brRestart(t, f)
 			if f.read("a.txt") != "A" || f.read("b.txt") != "B" || len(brHidden(t, f.root)) != 0 || len(brJournals(t, f.cfg)) != 0 {
@@ -380,5 +420,343 @@ func TestBatchRenameRecoveryIgnoresFinishedAndForeignJournals(t *testing.T) {
 	brRestart(t, f)
 	if !exists(o) || f.exists("elsewhere.txt") {
 		t.Fatal("a step across folders was acted on")
+	}
+}
+
+// brCutShort runs a batch that dies at its k-th rename, right after it
+// (brDie), and returns the journal it leaves behind.
+func brCutShort(t *testing.T, f *bxFix, items []brItem, k int) (journal string, content []byte) {
+	t.Helper()
+	restore := brDie(k, true)
+	finished := brRunDying(f, items)
+	restore()
+	if finished {
+		t.Fatal("the batch finished")
+	}
+	js := brJournals(t, f.cfg)
+	if len(js) != 1 {
+		t.Fatalf("journals: %v", js)
+	}
+	journal = filepath.Join(f.cfg, brJournalDir, js[0])
+	content, err := os.ReadFile(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return journal, content
+}
+
+// brWant checks that the files of f hold exactly names → contents.
+func brWant(t *testing.T, f *bxFix, dir string, want map[string]string) {
+	t.Helper()
+	var names []string
+	for n := range want {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	if got := dirNames(t, filepath.Join(f.root, dir)); strings.Join(got, "|") != strings.Join(names, "|") {
+		t.Fatalf("names %v, want %v", got, names)
+	}
+	for n, c := range want {
+		if got := f.read(filepath.Join(dir, n)); got != c {
+			t.Fatalf("%s holds %q, want %q", n, got, c)
+		}
+	}
+}
+
+// A journal that the rollback at start has dealt with but that is still
+// there at the next start (Strom was killed before it removed it, or the
+// removal was lost) changes nothing: the items are back at their old names,
+// and the steps are not undone a second time.
+func TestBatchRenameJournalThatComesBackChangesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		before map[string]string
+		rename map[string]string
+		die    int
+	}{
+		{"renumbering", map[string]string{"Trip 1.jpg": "1", "Trip 2.jpg": "2", "Trip 3.jpg": "3", "Trip 4.jpg": "4", "Trip 5.jpg": "5"},
+			map[string]string{"Trip 1.jpg": "Trip 2.jpg", "Trip 2.jpg": "Trip 3.jpg", "Trip 3.jpg": "Trip 4.jpg", "Trip 4.jpg": "Trip 5.jpg", "Trip 5.jpg": "Trip 6.jpg"}, 4},
+		{"swap", map[string]string{"a.txt": "A", "b.txt": "B"}, map[string]string{"a.txt": "b.txt", "b.txt": "a.txt"}, 2},
+		{"chain", map[string]string{"a.txt": "A", "b.txt": "B", "c.txt": "C"}, map[string]string{"a.txt": "b.txt", "b.txt": "c.txt", "c.txt": "d.txt"}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := bxNew(t)
+			var items []brItem
+			for n, c := range tc.before {
+				items = append(items, brItem{Path: f.write(n, c), NewName: tc.rename[n]})
+			}
+			journal, content := brCutShort(t, f, items, tc.die)
+			brRestart(t, f)
+			brWant(t, f, "", tc.before)
+			if err := os.WriteFile(journal, content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			brRestart(t, f)
+			brWant(t, f, "", tc.before)
+			if j := brJournals(t, f.cfg); len(j) != 0 {
+				t.Fatalf("journal left: %v", j)
+			}
+		})
+	}
+}
+
+// A rollback at start that is itself cut short (Strom quits or is killed
+// again) is finished by the next start, without renaming an item twice.
+func TestBatchRenameRollbackAtStartCutShortIsFinishedLater(t *testing.T) {
+	for undo := 1; undo <= 3; undo++ {
+		f := bxNew(t)
+		before := map[string]string{"Trip 1.jpg": "1", "Trip 2.jpg": "2", "Trip 3.jpg": "3", "Trip 4.jpg": "4", "Trip 5.jpg": "5"}
+		var items []brItem
+		for i := 1; i <= 5; i++ {
+			n := "Trip " + string(rune('0'+i)) + ".jpg"
+			items = append(items, brItem{Path: f.write(n, before[n]), NewName: "Trip " + string(rune('1'+i)) + ".jpg"})
+		}
+		brCutShort(t, f, items, 4)
+		// the rollback at start dies right after its undo-th rename
+		orig := brUndoRename
+		n := 0
+		brUndoRename = func(from, to string) error {
+			n++
+			if n == undo {
+				orig(from, to)
+				runtime.Goexit()
+			}
+			return orig(from, to)
+		}
+		brRestart(t, f)
+		brUndoRename = orig
+		if len(brJournals(t, f.cfg)) != 1 {
+			t.Fatalf("undo=%d: the journal must stay for the next start", undo)
+		}
+		brRestart(t, f)
+		brWant(t, f, "", before)
+		if j := brJournals(t, f.cfg); len(j) != 0 {
+			t.Fatalf("undo=%d: journal left: %v", undo, j)
+		}
+	}
+}
+
+// A journal left behind renames an item back only while it is the same
+// item: another item that took its new name since is left alone, and so is
+// a folder whose items are already back at their old names.
+func TestBatchRenameRecoveryChecksTheItem(t *testing.T) {
+	t.Run("another item took the new name", func(t *testing.T) {
+		f := bxNew(t)
+		a := f.write("a.txt", "MINE")
+		ino := brInoOf(t, a)
+		// the user moved the item elsewhere, and another file took its new name
+		if err := os.Rename(a, filepath.Join(t.TempDir(), "a.txt")); err != nil {
+			t.Fatal(err)
+		}
+		x := f.write("x.txt", "OTHER")
+		brPlant(t, f.cfg, []brStep{{From: a, To: x, Item: 0, Ino: ino}}, ">0\n+0\n")
+		brRestart(t, f)
+		brWant(t, f, "", map[string]string{"x.txt": "OTHER"})
+		if j := brJournals(t, f.cfg); len(j) != 0 {
+			t.Fatalf("journal left: %v", j)
+		}
+	})
+	t.Run("names already restored", func(t *testing.T) {
+		f := bxNew(t)
+		a := f.write("a.txt", "A")
+		y := f.write("y.txt", "Y")
+		x := filepath.Join(f.root, "x.txt")
+		// a→x, then y→a; the names were put back by hand before Strom started
+		brPlant(t, f.cfg, []brStep{{From: a, To: x, Item: 0, Ino: brInoOf(t, a)}, {From: y, To: a, Item: 1, Ino: brInoOf(t, y)}}, ">0\n+0\n>1\n+1\n")
+		brRestart(t, f)
+		brWant(t, f, "", map[string]string{"a.txt": "A", "y.txt": "Y"})
+		if j := brJournals(t, f.cfg); len(j) != 0 {
+			t.Fatalf("journal left: %v", j)
+		}
+	})
+}
+
+// A start while the volume of a batch cut short is not connected keeps the
+// journal; the first start with the volume gives the items their names back.
+func TestBatchRenameRecoveryWaitsForTheVolume(t *testing.T) {
+	f := bxNew(t)
+	vol := filepath.Join(f.root, "vol")
+	away := filepath.Join(f.root, "vol-away")
+	var items []brItem
+	for _, n := range []string{"a", "b", "c"} {
+		items = append(items, brItem{Path: f.write("vol/"+n+".txt", n), NewName: "trip " + n + ".txt"})
+	}
+	brCutShort(t, f, items, 2) // a and b renamed, then Strom is killed
+	if err := os.Rename(vol, away); err != nil {
+		t.Fatal(err)
+	}
+	brRestart(t, f)
+	if j := brJournals(t, f.cfg); len(j) != 1 {
+		t.Fatalf("a start without the volume must keep the journal: %v", j)
+	}
+	brRestart(t, f) // and another one
+	if err := os.Rename(away, vol); err != nil {
+		t.Fatal(err)
+	}
+	brRestart(t, f)
+	brWant(t, f, "vol", map[string]string{"a.txt": "a", "b.txt": "b", "c.txt": "c"})
+	if j := brJournals(t, f.cfg); len(j) != 0 {
+		t.Fatalf("journal left: %v", j)
+	}
+}
+
+// When the items of a batch cut short were renamed again after Strom
+// stopped (the user finished or redid the rename), the next start leaves
+// the visible names of that folder as they are; an item still under a
+// temporary name gets its old name, or the next free one, back.
+func TestBatchRenameRecoveryLeavesAChangedFolderAlone(t *testing.T) {
+	t.Run("redone in Strom after the volume came back", func(t *testing.T) {
+		f := bxNew(t)
+		vol := filepath.Join(f.root, "vol")
+		away := filepath.Join(f.root, "vol-away")
+		var items []brItem
+		for _, n := range []string{"a", "b", "c"} {
+			items = append(items, brItem{Path: f.write("vol/"+n+".txt", n), NewName: "trip " + n + ".txt"})
+		}
+		orig := brRename
+		n := 0
+		brRename = func(from, to string) error {
+			n++
+			if n == 2 {
+				os.Rename(vol, away)
+			}
+			return orig(from, to)
+		}
+		_, err := f.api.runBatchRename(items, true)
+		brRename = orig
+		os.Rename(away, vol)
+		if err == nil {
+			t.Fatal("batch should fail")
+		}
+		// the user renames the other two as well
+		if _, err := f.api.runBatchRename(items[1:], true); err != nil {
+			t.Fatal(err)
+		}
+		brRestart(t, f)
+		brWant(t, f, "vol", map[string]string{"trip a.txt": "a", "trip b.txt": "b", "trip c.txt": "c"})
+		if j := brJournals(t, f.cfg); len(j) != 0 {
+			t.Fatalf("journal left: %v", j)
+		}
+	})
+	t.Run("finished by hand", func(t *testing.T) {
+		f := bxNew(t)
+		var items []brItem
+		for _, n := range []string{"a", "b", "c"} {
+			items = append(items, brItem{Path: f.write(n+".txt", n), NewName: "trip " + n + ".txt"})
+		}
+		brCutShort(t, f, items, 2)
+		if err := os.Rename(filepath.Join(f.root, "c.txt"), filepath.Join(f.root, "trip c.txt")); err != nil {
+			t.Fatal(err)
+		}
+		brRestart(t, f)
+		brWant(t, f, "", map[string]string{"trip a.txt": "a", "trip b.txt": "b", "trip c.txt": "c"})
+	})
+	t.Run("hidden item", func(t *testing.T) {
+		f := bxNew(t)
+		a := f.write("a.txt", "A")
+		b := f.write("b.txt", "B")
+		brCutShort(t, f, []brItem{{Path: a, NewName: "b.txt"}, {Path: b, NewName: "a.txt"}}, 1) // a is hidden
+		// the user renames b.txt to a.txt by hand
+		if err := os.Rename(b, a); err != nil {
+			t.Fatal(err)
+		}
+		brRestart(t, f)
+		brWant(t, f, "", map[string]string{"a.txt": "B", "a 2.txt": "A"})
+		if j := brJournals(t, f.cfg); len(j) != 0 {
+			t.Fatalf("journal left: %v", j)
+		}
+	})
+	t.Run("one item renamed since", func(t *testing.T) {
+		// an item renamed to a name the batch does not use is left alone;
+		// the others are rolled back
+		f := bxNew(t)
+		var items []brItem
+		for _, n := range []string{"a", "b", "c"} {
+			items = append(items, brItem{Path: f.write(n+".txt", n), NewName: "trip " + n + ".txt"})
+		}
+		brCutShort(t, f, items, 2)
+		if err := os.Rename(filepath.Join(f.root, "trip a.txt"), filepath.Join(f.root, "mine.txt")); err != nil {
+			t.Fatal(err)
+		}
+		brRestart(t, f)
+		brWant(t, f, "", map[string]string{"mine.txt": "a", "b.txt": "b", "c.txt": "c"})
+	})
+}
+
+// A batch started while Strom rolls back a batch of its last run waits for
+// that rollback.
+func TestBatchRenameWaitsForTheRollbackAtStart(t *testing.T) {
+	f := bxNew(t)
+	a := f.write("a.txt", "A")
+	b := f.write("b.txt", "B")
+	brCutShort(t, f, []brItem{{Path: a, NewName: "x.txt"}, {Path: b, NewName: "y.txt"}}, 1)
+	orig := brUndoRename
+	held := make(chan struct{})
+	brUndoRename = func(from, to string) error {
+		<-held
+		return orig(from, to)
+	}
+	defer func() { brUndoRename = orig }()
+	p := platform.NewTest(nil)
+	p.Dir = t.TempDir()
+	api := New(Options{Platform: p, Home: f.root, ConfigDir: f.cfg})
+	t.Cleanup(api.Close)
+	done := make(chan error, 1)
+	go func() {
+		_, err := api.runBatchRename([]brItem{{Path: b, NewName: "z.txt"}}, true)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the batch ran during the rollback: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(held)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	brWant(t, f, "", map[string]string{"a.txt": "A", "z.txt": "B"})
+}
+
+// When an item can't be renamed back and still holds the old name of
+// another item of the batch, that other item keeps its new name too (it
+// does not get a numbered name), and the next start gives both their names
+// back.
+func TestBatchRenameRollbackWaitsForTheItemHoldingTheOldName(t *testing.T) {
+	f := bxNew(t)
+	c := f.write("c.txt", "C")
+	y := f.write("y.txt", "Y")
+	orig, origUndo := brRename, brUndoRename
+	n := 0
+	brRename = func(from, to string) error {
+		n++
+		if n == 2 { // y→c takes place but reports an error
+			orig(from, to)
+			return os.ErrPermission
+		}
+		return orig(from, to)
+	}
+	u := 0
+	brUndoRename = func(from, to string) error {
+		u++
+		if u == 1 { // y can't be renamed back
+			return os.ErrPermission
+		}
+		return origUndo(from, to)
+	}
+	_, err := f.api.runBatchRename([]brItem{{Path: c, NewName: "x.txt"}, {Path: y, NewName: "c.txt"}}, true)
+	brRename, brUndoRename = orig, origUndo
+	if err == nil {
+		t.Fatal("batch should fail")
+	}
+	brWant(t, f, "", map[string]string{"x.txt": "C", "c.txt": "Y"})
+	msg := errMessage(err)
+	if !strings.Contains(msg, "“c.txt” is now named “x.txt”") || !strings.Contains(msg, "“y.txt” is now named “c.txt”") || !strings.Contains(msg, "tries again") {
+		t.Fatalf("message %q", msg)
+	}
+	brRestart(t, f)
+	brWant(t, f, "", map[string]string{"c.txt": "C", "y.txt": "Y"})
+	if j := brJournals(t, f.cfg); len(j) != 0 {
+		t.Fatalf("journal left: %v", j)
 	}
 }

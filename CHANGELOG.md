@@ -105,8 +105,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   names, while the error said "Rolled back". Items whose new name is free are
   now renamed directly, only swaps pass through a temporary name, and a record
   of the rename in Strom's data folder gives every item its old name back, at
-  the latest when Strom next starts. An error now names every item that could
-  not get its old name back.
+  the latest when Strom next starts with the disk connected. Strom checks that
+  each item is still the same file and leaves a folder alone where you renamed
+  items of it yourself in the meantime. An error now names the items that
+  could not get their old names back.
 * **Fixed: a folder rule's rename gave files a second extension.** The mask
   shown by the rule editor and the user guide, `{YYYY}-{MM}-{DD} {name}.{ext}`,
   renamed `invoice.pdf` to `2026-12-07 invoice.pdf.pdf`. The mask is the name

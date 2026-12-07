@@ -115,7 +115,9 @@ Select files and press **⌃M** (or ⋯ › Multi-Rename). Build the new names f
 replace (with regular expressions), change case and set the counter. The preview shows every old and new name
 before anything changes, and the whole rename is one undo step. A rename is all or nothing: if it can't finish,
 for example because Strom quits or a network or USB disk goes away in the middle, Strom gives the items their old
-names back, at the latest when it next starts. An item it can't reach at that moment is named in the message.
+names back. Items it can't reach at that moment are named in the message, and get their old names back when Strom
+next starts with the disk connected. If you have renamed items of that rename yourself in the meantime, Strom
+leaves the names in their folder as they are.
 
 ![Renaming twelve photos to "Trip 2026 - 01.png" and so on](images/multi-rename.png)
 

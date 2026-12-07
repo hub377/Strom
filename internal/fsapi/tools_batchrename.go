@@ -7,9 +7,10 @@ package fsapi
 // (a→b, b→a) and case-only renames pass through a unique temporary name in
 // their folder, one per cycle. The steps are written to a journal in the
 // data folder before the first rename, so a batch cut short by a quit, a
-// crash or a lost volume is rolled back when Strom next starts. Any failure
-// rolls back every step already done. A successful batch records one undo
-// entry.
+// crash or a lost volume is rolled back when Strom next starts
+// (tools_batchrename_journal.go). Any failure rolls back every step already
+// done. A successful batch records one undo entry. One batch runs at a
+// time, and none while Strom rolls back the batches of its last run.
 
 import (
 	"crypto/rand"
@@ -22,6 +23,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"strom/internal/platform"
 )
@@ -94,6 +96,11 @@ func (a *API) runBatchRename(items []brItem, record bool) ([]brResult, error) {
 	if len(items) > 100000 {
 		return []brResult{}, badRequest("Too many items")
 	}
+	release, err := a.brLock()
+	if err != nil {
+		return []brResult{}, err
+	}
+	defer release()
 	results := make([]brResult, len(items))
 	plans := make([]*brPlan, len(items))
 	var firstErr error
@@ -208,6 +215,8 @@ func (a *API) runBatchRename(items []brItem, record bool) ([]brResult, error) {
 		for i := range results {
 			if now, ok := left.at(i); ok {
 				results[i].Error = "Not rolled back: now named “" + filepath.Base(now) + "”"
+			} else if left.unsure(i) {
+				results[i].Error = "Not rolled back: Strom can't reach it now"
 			} else {
 				results[i].Error = "Rolled back: " + errMessage(cause)
 			}
@@ -279,13 +288,25 @@ func brHolder(plans []*brPlan, bySrc map[string]int, dst string, ti os.FileInfo)
 	return -1
 }
 
-// brStep is one rename of a batch. Item is the index of the item it moves;
-// Temp marks a step to a temporary hidden name.
+// brStep is one rename of a batch. Item is the index of the item it moves,
+// Ino its file ID (inode) when the batch started, so that a later start
+// renames an item back only while it is the same item; Temp marks a step to
+// a temporary hidden name.
 type brStep struct {
 	From string `json:"from"`
 	To   string `json:"to"`
 	Item int    `json:"item"`
+	Ino  uint64 `json:"ino,omitempty"`
 	Temp bool   `json:"temp,omitempty"`
+}
+
+// brIno is the file ID of an item (0: unknown).
+func brIno(fi os.FileInfo) uint64 {
+	if fi == nil {
+		return 0
+	}
+	_, _, ino, _, _ := usageStat(fi)
+	return ino
 }
 
 // brSteps orders the renames so that every item moves straight to its new
@@ -329,7 +350,7 @@ func brSteps(plans []*brPlan) ([]brStep, error) {
 			if done[i] {
 				continue
 			}
-			steps = append(steps, brStep{From: cur[i], To: plans[i].dst, Item: i})
+			steps = append(steps, brStep{From: cur[i], To: plans[i].dst, Item: i, Ino: brIno(plans[i].info)})
 			done[i] = true
 			leave(i)
 		}
@@ -351,56 +372,74 @@ func brSteps(plans []*brPlan) ([]brStep, error) {
 		if err != nil {
 			return nil, err
 		}
-		steps = append(steps, brStep{From: plans[c].src, To: tmp, Item: c, Temp: true})
+		steps = append(steps, brStep{From: plans[c].src, To: tmp, Item: c, Ino: brIno(plans[c].info), Temp: true})
 		cur[c] = tmp
 		leave(c)
 	}
 }
 
 // brExecute runs the steps in order. The journal (brJournal) is written
-// before the first rename and marks every step done or undone, so that the
-// next start can roll back a batch this process could not finish. A failure
-// rolls back every step already done.
+// before the first rename and marks every step before and after it runs, so
+// that the next start can roll back a batch this process could not finish.
+// A failure rolls back every step already done.
 func (a *API) brExecute(steps []brStep) error {
+	if len(steps) == 0 {
+		return nil // every item has its new name already
+	}
 	j, err := a.brJournalStart(steps)
 	if err != nil {
 		return &httpError{http.StatusInternalServerError, "Couldn't record the rename in Strom's data folder, so nothing was renamed: " + errMessage(err)}
 	}
-	var done []int
 	for k, s := range steps {
+		if err := j.set(k, brDoing); err != nil { // no step runs unrecorded
+			j.set(k, brNotDone)
+			return j.rollback(&httpError{http.StatusInternalServerError, "Couldn't record the rename in Strom's data folder: " + errMessage(err)})
+		}
 		if _, err := os.Lstat(s.To); err == nil {
-			return j.rollback(steps, done, errExists("An item named “%s” already exists", filepath.Base(s.To)))
+			j.set(k, brNotDone)
+			return j.rollback(errExists("An item named “%s” already exists", filepath.Base(s.To)))
 		}
 		if err := brRename(s.From, s.To); err != nil {
-			if brHappened(s) { // a network volume can report an error for a rename it did
-				done = append(done, k)
-				j.mark(k, true)
-			} else if errors.Is(err, fs.ErrExist) { // taken after the check above
-				err = errExists("An item named “%s” already exists", filepath.Base(s.To))
-			}
-			return j.rollback(steps, done, err)
+			switch brWhere(s) {
+			case brDone: // a network volume can report an error for a rename it did
+				j.set(k, brDone)
+			case brNotDone:
+				j.set(k, brNotDone)
+				if errors.Is(err, fs.ErrExist) { // taken after the check above
+					err = errExists("An item named “%s” already exists", filepath.Base(s.To))
+				}
+			} // else Strom can't tell (the volume went away): the step stays open
+			return j.rollback(err)
 		}
-		done = append(done, k)
-		j.mark(k, true)
+		j.set(k, brDone)
 	}
 	j.commit()
 	return nil
 }
 
-// brHappened reports whether step s took place: its item is no longer at
-// From and something is at To.
-func brHappened(s brStep) bool {
+// brWhere tells whether step s, whose rename reported an error, took place:
+// brDone when its item is no longer at From and something is at To,
+// brNotDone when something is still at From, brDoing when neither can be
+// seen (its volume went away).
+func brWhere(s brStep) byte {
 	_, ferr := os.Lstat(s.From)
-	_, terr := os.Lstat(s.To)
-	return errors.Is(ferr, fs.ErrNotExist) && terr == nil
+	if ferr == nil {
+		return brNotDone
+	}
+	if _, terr := os.Lstat(s.To); terr == nil && errors.Is(ferr, fs.ErrNotExist) {
+		return brDone
+	}
+	return brDoing
 }
 
 // brLeftError is a failed batch whose rollback could not give every item
-// its old name back. left maps the item index to where the item is now.
+// its old name back. left maps the item index to where the item is now;
+// lost holds the items Strom could not find at all (their volume went away).
 type brLeftError struct {
 	cause error
 	msg   string
 	left  map[int]string
+	lost  map[int]bool
 }
 
 func (e *brLeftError) Error() string { return e.msg }
@@ -419,55 +458,32 @@ func (e *brLeftError) at(i int) (string, bool) {
 	return p, ok
 }
 
-// brUndo reverts the done steps (indices into steps, in the order they were
-// done), newest first, never replacing anything. An item whose old name
-// another program took meanwhile gets the next free name next to it
-// instead (“a 2.txt”). It returns where every item that did not get its old
-// name back is now. undone is called for each reverted step.
-func brUndo(steps []brStep, done []int, undone func(k int)) map[int]string {
-	src := map[int]string{} // the old name: From of the item's first step
-	for _, s := range steps {
-		if _, ok := src[s.Item]; !ok {
-			src[s.Item] = s.From
-		}
+func (e *brLeftError) unsure(i int) bool { return e != nil && e.lost[i] }
+
+// brLockWait is how long a batch waits for the one running before it, or
+// for the rollback of the batches Strom's last run could not finish.
+var brLockWait = 30 * time.Second
+
+// brLock lets one batch run at a time: a batch plans its renames from what
+// is on disk, and the rollback at start checks that every item is still
+// where the journal says.
+func (a *API) brLock() (release func(), err error) {
+	sem := a.brSem()
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	default:
 	}
-	at := map[int]string{}
-	for _, k := range done {
-		at[steps[k].Item] = steps[k].To
+	t := time.NewTimer(brLockWait)
+	defer t.Stop()
+	select {
+	case sem <- struct{}{}:
+		return func() { <-sem }, nil
+	case <-t.C:
+		return nil, &httpError{http.StatusServiceUnavailable, "Strom is still busy with another rename, or with giving the items of an interrupted rename their old names back. Try again in a moment."}
 	}
-	for i := len(done) - 1; i >= 0; i-- {
-		k := done[i]
-		s := steps[k]
-		if at[s.Item] != s.To {
-			continue // an earlier failure left the item elsewhere
-		}
-		err := platform.RenameNoReplace(s.To, s.From)
-		if err == nil {
-			at[s.Item] = s.From
-			undone(k)
-			continue
-		}
-		ti, terr := os.Lstat(s.To)
-		switch {
-		case errors.Is(terr, fs.ErrNotExist):
-			if _, ferr := os.Lstat(s.From); ferr == nil {
-				at[s.Item] = s.From // already back (a rollback that was cut short)
-				undone(k)
-			}
-			// else: gone, or its volume is: it stays where it was last
-		case terr == nil && s.From == src[s.Item] && errors.Is(err, fs.ErrExist):
-			alt := platform.UniquePath(filepath.Dir(s.From), filepath.Base(s.From), ti.IsDir())
-			if platform.RenameNoReplace(s.To, alt) == nil {
-				at[s.Item] = alt
-				undone(k)
-			}
-		}
-	}
-	left := map[int]string{}
-	for item, p := range at {
-		if p != src[item] {
-			left[item] = p
-		}
-	}
-	return left
+}
+
+func (a *API) brSem() chan struct{} {
+	return a.State("batchrename.lock", func() any { return make(chan struct{}, 1) }).(chan struct{})
 }
