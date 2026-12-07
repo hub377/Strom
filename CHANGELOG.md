@@ -98,6 +98,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: `strom` without a folder did not open the current folder.** The
+  `strom` command that install-cli.sh and Homebrew install opened the New
+  windows folder (or a browser window) instead of the folder you were in. It
+  now opens the current folder, as `strom .` does; `--start` still wins.
 
 ## Unreleased — Documentation
 

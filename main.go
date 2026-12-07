@@ -80,9 +80,22 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	// Invoked as `strom-cli` (symlink in the bundle / on PATH) without a
-	// path: behave like `strom .` so the current folder opens in Strom.
-	if filepath.Base(os.Args[0]) == "strom-cli" && flag.NArg() == 0 && !*reveal && !*showVersion {
+	// Run as the command (`strom-cli`, or the `strom` link to it that
+	// install-cli.sh and Homebrew create) without a path: behave like
+	// `strom .` so the current folder opens in Strom. A --start folder and
+	// the other modes keep their meaning.
+	idleSet, portSet, startSet := false, false, false
+	flag.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "idle":
+			idleSet = true
+		case "port":
+			portSet = true
+		case "start":
+			startSet = true
+		}
+	})
+	if flag.NArg() == 0 && !*reveal && !*showVersion && !*shell && !*headless && !*mcpMode && !startSet && invokedAsCommand(os.Args[0]) {
 		_ = flag.CommandLine.Parse(append(os.Args[1:], "."))
 	}
 	if *showVersion {
@@ -100,17 +113,6 @@ func main() {
 		os.Exit(mcp.Main(mcp.Config{Version: version, ConfigDir: cliConfigDir(*testMode), TestMode: *testMode}))
 	}
 
-	idleSet, portSet, startSet := false, false, false
-	flag.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "idle":
-			idleSet = true
-		case "port":
-			portSet = true
-		case "start":
-			startSet = true
-		}
-	})
 	if *shell {
 		// The native app (Strom.app/Contents/MacOS/Strom) owns the window and
 		// our lifetime: no browser, no idle exit, quit when its pipe closes.
@@ -449,6 +451,48 @@ func forwardToInstance(configDir string, reveal bool, arg, home string) (cmd, ta
 		return cmd, target, false, rej
 	}
 	return cmd, target, err == nil, nil
+}
+
+// invokedAsCommand reports whether argv0 is Strom's command-line entry
+// point: the bundle's strom-cli link, or a link named strom that leads to
+// this program (install-cli.sh, the Homebrew cask and the formula all name
+// the command `strom`). A file that is itself named strom is not: it is the
+// browser-window variant's bundle executable, which Finder starts without
+// arguments in "/", or a development build. Those launch as before.
+func invokedAsCommand(argv0 string) bool {
+	switch filepath.Base(argv0) {
+	case "strom-cli":
+		return true
+	case "strom":
+	default:
+		return false
+	}
+	p := argv0
+	if !strings.ContainsRune(p, filepath.Separator) {
+		// a bare name: the shell found it on $PATH, so look where it did
+		// (only to read where the name points; nothing is started)
+		p = ""
+		for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+			c := filepath.Join(d, argv0)
+			if fi, err := os.Stat(c); filepath.IsAbs(d) && err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
+				p = c
+				break
+			}
+		}
+		if p == "" {
+			return false
+		}
+	}
+	if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return false
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	a, err1 := os.Stat(p)
+	b, err2 := os.Stat(self)
+	return err1 == nil && err2 == nil && os.SameFile(a, b)
 }
 
 // fallbackStart returns the --start folder for a new instance when no

@@ -447,6 +447,7 @@ Backend notes (v0.2 implementation):
 ### 9.5 CLI / remote control
 * On start the server writes `<config>/instance.json` (`{"v":1,"port","token","pid","headless"}`, mode 0600) and removes it on exit. `v` is the format version (missing in files of 1.2.0 and older); `headless` is true for an engine started for an agent (`--headless`, §12.1 "One engine"). `token` is the clientToken (§3): it reaches `/api/ping`, `/api/remote`, `/api/handover` and the agent routes only.
 * `strom [--reveal] [path]` (same binary, also `Contents/MacOS/strom-cli` symlink-able to `/usr/local/bin/strom`): if instance.json exists and `/api/ping` answers → POST `/api/remote` and exit 0; else start normally with `--start path`.
+* Run as the command without a path (`strom-cli`, or a symlink named `strom` that leads to the binary, as install-cli.sh, the cask and the formula create) it acts as `strom .`: the current folder. `--start`, `--reveal`, `--shell`, `--headless`, `--mcp` and `--version` keep their meaning. A file that is itself named `strom` (the browser-window variant's bundle executable, which Finder starts in `/`; a development build) is a plain launch (`main.invokedAsCommand`).
 * Use from Shortcuts: *Run Shell Script* → `/Applications/Strom.app/Contents/MacOS/strom "$1"` with input as arguments; README documents a "Open in Strom" Quick Action recipe.
 * `build-mac.sh` adds `Contents/MacOS/strom-cli` wrapper and `scripts/install-cli.sh` (symlink to `/usr/local/bin/strom`, asks for sudo only if needed).
 
