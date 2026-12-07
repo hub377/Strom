@@ -248,6 +248,7 @@ func (m *Mind) Start() {
 	if swept == nil {
 		m.relabelAcceptedEntities() // before any sweep, which may remove the accept
 	}
+	m.sweepOffOutsideRoots() // what older versions read on demand in Off folders
 	m.sweepOffDerived()
 	m.sweepOffFoldersIn(swept)
 	if m.opts.NoWatch {

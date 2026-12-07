@@ -347,7 +347,7 @@ func TestLearnExternalNeedsConfirm(t *testing.T) {
 	dir := f.mkdir("Projects/Ext")
 	p.Folder, p.Title = dir, "x"
 	f.m.mu.Lock()
-	st := f.m.addLocked(p, false)
+	st := f.m.addLocked(p, capInbox)
 	f.m.mu.Unlock()
 	if st == nil {
 		t.Fatal("not added")

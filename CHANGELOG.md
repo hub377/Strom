@@ -587,6 +587,24 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   contents add up to at most 16 GB and leave 1 GB free; otherwise the
   archive stays and the Log says why. Quitting stops an extraction and
   removes the half-extracted folder.
+* **Fixed: folder rules told Strom Mind about files of Off folders.** A
+  "Propose a place" rule on a folder set to Off, and its Test button too,
+  gave Strom Mind the file's name and location, which could then show in the
+  Tree and in a proposal. Such a file now gets "No suggestion" and Strom Mind
+  keeps nothing about it, also for a folder below an Off folder. What older
+  versions kept this way outside your watched folders is forgotten at start.
+* **Fixed: files you linked to a cluster could lose the link.** When the
+  hourly regrouping no longer found a cluster you had linked files to
+  (yourself or by accepting a suggestion), it removed the cluster together
+  with your links, and Undo of that accept then failed. Such a cluster now
+  stays, with your links.
+* **Fixed: agents could fill the Proposals inbox.** An agent sending many
+  proposals could take all 30 places in the inbox, after which the gardener's
+  suggestions and an iPhone Inbox rule's place proposals were silently
+  dropped, and the agent was told its proposal was a duplicate. All agents
+  together now keep at most 10 proposals open and are told when the inbox has
+  no room; a "Propose a place" rule always gets its proposal in, as
+  documented.
 
 ## Unreleased — Documentation
 

@@ -244,9 +244,11 @@ func (m *Mind) applyClustersLocked(groups [][]string) []string {
 		matchG[p.gi] = p.id
 		usedOld[p.id] = true
 	}
-	// old clusters without a match disappear (confirmed ones stay as they are)
+	// old clusters without a match disappear. Confirmed ones stay as they
+	// are, and so do clusters the user linked files to: removing one would
+	// take the user's links with it, and those never fade (§19.10).
 	for _, id := range oldIDs {
-		if !usedOld[id] && !g.Nodes[id].Confirmed {
+		if !usedOld[id] && !g.Nodes[id].Confirmed && !m.hasUserMemberLocked(id) {
 			g.remove(id)
 		}
 	}
@@ -280,6 +282,17 @@ func (m *Mind) applyClustersLocked(groups [][]string) []string {
 		c.Name = c.Label
 	}
 	return created
+}
+
+// hasUserMemberLocked reports whether the user linked a file to cluster id
+// (a "belongs" edge of source user, from Link or an accepted proposal).
+func (m *Mind) hasUserMemberLocked(id string) bool {
+	for _, e := range m.g.edgesOf(id, EdgeBelongs) {
+		if e.To == id && e.Source == SrcUser {
+			return true
+		}
+	}
+	return false
 }
 
 func jaccard(a []string, b map[string]bool) float64 {
