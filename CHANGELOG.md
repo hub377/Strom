@@ -10,6 +10,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
   the Homebrew tap and install guide, hiding the Recovery and Preboot
   volumes like Finder, and the code map (graphify).
+* **Fixed: a folder rule redid a run you had just undone.** When you pressed
+  ⌘Z after a rule moved, renamed or trashed an item, the item came back, but
+  the rule saw it as a new item and handled it again: a move or rename a few
+  seconds later, a trash a minute later. A rule now leaves an item that an
+  undo put back alone until the item changes. Run Now still handles it.
 * **Fixed: experimental controls in a normal build.** Make Context Pack…, the
   Context Pack button, Run Gardener Now, Chat with Your Files and Open Chat no
   longer appear in a build without language models, where they only led to an

@@ -304,7 +304,7 @@ taken), add or remove tags, extract, compress, run a shortcut or an action scrip
   rule's folder, conditions or actions.
   Rules don't feed each other either: what another rule makes of an item a rule has handled is not handled by the
   first rule again until it changes. An item a rule could not handle (see the **Log**), or a file Strom Mind found no place for, is tried again after Strom restarts.
-- Every run can be undone with ⌘Z and is listed in the rule's **Log**.
+- Every run can be undone with ⌘Z and is listed in the rule's **Log**. An item the undo puts back stays where it is: the rule leaves it alone until it changes (**Run Now** still handles it).
 - A new rule starts disabled: turn it on after checking it.
 - **Age** counts the days since the item arrived in the folder or last changed, whichever is later, so a file you
   have just copied or downloaded is never old, even when it brings an old date along.
