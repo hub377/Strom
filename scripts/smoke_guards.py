@@ -55,6 +55,11 @@ def main():
     (other / "plan.txt").write_text("x")
     for i in range(3):
         (old / f"old-{i}.txt").write_text("x")
+    wide, empty = home / "Wide", home / "Empty"
+    for d in (wide, empty):
+        d.mkdir()
+    for i in range(4):
+        (wide / f"old-{i}.txt").write_text("x")
 
     binary = a.binary
     if not binary:
@@ -247,6 +252,31 @@ def main():
                 page.click("#confirm-cancel")
                 page.wait_for_timeout(300)
                 assert api("GET", "/api/rules")["rules"][0]["applyTo"] == "new", "saved without asking"
+                close_tools()
+                # an enabled All-items rule whose folder changes asks before it is saved: the engine handles every
+                # existing match of the changed rule again
+                api("POST", "/api/rules", {"rules": [dict(rule, name="Wide", folder=str(empty), enabled=True)]})
+                page.evaluate("StromTools.open('rules')")
+                page.wait_for_selector("#rule-folder", timeout=5000)
+                page.fill("#rule-folder", str(wide))
+                page.click("#rule-save")
+                wait_for("!document.getElementById('confirm').hidden")
+                assert "4 items" in page.inner_text("#confirm-text"), page.inner_text("#confirm-text")
+                page.click("#confirm-cancel")
+                page.wait_for_timeout(3000)            # a saved rule would have run by now (2 s debounce)
+                assert api("GET", "/api/rules")["rules"][0]["folder"] == str(empty), "saved without asking"
+                assert len(list(wide.iterdir())) == 4, "the files were handled"
+                assert "Not saved" in status(), status()
+                # a rename alone asks too: the engine forgets what the rule already handled on any change
+                close_tools()
+                page.evaluate("StromTools.open('rules')")
+                page.wait_for_selector("#rule-name", timeout=5000)
+                page.fill("#rule-name", "Wide 2")
+                page.click("#rule-save")
+                wait_for("!document.getElementById('confirm').hidden")
+                page.click("#confirm-cancel")
+                page.wait_for_timeout(300)
+                assert api("GET", "/api/rules")["rules"][0]["name"] == "Wide", "saved without asking"
                 api("POST", "/api/rules", {"rules": []})
                 close_tools()
             check("turning on a rule for all items asks first and says how many items match", t_rule_all_items)

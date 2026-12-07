@@ -3022,9 +3022,15 @@
       }
     }
     // An enabled rule that applies to all items handles the items already in its folder on its next run, at once
-    // (the engine keeps no baseline for it, §16.4): turning one on, or saving an enabled rule switched to All items,
+    // (the engine keeps no baseline for it, §16.4): turning one on, or saving a new or changed enabled All-items rule,
     // asks first, like Run Now, and says how many items match right now.
     const appliesToAll = (r) => !!(r && r.enabled && r.applyTo === 'all');
+    // The engine forgets which items a rule already handled whenever its stored definition changes — any field,
+    // the name included — and handles them all again (rules_engine save): so an enabled All-items rule asks
+    // before any changed version of it is saved, not only when it is switched to All items.
+    const ruleDef = (r) => JSON.stringify(r, (k, v) => (k === 'enabledAt' ? undefined
+      : v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, x) => { o[x] = v[x]; return o; }, {}) : v));
+    const sameRule = (a, b) => !!(a && b) && ruleDef(a) === ruleDef(b);
     async function confirmAllItems(r, title, okLabel) {
       let n = '';
       try {
@@ -3260,9 +3266,10 @@
     }
     saveBtn.addEventListener('click', async () => {
       if (!editing) return;
-      // an enabled rule switched to "All items" starts handling the existing items once saved
+      // an enabled All-items rule that is new, switched to All items, or changed in any way starts handling the
+      // existing items once saved
       const before = editingIsNew ? null : rules.find((x) => x.id === editing.id);
-      if (appliesToAll(editing) && !appliesToAll(before) && !(await confirmAllItems(clone(editing), 'Save', 'Save'))) { setStatus('Not saved.'); return; }
+      if (appliesToAll(editing) && !sameRule(editing, before) && !(await confirmAllItems(clone(editing), 'Save', 'Save'))) { setStatus('Not saved.'); return; }
       ctx.setBusy(true); setStatus('Saving…');
       try { await persistEditing(); setStatus(editing.enabled ? 'Saved — the rule is active' : 'Saved. Turn the rule on in the list to activate it.'); }
       catch (err) { setStatus(err.message, true); }

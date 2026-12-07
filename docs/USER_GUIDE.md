@@ -271,7 +271,8 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 
 - **Apply to** decides whether a rule handles only the items that arrive after you turn it on (**New items only**,
   the default) or also the items already in the folder (**All items, also existing ones**). Turning on a rule
-  for all items, or saving an enabled rule switched to all items, asks first and says how many items match now.
+  for all items, or saving any change to an enabled rule for all items (it then handles every match again), asks
+  first and says how many items match now.
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
