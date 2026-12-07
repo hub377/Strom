@@ -360,3 +360,32 @@ func TestRulesApplyToSwitchKeepsHandledItems(t *testing.T) {
 		}
 	}
 }
+
+// Two rules that feed each other stop even when each run takes longer than
+// the loop guard (a shortcut over many files, a slow share, a folder only
+// the 5-minute scan reaches): the item is still the other rule's product
+// because that rule handled it and it has not changed since.
+func TestRulesCrossRuleLoopSlowRuns(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	f.write("in/scan.pdf", "pdf")
+	e := f.api.rulesEngine()
+	e.loopGuard = 100 * time.Millisecond
+	e.shortcut = func(ctx context.Context, name string, paths []string, cwd string) actRun {
+		time.Sleep(150 * time.Millisecond) // longer than the guard
+		return actRun{OK: true}
+	}
+	slow := RuleAction{Type: "shortcut", Shortcut: "Notify"}
+	r1 := Rule{ID: "r1", Name: "Prefix", Folder: in, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"ext", "is", "pdf"}},
+		Actions: []RuleAction{slow, {Type: "rename", Mask: "a-[N]", Conflict: "keepboth"}}}
+	r2 := Rule{ID: "r2", Name: "Suffix", Folder: in, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"name", "contains", "scan"}},
+		Actions: []RuleAction{slow, {Type: "rename", Mask: "[N]-b", Conflict: "keepboth"}}}
+	renames := 0
+	for i := 0; i < 4; i++ {
+		renames += e.runRule(r1, runAuto).processed
+		renames += e.runRule(r2, runAuto).processed
+	}
+	if got := f.listNames("in"); renames != 2 || !reflect.DeepEqual(got, []string{"a-scan-b.pdf"}) {
+		t.Fatalf("%d renames, names %v", renames, got)
+	}
+}

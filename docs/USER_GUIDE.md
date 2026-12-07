@@ -274,8 +274,8 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 - A rule handles an item once. It does not handle it again after Strom restarts, when you rename the rule, switch
   **Apply to** or **Include subfolders**, or turn it off and on, only when the item changes or when you change the
   rule's folder, conditions or actions.
-  Rules don't feed each other either: what another rule makes of a rule's result is not handled by the first rule
-  again. An item a rule could not handle (see the **Log**) is tried again after Strom restarts.
+  Rules don't feed each other either: what another rule makes of an item a rule has handled is not handled by the
+  first rule again until it changes. An item a rule could not handle (see the **Log**) is tried again after Strom restarts.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
 - A new rule starts disabled: turn it on after checking it.
 - **Age** counts the days since the item arrived in the folder or last changed, whichever is later, so a file you

@@ -140,6 +140,13 @@ func (s ruleSig) unchanged(fi os.FileInfo) bool {
 	return !s.cloudSkip || fi.IsDir() || platform.IsDataless(fi)
 }
 
+// sameItem reports whether fi has the size, date and type stored in s,
+// whatever the cloud state.
+func (s ruleSig) sameItem(fi os.FileInfo) bool {
+	cur := ruleSigOf(fi)
+	return cur.size == s.size && cur.mtime == s.mtime && cur.dir == s.dir
+}
+
 type ruleBaseline struct {
 	enabledAt int64
 	folder    string
@@ -734,7 +741,11 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 		return out
 	}
 	ctx := e.ctx
-	cands, truncated := e.candidates(ctx, cr, mode, time.Now())
+	// ownership of an item by another rule (followLocked) is judged by the
+	// loop guard as it stood when this run took its candidates: a run can
+	// last longer than the guard
+	start := time.Now()
+	cands, truncated := e.candidates(ctx, cr, mode, start)
 	out.again = truncated && mode == runAuto
 	if len(cands) == 0 {
 		return out
@@ -793,7 +804,7 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 			failed[final] = true
 		}
 		if changed || len(x.produced) > nProduced {
-			changes = append(changes, ruleChange{src: it.path, final: final, produced: append([]string(nil), x.produced[nProduced:]...)})
+			changes = append(changes, ruleChange{src: it.path, srcFi: it.fi, final: final, produced: append([]string(nil), x.produced[nProduced:]...)})
 		}
 	}
 	label := "Rule “" + r.Name + "”"
@@ -817,7 +828,7 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 		e.guard[e.guardKey(r.ID, p)] = now.Add(e.loopGuard)
 		e.memoNoteLocked(memo, p, ruleSig{cloudSkip: x.cloudSkipped[p], failed: failed[p]}, &total)
 	}
-	e.followLocked(r.ID, changes, now, &total)
+	e.followLocked(r.ID, changes, start, now, &total)
 	e.mu.Unlock()
 	if out.processed > 0 {
 		e.a.eventHub().Broadcast(map[string]any{"type": "rule", "id": r.ID, "rule": r.Name, "count": out.processed})
@@ -825,10 +836,12 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	return out
 }
 
-// ruleChange is what a run did to one item: src became final, and produced
-// lists the items the run created from it (copies, archives, folders).
+// ruleChange is what a run did to one item: src (srcFi: as the run found
+// it) became final, and produced lists the items the run created from it
+// (copies, archives, folders).
 type ruleChange struct {
 	src, final string
+	srcFi      os.FileInfo
 	produced   []string
 }
 
@@ -864,15 +877,19 @@ func (e *rulesEngine) memoNoteLocked(memo map[string]ruleSig, p string, flags ru
 }
 
 // followLocked carries the loop guard and the memo of other rules along with
-// the items rule id just changed. An item another rule produced or handled
-// within the loop guard, and that this run renamed, moved, changed or made
-// something from, still counts as that rule's product: the rule leaves the
-// result alone until it changes. Without this, two rules whose actions match
-// each other's results (a prefix and a suffix rename, moves back and forth
-// between two rule folders, compress and extract) feed each other through
-// the watcher until a file system limit stops them, each round adding an
-// undo entry. Caller holds mu.
-func (e *rulesEngine) followLocked(id string, changes []ruleChange, now time.Time, total *int) {
+// the items rule id just changed. An item another rule produced or handled,
+// and that this run renamed, moved, changed or made something from, still
+// counts as that rule's product: the rule leaves the result alone until it
+// changes. Another rule owns src when its loop guard covered src when this
+// run started (start), or when src is in its memo with the size and date
+// this run found (it handled the item and nothing changed it since). The
+// memo makes this hold when runs take longer than the guard (a shortcut over
+// many files, a slow share, a folder only the periodic scan reaches).
+// Without this, two rules whose actions match each other's results (a
+// prefix and a suffix rename, moves back and forth between two rule
+// folders, compress and extract) feed each other until a file system limit
+// stops them, each round adding an undo entry. Caller holds mu.
+func (e *rulesEngine) followLocked(id string, changes []ruleChange, start, now time.Time, total *int) {
 	if len(changes) == 0 {
 		return
 	}
@@ -880,26 +897,40 @@ func (e *rulesEngine) followLocked(id string, changes []ruleChange, now time.Tim
 	for _, c := range changes {
 		srcs[c.src] = true
 	}
-	owners := map[string][]string{} // src → other rules whose guard covers it
+	guarded := map[string]map[string]bool{} // src → other rules whose guard covered it
 	for k, until := range e.guard {
 		rid, p, _ := strings.Cut(k, "\x00")
-		if rid != id && srcs[p] && now.Before(until) {
-			owners[p] = append(owners[p], rid)
+		if rid != id && srcs[p] && start.Before(until) {
+			if guarded[p] == nil {
+				guarded[p] = map[string]bool{}
+			}
+			guarded[p][rid] = true
 		}
 	}
 	for _, c := range changes {
-		for _, rid := range owners[c.src] {
+		owners := map[string]ruleSig{} // rule → its memo entry of src
+		for rid := range guarded[c.src] {
+			owners[rid] = e.memo[rid][c.src]
+		}
+		for rid, memo := range e.memo {
+			if rid == id {
+				continue
+			}
+			if s, ok := memo[c.src]; ok && c.srcFi != nil && s.sameItem(c.srcFi) {
+				owners[rid] = s
+			}
+		}
+		for rid, old := range owners {
 			memo := e.memo[rid]
 			if memo == nil {
 				memo = map[string]ruleSig{}
 				e.memo[rid] = memo
 			}
 			// a file the owner skipped because it was cloud-only stays due
-			// for it once downloaded, wherever this run put it
-			old, ok := memo[c.src]
-			cloud := ok && old.cloudSkip
+			// for it once downloaded, and one whose actions failed is tried
+			// again after a restart, wherever this run put it
 			e.guard[e.guardKey(rid, c.final)] = now.Add(e.loopGuard)
-			e.memoNoteLocked(memo, c.final, ruleSig{cloudSkip: cloud}, total)
+			e.memoNoteLocked(memo, c.final, ruleSig{cloudSkip: old.cloudSkip, failed: old.failed}, total)
 			for _, p := range c.produced {
 				e.guard[e.guardKey(rid, p)] = now.Add(e.loopGuard)
 				e.memoNoteLocked(memo, p, ruleSig{}, total)
