@@ -279,6 +279,8 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 - A new rule starts disabled: turn it on after checking it.
 - **Age** counts the days since the item arrived in the folder or last changed, whichever is later, so a file you
   have just copied or downloaded is never old, even when it brings an old date along.
+- A rule extracts an archive only when its contents add up to at most 16 GB and leave 1 GB free on the disk;
+  otherwise the archive stays and the **Log** says why. Use **Extract to folder** for bigger archives.
 - Extract, Compress and Propose a place never download a file that is only in the cloud (iCloud or OneDrive
   placeholder). Such an item, or a folder that holds one, is skipped and the **Log** says why. Use **Download Now**, then the rule handles
   the file the next time it runs (or click **Run Now**).

@@ -134,6 +134,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Strom waited for it before showing its window. Rules are now set up in
   the background: the window opens at once, and the folder rules start
   working once the share answers again.
+* **Fixed: a folder rule could fill the disk by extracting an archive.** The
+  extract action had no limit on the total size and no check of free space,
+  so a small archive that unpacks to a huge size, landing in Downloads with
+  the "extract and trash" template on, was written until the disk was full,
+  and quitting did not stop it. A rule now extracts an archive only when its
+  contents add up to at most 16 GB and leave 1 GB free; otherwise the
+  archive stays and the Log says why. Quitting stops an extraction and
+  removes the half-extracted folder.
 
 ## Unreleased — Documentation
 

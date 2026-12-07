@@ -994,12 +994,15 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			return cur, false, true, err
 		}
 		if x.dry {
+			if err := x.a.ruleExtractCheck(cur, dir); err != nil {
+				return cur, false, true, err
+			}
 			t, _, _, _ := x.freeTarget(cur, dir, archiveBaseName(cur), policyKeepBoth, true)
 			x.planned[t] = true
 			res.Target = t
 			return cur, false, false, nil
 		}
-		target, err := x.a.ruleExtract(cur, dir)
+		target, err := x.a.ruleExtract(x.ctx, cur, dir)
 		if err != nil {
 			return cur, false, true, err
 		}
@@ -1160,9 +1163,67 @@ func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (b
 	return true, nil
 }
 
+// Limits of extraction by folder rules (tests lower them). A rule runs
+// unattended, often on whatever lands in Downloads, so it extracts an
+// archive only when everything in it adds up to at most rulesExtractMax and
+// still leaves rulesExtractReserve free on the destination volume. Zip and
+// tar members can't write more than they declare (the readers enforce it),
+// so the check before extracting bounds what is written; "Extract to
+// folder" has no such limit.
+var (
+	rulesExtractMax     int64 = 16e9
+	rulesExtractReserve int64 = 1e9
+	rulesFreeSpace            = volumeFree
+)
+
+// ruleExtractFits reports why ix (the index of arch) must not be extracted
+// into dest by a rule, or nil.
+func ruleExtractFits(ix *archIndex, arch, dest string) error {
+	_, total := ix.subtreeSize(ix.root)
+	name := filepath.Base(arch)
+	if total > rulesExtractMax {
+		return badRequest("Not extracted: “%s” would take %s; folder rules extract archives up to %s (use Extract to folder)", name, ruleSize(total), ruleSize(rulesExtractMax))
+	}
+	d := dest
+	for d != "/" && d != "." && !pathExists(d) {
+		d = filepath.Dir(d)
+	}
+	if free, ok := rulesFreeSpace(d); ok && total > free-rulesExtractReserve {
+		return badRequest("Not extracted: “%s” would take %s, and only %s are free on the volume (folder rules leave %s free)", name, ruleSize(total), ruleSize(max(free, 0)), ruleSize(rulesExtractReserve))
+	}
+	return nil
+}
+
+// ruleExtractCheck is ruleExtractFits for a dry run.
+func (a *API) ruleExtractCheck(arch, dest string) error {
+	ix, err := a.archives().acquire(archRef{Archive: arch, Format: supportedArchive(arch)})
+	if err != nil {
+		return err
+	}
+	defer ix.release()
+	return ruleExtractFits(ix, arch, dest)
+}
+
+// ruleSize formats n bytes like Finder (decimal units).
+func ruleSize(n int64) string {
+	f := func(v float64, unit string) string {
+		return strings.TrimSuffix(strconv.FormatFloat(v, 'f', 1, 64), ".0") + " " + unit
+	}
+	switch {
+	case n >= 1e9:
+		return f(float64(n)/1e9, "GB")
+	case n >= 1e6:
+		return f(float64(n)/1e6, "MB")
+	case n >= 1e3:
+		return f(float64(n)/1e3, "KB")
+	}
+	return strconv.FormatInt(n, 10) + " bytes"
+}
+
 // ruleExtract extracts arch into a new folder in dest (like /api/extract
-// mode "folder") and returns that folder.
-func (a *API) ruleExtract(arch, dest string) (string, error) {
+// mode "folder") and returns that folder. It stops when ctx ends (Strom
+// quits) and removes what it had written.
+func (a *API) ruleExtract(ctx context.Context, arch, dest string) (string, error) {
 	format := supportedArchive(arch)
 	if format == "" {
 		return "", errUnsupportedArchive(filepath.Base(arch))
@@ -1172,12 +1233,19 @@ func (a *API) ruleExtract(arch, dest string) (string, error) {
 		return "", err
 	}
 	defer ix.release()
+	if err := ruleExtractFits(ix, arch, dest); err != nil {
+		return "", err
+	}
 	target, err := createUnique(dest, archiveBaseName(arch), true)
 	if err != nil {
 		return "", err
 	}
-	if _, _, err := ix.extractNodeCtl(ix.root, target, nil); err != nil {
+	ctl := &platform.CopyControl{Ctx: ctx, Wait: ctx.Err}
+	if _, _, err := ix.extractNodeCtl(ix.root, target, ctl); err != nil {
 		os.RemoveAll(target)
+		if ctx.Err() != nil {
+			return "", errors.New("Cancelled")
+		}
 		return "", errArchive(err)
 	}
 	return target, nil
