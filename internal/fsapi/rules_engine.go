@@ -895,15 +895,48 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	return out
 }
 
-// noteUndone records in rule id's memo the items paths, which an undo of one
-// of its runs put back (a move, rename or trash step undone), with their
-// size and date as they are now. Without it the restored item is new to the
-// rule (its old path left the memo and the baseline when the run moved it
-// away) and an automatic run would handle it again within seconds (move,
-// rename) or once the loop guard ran out (trash), so ⌘Z could not hold while
-// the rule is on. The rule leaves the item alone until it changes; a manual
-// run still handles it. Items of a rule that no longer exists are not noted.
-func (e *rulesEngine) noteUndone(id string, paths []string) {
+// undoHold is how long holdUndone keeps a path from the rule at most (an
+// undo that never returns, on a share that stopped answering).
+const undoHold = 24 * time.Hour
+
+// holdUndone keeps rule id's automatic runs off paths, which an undo of one
+// of its runs is about to put back, until releaseUndone: the loop guard
+// covers them from before the first step, so a run the restored items
+// schedule (2 s debounce and 1 s stable wait, less than a long undo takes)
+// or one that takes its candidates between a restore and the memo note does
+// not handle them again.
+func (e *rulesEngine) holdUndone(id string, paths []string) {
+	until := time.Now().Add(undoHold)
+	e.mu.Lock()
+	for _, p := range paths {
+		e.guard[e.guardKey(id, p)] = until
+	}
+	e.mu.Unlock()
+}
+
+// releaseUndone ends holdUndone; the memo note (noteUndone) has taken over
+// for the items that came back.
+func (e *rulesEngine) releaseUndone(id string, paths []string) {
+	e.mu.Lock()
+	for _, p := range paths {
+		delete(e.guard, e.guardKey(id, p))
+	}
+	e.mu.Unlock()
+}
+
+// noteUndone records in rule id's memo the items of restored, which an undo
+// of one of its runs put back (a move, rename or trash step undone), with
+// their size and date as they are now. Without it the restored item is new
+// to the rule (its old path left the memo and the baseline when the run
+// moved it away) and an automatic run would handle it again within seconds
+// (move, rename) or once the loop guard ran out (trash), so ⌘Z could not
+// hold while the rule is on. The rule leaves the item alone until it
+// changes; a manual run still handles it. Items of a rule that no longer
+// exists are not noted. e may be nil (no engine: nothing to note).
+func (e *rulesEngine) noteUndone(id string, restored map[string]bool) {
+	if e == nil || len(restored) == 0 {
+		return
+	}
 	e.mu.Lock()
 	exists := false
 	for _, r := range e.rules {
@@ -922,7 +955,7 @@ func (e *rulesEngine) noteUndone(id string, paths []string) {
 		e.memo[id] = memo
 	}
 	total := e.memoTotalLocked()
-	for _, p := range paths {
+	for p := range restored {
 		e.memoNoteLocked(memo, p, ruleSig{}, &total)
 	}
 	e.mu.Unlock()
