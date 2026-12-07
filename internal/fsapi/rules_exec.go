@@ -473,6 +473,20 @@ func ruleNeedsTaken(s string) bool {
 // expandRuleTokensMeta is expandRuleTokens with a metadata lookup (nil =
 // stdlib reader).
 func expandRuleTokensMeta(s, p string, fi os.FileInfo, metaFn func(string) metaData) string {
+	return expandRuleTokensEsc(s, p, fi, metaFn, func(v string) string { return v })
+}
+
+// expandRuleTokensMask is expandRuleTokensMeta for a rename mask. {name} and
+// {ext} are the item's own text, not tokens: a "[" in them is written as
+// "[[]", which the mask engine turns back into "[", so "T-Shirt [M].pdf"
+// keeps its "[M]" instead of getting the month.
+func expandRuleTokensMask(s, p string, fi os.FileInfo, metaFn func(string) metaData) string {
+	return expandRuleTokensEsc(s, p, fi, metaFn, func(v string) string { return strings.ReplaceAll(v, "[", "[[]") })
+}
+
+// expandRuleTokensEsc expands the tokens; esc rewrites the item's name and
+// extension before they are inserted.
+func expandRuleTokensEsc(s, p string, fi os.FileInfo, metaFn func(string) metaData, esc func(string) string) string {
 	if !strings.Contains(s, "{") {
 		return s
 	}
@@ -518,8 +532,8 @@ func expandRuleTokensMeta(s, p string, fi os.FileInfo, metaFn func(string) metaD
 		"{YYYY}", strconv.Itoa(d.Year()),
 		"{MM}", pad2(int(d.Month())),
 		"{DD}", pad2(d.Day()),
-		"{ext}", strings.ToLower(ext),
-		"{name}", base,
+		"{ext}", esc(strings.ToLower(ext)),
+		"{name}", esc(base),
 	).Replace(s)
 }
 
@@ -658,6 +672,7 @@ type ruleExec struct {
 	produced []string // items created or moved by the run (loop guard)
 	planned  map[string]bool
 	dry      bool
+	origin   string // dry runs: the item being planned (its later paths don't exist yet)
 	// cloudSkipped: items skipped because they are cloud-only (AD-6).
 	cloudSkipped map[string]bool
 }
@@ -685,8 +700,18 @@ func (x *ruleExec) mkdirAll(dir string) error {
 	return nil
 }
 
+// metaOf reads the metadata of the item that is at cur. A dry run plans
+// paths that don't exist (after a planned move or rename), so the metadata
+// comes from the item itself: Test shows the date taken that Run Now uses.
+func (x *ruleExec) metaOf(cur string) metaData {
+	if x.dry && x.origin != "" {
+		return x.a.metaOne(x.origin)
+	}
+	return x.a.metaOne(cur)
+}
+
 func (x *ruleExec) dest(to, cur string, fi os.FileInfo) (string, error) {
-	p, err := x.a.cleanPath(expandRuleTokensMeta(to, cur, fi, x.a.metaOne))
+	p, err := x.a.cleanPath(expandRuleTokensMeta(to, cur, fi, x.metaOf))
 	if err != nil {
 		return "", err
 	}
@@ -753,6 +778,63 @@ func (x *ruleExec) replaceOld(cur, target, old string, move bool) error {
 	return nil
 }
 
+// ruleRenameMask returns the mask of a rename action as the mask engine
+// takes it: the new name without the extension, which the item keeps. Until
+// 1.2.0 the rule editor's placeholder and the user guide showed
+// "{YYYY}-{MM}-{DD} {name}.{ext}", so a mask that ends in ".{ext}" (or
+// ".[E]") would give the item its extension twice: that ending is dropped.
+func ruleRenameMask(m string) string {
+	for _, suffix := range []string{".{ext}", ".[E]"} {
+		if strings.HasSuffix(m, suffix) && len(m) > len(suffix) {
+			return strings.TrimSuffix(m, suffix)
+		}
+	}
+	return m
+}
+
+// ruleMaskCounterMax bounds the search for a free [C] number.
+const ruleMaskCounterMax = 10000
+
+// ruleMaskName is the name the rename mask gives the item at me.Path. A
+// rule renames one item at a time, so [C] can't count the items of a
+// selection as in Multi-Rename: it is the first number from 1 that gives a
+// name not taken in the folder (nor planned earlier in this run). With a
+// fixed number every item would get the first item's name, and "Replace"
+// would send each earlier one to the Trash.
+func (x *ruleExec) ruleMaskName(me maskEntry, mask string) (string, error) {
+	nth := func(n int) (string, error) {
+		return maskRenameEntry(me, &MaskOptions{Mask: &mask, Start: jsNum{text: strconv.Itoa(n), isNum: true, num: float64(n)}})
+	}
+	name, err := nth(1)
+	if err != nil || !strings.Contains(mask, "[C]") {
+		return name, err
+	}
+	if second, err := nth(2); err != nil || second == name {
+		return name, err // "[C]" is not a counter token here (written as text)
+	}
+	dir := filepath.Dir(me.Path)
+	ci, _ := os.Lstat(me.Path)
+	for n := 1; n <= ruleMaskCounterMax; n++ {
+		if n > 1 {
+			if name, err = nth(n); err != nil {
+				return "", err
+			}
+		}
+		target := filepath.Join(dir, name)
+		if target == me.Path {
+			return name, nil // it has that name already
+		}
+		if x.planned[target] {
+			continue
+		}
+		ti, err := os.Lstat(target)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && ci != nil && os.SameFile(ci, ti) {
+			return name, nil
+		}
+	}
+	return name, nil // all taken: the rule's conflict policy decides
+}
+
 // renameKeepingOthers renames cur to target; an existing, different item
 // at target is never overwritten (a case-only rename of the same file is
 // fine).
@@ -787,6 +869,9 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 			break
 		}
 		if x.dry {
+			if dryFi == nil {
+				x.origin = cur
+			}
 			dryFi = fi
 		}
 		res := RuleResult{Path: cur, Action: ac.Type}
@@ -875,13 +960,13 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		return cur, true, false, nil
 
 	case "rename":
-		mask := expandRuleTokensMeta(ac.Mask, cur, fi, x.a.metaOne)
+		mask := expandRuleTokensMask(ruleRenameMask(ac.Mask), cur, fi, x.metaOf)
 		me := maskEntry{Path: cur, Name: filepath.Base(cur), IsDir: isDir && !isPackageName(filepath.Base(cur)), Mtime: fi.ModTime()}
 		if maskNeedsMeta(&MaskOptions{Mask: &mask}) {
-			m := x.a.metaOne(cur)
+			m := x.metaOf(cur)
 			me.Meta = &m
 		}
-		name, err := maskRenameEntry(me, &MaskOptions{Mask: &mask})
+		name, err := x.ruleMaskName(me, mask)
 		if err != nil {
 			return cur, false, true, err
 		}

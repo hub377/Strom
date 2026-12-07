@@ -99,13 +99,12 @@ func TestBatchRenameRollbackNeverReplacesAConcurrentItem(t *testing.T) {
 	f := bxNew(t)
 	a := f.write("a.txt", "MINE")
 	b := f.write("b.txt", "B")
-	// phase 2 fails on the second item; meanwhile another program takes
-	// the old name a.txt that the rollback wants back
-	n := 0
+	// the second item's rename fails after the first one is done;
+	// meanwhile another program takes the old name a.txt that the rollback
+	// wants back
 	orig := brRename
 	brRename = func(from, to string) error {
-		n++
-		if n == 4 {
+		if filepath.Base(to) == "d.txt" {
 			os.WriteFile(a, []byte("OTHER"), 0o644)
 			return os.ErrPermission
 		}

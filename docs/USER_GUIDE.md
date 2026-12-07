@@ -123,7 +123,11 @@ inside, copy them out, and use Quick Look, without extracting the archive first.
 
 Select files and press **⌃M** (or ⋯ › Multi-Rename). Build the new names from a mask with tokens, find and
 replace (with regular expressions), change case and set the counter. The preview shows every old and new name
-before anything changes, and the whole rename is one undo step.
+before anything changes, and the whole rename is one undo step. A rename is all or nothing: if it can't finish,
+for example because Strom quits or a network or USB disk goes away in the middle, Strom gives the items their old
+names back. Items it can't reach at that moment are named in the message, and get their old names back when Strom
+next starts with the disk connected. If you have renamed items of that rename yourself in the meantime, Strom
+leaves the names in their folder as they are.
 
 ![Renaming twelve photos to "Trip 2026 - 01.png" and so on](images/multi-rename.png)
 
@@ -284,8 +288,9 @@ The tree never changes files: it opens them and shows them in Folders. What it l
 ### Folder rules
 
 **Tools › Folder Rules…** watches folders while Strom is running and handles new files: move or copy (for
-example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}.{ext}` or Multi-Rename tokens), add
-or remove tags, extract, compress, run a shortcut or an action script, or move to the Trash.
+example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}` or Multi-Rename tokens; the new
+name leaves out the extension, which the file keeps, and `[C]` is the first number that gives a name not yet
+taken), add or remove tags, extract, compress, run a shortcut or an action script, or move to the Trash.
 
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.

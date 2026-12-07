@@ -341,6 +341,38 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   is. Unpinning an item Finder could not find (iCloud Drive, a moved folder)
   did nothing visible and stopped Strom from changing Finder's sidebar for 5
   minutes. Strom now says why, and the next pin works.
+* **Fixed: an interrupted Multi-Rename could hide your files.** When Strom
+  quit, crashed or lost a network or USB disk in the middle of a Multi-Rename
+  (or Rename Files with Mask), the items were left under hidden names such as
+  `.strom-rename-9a03…`: the folder looked empty and nothing recorded the old
+  names, while the error said "Rolled back". Items whose new name is free are
+  now renamed directly, only swaps pass through a temporary name, and a record
+  of the rename in Strom's data folder gives every item its old name back, at
+  the latest when Strom next starts with the disk connected. Strom checks that
+  each item is still the same file and leaves a folder alone where you renamed
+  items of it yourself in the meantime. An error now names the items that
+  could not get their old names back.
+* **Fixed: a folder rule's rename gave files a second extension.** The mask
+  shown by the rule editor and the user guide, `{YYYY}-{MM}-{DD} {name}.{ext}`,
+  renamed `invoice.pdf` to `2026-12-07 invoice.pdf.pdf`. The mask is the name
+  without the extension, which the file keeps; a mask that ends in `.{ext}`
+  no longer adds it twice. The editor and the guide now show
+  `{YYYY}-{MM}-{DD} {name}`.
+* **Fixed: `[C]` in a folder rule's rename was always 1.** Every file got the
+  same name (`Scan 1`, `Scan 1 2`, …), and with "Replace" each new file sent
+  the previous one to the Trash. `[C]` is now the first number that gives a
+  free name: `Scan 1`, `Scan 2`, `Scan 3`.
+* **Fixed: folder rules read brackets in file names as rename tokens.**
+  `{name} done` renamed `T-Shirt [M].pdf` to `T-Shirt 12 done.pdf` (12 being
+  the month). A file's own name is now kept as it is.
+* **Fixed: a rule's Test showed other dates than Run Now.** After a planned
+  move, Test looked for the date taken, picture size or camera at the path the
+  file would get, found nothing and used the modification date, while Run Now
+  used the photo's date taken. Test now reads them from the file itself.
+* **Fixed: Rename Files with Mask could run Strom out of memory.** A long mask
+  or find and replace text (for example in an imported shortcut) made the
+  engine build names of hundreds of megabytes. It now stops at 1 KB and marks
+  the name as too long, and refuses mask, find and replace texts over 4 KB.
 
 ## Unreleased — Documentation
 

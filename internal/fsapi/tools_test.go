@@ -159,7 +159,7 @@ func TestBatchRenameRollback(t *testing.T) {
 	orig := brRename
 	brRename = func(from, to string) error {
 		n++
-		if n == 5 { // phase 2, second item
+		if n == 3 { // the cycle 1→2→3→1 takes 1→temp, 3→1, 2→3, temp→2: fail at 2→3
 			return errors.New("injected failure")
 		}
 		return orig(from, to)
