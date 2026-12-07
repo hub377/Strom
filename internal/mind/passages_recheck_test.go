@@ -179,9 +179,10 @@ func (h *holdEmbed) Embed(ctx context.Context, path string, texts []string) ([][
 	return h.offSwitch.Embed(ctx, path, texts)
 }
 
-// privacy#8: a purge that runs while the passages are being embedded, after
-// the check that follows the extraction, still leaves nothing behind.
-func TestPassageIndexerRechecksPrivacyBeforeStoring(t *testing.T) {
+// embedWhile indexes a text file of the Legal folder in the background and
+// runs during while its passages are being embedded, after the check that
+// follows the extraction; then nothing of the file may be stored.
+func embedWhile(t *testing.T, during func(f *fix, h *holdEmbed, legal string)) {
 	f := newFix(t)
 	legal := filepath.Join(f.docs, "Legal")
 	h := &holdEmbed{offSwitch: &offSwitch{dir: legal}, entered: make(chan string, 1), release: make(chan struct{})}
@@ -199,9 +200,27 @@ func TestPassageIndexerRechecksPrivacyBeforeStoring(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the indexer never reached the embedder")
 	}
-	h.off.Store(true)
-	f.m.PurgeDerived(legal)
+	during(f, h, legal)
 	close(h.release)
 	<-done
 	checkNoPassages(t, f, memo)
+}
+
+// privacy#8: a purge that runs while the passages are being embedded, after
+// the check that follows the extraction, still leaves nothing behind.
+func TestPassageIndexerRechecksPrivacyBeforeStoring(t *testing.T) {
+	embedWhile(t, func(f *fix, h *holdEmbed, legal string) {
+		h.off.Store(true)
+		f.m.PurgeDerived(legal)
+	})
+}
+
+// mind#8: the same for Forget this folder (the index scope half of the
+// check made under the passage lock).
+func TestPassageIndexerRechecksScopeBeforeStoring(t *testing.T) {
+	embedWhile(t, func(f *fix, _ *holdEmbed, legal string) {
+		if _, err := f.m.ForgetFolder(legal); err != nil {
+			t.Error(err)
+		}
+	})
 }
