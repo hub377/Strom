@@ -108,9 +108,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   app took over from an agent's engine, or Strom was quit or restarted,
   `strom_ask`, `strom_passages`, `strom_chat` and semantic search kept
   calling the engine that was gone and failed until the agent happened to
-  list or search files. They now go on through the running Strom (or start
-  one) at once; a question whose connection broke after it was sent is still
-  not asked twice.
+  list or search files. When the Strom app was quit and opened again, every
+  tool of the agent failed ("invalid token") until the agent was restarted.
+  They now go on through the running Strom (or start one) at once; a
+  question whose connection broke after it was sent is still not asked
+  twice.
 * **Fixed: the window's token reached the browser's files.** In a browser
   window (Linux, or the engine without the app), Chrome wrote the window's
   access token to its profile folder: in the saved session, through the PDF
