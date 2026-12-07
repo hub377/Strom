@@ -4243,13 +4243,14 @@
     for (const r2 of S.roots) if (r2.node.dataset.loaded) loadChildren(r2.node).then(() => markCurrent());
     refreshUndo();
   }
-  // Undo History (§17.3): undo entry `id` and everything newer, newest first → {ok, undone, error?}
-  async function undoTo(id) {
+  // Undo History (§17.3): undo entry `id` and everything newer, newest first → {ok, undone, error?}.
+  // `top`: the newest entry the user saw; the engine refuses (409) when a newer one arrived since.
+  async function undoTo(id, top) {
     if (undoBusy) return { ok: false, undone: [], error: 'An undo is already running' };
     undoBusy = true;
     cancelRename();
     let r;
-    try { r = await apiPost('/api/undo', { id: +id }); }
+    try { r = await apiPost('/api/undo', top == null ? { id: +id } : { id: +id, top: +top }); }
     catch (e) { r = Object.assign({ undone: [] }, e.data || {}, { ok: false, error: e.message }); }
     undoBusy = false;
     const n = (r.undone || []).length;
@@ -6213,7 +6214,7 @@
     }),
     undo: () => undo(),
     undoItems: () => S.undo.slice(),                            // §17.3 newest first
-    undoTo: (id) => undoTo(id),
+    undoTo: (id, top) => undoTo(id, top),
     // v0.8 workspaces (§17.4) and smart folders (§17.5)
     workspaces: () => WORKSPACES.map((w) => JSON.parse(JSON.stringify(w))),
     saveWorkspaces: (list) => saveWorkspaces(list),            // → Promise<normalized list>

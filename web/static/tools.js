@@ -3428,6 +3428,8 @@
       const k = selIndex();
       if (k < 0 || ctx.busy) return;
       const it = items[k];
+      // the newest step shown now: a job or rule that adds a step while the dialog is open makes the engine refuse (409)
+      const top = items[0].id;
       if (k > 0) {
         const ok = await confirmDlg({ title: 'Undo ' + num(k + 1) + ' steps?', text: 'This undoes ' + quote(it.label) + ' and the ' + count(k, 'step') + ' after it, newest first.', okLabel: 'Undo ' + num(k + 1) + ' Steps' });
         if (!ok) return;
@@ -3436,8 +3438,8 @@
       status.textContent = 'Undoing…';
       let r;
       try {
-        if (has('undoTo')) r = await S().undoTo(it.id);
-        else { r = await api('POST', '/api/undo', { id: it.id }); refreshAll(); }
+        if (has('undoTo')) r = await S().undoTo(it.id, top);
+        else { r = await api('POST', '/api/undo', { id: it.id, top }); refreshAll(); }
       } catch (err) { r = { ok: false, error: err.message, undone: [] }; }
       ctx.setBusy(false);
       if (active !== ctx) return;

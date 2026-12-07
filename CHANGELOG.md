@@ -114,6 +114,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   moved that other item into the old folder. Undo now checks that the Trash
   still holds the very item Strom moved there and otherwise says it is no
   longer in the Trash.
+* **Fixed: Undo History could undo more steps than you confirmed.** A copy
+  that finished or a folder rule that ran while "Undo 3 steps?" was open was
+  undone as a fourth step. Undo now stops and asks you to check the list
+  again when a step was added after the list was shown.
 
 ## Unreleased — Documentation
 
