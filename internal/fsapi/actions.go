@@ -12,18 +12,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"strom/internal/execx"
 	"strom/internal/platform"
+	"strom/internal/safego"
 )
 
 func init() {
@@ -451,18 +452,75 @@ func actArgBytes(list []string) int {
 	return n
 }
 
-// actReadCapped reads at most max bytes of f (from the start).
-func actReadCapped(f *os.File, max int) string {
-	if _, err := f.Seek(0, 0); err != nil {
-		return ""
+// actDrainGrace is how long a finished run waits for the end of its output
+// when a background process the script started still holds the pipe.
+var actDrainGrace = 200 * time.Millisecond
+
+// actOutput is one output stream (stdout or stderr) of an action: a pipe
+// whose write end the child gets as a file, and a reader that keeps the
+// first max+1 bytes and discards everything after them. The output is
+// bounded where it is written, not only where it is read back: a script
+// that prints without end costs neither disk nor memory, and neither does a
+// background process it started that inherits the pipe and keeps printing
+// after the script ended.
+type actOutput struct {
+	mu   sync.Mutex
+	buf  execx.CapBuffer
+	max  int
+	done chan struct{} // closed when every writer has closed the pipe
+}
+
+// actPipe returns the write end for the child (the caller closes it once
+// the child has started, or on failure) and the stream that drains the
+// read end until its last writer is gone.
+func actPipe(max int) (*os.File, *actOutput, error) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
 	}
-	buf := make([]byte, max+1)
-	n, _ := io.ReadFull(f, buf)
-	truncated := n > max
+	o := &actOutput{buf: execx.CapBuffer{Max: max + 1}, max: max, done: make(chan struct{})}
+	// Detached: a background process of the script may hold the write end
+	// for as long as it lives; the reader keeps draining (and discarding)
+	// until then, so that process is never blocked by a full pipe nor
+	// stopped by a closed one while Strom runs.
+	safego.Detached("actions.output", func() {
+		defer close(o.done)
+		defer r.Close()
+		b := make([]byte, 32<<10)
+		for {
+			n, err := r.Read(b)
+			if n > 0 {
+				o.mu.Lock()
+				o.buf.Write(b[:n])
+				o.mu.Unlock()
+			}
+			if err != nil {
+				return
+			}
+		}
+	})
+	return w, o, nil
+}
+
+// text waits until every writer has closed the pipe or until deadline (a
+// background process still holds it), then returns what was kept, marked
+// when more was printed. Later output is discarded.
+func (o *actOutput) text(deadline time.Time) string {
+	t := time.NewTimer(time.Until(deadline))
+	select {
+	case <-o.done:
+	case <-t.C:
+	}
+	t.Stop()
+	o.mu.Lock()
+	b := append([]byte(nil), o.buf.Bytes()...)
+	o.buf = execx.CapBuffer{} // Max 0: nothing more is kept
+	o.mu.Unlock()
+	truncated := len(b) > o.max
 	if truncated {
-		n = max
+		b = b[:o.max]
 	}
-	s := strings.ToValidUTF8(string(buf[:n]), "\uFFFD")
+	s := strings.ToValidUTF8(string(b), "�")
 	if truncated {
 		s += "\n… (output truncated)"
 	}
@@ -471,10 +529,12 @@ func actReadCapped(f *os.File, max int) string {
 
 // actExec runs argv in cwd with the action environment.
 //
-// stdout/stderr go to unlinked temp files instead of pipes: background
-// processes started by the script (`cmd &`, `open -a`, nohup) inherit them,
-// and with pipes Wait would block until they exit and then fail with
-// "WaitDelay expired" although the script itself succeeded (QA2-11).
+// stdout/stderr are pipes that Strom creates and drains itself (actPipe)
+// and hands to the child as files. Background processes started by the
+// script (`cmd &`, nohup) inherit them; Wait still returns when the script
+// exits, not when they do, and does not fail with "WaitDelay expired"
+// although the script itself succeeded (QA2-11), as it would with the
+// pipes os/exec creates and copies itself.
 func actExec(ctx context.Context, argv []string, cwd string, sel []string) actRun {
 	start := time.Now()
 	fail := func(msg string) actRun {
@@ -504,29 +564,36 @@ func actExec(ctx context.Context, argv []string, cwd string, sel []string) actRu
 	if actArgBytes(argv)+actArgBytes(env) > actArgMax {
 		return fail(actTooManyMsg)
 	}
-	outF, err := os.CreateTemp("", "strom-out-*")
+	outW, out, err := actPipe(actOutputCap)
 	if err != nil {
 		return fail(err.Error())
 	}
-	defer outF.Close()
-	os.Remove(outF.Name()) // unlinked: nothing is left behind
-	errF, err := os.CreateTemp("", "strom-err-*")
+	errW, errOut, err := actPipe(actOutputCap)
 	if err != nil {
+		outW.Close()
 		return fail(err.Error())
 	}
-	defer errF.Close()
-	os.Remove(errF.Name())
+	// Strom's copies of the write ends are closed once the child has them
+	// (or did not start): from then on only the child and what it starts
+	// hold them, and the readers see the end of the output when they exit.
+	closeW := func() { outW.Close(); errW.Close() }
 
 	// Own process group, killed as a whole when ctx ends; stdin /dev/null.
 	cmd, err := execx.Command(ctx, execx.Spec{Name: bin, Args: argv[1:], Argv0: argv[0], Dir: cwd, Env: env,
-		Stdout: outF, Stderr: errF})
+		Stdout: outW, Stderr: errW})
 	if err != nil {
+		closeW()
 		return fail(err.Error())
 	}
-	err = cmd.Run()
+	err = cmd.Start()
+	closeW()
+	if err == nil {
+		err = cmd.Wait()
+	}
 	res := actRun{Ms: time.Since(start).Milliseconds()}
-	res.Stdout = actReadCapped(outF, actOutputCap)
-	res.Stderr = actReadCapped(errF, actOutputCap)
+	drain := time.Now().Add(actDrainGrace)
+	res.Stdout = out.text(drain)
+	res.Stderr = errOut.text(drain)
 	exitedOK := cmd.ProcessState != nil && cmd.ProcessState.Success()
 	switch {
 	case err == nil, errors.Is(err, exec.ErrWaitDelay) && exitedOK:

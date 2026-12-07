@@ -2,6 +2,7 @@ package fsapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -522,6 +523,64 @@ func TestActionsBackgroundProcess(t *testing.T) {
 	}
 	if el := time.Since(start); el > 3*time.Second {
 		t.Fatalf("waited for background children: %s", el)
+	}
+}
+
+// TestActionsOutputNotStoredUnbounded checks that what an action prints is
+// bounded where it is written, not only where it is read back: a runaway
+// script must not fill the disk with a hidden temp file, and a background
+// process it started must be able to keep printing after the script ended.
+func TestActionsOutputNotStoredUnbounded(t *testing.T) {
+	f := bxNew(t)
+	// The script prints 8 MiB, then reports how big its stdout became
+	// (a file grows by what is written; a pipe holds at most its buffer).
+	f.script("flood.sh", `head -c 8388608 /dev/zero | tr '\0' x
+exec 3>&1
+size=$(stat -L -c %s /dev/fd/3 2>/dev/null || stat -L -f %z /dev/fd/3)
+echo "size=$size" >&2
+`, 0o755)
+	var res bxRun
+	if code := f.do("POST", "/api/actions/run", map[string]any{"id": "script:flood.sh", "cwd": f.root}, &res); code != 200 {
+		t.Fatal(code)
+	}
+	if !res.OK || !strings.Contains(res.Stdout, "(output truncated)") || len(res.Stdout) > actOutputCap+100 {
+		t.Fatalf("ok=%v len=%d stderr=%q", res.OK, len(res.Stdout), res.Stderr)
+	}
+	var size int
+	if _, err := fmt.Sscanf(strings.TrimSpace(res.Stderr), "size=%d", &size); err != nil {
+		t.Fatalf("stderr %q: %v", res.Stderr, err)
+	}
+	if size > 1<<20 {
+		t.Errorf("the action's stdout grew to %d bytes on disk (shown: %d)", size, actOutputCap)
+	}
+
+	// A background process that keeps printing after the script exited:
+	// the run returns at once, with the script's own output, and the
+	// background writer is neither blocked nor stopped by a closed pipe.
+	marker := filepath.Join(f.root, "bg-done.txt")
+	f.script("bgprint.sh", `(i=0; while [ $i -lt 200 ]; do echo "late line $i"; i=$((i+1)); done; sleep 1; echo end; touch "`+marker+`") &
+echo started
+`, 0o755)
+	start := time.Now()
+	res = bxRun{}
+	if code := f.do("POST", "/api/actions/run", map[string]any{"id": "script:bgprint.sh", "cwd": f.root}, &res); code != 200 {
+		t.Fatal(code)
+	}
+	if el := time.Since(start); el > 900*time.Millisecond {
+		t.Errorf("waited for the background process: %s", el)
+	}
+	if !res.OK || !strings.Contains(res.Stdout, "started\n") {
+		t.Errorf("%+v", res)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the background process did not finish (blocked or killed by a closed output)")
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

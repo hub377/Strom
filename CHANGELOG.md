@@ -98,6 +98,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: action output could fill the disk.** What an action script
+  printed went to a hidden temporary file that grew without limit (only the
+  first 64 KiB were shown), and a program the script left running in the
+  background kept writing into it. Output past 64 KiB is now discarded as it
+  arrives and nothing is stored. A background program's output also no longer
+  overwrites the script's own output in the result window.
 
 ## Unreleased — Documentation
 
