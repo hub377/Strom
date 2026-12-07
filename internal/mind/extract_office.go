@@ -2,7 +2,8 @@ package mind
 
 // Office formats (§20.1): OOXML (docx/xlsx/pptx) and ODF (odt/ods/odp)
 // are zip archives of XML parts; parsed with archive/zip + encoding/xml
-// token streams.
+// token streams. One textBudget (g_bounds.go) covers all parts of a file:
+// reading stops once it is spent, and what was gathered is kept.
 
 import (
 	"archive/zip"
@@ -50,13 +51,14 @@ func extractOffice(ctx context.Context, p, kind string) ([]Segment, error) {
 }
 
 func extractOfficeZip(ctx context.Context, files map[string]*zip.File, kind string) ([]Segment, error) {
+	tb := newTextBudget()
 	switch kind {
 	case "docx":
-		return extractDocx(ctx, files)
+		return extractDocx(ctx, files, tb)
 	case "xlsx":
-		return extractXlsx(ctx, files)
+		return extractXlsx(ctx, files, tb)
 	case "pptx":
-		return extractPptx(ctx, files)
+		return extractPptx(ctx, files, tb)
 	case "odt", "ods", "odp":
 		f := files["content.xml"]
 		if f == nil {
@@ -67,7 +69,7 @@ func extractOfficeZip(ctx context.Context, files map[string]*zip.File, kind stri
 			return nil, err
 		}
 		defer rc.Close()
-		return extractODF(ctx, io.LimitReader(rc, maxXMLPart), kind)
+		return extractODF(ctx, io.LimitReader(rc, maxXMLPart), kind, tb)
 	}
 	return nil, ErrNotSupported
 }
@@ -127,12 +129,12 @@ func partNum(n string) int {
 
 var headingStyleRe = regexp.MustCompile(`(?i)^(heading|berschrift|uberschrift|überschrift|nadpis|titre|titolo|ttulo|title|titel|kop)\s*-?\s*\d*$`)
 
-func extractDocx(ctx context.Context, files map[string]*zip.File) ([]Segment, error) {
+func extractDocx(ctx context.Context, files map[string]*zip.File, tb *textBudget) ([]Segment, error) {
 	rc, err := openPart(files, "word/document.xml")
 	if err != nil {
 		return nil, err
 	}
-	segs, err := docxXML(ctx, rc, true)
+	segs, err := docxXML(ctx, rc, true, tb)
 	rc.Close()
 	if err != nil {
 		return nil, err
@@ -145,11 +147,14 @@ func extractDocx(ctx context.Context, files map[string]*zip.File) ([]Segment, er
 	}
 	seen := map[string]bool{}
 	for _, n := range extra {
+		if tb.full() {
+			break
+		}
 		rc, err := openPart(files, n)
 		if err != nil {
 			continue
 		}
-		s, _ := docxXML(ctx, rc, false)
+		s, _ := docxXML(ctx, rc, false, tb)
 		rc.Close()
 		for _, x := range s {
 			t := strings.TrimSpace(x.Text)
@@ -165,7 +170,7 @@ func extractDocx(ctx context.Context, files map[string]*zip.File) ([]Segment, er
 
 // docxXML reads WordprocessingML paragraphs; with headings, a paragraph
 // styled as a heading (or with an outline level) starts a new segment.
-func docxXML(ctx context.Context, r io.Reader, headings bool) ([]Segment, error) {
+func docxXML(ctx context.Context, r io.Reader, headings bool, tb *textBudget) ([]Segment, error) {
 	d := newDecoder(r)
 	var segs []Segment
 	loc := ""
@@ -187,7 +192,7 @@ func docxXML(ctx context.Context, r io.Reader, headings bool) ([]Segment, error)
 		isHeading = false
 	}
 	n := 0
-	for {
+	for !tb.full() {
 		if n++; n%4096 == 0 && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -230,7 +235,7 @@ func docxXML(ctx context.Context, r io.Reader, headings bool) ([]Segment, error)
 			}
 		case xml.CharData:
 			if inText {
-				para.Write(t)
+				para.Write(t[:tb.fit(len(t))])
 			}
 		}
 	}
@@ -254,18 +259,26 @@ func attr(t xml.StartElement, local string) string {
 
 // ------------------------------------------------------------- xlsx
 
-func extractXlsx(ctx context.Context, files map[string]*zip.File) ([]Segment, error) {
+func extractXlsx(ctx context.Context, files map[string]*zip.File, tb *textBudget) ([]Segment, error) {
 	var shared []string
 	if rc, err := openPart(files, "xl/sharedStrings.xml"); err == nil {
-		shared = xlsxShared(rc)
+		shared = xlsxShared(ctx, rc)
 		rc.Close()
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	type sheet struct{ name, part string }
 	var sheets []sheet
 	rels := relsTargets(files, "xl/_rels/workbook.xml.rels", "xl")
 	if rc, err := openPart(files, "xl/workbook.xml"); err == nil {
 		d := newDecoder(rc)
-		for {
+		listed := map[string]bool{} // a sheet part listed again is read once
+		for n := 1; ; n++ {
+			if n%4096 == 0 && ctx.Err() != nil {
+				rc.Close()
+				return nil, ctx.Err()
+			}
 			tok, err := d.Token()
 			if err != nil {
 				break
@@ -277,7 +290,8 @@ func extractXlsx(ctx context.Context, files map[string]*zip.File) ([]Segment, er
 						rid = a.Value
 					}
 				}
-				if part := rels[rid]; part != "" {
+				if part := rels[rid]; part != "" && !listed[part] {
+					listed[part] = true
 					sheets = append(sheets, sheet{attr(se, "name"), part})
 				}
 			}
@@ -294,11 +308,17 @@ func extractXlsx(ctx context.Context, files map[string]*zip.File) ([]Segment, er
 	}
 	var segs []Segment
 	for _, sh := range sheets {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if tb.full() {
+			break
+		}
 		rc, err := openPart(files, sh.part)
 		if err != nil {
 			continue
 		}
-		t, err := xlsxSheet(ctx, rc, shared)
+		t, err := xlsxSheet(ctx, rc, shared, tb)
 		rc.Close()
 		if err != nil && ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -342,12 +362,18 @@ func relsTargets(files map[string]*zip.File, relsPath, dir string) map[string]st
 	return out
 }
 
-func xlsxShared(r io.Reader) []string {
+// xlsxShared reads the shared strings. At most maxSharedStrings are kept,
+// each cut to what one extraction may gather (no cell can use more).
+func xlsxShared(ctx context.Context, r io.Reader) []string {
 	d := newDecoder(r)
 	var out []string
 	var cur strings.Builder
 	in, inT, inRPh := false, false, false
-	for {
+	most := extractTextFactor * MaxExtractText
+	for n := 1; len(out) < maxSharedStrings; n++ {
+		if n%4096 == 0 && ctx.Err() != nil {
+			break
+		}
 		tok, err := d.Token()
 		if err != nil {
 			break
@@ -375,14 +401,17 @@ func xlsxShared(r io.Reader) []string {
 			}
 		case xml.CharData:
 			if in && inT && !inRPh {
-				cur.Write(t)
+				cur.Write(t[:max(min(len(t), most-cur.Len()), 0)])
 			}
 		}
 	}
 	return out
 }
 
-func xlsxSheet(ctx context.Context, r io.Reader, shared []string) (string, error) {
+// xlsxSheet reads one worksheet. A cell that refers to a shared string
+// copies it, so a short sheet can stand for far more text than the file
+// holds; the text budget ends the sheet when it is spent.
+func xlsxSheet(ctx context.Context, r io.Reader, shared []string, tb *textBudget) (string, error) {
 	d := newDecoder(r)
 	var out, row strings.Builder
 	var cellType string
@@ -441,8 +470,12 @@ func xlsxSheet(ctx context.Context, r io.Reader, shared []string) (string, error
 					if cells > 0 {
 						row.WriteByte('\t')
 					}
-					row.WriteString(v)
+					row.WriteString(v[:tb.fit(len(v))])
 					cells++
+					if tb.full() { // keep the row so far
+						out.WriteString(row.String())
+						return out.String(), nil
+					}
 				}
 			case "row":
 				if cells > 0 {
@@ -461,7 +494,7 @@ func xlsxSheet(ctx context.Context, r io.Reader, shared []string) (string, error
 
 // ------------------------------------------------------------- pptx
 
-func extractPptx(ctx context.Context, files map[string]*zip.File) ([]Segment, error) {
+func extractPptx(ctx context.Context, files map[string]*zip.File, tb *textBudget) ([]Segment, error) {
 	slides := pptxSlideOrder(files)
 	if len(slides) == 0 {
 		return nil, errors.New("no slides")
@@ -471,19 +504,24 @@ func extractPptx(ctx context.Context, files map[string]*zip.File) ([]Segment, er
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
+		if tb.full() {
+			break
+		}
 		rc, err := openPart(files, sp)
 		if err != nil {
 			continue
 		}
-		text := drawingText(rc)
+		text := drawingText(rc, tb)
 		rc.Close()
 		// notes via the slide's relationships
 		rels := relsTargets(files, path.Join(path.Dir(sp), "_rels", path.Base(sp)+".rels"), path.Dir(sp))
 		var notes []string
+		read := map[string]bool{} // a notes part listed again is read once
 		for _, id := range sortedKeys(rels) {
-			if tgt := rels[id]; strings.Contains(tgt, "notesSlide") {
+			if tgt := rels[id]; strings.Contains(tgt, "notesSlide") && !read[tgt] {
+				read[tgt] = true
 				if rc, err := openPart(files, tgt); err == nil {
-					if nt := strings.TrimSpace(drawingText(rc)); nt != "" {
+					if nt := strings.TrimSpace(drawingText(rc, tb)); nt != "" {
 						notes = append(notes, nt)
 					}
 					rc.Close()
@@ -503,6 +541,7 @@ func extractPptx(ctx context.Context, files map[string]*zip.File) ([]Segment, er
 func pptxSlideOrder(files map[string]*zip.File) []string {
 	rels := relsTargets(files, "ppt/_rels/presentation.xml.rels", "ppt")
 	var out []string
+	listed := map[string]bool{}
 	if rc, err := openPart(files, "ppt/presentation.xml"); err == nil {
 		d := newDecoder(rc)
 		for {
@@ -513,7 +552,9 @@ func pptxSlideOrder(files map[string]*zip.File) []string {
 			if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "sldId" {
 				for _, a := range se.Attr {
 					if a.Name.Local == "id" && a.Name.Space != "" {
-						if p := rels[a.Value]; p != "" && files[p] != nil {
+						// a slide listed again is read once
+						if p := rels[a.Value]; p != "" && files[p] != nil && !listed[p] {
+							listed[p] = true
 							out = append(out, p)
 						}
 					}
@@ -529,11 +570,11 @@ func pptxSlideOrder(files map[string]*zip.File) []string {
 }
 
 // drawingText collects DrawingML text (a:t), one line per a:p.
-func drawingText(r io.Reader) string {
+func drawingText(r io.Reader, tb *textBudget) string {
 	d := newDecoder(r)
 	var out strings.Builder
 	inT := false
-	for {
+	for !tb.full() {
 		tok, err := d.Token()
 		if err != nil {
 			break
@@ -555,7 +596,7 @@ func drawingText(r io.Reader) string {
 			}
 		case xml.CharData:
 			if inT {
-				out.Write(t)
+				out.Write(t[:tb.fit(len(t))])
 			}
 		}
 	}
@@ -566,7 +607,7 @@ func drawingText(r io.Reader) string {
 
 // extractODF reads content.xml of odt (headings → loc), ods (tables →
 // sheet loc) and odp (draw:page → slide loc).
-func extractODF(ctx context.Context, r io.Reader, kind string) ([]Segment, error) {
+func extractODF(ctx context.Context, r io.Reader, kind string, tb *textBudget) ([]Segment, error) {
 	d := newDecoder(r)
 	var segs []Segment
 	loc := ""
@@ -586,7 +627,7 @@ func extractODF(ctx context.Context, r io.Reader, kind string) ([]Segment, error
 		cur.Reset()
 	}
 	n := 0
-	for {
+	for !tb.full() {
 		if n++; n%4096 == 0 && ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -669,7 +710,10 @@ func extractODF(ctx context.Context, r io.Reader, kind string) ([]Segment, error
 			case "table-cell", "covered-table-cell":
 				inCell = false
 				if v := strings.TrimSpace(cell.String()); v != "" {
-					for i := 0; i < cellRepeat; i++ {
+					row = append(row, v)
+					// each repeated copy counts: a cell repeated 50 times
+					// stands for 50 times its text
+					for i := 1; i < cellRepeat && tb.fit(len(v)) == len(v); i++ {
 						row = append(row, v)
 					}
 				}
@@ -685,9 +729,17 @@ func extractODF(ctx context.Context, r io.Reader, kind string) ([]Segment, error
 			}
 		case xml.CharData:
 			if depthP > 0 && inNote == 0 {
-				para.Write(t)
+				para.Write(t[:tb.fit(len(t))])
 			}
 		}
+	}
+	// a document that ends early (or a spent budget) keeps the row and the
+	// paragraph it was in
+	if v := strings.TrimSpace(cell.String()); inCell && v != "" {
+		row = append(row, v)
+	}
+	if len(row) > 0 {
+		cur.WriteString(strings.Join(row, "\t") + "\n")
 	}
 	if para.Len() > 0 {
 		cur.WriteString(para.String())

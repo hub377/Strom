@@ -388,6 +388,27 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   language models, agents and the camera. It now refuses both: a release is
   built with full Xcode, runs on Apple silicon and Intel (macOS 13 or later)
   and has the Shortcuts actions, and it is always the normal build.
+* **Fixed: a small crafted PDF could crash Strom.** A PDF page made of
+  millions of nested brackets ended the engine with a stack overflow when
+  Strom Mind indexed it, and again after every restart. An array inside an
+  array is now skipped without being read, and the file is read like any
+  other.
+* **Fixed: small crafted PDFs could use gigabytes of memory or keep reading
+  past the time limit.** Nested arrays, a content stream listed thousands of
+  times on a page, one long array shared by thousands of pages, an object
+  stream whose header claims millions of objects, overlapping object-stream
+  entries, a ToUnicode CMap whose few lines stand for millions of codes or
+  that holds millions of empty entries, a long /Differences array, and an
+  unbalanced font dictionary are now read within fixed limits. One font's
+  CMap can no longer use up what the other fonts of the file need. A CMap
+  range with a one-byte destination no longer makes the whole PDF unreadable.
+* **Fixed: small crafted spreadsheets and presentations could use gigabytes of
+  memory.** An .xlsx whose cells all repeat one long shared string, an .ods
+  cell repeated 50 times, or a slide listed thousands of times no longer
+  builds all of that text: reading stops once 4 times the 2 MB text limit is
+  gathered. A sheet, slide or notes page listed again is read once, a
+  workbook keeps at most about 2 million shared strings, and reading a
+  workbook stops at its time limit. What is indexed is unchanged.
 
 ## Unreleased — Documentation
 
