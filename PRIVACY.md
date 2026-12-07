@@ -141,8 +141,9 @@ Every folder has a privacy level; subfolders inherit it.
 ## Tree
 
 View > Tree (⌥⌘T) or the Tree button shows up to 1,500 of the most recently changed files of the folders
-you chose for Strom to read, as a tree or a net (none chosen: no tree, and a button to choose). It needs no model and no network, and folders set to Off are never
-read for it. Branches are folders, Finder tags or kinds of file; nothing is worked out from what is inside
+you chose for Strom to read, as a tree or a net (none chosen: no tree, and a button to choose). It needs no model and no network, and nothing set to Off is
+ever read for it: not a chosen folder that is Off or lies inside an Off folder, not the files directly in it, and
+not a file set to Off by itself. Branches are folders, Finder tags or kinds of file; nothing is worked out from what is inside
 the files. The tree does not change files: it opens them and shows them in Folders.
 
 What the tree learns from use is kept in Strom's data folder as tree-learned.json, readable only by you:
@@ -150,7 +151,12 @@ which files you opened there, how often and when (the last 30 times per file), f
 together, links you marked as wrong, files whose history you asked to forget, and the place of each branch
 on the picture. "Forget what I did here" deletes all of it except the places of the branches, which say
 nothing about what you did. "Forget this folder" deletes what it learned about the files of that folder, and
-"Delete Strom Mind data" deletes the whole file. Nothing of this leaves the Mac.
+"Delete Strom Mind data" deletes the whole file. Setting a folder to Off deletes at once what it learned about
+the files of that folder, and nothing about files that are Off is kept or shown again. That includes the
+note that you asked it to forget a file's history: if the folder is set back from Off later, the tree shows
+that file's last-used date (which comes from Spotlight) again. The places of the branches stay, named after
+the folder, tag or kind they stand for, also for a folder that is Off; they name no file. While the privacy
+settings can't be read, the tree shows nothing and keeps what it learned as it is. Nothing of this leaves the Mac.
 
 ## Experimental features: not in a normal build
 

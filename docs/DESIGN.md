@@ -125,7 +125,7 @@ Times are Unix **milliseconds**. Paths are absolute POSIX paths.
 | GET | `/api/ping` | – | `{"ok":true}` (heartbeat, also resets idle timer) |
 | GET | `/api/places` | – | `{"home":"/Users/h","sections":[{"id":"quick","title":"Rychlý přístup","items":[{"name":"Plocha","path":"...","icon":"desktop"}]}, {"id":"mac","title":"Tento Mac","items":[{"name":"Macintosh HD","path":"/","icon":"disk"}, {"name":"h","path":"/Users/h","icon":"home"}]}, {"id":"volumes","title":"Svazky","items":[...]}]}` |
 | GET | `/api/list?path=P&hidden=0\|1` | – | `{"path":P,"parent":"/x" or null,"entries":[Entry...]}` |
-| GET | `/api/tree?path=P&hidden=0\|1` | – | `{"path":P,"children":[{"name","path","hasChildren":bool}]}` — directories only (no packages), sorted case-insensitively; `hasChildren` = contains ≥1 non-package subdirectory (scan max 2000 entries, else assume true) |
+| GET | `/api/tree?path=P&hidden=0\|1` | – | `{"path":P,"children":[{"name","path","hasChildren":bool}]}` — directories only (no packages), sorted case-insensitively; `hasChildren` = contains ≥1 non-package subdirectory (scan max 2000 entries, else assume true; children not reached within 2 s are assumed true too, and while such a check is still running on a volume, no further check starts there). Only the listing counts against the 10 s volume timeout (504 `timeout`, the volume then fails fast for 30 s), so a slow share with many subfolders is not taken for a hung one |
 | GET | `/api/search?path=P&q=Q&hidden=0\|1&limit=500` | – | `{"path":P,"q":Q,"entries":[Entry...],"truncated":bool}` — recursive, case-insensitive substring on name, skips packages' insides, 5 s time budget |
 | POST | `/api/mkdir` | `{"path":parent,"name":"Nová složka"}` | `{"path":created}` — if name exists, auto-suffix `Nová složka 2`, `3`… |
 | POST | `/api/newfile` | `{"path":parent,"name":"Nový textový dokument.txt"}` | `{"path":created}` same suffixing (before extension) |
@@ -177,14 +177,14 @@ a code keeps its meaning (a change bumps `apiVersion`). Constants `fsapi.Code*`.
 
 | Code | Status | Meaning |
 |---|---|---|
-| `invalid` | 400 | malformed request or a value that is not allowed (missing/relative path, bad name, bad JSON) |
+| `invalid` | 400 | malformed request or a value that is not allowed (missing/relative path, bad name, bad JSON, a path through a symbolic link loop) |
 | `auth` | 403 | wrong or missing token, foreign `Host` or `Origin` (Guard) |
 | `forbidden` | 403 | refused for another reason (e.g. a blocked action) |
 | `permission` | 403 | macOS refused the access; the body adds `settingsUrl` (Full Disk Access) |
 | `read_only` | 403 / 400 | read-only volume (403) or a path inside an archive (400 "Archive is read-only") |
 | `scope` | 403 | the route is not open to this client (agents: "Not available to MCP clients", "Not available to agents") |
 | `outside_scope` | 403 | the path is outside what the client may see (agents: privacy; a folder set to Off) |
-| `not_found` | 404 | item, endpoint, job, rule, action or record does not exist |
+| `not_found` | 404 | item, endpoint, job, rule, action or record does not exist (also a path through a file, `report.txt/x`) |
 | `not_in_build` | 404 / 403 | the feature is not part of this build (model routes 404; agents 403 in a normal build) |
 | `method_not_allowed` | 405 | |
 | `conflict` | 409 | the state does not allow it now (job state, undo, stale proposal, folder in use) |

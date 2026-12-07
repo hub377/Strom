@@ -437,6 +437,29 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   `STROM_SELECTION` saw nothing selected. The help in the Actions window,
   the user guide, DESIGN and the README written into a new actions folder
   now describe it.
+* **Fixed: the tree showed files of folders set to Off.** A chosen folder set
+  to Off, or lying inside an Off folder, still gave Tree and Net the files
+  directly in it, and what the tree had learned about a folder's files
+  (opens, favorites, files opened together) stayed after the folder was set
+  to Off. Now nothing set to Off reaches the tree, and setting a folder to Off
+  deletes at once what the tree learned about its files.
+* **Fixed: a slow share was taken for one that does not respond.** Opening a
+  folder with many subfolders on a slow network share or disk could keep the
+  folder tree busy past the 10-second limit for a hung volume: Strom said the
+  volume isn't responding and refused every folder on it for 30 seconds. Now
+  only the listing itself counts. After 2 seconds the tree stops checking
+  which subfolders have folders of their own and shows the rest as
+  expandable.
+* **Fixed: folder names ending in a space.** "Forget in Strom Mind…" on a
+  folder whose name ends with a space forgot the folder of the same name
+  without the space (or nothing), and kept reading the one you chose. A
+  watched folder, the last folder and the folder new windows open in lost
+  the space the same way. Such paths are now kept exactly as they are.
+* **Fixed: "internal error" for a path through a file.** A path whose parent
+  is a file (`report.txt/x`, for example from an old link or shortcut) gave
+  500 `internal`, and so did a path through a loop of symbolic links. They
+  now give 404 `not_found` and 400 `invalid`, as
+  [docs/DESIGN.md](docs/DESIGN.md) §4 says.
 
 ## Unreleased — Documentation
 

@@ -1,13 +1,17 @@
 package fsapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+
+	"strom/internal/platform"
 )
 
 func TestTreeDataAndLearned(t *testing.T) {
@@ -105,6 +109,165 @@ func TestTreeNeverReadsOffFolders(t *testing.T) {
 			t.Fatalf("a file of an Off folder is in the tree: %s", x.Full)
 		}
 	}
+}
+
+// A place that is set to Off, or lies inside an Off folder, gives the tree
+// nothing, not even the files directly in it; a file set to Off by itself is
+// left out too.
+func TestTreeNeverReadsOffPlacesOrFiles(t *testing.T) {
+	f := bxNew(t)
+	f.write("Documents/Salary 2026.txt", "a")
+	f.write("Documents/Sub/inner.txt", "b")
+	f.write("Downloads/setup.zip", "c")
+	f.write("Downloads/Project Alpha/secret.txt", "d")
+	f.write("Desktop/Notes/todo.txt", "e")
+	off := func(rel string) {
+		t.Helper()
+		if code := f.do("POST", "/api/mind/privacy", map[string]any{"path": filepath.Join(f.root, rel), "level": "off"}, nil); code != 200 {
+			t.Fatal(code)
+		}
+	}
+	names := func() map[string]bool {
+		t.Helper()
+		var d struct{ Files []treeFile }
+		if code := f.do("GET", "/api/tree/data", nil, &d); code != 200 {
+			t.Fatal(code)
+		}
+		out := map[string]bool{}
+		for _, x := range d.Files {
+			out[x.Name] = true
+		}
+		return out
+	}
+	off("Documents")
+	off("Downloads/Project Alpha/secret.txt")
+	got := names()
+	for _, n := range []string{"Salary 2026", "inner", "secret"} {
+		if got[n] {
+			t.Fatalf("a file set to Off, or of an Off folder, is in the tree: %s (%v)", n, got)
+		}
+	}
+	if !got["setup"] || !got["todo"] {
+		t.Fatalf("files of folders that are not Off are missing: %v", got)
+	}
+	// the home folder Off: every place lies inside it
+	off(".")
+	if got := names(); len(got) != 0 {
+		t.Fatalf("places inside an Off folder were read: %v", got)
+	}
+}
+
+// What the tree learned about the files of a folder goes when the folder is
+// set to Off, and is never sent back while it is Off.
+func TestTreeLearnedForgetsOffFolders(t *testing.T) {
+	f := bxNew(t)
+	f.write("Documents/Sub/inner.txt", "b")
+	f.write("Documents/Sub/other.txt", "b")
+	f.write("Documents/Shared/plan.txt", "c")
+	in := filepath.Join(f.root, "Documents/Sub/inner.txt")
+	in2 := filepath.Join(f.root, "Documents/Sub/other.txt")
+	out := filepath.Join(f.root, "Documents/Shared/plan.txt")
+	now := time.Now().UnixMilli()
+	body := map[string]any{
+		"uses": map[string]int{in: 2, out: 1}, "fav": map[string]bool{in: true}, "links": map[string]int{in + "\n" + out: 2},
+		"unlink": map[string]bool{in2 + "\n" + out: true}, "wiped": map[string]bool{in2: true},
+		"times": map[string][]int64{in: {now}, out: {now}},
+		"slots": map[string]any{"folder": map[string]any{"Shared": map[string]any{"i": 0, "tb": 0.4, "main": 0}}},
+	}
+	if code := f.do("POST", "/api/tree/learned", body, nil); code != 200 {
+		t.Fatal(code)
+	}
+	if code := f.do("POST", "/api/mind/privacy", map[string]any{"path": filepath.Join(f.root, "Documents/Sub"), "level": "off"}, nil); code != 200 {
+		t.Fatal(code)
+	}
+	b, err := os.ReadFile(f.api.treeLearnedPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "Documents/Sub") {
+		t.Fatalf("tree-learned.json keeps paths of an Off folder: %s", b)
+	}
+	var kept treeLearned
+	if err := json.Unmarshal(b, &kept); err != nil || kept.Uses[out] != 1 || len(kept.Times[out]) != 1 || len(kept.Slots["folder"]) != 1 {
+		t.Fatalf("what was learned about other files was lost: %s (%v)", b, err)
+	}
+
+	// learned while the folder was allowed, written back by an older Strom:
+	// still never sent while the folder is Off
+	if err := os.WriteFile(f.api.treeLearnedPath(), mustJSONBytes(t, body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var d struct{ Learned json.RawMessage }
+	if code := f.do("GET", "/api/tree/data", nil, &d); code != 200 {
+		t.Fatal(code)
+	}
+	if strings.Contains(string(d.Learned), "Documents/Sub") {
+		t.Fatalf("the tree got paths of an Off folder: %s", d.Learned)
+	}
+	var l treeLearned
+	if err := json.Unmarshal(d.Learned, &l); err != nil || l.Uses[out] != 1 || len(l.Slots["folder"]) != 1 {
+		t.Fatalf("what was learned about other files is missing: %s (%v)", d.Learned, err)
+	}
+
+	// a tree window opened before the folder was set to Off sends back
+	// everything it holds: what concerns the Off folder is not kept
+	if code := f.do("POST", "/api/tree/learned", body, nil); code != 200 {
+		t.Fatal(code)
+	}
+	b, _ = os.ReadFile(f.api.treeLearnedPath())
+	if strings.Contains(string(b), "Documents/Sub") || !strings.Contains(string(b), "Documents/Shared") {
+		t.Fatalf("a save kept paths of an Off folder, or lost the others: %s", b)
+	}
+}
+
+// While the privacy settings can't be read every path counts as Off: the tree
+// gets nothing, and a save neither shows nor deletes what was learned.
+func TestTreeWhilePrivacyFailsClosed(t *testing.T) {
+	root, cfg := t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(cfg, "mind"), 0o700)
+	os.WriteFile(filepath.Join(cfg, "mind", "privacy.json"), []byte(`{"folders":`), 0o600)
+	p := platform.NewTest(nil)
+	p.Dir = t.TempDir()
+	f := &bxFix{t: t, root: root, cfg: cfg, api: New(Options{Platform: p, Home: root, ConfigDir: cfg})}
+	f.write("Documents/Payroll/Plan.docx", "a")
+	plan := filepath.Join(root, "Documents/Payroll/Plan.docx")
+	kept := mustJSONBytes(t, map[string]any{"uses": map[string]int{plan: 4}, "fav": map[string]bool{}, "links": map[string]int{}})
+	os.MkdirAll(filepath.Dir(f.api.treeLearnedPath()), 0o700)
+	if err := os.WriteFile(f.api.treeLearnedPath(), kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		Files   []treeFile
+		Learned json.RawMessage
+	}
+	if code := f.do("GET", "/api/tree/data", nil, &d); code != 200 {
+		t.Fatal(code)
+	}
+	if len(d.Files) != 0 || strings.Contains(string(d.Learned), "Plan.docx") {
+		t.Fatalf("the tree read or sent paths while every path is Off: %+v %s", d.Files, d.Learned)
+	}
+	if code := f.do("POST", "/api/tree/learned", map[string]any{"slots": map[string]any{"folder": map[string]any{"X": map[string]any{"i": 0, "tb": 0.1, "main": 0}}}}, nil); code != 503 {
+		t.Fatalf("a save while the privacy settings can't be read: %d", code)
+	}
+	if b, _ := os.ReadFile(f.api.treeLearnedPath()); string(b) != string(kept) {
+		t.Fatalf("what the tree learned changed: %s", b)
+	}
+	// forgetting everything always works
+	if code := f.do("POST", "/api/tree/learned", map[string]any{}, nil); code != 200 {
+		t.Fatal(code)
+	}
+	if _, err := os.Stat(f.api.treeLearnedPath()); !os.IsNotExist(err) {
+		t.Fatalf("still there: %v", err)
+	}
+}
+
+func mustJSONBytes(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 // The map (where a branch stays), the corrections and the times of opens are

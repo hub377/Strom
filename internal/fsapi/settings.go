@@ -170,8 +170,9 @@ func normalizeSetting(key string, spec settingSpec, v any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s must be a string", key)
 		}
-		s = strings.TrimSpace(s)
-		if s == "" {
+		// a folder name may end with a space ("Project " is not "Project",
+		// QA2-01): the path is kept as it is, and spaces alone mean none
+		if strings.TrimSpace(s) == "" {
 			return "", nil
 		}
 		if len(s) > settingsMaxPath || strings.ContainsRune(s, 0) {

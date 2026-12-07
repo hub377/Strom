@@ -466,14 +466,15 @@ func statusOf(err error) int {
 	switch {
 	case errors.As(err, &he):
 		return he.status
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		// ENOTDIR: a path through a file ("report.txt/x") names nothing either
 		return http.StatusNotFound
 	case errors.Is(err, fs.ErrExist):
 		return http.StatusConflict
 	case errors.Is(err, fs.ErrPermission):
 		return http.StatusForbidden // body says "Permission denied…", never "invalid token"
-	case errors.Is(err, syscall.ENAMETOOLONG), errors.Is(err, syscall.EINVAL):
-		return http.StatusBadRequest
+	case errors.Is(err, syscall.ENAMETOOLONG), errors.Is(err, syscall.EINVAL), errors.Is(err, syscall.ELOOP):
+		return http.StatusBadRequest // ELOOP: a path through a symbolic link loop can't be resolved
 	case errors.Is(err, syscall.EROFS):
 		return http.StatusForbidden
 	case errors.Is(err, syscall.EBUSY), errors.Is(err, syscall.ENOTEMPTY):
@@ -504,7 +505,7 @@ func errMessage(err error) string {
 		suffix = ": " + path
 	}
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return "Item does not exist" + suffix
 	case errors.Is(err, fs.ErrExist):
 		return "An item with that name already exists" + suffix

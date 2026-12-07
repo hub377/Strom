@@ -419,8 +419,9 @@ func (m *Mind) UpdateSettings(p SettingsPatch) (Settings, error) {
 		out := []string{}
 		seen := map[string]bool{}
 		for _, r := range list {
-			r = strings.TrimSpace(r)
-			if r == "" {
+			// a folder name may end with a space ("Project " is not
+			// "Project"): only a value of spaces alone counts as empty
+			if strings.TrimSpace(r) == "" {
 				continue
 			}
 			x, err := m.expand(r)

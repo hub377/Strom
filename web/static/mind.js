@@ -1752,7 +1752,7 @@
     }
     if (!roots.length) rl.appendChild(h('div', { class: 'mind-dim', text: 'No folders: Strom reads nothing.' }));
     const add = h('input', { type: 'text', id: 'mind-root-add', class: 'set-input', placeholder: '~/Projects', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Add a watched folder' });
-    const addBtn = pushBtn('Add', { id: 'mind-root-add-btn', onClick: async () => { const v = add.value.trim(); if (!v) return; try { await saveMind({ roots: roots.concat([v]) }); k.flashSaved(true); k.rebuild(); } catch (err) { k.flashSaved(false); toast(errText(err), 'error'); } } });
+    const addBtn = pushBtn('Add', { id: 'mind-root-add-btn', onClick: async () => { const v = add.value; if (!v.trim()) return; try { await saveMind({ roots: roots.concat([v]) }); k.flashSaved(true); k.rebuild(); } catch (err) { k.flashSaved(false); toast(errText(err), 'error'); } } });
     const chooseBtn = window.stromPick ? pushBtn('Choose…', { id: 'mind-root-choose-btn', onClick: async () => { const saved = await window.stromPick.open(); if (saved) k.rebuild(); } }) : null;
     out.push(row('Folders Strom reads:', rl, h('div', { class: 'mind-inline' }, add, addBtn, chooseBtn)));
     out.push(row('', note('Strom reads only these folders (file names and the text of documents, on this Mac). It reads none until you choose. Hidden files, packages, node_modules, .git and build folders are skipped.')));

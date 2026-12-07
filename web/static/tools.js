@@ -495,6 +495,13 @@
   function utf8Len(s) { return new TextEncoder().encode(s).length; }
 
   // Pure computation of the preview (exported for tests via StromTools._mr).
+  // A folder path the user typed: kept byte for byte (a folder name may end in a space), only a value of spaces
+  // alone counts as empty. The engine keeps such paths exactly as sent (QA2-01), so the page must not trim them.
+  function typedPath(v) {
+    const s = v == null ? '' : String(v);
+    return /^\s*$/.test(s) ? '' : s;
+  }
+
   function computeRename(list, o, others) {
     let re = null, reError = '';
     if (o.search) {
@@ -2253,7 +2260,7 @@
     }
     function paneGeneral() {
       const path = h('input', { type: 'text', id: 'set-new-window-path', class: 'set-input', value: state.newWindowPath || '', placeholder: '~/Projects', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Custom folder' });
-      const commitPath = () => { const v = path.value.trim(); if (v !== (state.newWindowPath || '')) save({ newWindowPath: v }); };
+      const commitPath = () => { const v = typedPath(path.value); if (v !== (state.newWindowPath || '')) save({ newWindowPath: v }); };
       path.addEventListener('change', commitPath);
       path.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitPath(); } });
       const pathRow = row('', path);
@@ -4020,6 +4027,7 @@
     runSlot,
     register,
     // shared helpers for extension modules (mind.js)
+    typedPath,
     kit: { h, btn, field, check, icon, spinner, openModal, closeModal, confirmDlg, toast, api, copyText, fmtSize, fmtDate, num, count, quote, tildify, basename, dirname, focusFirst, isActive: (c) => active === c, current: () => active },
     _mr: { computeRename, applyMask, substrSpec, fmtDuration }, // for tests
     _connect: { normalizeServerURL, withoutPassword, recentServers, rememberServer }, // for tests

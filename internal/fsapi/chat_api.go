@@ -180,9 +180,21 @@ func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 	// Validation errors must be answered before the stream starts: the
 	// stream is opened lazily on the first event.
 	sw := &sseWriter{w: w, rc: http.NewResponseController(w)}
+	defer sw.close() // nothing may write to w once the handler returned
 	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	safego.Detached("chat.pinger", func() { sw.pinger(ctx, 15*time.Second) })
+	pinged := make(chan struct{})
+	safego.Detached("chat.pinger", func() {
+		defer close(pinged)
+		sw.pinger(ctx, chatPingEvery)
+	})
+	// The pinger is stopped and waited for before anything else is written:
+	// net/http reuses the connection's buffer once the handler returns, and a
+	// ping that was due when the answer ended would go into another response.
+	stopPinger := func() {
+		cancel()
+		<-pinged
+	}
+	defer stopPinger()
 	done, err := m.Chat(ctx, creq, mind.ChatEvents{
 		Sources: func(ev mind.SourcesEvent) {
 			ev.Sources = a.fillSources(r, ev.Sources)
@@ -191,7 +203,7 @@ func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 		Token:    func(t string) { sw.event("token", map[string]string{"text": t}) },
 		Indexing: func(p mind.IndexProgress) { sw.event("indexing", p) },
 	})
-	cancel()
+	stopPinger()
 	if err != nil {
 		if !sw.opened() {
 			mindFail(w, err)
@@ -207,6 +219,10 @@ func (a *API) mindChat(w http.ResponseWriter, r *http.Request) {
 	done.Sources = a.fillSources(r, done.Sources)
 	sw.event("done", done)
 }
+
+// chatPingEvery is how often a streamed chat answer sends a keep-alive
+// comment (a variable so that tests can shorten it).
+var chatPingEvery = 15 * time.Second
 
 // sseWriter writes text/event-stream frames; the headers go out with the
 // first frame.
@@ -234,6 +250,13 @@ func (s *sseWriter) startLocked() {
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Accel-Buffering", "no")
 	s.w.WriteHeader(http.StatusOK)
+}
+
+// close makes every later write a no-op (the handler is returning).
+func (s *sseWriter) close() {
+	s.mu.Lock()
+	s.dead = true
+	s.mu.Unlock()
 }
 
 func (s *sseWriter) event(name string, v any) {
