@@ -1,6 +1,7 @@
 package mind
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -719,6 +720,53 @@ func TestAgentClusterLabelUsesCurrentNames(t *testing.T) {
 	}
 	if up, _ := f.m.AgentProposal(prop, nil); up.Label != "ZQX-9137" {
 		t.Errorf("the user's proposal changed: %+v", up)
+	}
+}
+
+// The entities a model turns an agent's question into come from the
+// agent's words: for an agent they resolve like what it sent itself, so the
+// engine id of a renamed entity in them finds nothing, like an unknown id.
+func TestAgentAskModelEntitiesResolveLikeAgentInput(t *testing.T) {
+	f := newFix(t)
+	f.write("Documents/Hidden/ZQX-9137 contract.txt", "contract", 0)
+	v := f.write("Documents/Shared/notes.txt", "notes", 0)
+	f.index()
+	ent := f.entityByName("ZQX-9137")
+	if ent == nil {
+		t.Fatal("entity missing from the fixture")
+	}
+	engine := ent.ID
+	if _, err := f.m.Link(v, engine, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.Rename(engine, "Client A"); err != nil {
+		t.Fatal(err)
+	}
+	vis := f.sharedOnly()
+	// a converter that copies the question into the entities, as a model may
+	f.m.SetAskConverter(func(ctx context.Context, q string) (StructuredQuery, error) {
+		return StructuredQuery{Entities: []string{q}}, nil
+	})
+	defer f.m.SetAskConverter(nil)
+	res := map[string]AskResult{}
+	for _, q := range []string{engine, "e:project:nosuch-example-ltd", "e:project:client-a", "Client A"} {
+		r, err := f.m.Ask(bg(), q, 10, vis)
+		if err != nil {
+			t.Fatalf("ask %q: %v", q, err)
+		}
+		res[q] = r
+	}
+	if r := res[engine]; r.Converter != res["e:project:nosuch-example-ltd"].Converter || len(r.Results) != len(res["e:project:nosuch-example-ltd"].Results) {
+		t.Errorf("the engine id answers otherwise than an unknown id: %+v / %+v", r, res["e:project:nosuch-example-ltd"])
+	}
+	for _, q := range []string{"e:project:client-a", "Client A"} {
+		if r := res[q]; r.Converter != "model" || len(r.Results) != 1 {
+			t.Errorf("ask %q by the model: %+v", q, r)
+		}
+	}
+	// the user's question still finds the entity by its engine id
+	if r, _ := f.m.Ask(bg(), engine, 10); r.Converter != "model" || len(r.Results) == 0 {
+		t.Errorf("user ask by the engine id: %+v", r)
 	}
 }
 
