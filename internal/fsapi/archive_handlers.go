@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"strom/internal/platform"
@@ -279,7 +280,8 @@ func (a *API) archOpen(p string) (bool, error) {
 // openTempPrefix names the private temp folders of files opened from
 // archives. They must outlive the request (the app reads the file later),
 // so they are removed on clean shutdown (API.Close) and swept at start-up
-// when older than openTempMaxAge (QA2-19).
+// when older than openTempMaxAge (QA2-19). The copies Quick Look shows
+// (quicklookTempPrefix) are tracked and swept the same way.
 const openTempPrefix = "strom-open-"
 
 const openTempMaxAge = 24 * time.Hour
@@ -300,6 +302,21 @@ func (a *API) trackOpenTemp(dir string) {
 	t.mu.Unlock()
 }
 
+// dropOpenTemps removes tracked temp folders that are no longer needed
+// before shutdown (the Quick Look panel that showed them closed).
+func (a *API) dropOpenTemps(dirs []string) {
+	if len(dirs) == 0 {
+		return
+	}
+	t := a.openTempState()
+	t.mu.Lock()
+	t.dirs = slices.DeleteFunc(t.dirs, func(d string) bool { return slices.Contains(dirs, d) })
+	t.mu.Unlock()
+	for _, d := range dirs {
+		os.RemoveAll(d)
+	}
+}
+
 // Close releases resources at clean shutdown: it removes the temp folders
 // of files opened from archives during this run. Call it from main before
 // exiting.
@@ -318,8 +335,10 @@ func (a *API) Close() {
 	}
 }
 
-// SweepOpenTemps removes strom-open-* folders in tmpDir ("" = os.TempDir())
-// last modified more than maxAge ago, and returns how many were removed.
+// SweepOpenTemps removes strom-open-* and strom-ql-* folders in tmpDir
+// ("" = os.TempDir()) last modified more than maxAge ago, and returns how
+// many were removed. Thumbnails use strom-ql-* folders too, for the moment
+// of one qlmanage run; a folder that old is a leftover either way.
 func SweepOpenTemps(tmpDir string, maxAge time.Duration) int {
 	if tmpDir == "" {
 		tmpDir = os.TempDir()
@@ -331,7 +350,7 @@ func SweepOpenTemps(tmpDir string, maxAge time.Duration) int {
 	n := 0
 	cutoff := time.Now().Add(-maxAge)
 	for _, de := range des {
-		if !de.IsDir() || !strings.HasPrefix(de.Name(), openTempPrefix) {
+		if !de.IsDir() || !strings.HasPrefix(de.Name(), openTempPrefix) && !strings.HasPrefix(de.Name(), quicklookTempPrefix) {
 			continue
 		}
 		info, err := de.Info()

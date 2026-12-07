@@ -168,6 +168,89 @@ func TestQuicklookDarwin(t *testing.T) {
 	}
 }
 
+// TestQuicklookArchiveCopiesRemoved: the copy of an archive member shown in
+// Quick Look lives as long as its panel. It is removed when the panel
+// closes or is replaced, at clean shutdown (Close) if the panel is still
+// open, and by the start-up sweep when a crash left it behind.
+func TestQuicklookArchiveCopiesRemoved(t *testing.T) {
+	dir := t.TempDir()
+	logf := filepath.Join(dir, "calls")
+	bin := filepath.Join(dir, "qlmanage")
+	os.WriteFile(bin, []byte("#!/bin/sh\necho \"$*\" >> "+logf+"\nexec sleep 30\n"), 0o755)
+	oldBin, oldOS := quicklookBin, quicklookGOOS
+	quicklookBin, quicklookGOOS = bin, "darwin"
+	defer func() { quicklookBin, quicklookGOOS = oldBin, oldOS }()
+	root := t.TempDir()
+	api := New(Options{Platform: &fakePlatform{}, Home: root, ConfigDir: t.TempDir()})
+	f := &bxFix{t: t, root: root, api: api}
+	a := f.write("a.txt", "x")
+	zp := makeZip(t, filepath.Join(root, "z.zip"), []arcEnt{{name: "in.txt", body: "zip"}})
+	st := api.quicklookState()
+	defer syscallKillGroup(st)
+
+	// lastCopy waits for the n-th qlmanage call and returns the extracted
+	// file it was given.
+	lastCopy := func(n int) string {
+		t.Helper()
+		for i := 0; i < 100; i++ {
+			b, _ := os.ReadFile(logf)
+			if lines := strings.Split(strings.TrimSpace(string(b)), "\n"); len(lines) >= n && b != nil {
+				return strings.TrimPrefix(lines[n-1], "-p ")
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("fake qlmanage didn't run %d time(s) within 5 s", n)
+		return ""
+	}
+	gone := func(p string) bool {
+		for i := 0; i < 60; i++ {
+			if _, err := os.Stat(p); os.IsNotExist(err) {
+				return true
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		return false
+	}
+
+	var r map[string]any
+	if code := f.do("POST", "/api/quicklook", map[string]any{"paths": []string{zp + "!/in.txt"}}, &r); code != 200 {
+		t.Fatalf("archive %d %v", code, r)
+	}
+	first := lastCopy(1)
+	if b, err := os.ReadFile(first); err != nil || string(b) != "zip" || !strings.HasPrefix(filepath.Base(filepath.Dir(first)), "strom-ql-") {
+		t.Fatalf("extracted copy %q: %q %v", first, b, err)
+	}
+	// another selection replaces the panel: the old copy goes with it
+	f.do("POST", "/api/quicklook", map[string]any{"paths": []string{a}}, &r)
+	lastCopy(2)
+	if !gone(filepath.Dir(first)) {
+		t.Error("the copy stayed after its Quick Look panel was replaced")
+	}
+	// the same member again, then a clean shutdown with the panel open
+	f.do("POST", "/api/quicklook", map[string]any{"paths": []string{zp + "!/in.txt"}}, &r)
+	second := lastCopy(3)
+	if second == first || !exists(second) {
+		t.Fatalf("second copy %q (first %q)", second, first)
+	}
+	api.Close()
+	if exists(filepath.Dir(second)) {
+		t.Error("Close did not remove the Quick Look copy")
+	}
+
+	// leftovers of a crashed run are swept at start-up when old enough
+	tmp := t.TempDir()
+	old := filepath.Join(tmp, "strom-ql-old")
+	fresh := filepath.Join(tmp, "strom-ql-new")
+	for _, d := range []string{old, fresh} {
+		os.MkdirAll(d, 0o700)
+	}
+	past := time.Now().Add(-48 * time.Hour)
+	os.Chtimes(old, past, past)
+	if n := SweepOpenTemps(tmp, openTempMaxAge); n != 1 || exists(old) || !exists(fresh) {
+		t.Errorf("sweep removed %d; old=%v fresh=%v", n, exists(old), exists(fresh))
+	}
+}
+
 func syscallKillGroup(st *qlState) {
 	st.mu.Lock()
 	defer st.mu.Unlock()

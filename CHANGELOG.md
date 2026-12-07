@@ -104,6 +104,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   background kept writing into it. Output past 64 KiB is now discarded as it
   arrives and nothing is stored. A background program's output also no longer
   overwrites the script's own output in the result window.
+* **Fixed: Quick Look copies of archive items stayed behind.** Showing a
+  file from inside an archive in Quick Look left a copy in the temporary
+  folder for a day, or until macOS cleaned it up if Strom quit first, and
+  every new Quick Look of it made another copy. The copy is now removed when
+  the Quick Look window closes, when Strom quits, and after a crash at the
+  next start.
 
 ## Unreleased — Documentation
 

@@ -5,7 +5,8 @@ package fsapi
 // macOS: opens the Quick Look panel with `qlmanage -p` (detached). Calling
 // it again with the same selection while the panel is open closes it
 // (⌘Y toggles like in Finder); a different selection replaces the panel.
-// Files inside archives are extracted to a private temp folder first.
+// Files inside archives are extracted to a private temp folder first,
+// removed again when the panel closes.
 // Linux / --test: logged no-op.
 //
 // → {"ok":true} | {"ok":true,"closed":true} | {"ok":true,"noop":true}
@@ -19,7 +20,6 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 
 	"strom/internal/execx"
 	"strom/internal/platform"
@@ -107,16 +107,19 @@ func (a *API) quicklookHandler(w http.ResponseWriter, r *http.Request) {
 		st.cmd = nil
 	}
 	real := make([]string, 0, len(paths))
+	var temps []string // copies of archive members, removed with the panel
 	for _, p := range paths {
 		if !isVirtualPath(p) {
 			real = append(real, p)
 			continue
 		}
-		rp, err := a.quicklookExtract(p)
+		rp, dir, err := a.quicklookExtract(p)
 		if err != nil {
+			a.dropOpenTemps(temps)
 			fail(w, err)
 			return
 		}
+		temps = append(temps, dir)
 		real = append(real, rp)
 	}
 	qctx, qcancel := context.WithTimeout(context.Background(), platform.ExecTimeout("qlmanage-panel"))
@@ -126,35 +129,45 @@ func (a *API) quicklookHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		qcancel()
+		a.dropOpenTemps(temps)
 		writeErr(w, http.StatusInternalServerError, "Quick Look could not be started: "+err.Error())
 		return
 	}
 	done := make(chan struct{})
-	go func() { cmd.Wait(); qcancel(); close(done) }()
+	safego.Detached("quicklook.cleanup", func() {
+		defer close(done)
+		cmd.Wait() // the user closed the panel, or another selection replaced it
+		qcancel()
+		a.dropOpenTemps(temps)
+	})
 	st.cmd, st.key, st.done = cmd, key, done
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+// quicklookTempPrefix names the private temp folders of archive members
+// shown in Quick Look. A folder is needed only while its panel is open: it
+// is removed when that qlmanage process exits, at clean shutdown
+// (API.Close) while the panel is still open, and, after a crash, by the
+// start-up sweep (SweepOpenTemps).
+const quicklookTempPrefix = "strom-ql-"
+
 // quicklookExtract copies an archive member into a private temp folder
-// (removed after a day) and returns the extracted path.
-func (a *API) quicklookExtract(p string) (string, error) {
+// and returns the extracted path and the folder.
+func (a *API) quicklookExtract(p string) (string, string, error) {
 	ix, n, _, err := a.archLookup(p)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer ix.release()
-	dir, err := os.MkdirTemp("", "strom-ql-")
+	dir, err := os.MkdirTemp("", quicklookTempPrefix)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	target, err := ix.copyFromArchive(n, dir)
 	if err != nil {
 		os.RemoveAll(dir)
-		return "", errArchive(err)
+		return "", "", errArchive(err)
 	}
-	safego.Detached("quicklook.cleanup", func() {
-		time.Sleep(24 * time.Hour)
-		os.RemoveAll(dir)
-	})
-	return target, nil
+	a.trackOpenTemp(dir)
+	return target, dir, nil
 }

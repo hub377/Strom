@@ -204,6 +204,7 @@ time in System Settings › Privacy & Security.
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
+| A copy of a file inside an archive that you open in an app or show in Quick Look (removed when the Quick Look window closes or Strom quits; after a crash, at the next start once it is a day old) | the system's temporary folder (`$TMPDIR/strom-open-*`, `$TMPDIR/strom-ql-*`) |
 | Log (at most 3 files of 1 MB: operations and errors with file paths, never file contents or tokens) | `~/Library/Logs/Strom/` |
 | Window preferences (sidebar state, column widths) | the app's web view storage: `~/Library/WebKit/cz.strom.app/`, `~/Library/HTTPStorages/cz.strom.app/` |
 | Only if you used "Connect Claude Desktop": one `strom` entry | `~/Library/Application Support/Claude/claude_desktop_config.json` |
