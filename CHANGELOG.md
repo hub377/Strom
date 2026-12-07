@@ -131,9 +131,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   changed)").
 * **Fixed: a folder rule on a network share could keep Strom from opening.**
   When the share had stopped answering (after sleep or a network change),
-  Strom waited for it before showing its window. Rules are now set up in
-  the background: the window opens at once, and the folder rules start
-  working once the share answers again.
+  Strom waited for it before showing its window, and saving the rules, even
+  to turn that rule off, waited too. Rules are now set up in the background:
+  the window opens at once, the rules can be saved at once, and the folder
+  rules start working once the share answers again.
 * **Fixed: a folder rule could fill the disk by extracting an archive.** The
   extract action had no limit on the total size and no check of free space,
   so a small archive that unpacks to a huge size, landing in Downloads with
