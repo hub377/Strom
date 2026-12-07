@@ -309,9 +309,15 @@ func (a *API) aiPrivacy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pv.Level(p) == ai.LevelOff {
-		// AD-5: what the tree learned about files that are Off now goes at
-		// once too, like everything Strom Mind derived from them
-		a.treeDrop(a.treeOff(), "a folder set to Off")
+		// AD-5: what the tree learned about files that are Off now goes
+		// at once too, like everything Strom Mind derived from them. Asking
+		// the level of each learned path can hang on a share that does not
+		// answer: the answer waits at most treeDropWait (the level is saved
+		// already), the rest goes on in the background.
+		runBounded(r.Context(), treeDropWait, func() (struct{}, error) {
+			a.treeDrop(a.treeOff(), "a folder set to Off")
+			return struct{}{}, nil
+		})
 	}
 	a.eventHub().Broadcast(map[string]any{"type": "mind", "what": "privacy", "path": p})
 	writeJSON(w, http.StatusOK, pv.Effective(p))

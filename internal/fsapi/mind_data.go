@@ -146,13 +146,18 @@ func (a *API) treeForget(dir string) {
 }
 
 // treeDrop removes from tree-learned.json what was learned about the paths
-// gone selects (treeLearned.drop); what is left stays as it was.
+// gone selects (treeLearned.drop); what is left stays as it was. gone may be
+// slow (the privacy level of a path can take a file-system call each, on a
+// share that may hang), so it is asked outside the lock: a save from the tree
+// is not held up by it. A save that began before this drop and decided
+// before it what counts as gone is made to decide again (treeLearnedGen).
 func (a *API) treeDrop(gone func(string) bool, why string) {
 	mu := a.treeLearnedMu()
-	mu.Lock()
-	defer mu.Unlock()
 	p := a.treeLearnedPath()
+	mu.Lock()
+	a.treeLearnedGen().Add(1)
 	b, err := os.ReadFile(p)
+	mu.Unlock()
 	if err != nil {
 		return
 	}
@@ -160,7 +165,29 @@ func (a *API) treeDrop(gone func(string) bool, why string) {
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
-	if !l.drop(gone) {
+	drop := map[string]bool{}
+	l.drop(func(k string) bool {
+		if g := gone(k); g {
+			drop[k] = true
+			return true
+		}
+		return false
+	})
+	if len(drop) == 0 {
+		return
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	// what a save wrote in the meantime was checked by that save (it
+	// started after the generation changed, or decided again)
+	if b, err = os.ReadFile(p); err != nil {
+		return
+	}
+	l = treeLearned{}
+	if json.Unmarshal(b, &l) != nil {
+		return
+	}
+	if !l.drop(func(k string) bool { return drop[k] }) {
 		return
 	}
 	if l.empty() {

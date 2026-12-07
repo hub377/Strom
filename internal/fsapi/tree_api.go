@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"strom/internal/ai"
@@ -109,8 +110,16 @@ func (a *API) treeLearnedPath() string {
 // running too; settings that can't be read make every path Off.
 func (a *API) treeOff() func(string) bool {
 	pv := a.aiService().Privacy
-	return func(p string) bool { return pv.Level(p) == ai.LevelOff }
+	return func(p string) bool { return treeLevelOff(pv, p) }
 }
+
+// treeDropWait is how long setting a folder to Off waits for the tree's
+// learned data to be cleaned before it answers (a variable for tests).
+var treeDropWait = 2 * time.Second
+
+// treeLevelOff asks the privacy level of one path (tests replace it to act
+// as a path on a share that does not answer).
+var treeLevelOff = func(pv *ai.Privacy, p string) bool { return pv.Level(p) == ai.LevelOff }
 
 // treeRoots returns the places the tree reads: the folders Strom Mind
 // watches (or, outside the app, Documents, Desktop and Downloads) that exist
@@ -432,6 +441,12 @@ func (a *API) treeLearnedMu() *sync.Mutex {
 	return a.State("tree-learned", func() any { return &sync.Mutex{} }).(*sync.Mutex)
 }
 
+// treeLearnedGen counts the drops from tree-learned.json (treeDrop); it
+// changes under treeLearnedMu.
+func (a *API) treeLearnedGen() *atomic.Int64 {
+	return a.State("tree-learned-gen", func() any { return &atomic.Int64{} }).(*atomic.Int64)
+}
+
 // treeLearnedSave keeps what the tree learned (see treeLearned). Sending
 // nothing forgets everything and removes the file. Nothing is kept about
 // files that are Off: a tree window opened before a folder was set to Off
@@ -443,17 +458,27 @@ func (a *API) treeLearnedSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.clean(time.Now())
-	mu := a.treeLearnedMu()
-	mu.Lock()
-	defer mu.Unlock()
-	p := a.treeLearnedPath()
 	if !req.empty() && a.aiService().Privacy.FailClosed() {
 		// every path counts as Off until the privacy settings are restored:
 		// keeping only what is left would delete everything the tree learned
 		writeErrCode(w, http.StatusServiceUnavailable, CodeUnavailable, "The tree can't keep what it learned while the privacy settings can't be read.")
 		return
 	}
-	req.drop(a.treeOff())
+	// Which paths are Off is asked outside the lock (it can take a
+	// file-system call per path). If a folder was set to Off meanwhile
+	// (treeDrop ran), it is asked again, so nothing Off is written back.
+	mu, gen := a.treeLearnedMu(), a.treeLearnedGen()
+	for {
+		g := gen.Load()
+		req.drop(a.treeOff())
+		mu.Lock()
+		if gen.Load() == g {
+			break
+		}
+		mu.Unlock()
+	}
+	defer mu.Unlock()
+	p := a.treeLearnedPath()
 	if req.empty() {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			writeErr(w, http.StatusInternalServerError, errMessage(err))
