@@ -48,7 +48,7 @@ const version = "1.2.0"
 var build = "0"
 
 // indexCSP is the Content-Security-Policy of the UI page.
-const indexCSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; frame-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; " + fsapi.UICSPHardening
+const indexCSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; " + fsapi.UICSPHardening
 
 // treePage is the one page that may be framed, and only by Strom itself.
 const treePage = "tree/index.html"

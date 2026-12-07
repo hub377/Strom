@@ -2040,7 +2040,7 @@ def main():
                 r = iapi(inst, "POST", "/api/mind/ollama/stop", {})      # Strom started it: no confirmation
                 assert "__error" not in r and (r.get("ollama") or {}).get("state") == "installed", r
                 assert not pid_alive(pid), "fake ollama still running"
-                pg = inst["page"]; pg.reload()
+                pg = inst["page"]; pg.goto(inst["url"])   # a browser keeps the token in memory only: reload = launch link
                 pg.wait_for_selector('#mind-ollama-state[data-state="installed"]', timeout=15000)
                 assert pg.locator("#mind-start-ollama").is_visible()
                 assert not pg.locator("#mind-ollama-auto").is_checked()
@@ -2156,7 +2156,7 @@ def main():
                 garden = iapi(inst, "POST", "/api/mind/garden", {})
                 time.sleep(1)
                 # UI: no onboarding card, the master switch is off
-                pg.reload(); pg.wait_for_function("() => window.StromMind && StromMind._state.avail === true", timeout=10000)
+                pg.goto(inst["url"]); pg.wait_for_function("() => window.StromMind && StromMind._state.avail === true", timeout=10000)
                 assert pg.locator(".mind-card").count() == 0
                 pg.evaluate("StromTools.open('settings', { pane: 'intelligence' })")
                 pg.wait_for_selector("#mind-use-models", timeout=6000)
@@ -2296,7 +2296,10 @@ def main():
                 page.locator("#preview-passage").wait_for(state="visible", timeout=4000)
                 assert "p. 2" in page.locator("#preview-passage-title").text_content(), page.locator("#preview-passage-title").text_content()
                 assert "three months" in page.locator("#preview-passage .pv-passage-text").inner_text()
-                assert "page=2" in (page.locator("#preview-pdf").get_attribute("src") or ""), page.locator("#preview-pdf").get_attribute("src")
+                # a browser shows the PDF from a blob: address (fetched with the token in a header), never with t= in it
+                wait_fn(page, "/page=2/.test((document.querySelector('#preview-pdf') || { getAttribute: () => '' }).getAttribute('src') || '')", timeout=8000)
+                pdf_src = page.locator("#preview-pdf").get_attribute("src") or ""
+                assert pdf_src.startswith("blob:") and "t=" not in pdf_src.split("#")[0], pdf_src
                 page.screenshot(path=str(shots / "20-chat-citation-pdf.png"))
                 page.evaluate("window.strom.togglePreview(false)")
             check("1.1 Chat: a citation opens the file in a tab, selects it and highlights the passage (docx heading, PDF page)", t_chat_citation)

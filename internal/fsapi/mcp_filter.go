@@ -24,8 +24,10 @@ package fsapi
 // Symlinks are checked on both their own path and their target.
 //
 // The policy is read from the mind/ai modules' files in ConfigDir/mind
-// (roots.json, privacy.json, ai-settings.json — see mcpFallbackPolicy);
-// a module may install its own source with SetMCPPolicyFunc. Defaults:
+// (roots.json, ai-settings.json — see mcpFallbackPolicy); levels come from
+// the engine's ai.Privacy and a read-only view of privacy.json, by file
+// identity (AD-5), and the stricter answer wins. Tests may install their own
+// source with SetMCPPolicyFunc. Defaults:
 // ~/Documents, ~/Desktop, ~/Downloads, level "local", local not allowed —
 // so a fresh install shows nothing to agents until the user opts in.
 
@@ -43,7 +45,6 @@ import (
 	"time"
 
 	"strom/internal/ai"
-	"strom/internal/store"
 )
 
 // MCPClientHeader / MCPClientValue mark requests made by the MCP server.
@@ -93,8 +94,8 @@ var (
 	mcpPolicyFunc func(a *API) MCPPolicy
 )
 
-// SetMCPPolicyFunc installs the policy source (the mind module calls it
-// from init()). nil restores the file-based default (mcpFallbackPolicy).
+// SetMCPPolicyFunc installs another policy source (tests use it). nil
+// restores the file-based default (mcpFallbackPolicy).
 func SetMCPPolicyFunc(f func(a *API) MCPPolicy) {
 	mcpPolicyMu.Lock()
 	mcpPolicyFunc = f
@@ -120,15 +121,17 @@ func (a *API) MCPPolicy() MCPPolicy {
 
 // mcpFallbackPolicy reads the files of the mind and ai modules in
 // ConfigDir/mind: roots.json {"roots":[…]} (default ~/Documents,
-// ~/Desktop, ~/Downloads), privacy.json {"folders":{path: level}}
-// (default level "local") and ai-settings.json
-// {"mcp":{"allowLocalOnlyForMCP":bool}} (default false). Missing files
-// yield the defaults. privacy.json that exists but can't be used (and has
-// no usable previous copy, privacy.json.bak) fails closed (AD-3): no roots,
-// every path Off, so agents see nothing. A path's level is the stricter of
-// the name rule over privacy.json and the identity evaluator (ai.Privacy:
-// the engine's, or a view of the file when the engine holds other
-// settings), which follows renamed and moved folders.
+// ~/Desktop, ~/Downloads) and ai-settings.json
+// {"mcp":{"allowLocalOnlyForMCP":bool}} (default false); missing files yield
+// the defaults. A path's level comes from the evaluator Strom Mind uses
+// (ai.Privacy, AD-5), asked twice: the engine's own (live) one and a
+// read-only view of privacy.json as it is on disk, which the ai package
+// loads itself (default level "local"). The stricter answer wins, so neither
+// can open what the other closes. Both decide "inside a folder" by file
+// identity, so another spelling of an Off folder on a volume that ignores
+// case or Unicode normalisation is still Off. Privacy settings that can't be
+// used (privacy.json and privacy.json.bak unusable, or reported as failing
+// closed) give agents nothing (AD-3): no roots, every path Off.
 func (a *API) mcpFallbackPolicy() MCPPolicy {
 	home := a.opts.Home
 	dir := filepath.Join(a.opts.ConfigDir, "mind")
@@ -146,59 +149,52 @@ func (a *API) mcpFallbackPolicy() MCPPolicy {
 			}
 		}
 	}
-	var priv struct {
-		Folders map[string]string       `json:"folders"`
-		IDs     map[string][]ai.FileKey `json:"ids"`
-	}
-	levels := map[string]string{}
-	privPath := filepath.Join(dir, "privacy.json")
-	exists, ok := store.Peek(privPath, store.Spec{Version: 1, FailClosed: true}, func(b []byte) error {
-		priv.Folders, priv.IDs = nil, nil
-		return json.Unmarshal(b, &priv)
-	})
-	if is, bad := store.IssueOf(privPath); (exists && !ok) || (bad && is.Kind == store.KindFailClosed) {
+	live := a.aiService().Privacy // the owner of privacy.json reads it first
+	view := ai.LoadPrivacyView(filepath.Join(dir, "privacy.json"))
+	if live.FailClosed() || view.FailClosed() {
 		pol.Roots, pol.Folders = []string{}, nil
 		pol.Level = func(string) string { return PrivacyOff }
 		return pol
 	}
-	if ok {
-		for k, v := range priv.Folders {
-			if filepath.IsAbs(k) && (v == PrivacyOff || v == PrivacyLocal || v == PrivacyCloud) {
-				levels[filepath.Clean(k)] = v
-			}
+	pol.Level = func(p string) string { return stricterPrivacy(live.Level(p), view.Level(p)) }
+	seen := map[string]bool{}
+	for _, f := range append(live.List(), view.List()...) {
+		if !seen[f.Path] {
+			seen[f.Path] = true
+			pol.Folders = append(pol.Folders, f.Path)
 		}
-	}
-	// The engine's evaluator (ai.Privacy, AD-5) decides by file identity: it
-	// sees through other spellings of a path and follows a folder that was
-	// renamed or moved on its volume (the identities it remembers). When
-	// privacy.json says something else than it holds (the file was changed
-	// outside the engine), a view of the file with the same rules decides.
-	// The name rule over the file stays as well, and the stricter answer
-	// wins, so neither can open what the other closes.
-	pv := a.aiService().Privacy
-	if !pv.SameSettings(levels) {
-		pv = ai.NewPrivacyView(levels, priv.IDs)
-	}
-	pol.Level = func(p string) string {
-		l := LevelFromMap(levels, p, PrivacyLocal)
-		if l == PrivacyOff {
-			return l
-		}
-		return stricterLevel(l, pv.Level(p))
-	}
-	for k := range levels {
-		pol.Folders = append(pol.Folders, k)
 	}
 	sort.Strings(pol.Folders)
-	var ai struct {
+	var aiSettings struct {
 		MCP struct {
 			AllowLocal bool `json:"allowLocalOnlyForMCP"`
 		} `json:"mcp"`
 	}
-	if readJSONFile(filepath.Join(dir, "ai-settings.json"), &ai) {
-		pol.AllowLocal = ai.MCP.AllowLocal
+	if readJSONFile(filepath.Join(dir, "ai-settings.json"), &aiSettings) {
+		pol.AllowLocal = aiSettings.MCP.AllowLocal
 	}
 	return pol
+}
+
+// stricterPrivacy returns the more restrictive of two privacy levels (anything
+// but "local" and "cloud" counts as Off).
+func stricterPrivacy(x, y string) string {
+	rank := func(l string) int {
+		switch l {
+		case PrivacyCloud:
+			return 2
+		case PrivacyLocal:
+			return 1
+		}
+		return 0
+	}
+	if rank(y) < rank(x) {
+		x = y
+	}
+	if rank(x) == 0 {
+		return PrivacyOff
+	}
+	return x
 }
 
 // readJSONFile decodes a small JSON file; false when missing or invalid.
@@ -217,36 +213,6 @@ func (a *API) mcpPacksDir() string {
 		return filepath.Clean(f.PackDir)
 	}
 	return filepath.Join(a.opts.Home, "Documents", "Strom Context Packs")
-}
-
-// LevelFromMap returns the level of the longest folder in levels that
-// contains p (inheritance down the tree), or def.
-func LevelFromMap(levels map[string]string, p, def string) string {
-	best, lvl := -1, def
-	for k, v := range levels {
-		if pathWithin(p, k) && len(k) > best {
-			best, lvl = len(k), v
-		}
-	}
-	return lvl
-}
-
-// stricterLevel returns the more restrictive of two privacy levels (an
-// unknown level counts as Off).
-func stricterLevel(a, b string) string {
-	rank := func(l string) int {
-		switch l {
-		case PrivacyCloud:
-			return 2
-		case PrivacyLocal:
-			return 1
-		}
-		return 0
-	}
-	if rank(b) < rank(a) {
-		return b
-	}
-	return a
 }
 
 // pathWithin reports whether p is root or inside it (both clean).
@@ -269,15 +235,28 @@ type mcpScope struct {
 	// packs are the context pack folder (and its resolved form): plain
 	// access to files in it is never visible to agents.
 	packs []string
+	// packFI is the pack folder's identity (nil: it does not exist).
+	// packDirs remembers, per folder, whether it is inside the pack folder.
+	packFI   os.FileInfo
+	packMu   sync.Mutex
+	packDirs map[string]bool
+	// stat looks up identities for the pack folder check (os.Stat; tests
+	// emulate a volume that ignores case).
+	stat func(string) (os.FileInfo, error)
 }
 
-func newMCPScope(pol MCPPolicy) *mcpScope {
-	s := &mcpScope{pol: pol}
+func newMCPScope(pol MCPPolicy) *mcpScope { return newMCPScopeStat(pol, os.Stat) }
+
+func newMCPScopeStat(pol MCPPolicy, stat func(string) (os.FileInfo, error)) *mcpScope {
+	s := &mcpScope{pol: pol, stat: stat}
 	if pd := pol.PacksDir; pd != "" && filepath.IsAbs(pd) {
 		pd = filepath.Clean(pd)
 		s.packs = []string{pd}
 		if r := resolveExisting(pd); r != pd {
 			s.packs = append(s.packs, r)
+		}
+		if fi, err := stat(pd); err == nil {
+			s.packFI, s.packDirs = fi, map[string]bool{}
 		}
 	}
 	seen := map[string]bool{}
@@ -359,12 +338,49 @@ func (s *mcpScope) visible(p string) bool {
 	if r != p && !s.lexical(r) {
 		return false
 	}
-	for _, pk := range s.packs {
-		if pathWithin(p, pk) || pathWithin(r, pk) {
-			return false // pack content: only through the pack routes
-		}
+	if s.inPacks(p) || r != p && s.inPacks(r) {
+		return false // pack content: only through the pack routes
 	}
 	return true
+}
+
+// inPacks reports whether p is the context pack folder or inside it. The
+// name is not enough: on a volume that ignores case or Unicode normalisation
+// another spelling opens the same folder, so p and the folders above it are
+// also compared with the pack folder by identity (AD-5).
+func (s *mcpScope) inPacks(p string) bool {
+	for _, pk := range s.packs {
+		if pathWithin(p, pk) {
+			return true
+		}
+	}
+	if s.packFI == nil {
+		return false // no folder: nothing to reach under another name
+	}
+	if fi, err := s.stat(p); err == nil && os.SameFile(fi, s.packFI) {
+		return true
+	}
+	return s.dirInPacks(filepath.Dir(p))
+}
+
+// dirInPacks is the identity part of inPacks for a folder, remembered per
+// folder (the entries of a listing share theirs).
+func (s *mcpScope) dirInPacks(d string) bool {
+	s.packMu.Lock()
+	v, ok := s.packDirs[d]
+	s.packMu.Unlock()
+	if ok {
+		return v
+	}
+	if fi, err := s.stat(d); err == nil && os.SameFile(fi, s.packFI) {
+		v = true
+	} else if parent := filepath.Dir(d); parent != d {
+		v = s.dirInPacks(parent)
+	}
+	s.packMu.Lock()
+	s.packDirs[d] = v
+	s.packMu.Unlock()
+	return v
 }
 
 // shareRoots are the folders agents start from: the watched roots that are

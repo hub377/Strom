@@ -5390,7 +5390,7 @@
     return 'none';
   }
 
-  let pvTimer = 0, pvAbort = null, pvKey = '';
+  let pvTimer = 0, pvAbort = null, pvKey = '', pvBlobUrl = '';
   let pvPassage = null;   // §20.5 cited passage {path, text, loc, label, terms[]} shown above the preview of that file
   function schedulePreview(immediate) {
     if (!S.preview || bg) return;
@@ -5399,6 +5399,7 @@
   }
   function stopPreviewLoads() {
     if (pvAbort) { pvAbort.abort(); pvAbort = null; }
+    if (pvBlobUrl) { URL.revokeObjectURL(pvBlobUrl); pvBlobUrl = ''; }
     for (const m of $$('img, video, audio', el.pvStage)) {
       m.removeAttribute('src');
       if (m.load) { try { m.load(); } catch (e) { /* ignore */ } }
@@ -5521,7 +5522,21 @@
       f.id = 'preview-pdf';
       f.title = e.name;
       const pg = pvPassage && pvPassage.path === e.path && pvPassage.page ? 'page=' + (+pvPassage.page || 1) + '&' : '';
-      f.src = rawUrl(e.path) + '#' + pg + 'view=FitH&toolbar=0';
+      const view = '#' + pg + 'view=FitH&toolbar=0';
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.strom) {
+        f.src = rawUrl(e.path) + view;   // the Strom app's web view keeps no session files
+      } else {
+        // A browser writes the addresses of a window's frames to its session files on disk, so the token must not
+        // be in one: the PDF is fetched with the token in a header and shown from a blob: address.
+        fetch('/api/raw?' + new URLSearchParams({ path: e.path }).toString(), { headers: { 'X-Strom-Token': TOKEN }, cache: 'no-store', signal: ac.signal })
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+          .then((b) => {
+            if (pvAbort !== ac) return;
+            pvBlobUrl = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+            f.src = pvBlobUrl + view;
+          })
+          .catch((err) => { if (!(err && err.name === 'AbortError')) fail('The PDF couldn’t be loaded.'); });
+      }
       stage.append(f);
     } else if (kind === 'video' || kind === 'audio') {
       const m = document.createElement(kind);

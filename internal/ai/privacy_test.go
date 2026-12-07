@@ -650,9 +650,8 @@ func TestPrivacyRealDiskRenameKeepsLevel(t *testing.T) {
 	wantLevel(t, NewPrivacy(pp), filepath.Join(renamed, "x.pdf"), LevelOff)
 }
 
-// The agents' filter judges a privacy.json the engine has not read (changed
-// outside it) with a view: the same identity rules, the remembered
-// identities included, and no writes.
+// The agents' filter also reads privacy.json itself (LoadPrivacyView): the
+// same identity rules, the remembered identities included, and no writes.
 func TestPrivacyViewOfFile(t *testing.T) {
 	f := newFakeFS(strings.ToLower)
 	for _, d := range []string{"/Docs", "/Docs/Medical"} {
@@ -667,16 +666,17 @@ func TestPrivacyViewOfFile(t *testing.T) {
 	if _, err := store.LoadJSON(pp, privacySpec, &doc); err != nil || len(doc.IDs["/Docs/Medical"]) == 0 {
 		t.Fatalf("privacy.json: %+v %v", doc, err)
 	}
-	if !p.SameSettings(doc.Folders) || p.SameSettings(map[string]string{"/Docs": LevelCloud}) {
-		t.Error("SameSettings")
-	}
 	f.rename("/Docs/Medical", "/Docs/Medical 2025")
-	v := newPrivacyView(doc.Folders, doc.IDs, f.ops())
+	v := loadPrivacyView(pp, f.ops())
 	wantLevel(t, v, "/Docs/Medical 2025/x.pdf", LevelOff)
 	wantLevel(t, v, "/DOCS/medical 2025/x.pdf", LevelOff)
 	wantLevel(t, v, "/Docs/other.txt", LevelCloud)
 	// without the identities the renamed folder can't be known (the old rule)
-	wantLevel(t, newPrivacyView(doc.Folders, nil, f.ops()), "/Docs/Medical 2025/x.pdf", LevelCloud)
+	bare := filepath.Join(t.TempDir(), "privacy.json")
+	if err := store.SaveJSON(bare, privacySpec, privacyDoc{Folders: doc.Folders}); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, loadPrivacyView(bare, f.ops()), "/Docs/Medical 2025/x.pdf", LevelCloud)
 	if err := v.Set("/Docs", LevelOff); err == nil {
 		t.Error("a view accepted Set")
 	}

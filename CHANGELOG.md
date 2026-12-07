@@ -132,6 +132,34 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: agents could open an Off folder by spelling it differently.** On
+  a Mac drive that ignores upper and lower case, an agent that asked for
+  `…/Shared/finance` instead of `…/Shared/Finance` got the listing and the
+  text of an Off folder (or of a Local one, or of the context pack folder)
+  inside a shared folder. The same happened when the Off level was set on a
+  link to the folder and the agent asked for the folder itself. Agents are
+  now judged by the real folder, by the same privacy check as Strom Mind,
+  whatever the spelling or accents. A hand edit of the privacy settings file
+  that opens a folder now reaches agents only after Strom starts again, as it
+  does for Strom Mind.
+* **Fixed: agents' questions failed after Strom restarted.** When the Strom
+  app took over from an agent's engine, or Strom was quit or restarted,
+  `strom_ask`, `strom_passages`, `strom_chat` and semantic search kept
+  calling the engine that was gone and failed until the agent happened to
+  list or search files. When the Strom app was quit and opened again, every
+  tool of the agent failed ("invalid token") until the agent was restarted.
+  They now go on through the running Strom (or start one) at once; a
+  question whose connection broke after it was sent is still not asked
+  twice.
+* **Fixed: the window's token reached the browser's files.** In a browser
+  window (Linux, or the engine without the app), Chrome wrote the window's
+  access token to its profile folder: in the saved session, through the PDF
+  preview's address and through cached thumbnails. Any program of yours could
+  read it there and use the whole local API. The page now keeps the token in
+  memory only, shows PDFs without it in their address, and thumbnails are no
+  longer cached by the browser. The browser's own Reload therefore asks you to
+  open Strom again (start it again or open the terminal link); ⌘R (Ctrl+R)
+  still refreshes the folder. In the Strom app a reload works as before.
 
 ## Unreleased — Documentation
 

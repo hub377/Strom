@@ -2,6 +2,7 @@ package ai
 
 import (
 	"container/list"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -205,6 +206,32 @@ func (p *Privacy) init() {
 	p.stalled, p.inflight, p.scoping = map[string]time.Time{}, map[string]*statCall{}, map[string]bool{}
 }
 
+// LoadPrivacyView reads the privacy settings at path for a second reader
+// (the agent gate): the same document and the same identity rules as
+// NewPrivacy (AD-5), the folder identities it remembers included, so a
+// renamed or moved folder is followed here too. Nothing on disk or in the
+// issue list changes, and Set and ResetFailClosed refuse. Settings that
+// exist but can't be used (and have no usable previous copy), or that their
+// owner reported as failing closed, make the view fail closed too: every
+// path is Off (AD-3).
+func LoadPrivacyView(path string) *Privacy { return loadPrivacyView(path, osFS()) }
+
+func loadPrivacyView(path string, ops fsOps) *Privacy {
+	p := &Privacy{fs: ops}
+	p.init()
+	var f privacyDoc
+	exists, ok := store.Peek(path, privacySpec, func(b []byte) error {
+		f = privacyDoc{}
+		return json.Unmarshal(b, &f)
+	})
+	is, reported := store.IssueOf(path)
+	p.failClosed.Store(exists && !ok || reported && is.Kind == store.KindFailClosed)
+	folders, keys := cleanSettings(f.Folders, f.IDs)
+	sn, _ := p.buildSnap(folders, keys, nil)
+	p.snap.Store(sn)
+	return p
+}
+
 // cleanSettings keeps the valid settings of privacy.json: absolute folders
 // with a known level, and the remembered identities of those folders (at
 // most maxFolderKeys, the newest).
@@ -221,44 +248,6 @@ func cleanSettings(fs map[string]string, ids map[string][]fileKey) (folders map[
 		}
 	}
 	return folders, keys
-}
-
-// FileKey is a folder identity as privacy.json keeps it under "ids".
-type FileKey = fileKey
-
-// NewPrivacyView is an evaluator over settings read elsewhere (folders:
-// path → level; ids: their remembered identities, as privacy.json keeps
-// them) that no file backs: Set refuses and nothing is written. The agents'
-// filter uses one when privacy.json no longer says what the engine's
-// evaluator holds (the file was changed outside it), so agents are judged
-// by the file with the same identity rules as Strom Mind (AD-5).
-func NewPrivacyView(folders map[string]string, ids map[string][]FileKey) *Privacy {
-	return newPrivacyView(folders, ids, osFS())
-}
-
-func newPrivacyView(folders map[string]string, ids map[string][]fileKey, ops fsOps) *Privacy {
-	p := &Privacy{fs: ops}
-	p.init()
-	f, k := cleanSettings(folders, ids)
-	sn, _ := p.buildSnap(f, k, nil)
-	p.snap.Store(sn)
-	return p
-}
-
-// SameSettings reports whether folders (path → level, as privacy.json
-// lists them) are the explicit settings p holds.
-func (p *Privacy) SameSettings(folders map[string]string) bool {
-	f, _ := cleanSettings(folders, nil)
-	cur := p.snap.Load().folders
-	if len(f) != len(cur) {
-		return false
-	}
-	for k, v := range f {
-		if cur[k] != v {
-			return false
-		}
-	}
-	return true
 }
 
 // buildSnap looks up the identities of folders (keys: their remembered
@@ -937,6 +926,9 @@ func (p *Privacy) FailClosed() bool { return p.failClosed.Load() }
 // empty settings are written, so every folder is at the default level.
 // A no-op when they were readable.
 func (p *Privacy) ResetFailClosed() error {
+	if p.path == "" {
+		return fmt.Errorf("this view of the privacy settings cannot change them")
+	}
 	p.wmu.Lock()
 	defer p.wmu.Unlock()
 	if !p.failClosed.Load() {
