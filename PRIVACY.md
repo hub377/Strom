@@ -89,8 +89,11 @@ Every folder has a privacy level; subfolders inherit it.
 * Setting a folder to **Off** deletes at once what Strom Mind derived from
   its files: text, summaries, names, fingerprints, chat passages and copies
   in context packs, proposals about them, and their names and locations.
-  Strom Mind then knows nothing about those files; the file manager still
-  lists them like any others. A folder that is allowed again is scanned again.
+  This holds whichever spelling or link you used to choose the folder. A
+  folder inside it that keeps its own level (Local or Cloud) is not Off and
+  keeps everything. Strom Mind then knows nothing about the Off files; the
+  file manager still lists them like any others. A folder that is allowed
+  again is scanned again.
 * **Forget this folder** (Settings › Intelligence › Index › Forget…, or
   "Forget in Strom Mind…" in the context menu of a folder) deletes at once
   everything Strom Mind keeps about the files inside that folder: their names

@@ -98,6 +98,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: Off deleted too much, or too little.** Setting a folder to Off also
+  deleted what Strom Mind knew about a folder inside it that you had kept at
+  Local or Cloud, including your own links, accepted proposals and copies in
+  context packs. Off chosen through a link, or with the folder's name typed in
+  another case, deleted nothing at once. Now Off deletes exactly the files
+  that are Off, whichever way the folder was named, and the check at start-up
+  also removes their names, change-log lines and pack copies.
 
 ## Unreleased — Documentation
 

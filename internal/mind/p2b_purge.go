@@ -17,9 +17,9 @@ import (
 )
 
 // PurgeDerived removes, for every file inside root (a folder or a single
-// file), everything Strom derived from its content: summary, language and
-// document type, tokens, vectors, the file and folder nodes themselves (names
-// and locations are forgotten too),
+// file) that is Off now, everything Strom derived from its content: summary,
+// language and document type, tokens, vectors, the file and folder nodes
+// themselves (names and locations are forgotten too),
 // the extracted passages (store, BM25 index and the stored text), model-
 // extracted entity links, similarity links, and the entities that only those
 // links kept alive; the copies of those files and their facts in context
@@ -28,23 +28,35 @@ import (
 // nothing from root is written to events.log afterwards while it is Off.
 // It returns the number of files that were purged (file nodes and indexed
 // files). It is idempotent.
+//
+// The privacy hook calls it when root becomes Off. root may be spelled
+// differently from the paths Strom stored (a link to the folder, another
+// case on macOS, /tmp for /private/tmp): the level follows the real folder,
+// so the purge does too. A folder inside root that keeps its own Local or
+// Cloud level (the nearest explicit setting wins) is not Off and keeps
+// everything, the owner's links and accepted proposals included.
 func (m *Mind) PurgeDerived(root string) (files int) {
+	return m.purgeUnder(root, true)
+}
+
+// purgeUnder is PurgeDerived; with onlyOff false it removes everything
+// inside root whatever its level ("Forget this folder").
+func (m *Mind) purgeUnder(root string, onlyOff bool) int {
 	root = filepath.Clean(root)
 	if !filepath.IsAbs(root) {
 		return 0
 	}
-	match := func(p string) bool { return within(p, root) }
-	al := m.pathAliases() // before any lock is taken
-	aliases := func() [][2]string { return al }
-	set := m.purgeMatching(match, func(p string) bool {
-		// a passage stored under a link whose target is inside root
-		if within(p, root) {
-			return true
-		}
-		return within(m.realPathWith(p, aliases), root) || within(resolveExistingPath(p), root)
-	})
-	m.purgeEventsLog(match)
-	m.purgePacks(match)
+	sel := m.newPurgeSel(root, onlyOff) // before any lock is taken
+	return m.purgeWith(sel.node, sel.passage)
+}
+
+// purgeWith removes the stored data of the paths node and pass select (see
+// purgeMatching), their lines in events.log and their copies in context
+// packs, and saves. Returns the number of files purged.
+func (m *Mind) purgeWith(node, pass func(string) bool) int {
+	set := m.purgeMatching(node, pass)
+	m.purgeEventsLog(node)
+	m.purgePacks(node)
 	if err := m.passages().save(true); err != nil {
 		logf("mind: purge: passages: %v", err)
 	}
@@ -53,6 +65,82 @@ func (m *Mind) PurgeDerived(root string) (files int) {
 	}
 	m.emitIndex()
 	return set
+}
+
+// purgeSel decides which stored paths a purge of root removes: those inside
+// root under any of its spellings and, for an Off purge, only those that are
+// Off now (judged like allowedReal, on the stored path and its real path).
+type purgeSel struct {
+	forms   []string
+	onlyOff bool
+	m       *Mind
+	models  Models
+	aliases func() [][2]string
+	off     map[string]bool // memo of the level check
+}
+
+func (m *Mind) newPurgeSel(root string, onlyOff bool) *purgeSel {
+	al := m.pathAliases()
+	s := &purgeSel{forms: spellingsOf(root, m.knownPlaces()), onlyOff: onlyOff, m: m,
+		models: m.getModels(), aliases: func() [][2]string { return al }, off: map[string]bool{}}
+	if onlyOff {
+		// the level of every stored node path inside root is looked up now:
+		// the lookups call the file system, and the graph lock is held while
+		// the nodes are removed
+		var cand []string
+		m.mu.RLock()
+		for _, n := range m.g.Nodes {
+			if (n.Kind == KindFile || n.Kind == KindFolder) && s.inside(n.Path) {
+				cand = append(cand, n.Path)
+			}
+		}
+		m.mu.RUnlock()
+		for _, p := range cand {
+			s.isOff(p)
+		}
+	}
+	return s
+}
+
+func (s *purgeSel) inside(p string) bool {
+	for _, f := range s.forms {
+		if within(p, f) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *purgeSel) isOff(p string) bool {
+	if !s.onlyOff {
+		return true
+	}
+	if v, ok := s.off[p]; ok {
+		return v
+	}
+	ai, _ := s.models.Allowed(p)
+	if ai {
+		if r := s.m.realPathWith(p, s.aliases); r != filepath.Clean(p) {
+			ai, _ = s.models.Allowed(r)
+		}
+	}
+	s.off[p] = !ai
+	return !ai
+}
+
+// node selects stored paths of nodes, events.log lines, pack entries,
+// proposals and recent changes.
+func (s *purgeSel) node(p string) bool {
+	return s.inside(p) && s.isOff(p)
+}
+
+// passage selects passage paths, also a passage stored under a link whose
+// target is inside root.
+func (s *purgeSel) passage(p string) bool {
+	if !s.inside(p) && !s.inside(s.m.realPathWith(p, s.aliases)) && !s.inside(resolveExistingPath(p)) {
+		return false
+	}
+	return s.isOff(p)
 }
 
 // purgeMatching clears the graph data of file nodes whose path satisfies
@@ -284,11 +372,19 @@ func (m *Mind) purgePacks(match func(string) bool) {
 }
 
 // sweepOffDerived is the start-up sweep: files that are Off (judged on the
-// real path) but still carry derived data are purged. Idempotent; cheap when
-// there is nothing to do.
+// real path) but still carry derived data are purged, and with them what the
+// purge of their folder removes: the folder's node and the names of its other
+// files, their lines in events.log and their copies in context packs (a crash
+// or a failed save between the privacy change and the end of the purge).
+// Idempotent; cheap when there is nothing to do.
 func (m *Mind) sweepOffDerived() {
+	memo := map[string]bool{}
 	offNode := func(p string) bool {
+		if v, ok := memo[p]; ok {
+			return v
+		}
 		ai, _, _ := m.allowedReal(p)
+		memo[p] = !ai
 		return !ai
 	}
 	m.mu.RLock()
@@ -330,10 +426,40 @@ func (m *Mind) sweepOffDerived() {
 	if len(off) == 0 {
 		return
 	}
-	n := m.purgeMatching(func(p string) bool { return off[p] }, func(p string) bool { return off[p] })
+	// the folders of those files that are Off themselves: everything Off
+	// inside them goes, as in PurgeDerived
+	var dirs []string
+	for p := range off {
+		if d := filepath.Dir(p); !containsStr(dirs, d) && offNode(d) {
+			dirs = append(dirs, d)
+		}
+	}
+	m.mu.RLock()
+	var more []string
+	for _, n := range m.g.Nodes {
+		if (n.Kind == KindFile || n.Kind == KindFolder) && !off[n.Path] && underAny(n.Path, dirs) {
+			more = append(more, n.Path)
+		}
+	}
+	m.mu.RUnlock()
+	for _, p := range more { // looked up now, not under the graph lock
+		offNode(p)
+	}
+	match := func(p string) bool {
+		if off[p] {
+			return true
+		}
+		if !underAny(p, dirs) {
+			return false
+		}
+		v, ok := memo[p]
+		if !ok { // events.log lines and pack entries: no graph lock is held
+			v = offNode(p)
+		}
+		return v
+	}
+	n := m.purgeWith(match, func(p string) bool { return off[p] })
 	if n > 0 {
 		logf("mind: purged derived data of %d files in folders set to Off", n)
 	}
-	m.passages().save(true)
-	m.Save()
 }

@@ -121,8 +121,9 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	}
 	m.learnMu.Unlock()
 
-	// 3. everything derived from its files, names included
-	res.Files = m.PurgeDerived(dir)
+	// 3. everything derived from its files, names included, whatever their
+	// privacy level
+	res.Files = m.purgeUnder(dir, false)
 
 	// 4. recent opens of files that are gone (co-use sessions)
 	m.mu.Lock()
