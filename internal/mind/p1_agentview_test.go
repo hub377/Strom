@@ -109,3 +109,76 @@ func TestAgentProposalLeavesOutTextOthersWrote(t *testing.T) {
 		t.Errorf("agent proposal for the agent: %+v", ap)
 	}
 }
+
+// A rule-made link names related files as evidence: an agent reads only the
+// ones it can see.
+func TestAgentProposalLinkEvidenceNamesVisibleFiles(t *testing.T) {
+	f := newFix(t)
+	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "figures", 0)
+	v := f.write("Documents/Shared/Project/Plan PRJ-4711.txt", "plan", 0)
+	h1 := f.write("Documents/Local/HR/Bonus user A PRJ-4711.txt", "bonus", 0)
+	h2 := f.write("Documents/Local/HR/Bonus user B PRJ-4711.txt", "bonus", 0)
+	f.index()
+	f.locked(func(g *Graph) {
+		for _, o := range []string{h1, h2, v} {
+			g.setEdge(EdgeLinked, g.byPathNode(q).ID, g.byPathNode(o).ID, 1, SrcUser, 1)
+		}
+	})
+	f.m.GenerateProposals()
+	var link Proposal
+	for _, p := range f.m.Proposals("open", 0) {
+		if p.Kind == PropLink && p.To == "e:project:prj-4711" && len(p.Paths) == 1 && p.Paths[0] == q {
+			link = p
+		}
+	}
+	if !strings.Contains(strings.Join(link.Evidence, " "), "Bonus user A") {
+		t.Fatalf("the user's evidence does not name the hidden files, the test proves nothing: %+v", link)
+	}
+	ap, ok := f.m.AgentProposal(link, f.sharedOnly())
+	if !ok || len(ap.Evidence) != 1 || ap.Evidence[0] != "related file “Plan PRJ-4711.txt” is about PRJ-4711" {
+		t.Fatalf("evidence for the agent: %v %q", ok, ap.Evidence)
+	}
+}
+
+// A rule-made topic counts and groups only what the agent can see.
+func TestAgentProposalTopicEvidenceFromVisibleFiles(t *testing.T) {
+	f := newFix(t)
+	var vis []string
+	for i, dir := range []string{"Shared/North", "Shared/South", "Shared/North", "Shared/South", "Shared/North"} {
+		vis = append(vis, f.write(sprintf("Documents/%s/Harbour notes %c.txt", dir, 'a'+i), "notes", 0))
+	}
+	h := f.write("Documents/Hidden/Harbour notes x.txt", "notes", 0)
+	f.index()
+	// most of the files belong to a cluster whose label came from a hidden file
+	f.locked(func(g *Graph) {
+		g.put(&Node{ID: "c:900", Kind: KindCluster, Name: "Hiddenword group", Label: "Hiddenword group", Created: 1})
+		for _, p := range append(vis, h) {
+			g.setEdge(EdgeBelongs, g.byPathNode(p).ID, "c:900", 1, SrcInferred, 1)
+		}
+	})
+	var topic Proposal
+	f.locked(func(g *Graph) {
+		for _, c := range f.m.genEntitiesLocked() {
+			if c.Entity != nil && c.Entity.Name == "Harbour" {
+				c.CreatedBy = "rules"
+				topic = cloneProposal(c)
+			}
+		}
+	})
+	if len(topic.Targets) != 6 || !strings.Contains(strings.Join(topic.Evidence, " "), "Hiddenword") {
+		t.Fatalf("the user's topic does not count or name the hidden file, the test proves nothing: %+v", topic)
+	}
+	// the agent sees the proposal only when every target is visible: here
+	// the hidden file is no target (as when a word is in more than 200 names)
+	f.locked(func(g *Graph) {
+		topic.Targets = nil
+		for _, p := range vis {
+			topic.Targets = append(topic.Targets, g.byPathNode(p).ID)
+		}
+	})
+	ap, ok := f.m.AgentProposal(topic, f.sharedOnly())
+	ev := strings.Join(ap.Evidence, " · ")
+	if !ok || !strings.Contains(ev, "appears in 5 file names in 2 folders") || strings.Contains(ev, "Hiddenword") || !strings.Contains(ev, "5 of these files are also about") {
+		t.Fatalf("topic evidence for the agent: %v %q", ok, ev)
+	}
+}

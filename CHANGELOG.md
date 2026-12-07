@@ -105,6 +105,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   from the gardener carried its wording to the agent. Agents now see the label
   they see everywhere else, no undo record, and no detail, evidence or cluster
   name that the gardener, a model or you wrote.
+* **Fixed: link suggestions named hidden files to agents.** The evidence of a
+  suggested link ("related file … is about …") could name files in folders
+  that are not shared with agents, for example a Local file you opened
+  together with a shared one. Agents now read only the related files they can
+  see, and the counts and group names of a suggested topic come from those
+  files, too.
 
 ## Unreleased — Documentation
 

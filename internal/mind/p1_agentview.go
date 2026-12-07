@@ -448,10 +448,14 @@ func (m *Mind) AgentProposalShown(p Proposal, vis Visible) bool {
 //     with hidden members, is never shown);
 //   - a result that names a label or an earlier name the agent may not read
 //     is written again (accepted link or cluster) or left out;
+//   - the evidence of a rule-made link (it names related files) or topic (it
+//     counts files beyond the targets and names a group) is computed again
+//     from the files the agent can see;
 //   - detail and evidence that the gardener, a model or the user wrote are
 //     left out, and so is a cluster label they chose: they may come from
-//     files the agent cannot see (the gardener reads Local folders). The
-//     rules and agents write only about what the proposal is about;
+//     files the agent cannot see (the gardener reads Local folders). Other
+//     texts of the rules name only the targets, the destination folder's
+//     files and entity names; an agent's texts are its own;
 //   - the undo snapshot (names, labels and aliases before and after an
 //     accept), file stamps, signature and features are internal.
 func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
@@ -479,6 +483,15 @@ func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
 		return l
 	}
 	hidden := m.agentHiddenNamesLocked(&p, label)
+	if p.CreatedBy == "rules" {
+		// the rules name related files and count files beyond the targets
+		switch {
+		case p.Kind == PropLink:
+			c.Evidence = m.agentLinkEvidenceLocked(&c, vis)
+		case p.Kind == PropEntity && c.Entity != nil:
+			c.Evidence, _ = m.topicEvidenceLocked(c.Entity.Name, Fold(c.Entity.Name), m.agentFilesLocked(c.Targets, vis), label)
+		}
+	}
 	if !agentOwnWords(p.CreatedBy) {
 		c.Detail, c.Evidence = "", []string{}
 		if c.Entity != nil && c.Entity.ID != "" {
@@ -570,13 +583,48 @@ func (m *Mind) agentClusterLabelLocked(p *Proposal, vis Visible) string {
 	if n := m.g.Nodes[p.To]; n != nil && n.Kind == KindCluster {
 		return m.agentLabelLocked(n, vis)
 	}
-	var fs []string
-	for _, t := range p.Targets {
-		if n := m.g.Nodes[t]; n != nil && n.Kind == KindFile && n.Gone == 0 && vis(n.Path) {
-			fs = append(fs, t)
+	return m.labelForFilesLocked(m.agentFilesLocked(p.Targets, vis))
+}
+
+// agentFilesLocked are the ids of the live files among ids that vis shows.
+func (m *Mind) agentFilesLocked(ids []string, vis Visible) []string {
+	var out []string
+	for _, id := range ids {
+		if n := m.g.Nodes[id]; n != nil && n.Kind == KindFile && n.Gone == 0 && vis(n.Path) {
+			out = append(out, id)
 		}
 	}
-	return m.labelForFilesLocked(fs)
+	return out
+}
+
+// agentLinkEvidenceLocked is the evidence of a rule-made link
+// (genLinksLocked) as an agent may read it: the related files of the target
+// that are about the entity, as long as the agent can see them.
+func (m *Mind) agentLinkEvidenceLocked(p *Proposal, vis Visible) []string {
+	out := []string{}
+	if len(p.Targets) == 0 {
+		return out
+	}
+	n, to := m.g.Nodes[p.Targets[0]], m.g.Nodes[p.To]
+	if n == nil || to == nil {
+		return out
+	}
+	label, seen := m.agentLabelLocked(to, vis), map[string]bool{}
+	for _, e := range m.g.edgesOf(n.ID, EdgeSimilar, EdgeCoUsed, EdgeVersionOf, EdgeLinked) {
+		o := m.g.Nodes[e.Other(n.ID)]
+		if o == nil || o.Gone != 0 || o.Kind != KindFile || seen[o.ID] || !vis(o.Path) {
+			continue
+		}
+		if a := m.g.edge(EdgeAbout, o.ID, to.ID); a == nil || a.Weight < 0.5 {
+			continue
+		}
+		seen[o.ID] = true
+		out = append(out, sprintf("related file “%s” is about %s", o.Name, label))
+		if len(out) == 3 {
+			break
+		}
+	}
+	return out
 }
 
 func containsAnyFold(s string, subs []string) bool {

@@ -1303,7 +1303,6 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 		files   []string
 		folders map[string]bool
 		display string
-		content int // files whose extracted text also contains the word
 	}
 	tok := map[string]*occ{}
 	for _, n := range m.liveFilesLocked() {
@@ -1323,9 +1322,6 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 			}
 			o.files = append(o.files, n.ID)
 			o.folders[m.parentOf(n.ID)] = true
-			if n.Summary != "" && strings.Contains(Fold(n.Summary), t) {
-				o.content++
-			}
 		}
 	}
 	var out []*Proposal
@@ -1345,14 +1341,10 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 		if len(targets) > 200 {
 			targets = targets[:200]
 		}
-		ev := []string{sprintf("“%s” appears in %d file names in %d folders", name, len(o.files), len(o.folders))}
 		prop := &Proposal{Kind: PropEntity, Entity: &EntityRef{Name: name, Type: TypeTopic}, Targets: targets,
 			Confidence: math.Min(0.85, 0.45+0.03*float64(len(o.files))+0.05*float64(len(o.folders)))}
-		if o.content >= 3 {
-			ev = append(ev, sprintf("also in the summary of %d of these files", o.content))
-		} else if k, what := m.sharedGroupLocked(o.files); k*10 >= len(o.files)*6 {
-			ev = append(ev, sprintf("%d of these files are also about %s", k, what))
-		} else {
+		ev, nameOnly := m.topicEvidenceLocked(name, t, o.files, (*Node).DisplayName)
+		if nameOnly {
 			// the same word in several names is not evidence of a topic
 			prop.confCap = NameOnlyConfidenceCap
 		}
@@ -1362,9 +1354,34 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 	return out
 }
 
+// topicEvidenceLocked is the evidence for a new topic, the word (folded: t)
+// in the names of files: how many files in how many folders, and a second
+// signal (the word in their summaries, or a group most of them already
+// belong to, named with name). nameOnly is true when the names are all there
+// is. AgentProposal computes it again from the files an agent can see.
+func (m *Mind) topicEvidenceLocked(word, t string, files []string, name func(*Node) string) (ev []string, nameOnly bool) {
+	folders := map[string]bool{}
+	content := 0
+	for _, id := range files {
+		folders[m.parentOf(id)] = true
+		if n := m.g.Nodes[id]; n != nil && n.Summary != "" && strings.Contains(Fold(n.Summary), t) {
+			content++
+		}
+	}
+	ev = []string{sprintf("“%s” appears in %d file names in %d folders", word, len(files), len(folders))}
+	if content >= 3 {
+		return append(ev, sprintf("also in the summary of %d of these files", content)), false
+	}
+	if k, g := m.sharedGroupLocked(files); g != nil && k*10 >= len(files)*6 {
+		return append(ev, sprintf("%d of these files are also about %s", k, name(g))), false
+	}
+	return ev, true
+}
+
 // sharedGroupLocked returns the largest number of the files that already
-// belong to one entity (not a year or document type) or one cluster, and its name.
-func (m *Mind) sharedGroupLocked(files []string) (int, string) {
+// belong to one entity (not a year or document type) or one cluster, and
+// that entity or cluster (nil when there is none).
+func (m *Mind) sharedGroupLocked(files []string) (int, *Node) {
 	cnt := map[string]int{}
 	for _, f := range files {
 		seen := map[string]bool{}
@@ -1385,9 +1402,9 @@ func (m *Mind) sharedGroupLocked(files []string) (int, string) {
 		}
 	}
 	if best == "" {
-		return 0, ""
+		return 0, nil
 	}
-	return bn, m.g.Nodes[best].DisplayName()
+	return bn, m.g.Nodes[best]
 }
 
 func wordsOf(s string) []string {

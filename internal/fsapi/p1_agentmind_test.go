@@ -106,3 +106,52 @@ func TestP1AgentProposalLinkToMixedCluster(t *testing.T) {
 	}
 	a.noLeaks()
 }
+
+// The evidence of a rule-made link names related files the agent can see,
+// never the ones it cannot.
+func TestP1AgentLinkEvidenceNamesVisibleFilesOnly(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	q := f.write("Documents/Shared/Inbox/Quarterly figures.txt", "quarterly figures")
+	f.m.Scan()
+	f.m.ProcessAll()
+	// two hidden invoices and one visible file, all about PRJ-4711
+	for _, to := range []string{f.hiddenFiles[0], f.hiddenFiles[3], f.sh("Project Alpha/Budget PRJ-4711 alpha.txt")} {
+		if c := f.do("POST", "/api/mind/link", map[string]any{"from": q, "to": to}, nil); c != 200 {
+			t.Fatalf("link %s: %d", to, c)
+		}
+	}
+	f.m.GenerateProposals()
+	var uiAll struct {
+		Proposals []mind.Proposal `json:"proposals"`
+	}
+	f.do("GET", "/api/mind/proposals?status=all&limit=500", nil, &uiAll)
+	id := ""
+	for _, p := range uiAll.Proposals {
+		if p.Kind == mind.PropLink && p.CreatedBy == "rules" && len(p.Paths) == 1 && p.Paths[0] == q && p.To == "e:project:prj-4711" {
+			id = p.ID
+			if !strings.Contains(strings.ToLower(strings.Join(p.Evidence, " ")), strings.ToLower(canary)) {
+				t.Fatalf("the user's evidence does not name the hidden files, the test proves nothing: %+v", p)
+			}
+		}
+	}
+	if id == "" {
+		t.Fatalf("no rule-made link proposal for %s: %+v", q, uiAll.Proposals)
+	}
+	found := false
+	for _, p := range agentProposals(t, a) {
+		if p.ID == id {
+			found = true
+			if len(p.Evidence) != 1 || !strings.Contains(p.Evidence[0], "Budget PRJ-4711 alpha.txt") {
+				t.Errorf("evidence the agent sees: %q", p.Evidence)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the agent does not see the link proposal of a visible file")
+	}
+	if code, b := a.do("GET", "/api/mind/proposals/"+id, nil, nil); code != 200 || !strings.Contains(string(b), "Budget PRJ-4711 alpha.txt") {
+		t.Errorf("agent GET proposal: %d %s", code, b)
+	}
+	a.noLeaks()
+}
