@@ -44,8 +44,23 @@ const (
 var (
 	InboxTarget     = 10 // rules proposals kept open
 	InboxMax        = 30 // incl. gardener/agent proposals
+	AgentInboxMax   = 10 // open proposals of all agents together, within InboxMax
 	MaxAddPerCall   = 20
 	keepClosedProps = 300
+)
+
+// inboxCap says how addLocked limits the inbox.
+type inboxCap int
+
+const (
+	// capInbox: at most InboxMax open proposals in all (gardener, agents,
+	// the HTTP API, the folder learner).
+	capInbox inboxCap = iota
+	// capRules: the rules generator, with the adaptive threshold and its own
+	// share of InboxTarget (the lowest is replaced).
+	capRules
+	// capNone: asked for by one of the user's folder rules (propose-place).
+	capNone
 )
 
 // EntityRef names an entity (existing or to be created).
@@ -175,8 +190,16 @@ func (m *Mind) suppressedLocked(p *Proposal) bool {
 	return false
 }
 
-// addLocked inserts p unless duplicate/suppressed; returns the stored proposal.
-func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
+// addLocked inserts p unless duplicate/suppressed, below the threshold or
+// without room in the inbox (limit); returns the stored proposal.
+func (m *Mind) addLocked(p *Proposal, limit inboxCap) *Proposal {
+	st, _ := m.addWhyLocked(p, limit)
+	return st
+}
+
+// addWhyLocked is addLocked that also says when p was refused for want of
+// room in the inbox (inboxFull); the reason is "" otherwise.
+func (m *Mind) addWhyLocked(p *Proposal, limit inboxCap) (*Proposal, string) {
 	p.Sig = m.sigLocked(p)
 	if p.Source == "" {
 		p.Source = SourceLabel(p.CreatedBy)
@@ -191,7 +214,7 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 		p.Verify = m.stampsLocked(p)
 	}
 	if m.suppressedLocked(p) {
-		return nil
+		return nil, ""
 	}
 	for _, q := range m.props {
 		if q.Sig == p.Sig && (q.Status == StatusOpen || (q.Status == StatusAccepted && p.Kind != PropWatchFolder)) {
@@ -210,14 +233,15 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 				}
 				m.dirty = true
 			}
-			return nil
+			return nil, ""
 		}
 	}
-	if enforceThreshold && p.Confidence < m.thresholdLocked(p.Kind) {
-		return nil
+	if limit == capRules && p.Confidence < m.thresholdLocked(p.Kind) {
+		return nil, ""
 	}
 	open := m.openLocked()
-	if enforceThreshold {
+	switch limit {
+	case capRules:
 		var rules []*Proposal
 		for _, q := range open {
 			if q.CreatedBy == "rules" {
@@ -227,13 +251,15 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 		if len(rules) >= InboxTarget {
 			low := rules[len(rules)-1]
 			if low.Confidence >= p.Confidence {
-				return nil
+				return nil, ""
 			}
 			low.Status = StatusStale
 			low.Decided = m.nowMs()
 		}
-	} else if len(open) >= InboxMax {
-		return nil
+	case capInbox:
+		if why := inboxFull(p, open); why != "" {
+			return nil, why
+		}
 	}
 	m.nextProp++
 	p.ID = "p" + strconv.Itoa(m.nextProp)
@@ -245,7 +271,31 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 	m.fillPathsLocked(p)
 	m.props = append(m.props, p)
 	m.dirty = true
-	return p
+	return p, ""
+}
+
+// inboxFull says why an inbox with these open proposals has no room for p:
+// it is full (InboxMax), or p comes from an agent and all agents together
+// already hold AgentInboxMax, so that an agent can never crowd out Strom's
+// own suggestions. "" when there is room.
+func inboxFull(p *Proposal, open []*Proposal) string {
+	if len(open) >= InboxMax {
+		return "the inbox is full; wait until the user has decided on some proposals"
+	}
+	if !IsAgentSource(p.CreatedBy) {
+		return ""
+	}
+	agents := 0
+	for _, q := range open {
+		if IsAgentSource(q.CreatedBy) {
+			agents++
+		}
+	}
+	if agents >= AgentInboxMax {
+		// no count: an agent must not learn how many proposals it cannot see
+		return "the inbox holds as many open proposals from agents as it takes; wait until the user has decided on some"
+	}
+	return ""
 }
 
 func (m *Mind) fillPathsLocked(p *Proposal) {
@@ -426,8 +476,13 @@ func (m *Mind) AddProposals(ps []Proposal, createdBy string) ([]Proposal, error)
 		if len(p.Evidence) > 10 {
 			p.Evidence = p.Evidence[:10]
 		}
-		if st := m.addLocked(&p, false); st != nil {
+		st, full := m.addWhyLocked(&p, capInbox)
+		if st != nil {
 			out = append(out, outProposal(st))
+		} else if full != "" && agent {
+			// an agent learns that the inbox has no room, not that its
+			// proposal was a duplicate (the gardener retries on its own)
+			errs = append(errs, sprintf("proposal %d: %s", i+1, full))
 		}
 	}
 	if len(out) > 0 {
@@ -1118,7 +1173,7 @@ func (m *Mind) GenerateProposals() int {
 	})
 	added := 0
 	for _, c := range cands {
-		if m.addLocked(c, true) != nil {
+		if m.addLocked(c, capRules) != nil {
 			added++
 		}
 	}
@@ -1706,7 +1761,8 @@ func (m *Mind) ProposePlace(path string) (Proposal, bool, error) {
 	}
 	m.mu.Lock()
 	p.CreatedBy = "rule"
-	st := m.addLocked(p, false)
+	// the user's own folder rule asked for it: no inbox cap (§19.11)
+	st := m.addLocked(p, capNone)
 	if st == nil {
 		for _, q := range m.props {
 			if q.Sig == p.Sig && q.Status == StatusOpen {

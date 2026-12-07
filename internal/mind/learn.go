@@ -1080,7 +1080,7 @@ func (m *Mind) addWatchProposalsLocked(cands []*Proposal) int {
 		if open >= LearnMaxOpen {
 			break
 		}
-		if st := m.addLocked(c, false); st != nil {
+		if st := m.addLocked(c, capInbox); st != nil {
 			open++
 			added++
 		}

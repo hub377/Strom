@@ -108,6 +108,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   (yourself or by accepting a suggestion), it removed the cluster together
   with your links, and Undo of that accept then failed. Such a cluster now
   stays, with your links.
+* **Fixed: agents could fill the Proposals inbox.** An agent sending many
+  proposals could take all 30 places in the inbox, after which the gardener's
+  suggestions and an iPhone Inbox rule's place proposals were silently
+  dropped, and the agent was told its proposal was a duplicate. All agents
+  together now keep at most 10 proposals open and are told when the inbox has
+  no room; a "Propose a place" rule always gets its proposal in, as
+  documented.
 
 ## Unreleased — Documentation
 

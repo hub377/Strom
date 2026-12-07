@@ -51,7 +51,7 @@ The rules for agents:
 - A shared folder inside a folder that is not shared is listed to the agent as its own root.
 - An agent can read names, summaries, extracted text and passages of files it may see. So text of files in shared folders can leave the Mac with the agent.
 - An agent gets no counts, names, settings or evidence from folders it may not see.
-- An agent cannot change, move or delete anything and cannot accept proposals. It can queue a proposal for a file it may see; Strom writes the proposal's title itself and shows which agent sent it; agent proposals that would trash or merge are refused.
+- An agent cannot change, move or delete anything and cannot accept proposals. It can queue a proposal for a file it may see; Strom writes the proposal's title itself and shows which agent sent it; agent proposals that would trash or merge are refused. All agents together keep at most 10 proposals open, so the inbox always has room for Strom's own suggestions; an agent is told when it has to wait for you.
 - `strom_context_pack` made by an agent is a list of references: no file copies are written, at most 10 packs, each expires after 7 days.
 - `strom_chat` works only with "Agents may use Strom's model" turned on (Settings › Intelligence › Agents).
 - `strom_open` only asks Strom to show a file or folder the agent may see, and is rate-limited.
