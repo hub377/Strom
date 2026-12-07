@@ -78,7 +78,11 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 
 - **Copy, move, duplicate, rename, new folder (F7), Move to Trash (⌦ or F8).** Large operations run as
   background jobs with progress. Name conflicts ask whether to replace, keep both or skip.
-- **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**.
+- **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**. If Finder can't
+  do it (Strom may not control Finder, or Finder doesn't answer), Strom moves the item into the Trash of its own
+  disk itself. An item on a disk without a Trash (a network share) stays where it is, with Finder's error; Strom
+  never copies it to your Mac's disk instead. Pressing Cancel in Finder's "delete immediately" question leaves the
+  item too.
 - **Undo.** Every operation can be undone with ⌘Z. The history (⋯ › History) lists past operations.
 - **Dual pane.** The Dual pane button shows two folders side by side. ⇥ switches between panes, **F5** copies
   and **F6** moves the selection to the other pane.

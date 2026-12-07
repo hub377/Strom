@@ -199,7 +199,10 @@ other route. Tell them apart by the HTTP status.
 ### Platform layer
 * **darwin**: open → `open P`; reveal → `open -R P`; terminal → `open -a Terminal P`;
   trash → `osascript -e 'tell application "Finder" to delete POSIX file "P"'`
-  (enables *Put Back*), fallback rename into `~/.Trash` with unique name.
+  (enables *Put Back*), fallback rename (never a copy) into the Trash of the item's own volume with a unique
+  name: `~/.Trash` for the volume of the home folder, `<volume>/.Trashes/<uid>` for another volume that has a
+  `.Trashes` folder. Without one (network shares) the item stays and Finder's error is shown; Cancel in Finder
+  (AppleScript error −128, e.g. its "delete immediately" prompt) leaves the item too.
 * **linux**: `xdg-open`; trash → `~/.local/share/Trash/files`.
 * **test mode** (`--test` flag): open/reveal/terminal are logged no-ops;
   trash moves into `$STROM_TRASH` or `<tmp>/strom-trash`.
@@ -1562,7 +1565,7 @@ Eleven reviews of 1.1.2 (`docs/review/`, plan in `docs/PLAN.md`) found the probl
 
 ### 21.6 File operations (internal/fsapi, internal/platform, internal/finder)
 * Replace (`replaceInto`): new content to a temp sibling, then the old item to the Trash (journalled), then `RenameNoReplace`; on failure the old item is restored and the temp removed. Used by jobs, extraction, sync and rules.
-* Finder Trash: `osascript` gets the path as `argv` and returns the Trash location (alias, then HFS text, resolved inside the Finder block); undo restores from it; fallback rename into `~/.Trash`.
+* Finder Trash: `osascript` gets the path as `argv` and returns the Trash location (alias, then HFS text, resolved inside the Finder block); undo restores from it; fallback rename into the Trash of the item's own volume (`~/.Trash` or `.Trashes/<uid>`), never a copy to another volume and never after Cancel in Finder (−128).
 * Sync re-stats each pair before acting (`f_syncguard.go`); a stale pair is re-planned or reported. Moves never overwrite (`MovePathCtl`, link+unlink for files, verified cross-volume copy, cleanup of own temp names only).
 * 1.2.0 folder rename race: `RenameNoReplace` (renames, moves, rules, replace) is one atomic exclusive kernel call, `renameatx_np(RENAME_EXCL)` on macOS and `renameat2(RENAME_NOREPLACE)` on Linux amd64/arm64 (`platform/f_rename_excl.go`). Before, a folder was checked with Lstat and then renamed, so an empty folder created at the destination in between (a job creating its target) was replaced and that job's items landed in the renamed folder. File systems without the flag (ENOTSUP/EINVAL) and other platforms keep the Lstat + rename fallback.
 * 1.2.0: one dataless helper, `platform.IsDataless(fi)` (with `StatFlags`, `SFDataless`, test hook `SetTestDatalessInfo`); `platform.Readable` and every fsapi site use it (the fsapi copies `statFlags`/`isDataless` are gone).

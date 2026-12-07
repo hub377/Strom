@@ -98,6 +98,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: Move to Trash copied items from other disks onto your Mac.** When
+  Finder could not move an item to the Trash (no permission to control
+  Finder, no answer, or Cancel in its "delete immediately" question), Strom
+  copied the item into the Trash on your Mac's disk, with no progress and no
+  way to stop it, which could fill the disk. Now Strom only renames the item
+  into the Trash of its own disk; on a disk without a Trash (a network share)
+  and after Cancel in Finder the item stays where it is.
 
 ## Unreleased — Documentation
 
