@@ -106,6 +106,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   `/tmp/strom-build.log`, a fixed name that another account on the same Mac
   could point elsewhere. The log is now `dist/build.log` in the source
   folder, and the build shows when the updater was left out.
+* **Fixed: a release could leave Intel Macs out, or be an experimental
+  build.** The release script published whatever the release Mac built: with
+  only the Command Line Tools an app window for Apple silicon only and without
+  the Shortcuts actions, and with `STROM_EXPERIMENTAL=1` set the build with
+  language models, agents and the camera. It now refuses both: a release is
+  built with full Xcode, runs on Apple silicon and Intel (macOS 13 or later)
+  and has the Shortcuts actions, and it is always the normal build.
 
 ## Unreleased — Documentation
 

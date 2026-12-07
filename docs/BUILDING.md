@@ -25,8 +25,8 @@ experimental), `mcp` (agents, experimental), `finder`, `platform`, `cli`, `appdi
 ## Requirements
 
 - Go 1.24 or later (`brew install go`); no network access is needed to build
-- On a Mac: the Command Line Tools (`xcode-select --install`). Full Xcode is optional; it adds the Shortcuts
-  actions (App Intents) and an Intel build of the app window
+- On a Mac: the Command Line Tools (`xcode-select --install`). Full Xcode is optional for your own builds; it
+  adds the Shortcuts actions (App Intents) and an Intel build of the app window. Publishing a release needs it
 - For the browser smoke tests: Python 3 with Playwright (`pip3 install playwright`) and Chrome or WebKit
 
 ## Build and install on a Mac
@@ -163,21 +163,26 @@ so a lost key means everyone has to reinstall from the DMG.
    window.
 3. Update the version badge and any version numbers in `README.md`, and regenerate the screenshots if the
    interface changed (see below).
-4. Commit and push, then run:
+4. Commit and push, then run, with full Xcode selected (`sudo xcode-select -s /Applications/Xcode.app`):
 
 ```sh
 STROM_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
 STROM_NOTARY_PROFILE=<profile> scripts/release-mac.sh
 ```
 
-The script refuses to start unless the tree is clean, the commit is on GitHub, the tag `v<version>` is free, the
-build number is above the published one, and the keychain key matches `macos/sparkle-public-key`. It then runs
-`build-strom.sh --no-install --all-tests` with signing and notarization (the engine's tests and the smoke test,
-window part included, on this very commit), checks the result, writes the signed
-`appcast.xml` (`scripts/generate-appcast.py`), uploads `Strom.dmg`, `Strom-mac.zip`, `appcast.xml` and
-`SHA256SUMS` as a draft, checks the uploads, publishes the release as the latest, and checks the feed and archive
-again without a GitHub login, as an installed Strom sees them. `STROM_RELEASE_REPO` publishes elsewhere (default
-`hub377/Strom`). `scripts/homebrew-cask.sh` updates `Casks/strom.rb` for the Homebrew cask.
+The script refuses to start unless it would build the normal native app with full Xcode (`STROM_EXPERIMENTAL`
+unset or `0`, neither `STROM_NATIVE=0` nor `STROM_XCODEBUILD=0`, `xcodebuild -version` works), the tree is clean,
+the commit is on GitHub, the tag `v<version>` is free, the build number is above the published one, and the
+keychain key matches `macos/sparkle-public-key`. It then runs `build-strom.sh --no-install --all-tests` with
+signing and notarization (the engine's tests and the smoke test, window part included, on this very commit) and
+checks the result: build number, feed and key, Sparkle, both `Strom` and `strom-server` universal (Apple silicon
+and Intel), the Shortcuts actions (`Metadata.appintents`) present, no camera usage text and `--mcp` refused (a
+normal build), the notarization tickets and Gatekeeper; the released app runs on macOS 13 or later (the
+`xcodebuild` build). Then it writes the signed `appcast.xml` (`scripts/generate-appcast.py`), uploads
+`Strom.dmg`, `Strom-mac.zip`, `appcast.xml` and `SHA256SUMS` as a draft, checks the uploads, publishes the
+release as the latest, and checks the feed and archive again without a GitHub login, as an installed Strom sees
+them. `STROM_RELEASE_REPO` publishes elsewhere (default `hub377/Strom`). `scripts/homebrew-cask.sh` updates
+`Casks/strom.rb` for the Homebrew cask.
 
 ## Documentation screenshots
 

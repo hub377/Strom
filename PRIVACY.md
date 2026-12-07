@@ -151,8 +151,10 @@ of the camera) are experimental and are left out of a normal build:
 * Agents cannot connect: `strom --mcp` refuses to start and the engine refuses agents' requests.
 * The window contains no camera code and Strom does not ask macOS for the camera.
 
-They exist only in a build made on purpose with STROM_EXPERIMENTAL=1. Strom has no voice control in any
-build: it never uses the microphone or Speech Recognition.
+They exist only in a build made on purpose with STROM_EXPERIMENTAL=1. The releases on GitHub (the DMG, the
+in-app updates and the Homebrew cask) are always normal builds: the release script refuses to build one with
+STROM_EXPERIMENTAL set, and refuses to publish an app that asks for the camera or whose engine runs for agents.
+Strom has no voice control in any build: it never uses the microphone or Speech Recognition.
 
 ## Diagnostics export
 

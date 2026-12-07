@@ -63,6 +63,62 @@ strom_write_buildinfo() {
   } > "$f"
 }
 
+# strom_release_env_check -> prints why this environment would not build
+# the app that every user may get, and fails; prints nothing when it would.
+# A release is the normal build (no language models, agents or camera) of
+# the native app, made with full Xcode: only xcodebuild builds a window app
+# that also runs on Intel Macs and has the Shortcuts actions.
+strom_release_env_check() {
+  if [ "${STROM_EXPERIMENTAL:-0}" != "0" ]; then
+    echo "Unset STROM_EXPERIMENTAL: a release is the normal build, without language models, agents or the camera."
+  elif [ "${STROM_NATIVE:-1}" = "0" ]; then
+    echo "Unset STROM_NATIVE: a release is the native app."
+  elif [ "${STROM_XCODEBUILD:-1}" = "0" ]; then
+    echo "Unset STROM_XCODEBUILD: a release is built with xcodebuild (Apple silicon and Intel, with the Shortcuts actions)."
+  elif ! xcodebuild -version >/dev/null 2>&1; then
+    echo "A release needs full Xcode: with the Command Line Tools the window app runs on Apple silicon only and has no Shortcuts actions. Install Xcode, then: sudo xcode-select -s /Applications/Xcode.app"
+  else
+    return 0
+  fi
+  return 1
+}
+
+# strom_release_bundle_check APP -> prints why APP must not be published,
+# and fails; prints nothing when every user may get it: the window app and
+# the engine each run on Apple silicon and on Intel Macs, the Shortcuts
+# actions are in, and it is the normal build (no camera usage text, and the
+# engine refuses to run as a server for agents).
+strom_release_bundle_check() {
+  local app="$1" f a archs cfg out rc
+  for f in Strom strom-server; do
+    archs="$(lipo -archs "$app/Contents/MacOS/$f" 2>/dev/null || true)"
+    for a in arm64 x86_64; do
+      case " $archs " in
+        *" $a "*) ;;
+        *) echo "Contents/MacOS/$f is not universal (architectures: ${archs:-none}): it would not run on every Mac. A release is built with full Xcode."
+           return 1 ;;
+      esac
+    done
+  done
+  if [ ! -d "$app/Contents/Resources/Metadata.appintents" ]; then
+    echo "The app has no Shortcuts actions (Contents/Resources/Metadata.appintents is missing; see dist/xcodebuild.log)."
+    return 1
+  fi
+  if grep -q NSCameraUsageDescription "$app/Contents/Info.plist" 2>/dev/null; then
+    echo "The app asks for the camera: it is an experimental build (STROM_EXPERIMENTAL=1), not the release."
+    return 1
+  fi
+  # a private configuration: an experimental engine must not touch the real one
+  cfg="$(mktemp -d "${TMPDIR:-/tmp}/strom-release-check.XXXXXX")" || return 1
+  if out="$(STROM_CONFIG="$cfg" "$app/Contents/MacOS/strom-server" --mcp </dev/null 2>&1)"; then rc=0; else rc=$?; fi
+  rm -rf "$cfg"
+  case "$out" in
+    *"not part of this build"*) [ "$rc" -ne 0 ] && return 0 ;;
+  esac
+  echo "The engine does not refuse to serve agents (--mcp exited with $rc): it is not the normal build. ${out:0:200}"
+  return 1
+}
+
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   case "${1:-}" in
     --write-build)

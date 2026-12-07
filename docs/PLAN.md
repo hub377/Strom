@@ -259,7 +259,7 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 | Routes with no caller (`finder/prefs`, `mind/recluster`, `mind/proposals/run`, `packs`, `digest`) | done: `recluster`, `packs` and `digest` removed, `finder/prefs` already gone, `proposals/run` answers only in test mode; none reachable by agents (`TestRoutesWithNoCaller`) |
 | Undo for Mind accepts (link, entity, merge, cluster, watch folder) | done: from the toast and the Proposals window, kept 30 days / newest 50 (DESIGN §21.5) |
 | README/docs claims that are not true (gallery view, privacy badge, 13 of 15 tools, "agents only propose") | correct (1.1.3) |
-| Xcode project, App Intents, universal build never built | needs full Xcode: owner decision |
+| Xcode project, App Intents, universal build never built | needs full Xcode: owner decision. `release-mac.sh` now refuses to publish without them (Intel users would get an app that does not open) |
 | Release gates of DESIGN §13 (race, WebKit smoke) | wire into the check scripts (1.1.3) |
 
 ## 4. Extensions that fit the philosophy

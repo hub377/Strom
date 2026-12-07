@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"strom/internal/fsapi"
 )
 
 func needBash(t *testing.T) string {
@@ -214,5 +216,123 @@ func TestSmokeBuildRequireWindow(t *testing.T) {
 	}
 	if out, rc := run("--require-window"); rc != 1 || !strings.Contains(out, "FAIL  the window in WebKit") {
 		t.Fatalf("--require-window accepted a smoke test without the window part: exit %d\n%s", rc, out)
+	}
+}
+
+// releaseGate runs a function of scripts/lib-build.sh in bash with the
+// stand-ins in stubs first on PATH and none of the caller's STROM_*
+// variables, only env.
+func releaseGate(t *testing.T, stubs, call string, env ...string) (string, bool) {
+	t.Helper()
+	lib, err := filepath.Abs(filepath.Join("scripts", "lib-build.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(needBash(t), "-c", ". "+shQuote(lib)+"; "+call)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "STROM_") && !strings.HasPrefix(kv, "PATH=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(cmd.Env, "PATH="+stubs+string(os.PathListSeparator)+"/usr/bin"+string(os.PathListSeparator)+"/bin")
+	cmd.Env = append(cmd.Env, env...)
+	out, err := cmd.CombinedOutput()
+	if _, ok := err.(*exec.ExitError); err != nil && !ok {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out)), err == nil
+}
+
+// TestReleaseRefusesWhatNotEveryUserMayGet: release-mac.sh checks, before
+// it builds, that the environment makes the normal app with full Xcode, and,
+// before it publishes, that the built app runs on Apple silicon and Intel,
+// has the Shortcuts actions and is the normal build. An experimental build
+// (models, agents, the camera) or a window app for Apple silicon only would
+// otherwise reach every installed copy through the updater and the cask.
+func TestReleaseRefusesWhatNotEveryUserMayGet(t *testing.T) {
+	needBash(t)
+	release, err := os.ReadFile(filepath.Join("scripts", "release-mac.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := string(release)
+	envAt, buildAt := strings.Index(r, "strom_release_env_check"), strings.Index(r, `"$ROOT/build-strom.sh"`)
+	bundleAt, feedAt := strings.Index(r, `strom_release_bundle_check "$APP"`), strings.Index(r, "python3 -I scripts/generate-appcast.py")
+	if envAt < 0 || bundleAt < 0 || !(envAt < buildAt && buildAt < bundleAt && bundleAt < feedAt) {
+		t.Errorf("release-mac.sh must check the environment before the build and the app before the feed (positions %d %d %d %d)", envAt, buildAt, bundleAt, feedAt)
+	}
+
+	xcode, clt := t.TempDir(), t.TempDir()
+	writeExec(t, filepath.Join(xcode, "xcodebuild"), "#!/bin/sh\necho 'Xcode 26.0'\n")
+	writeExec(t, filepath.Join(clt, "xcodebuild"), "#!/bin/sh\necho 'xcode-select: error: tool requires Xcode' >&2\nexit 1\n")
+	for _, c := range []struct {
+		name, stubs string
+		env         []string
+		ok          bool
+		says        string
+	}{
+		{"normal build, full Xcode", xcode, nil, true, ""},
+		{"STROM_EXPERIMENTAL=0", xcode, []string{"STROM_EXPERIMENTAL=0"}, true, ""},
+		{"experimental", xcode, []string{"STROM_EXPERIMENTAL=1"}, false, "STROM_EXPERIMENTAL"},
+		{"browser-window variant", xcode, []string{"STROM_NATIVE=0"}, false, "STROM_NATIVE"},
+		{"swiftc instead of xcodebuild", xcode, []string{"STROM_XCODEBUILD=0"}, false, "STROM_XCODEBUILD"},
+		{"Command Line Tools only", clt, nil, false, "full Xcode"},
+	} {
+		out, ok := releaseGate(t, c.stubs, "strom_release_env_check", c.env...)
+		if ok != c.ok || !strings.Contains(out, c.says) {
+			t.Errorf("environment %s: ok=%v %q", c.name, ok, out)
+		}
+	}
+
+	// the built app: lipo reads the architectures from <file>.archs
+	stubs := t.TempDir()
+	writeExec(t, filepath.Join(stubs, "lipo"), "#!/bin/sh\n[ \"$1\" = -archs ] && cat \"$2.archs\"\n")
+	const refuses = "#!/bin/sh\necho 'strom: agents (MCP) are not part of this build of Strom' >&2\nexit 2\n"
+	app := func(shell, engine string, intents, camera bool, server string) string {
+		a := filepath.Join(t.TempDir(), "Strom.app")
+		writeExec(t, filepath.Join(a, "Contents", "MacOS", "Strom"), "#!/bin/sh\n")
+		writeExec(t, filepath.Join(a, "Contents", "MacOS", "Strom.archs"), shell+"\n")
+		writeExec(t, filepath.Join(a, "Contents", "MacOS", "strom-server"), server)
+		writeExec(t, filepath.Join(a, "Contents", "MacOS", "strom-server.archs"), engine+"\n")
+		plist := "<plist><dict><key>CFBundleExecutable</key><string>Strom</string>"
+		if camera {
+			plist += "<key>NSCameraUsageDescription</key><string>Pilot</string>"
+		}
+		writeExec(t, filepath.Join(a, "Contents", "Info.plist"), plist+"</dict></plist>\n")
+		if intents {
+			os.MkdirAll(filepath.Join(a, "Contents", "Resources", "Metadata.appintents"), 0o755)
+		}
+		return a
+	}
+	const both = "x86_64 arm64"
+	// this build's own engine (the test binary running main()): refused when
+	// the tests run with the experimental ldflags
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	thisEngine := "#!/bin/sh\nSTROM_RUN_MAIN=1 exec " + shQuote(self) + " -- \"$@\"\n"
+	thisSays := ""
+	if fsapi.Experimental() {
+		thisSays = "agents"
+	}
+	for _, c := range []struct {
+		name string
+		app  string
+		ok   bool
+		says string
+	}{
+		{"universal, Shortcuts, normal", app(both, both, true, false, refuses), true, ""},
+		{"window app for Apple silicon only", app("arm64", both, true, false, refuses), false, "Strom is not universal"},
+		{"engine for Intel only", app(both, "x86_64", true, false, refuses), false, "strom-server is not universal"},
+		{"no Shortcuts actions", app(both, both, false, false, refuses), false, "Shortcuts"},
+		{"asks for the camera", app(both, both, true, true, refuses), false, "experimental"},
+		{"engine serves agents", app(both, both, true, false, "#!/bin/sh\ncat >/dev/null\nexit 0\n"), false, "agents"},
+		{"this build's engine", app(both, both, true, false, thisEngine), !fsapi.Experimental(), thisSays},
+	} {
+		out, ok := releaseGate(t, stubs, "strom_release_bundle_check "+shQuote(c.app))
+		if ok != c.ok || !strings.Contains(out, c.says) {
+			t.Errorf("app %s: ok=%v %q", c.name, ok, out)
+		}
 	}
 }
