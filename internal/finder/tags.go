@@ -216,7 +216,10 @@ func WriteTags(path string, tags []Tag) error {
 	return writeTags(path, tags)
 }
 
-func writeTags(path string, tags []Tag) error {
+// cleanTags is the list writeTags stores: names normalised, empty and
+// duplicate names (case-insensitive, like Finder) dropped, the first one
+// winning.
+func cleanTags(tags []Tag) []Tag {
 	seen := map[string]bool{}
 	clean := make([]Tag, 0, len(tags))
 	for _, t := range tags {
@@ -228,6 +231,11 @@ func writeTags(path string, tags []Tag) error {
 		seen[k] = true
 		clean = append(clean, t)
 	}
+	return clean
+}
+
+func writeTags(path string, tags []Tag) error {
+	clean := cleanTags(tags)
 	if _, err := os.Lstat(path); err != nil {
 		return err
 	}
@@ -256,8 +264,8 @@ func ChangeTags(path string, add []Tag, remove []string) ([]Tag, error) {
 }
 
 // UpdateTags is ChangeTags that also returns the list before the change,
-// read under the same lock (for undo). When nothing changes, nothing is
-// written.
+// read under the same lock (for undo). after is the list as stored. When
+// nothing changes, nothing is written and after equals before.
 func UpdateTags(path string, add []Tag, remove []string) (before, after []Tag, err error) {
 	mu := tagLock(path)
 	mu.Lock()
@@ -291,10 +299,12 @@ func UpdateTags(path string, add []Tag, remove []string) (before, after []Tag, e
 			next = append(next, a)
 		}
 	}
-	if !TagsEqual(cur, next) {
-		if err := writeTags(path, next); err != nil {
-			return nil, nil, err
-		}
+	if TagsEqual(cur, next) {
+		return cur, cur, nil
+	}
+	next = cleanTags(next)
+	if err := writeTags(path, next); err != nil {
+		return nil, nil, err
 	}
 	return cur, next, nil
 }

@@ -63,18 +63,18 @@ func lgetxattr(path, name string, buf []byte) (int, error) {
 	return int(r), nil
 }
 
-// getxattr reads attribute name of path. A value above max bytes is
+// getxattr reads attribute name of path. A value above limit bytes is
 // refused with ErrTagsTooLarge before a buffer of its size is allocated.
-func getxattr(path, name string, max int) ([]byte, error) {
+func getxattr(path, name string, limit int) ([]byte, error) {
 	for i := 0; i < 4; i++ {
 		n, err := lgetxattr(path, name, nil)
 		if err != nil {
 			return nil, mapXattrErr(err)
 		}
-		if n > max {
+		if n > limit {
 			return nil, ErrTagsTooLarge
 		}
-		buf := make([]byte, min(n+64, max+1))
+		buf := make([]byte, min(n+64, limit+1))
 		n, err = lgetxattr(path, name, buf)
 		if errors.Is(err, syscall.ERANGE) {
 			continue // grew between the calls
@@ -82,7 +82,7 @@ func getxattr(path, name string, max int) ([]byte, error) {
 		if err != nil {
 			return nil, mapXattrErr(err)
 		}
-		if n > max {
+		if n > limit {
 			return nil, ErrTagsTooLarge
 		}
 		return buf[:n], nil

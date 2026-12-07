@@ -41,3 +41,23 @@ func TestRevertTagsKeepsLaterChanges(t *testing.T) {
 		t.Fatalf("second revert: %v", got)
 	}
 }
+
+// ChangeTags reports the tags as stored, which the page caches: a name
+// written by another program with spaces around it is stored trimmed.
+func TestChangeTagsReportsTheStoredList(t *testing.T) {
+	dir := xattrDir(t)
+	f := filepath.Join(dir, "notes.txt")
+	os.WriteFile(f, nil, 0o644)
+	raw, _ := MarshalBplist([]any{"Red\n6", " Draft "})
+	if err := setxattr(f, TagAttrName(), raw); err != nil {
+		t.Skip(err)
+	}
+	got, err := ChangeTags(f, []Tag{{"Blue", "blue"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := ReadTags(f)
+	if !reflect.DeepEqual(got, stored) {
+		t.Fatalf("reported %q, stored %q", got, stored)
+	}
+}
