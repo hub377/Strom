@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -89,5 +91,83 @@ func TestTreeChildBudget(t *testing.T) {
 	}
 	if len(got) != 3 || got["a-leaf"] || !got["b-leaf"] || !got["c-leaf"] {
 		t.Fatalf("hasChildren: %v (want false for the child looked at, true for the others)", got)
+	}
+}
+
+// A share whose folders list (from a cache) but one of whose subfolders does
+// not answer: the first request leaves one check stuck, and further requests
+// on that share start no more checks until it ends (each would leave another
+// goroutine stuck in a system call). Once it ends, checks run again.
+func TestTreeStuckCheckIsNotRepeated(t *testing.T) {
+	f := newFixture(t)
+	old := volumesRoot
+	volumesRoot = f.mkdir("Volumes")
+	t.Cleanup(func() { volumesRoot = old })
+	share := filepath.Join("Volumes", "Share")
+	f.mkdir(filepath.Join(share, "P1", "a-leaf"))
+	f.mkdir(filepath.Join(share, "P1", "b-hung"))
+	f.mkdir(filepath.Join(share, "P2", "c-leaf"))
+	f.mkdir(filepath.Join(share, "P2", "d-leaf"))
+	block := make(chan struct{})
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(block) }) }
+	t.Cleanup(unblock)
+	var calls atomic.Int32
+	oldSub, oldBudget := treeSubdirs, treeChildBudget
+	treeSubdirs = func(dir string, hidden bool) bool {
+		calls.Add(1)
+		if filepath.Base(dir) == "b-hung" {
+			<-block
+		}
+		return hasSubdirs(dir, hidden)
+	}
+	treeChildBudget = 200 * time.Millisecond
+	t.Cleanup(func() { treeSubdirs, treeChildBudget = oldSub, oldBudget })
+
+	tree := func(dir string) map[string]bool {
+		t.Helper()
+		var r struct {
+			Children []treeNode `json:"children"`
+		}
+		start := time.Now()
+		if c := f.get("/api/tree", url.Values{"path": {filepath.Join(f.root, share, dir)}}, &r); c != http.StatusOK {
+			t.Fatalf("%s: status %d", dir, c)
+		}
+		if took := time.Since(start); took > 3*time.Second {
+			t.Fatalf("%s: the answer waited for a child that does not answer: %v", dir, took)
+		}
+		got := map[string]bool{}
+		for _, ch := range r.Children {
+			got[ch.Name] = ch.HasChildren
+		}
+		return got
+	}
+
+	if got := tree("P1"); got["a-leaf"] || !got["b-hung"] {
+		t.Fatalf("P1: %v", got)
+	}
+	before := calls.Load()
+	for i := 0; i < 5; i++ {
+		for _, d := range []string{"P1", "P2"} {
+			if got := tree(d); len(got) != 2 {
+				t.Fatalf("%s: %v", d, got)
+			}
+		}
+	}
+	if n := calls.Load() - before; n != 0 {
+		t.Fatalf("%d more subfolder checks started on a share with a stuck one", n)
+	}
+
+	unblock()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got := tree("P2")
+		if !got["c-leaf"] && !got["d-leaf"] {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("checks did not resume after the stuck one ended: %v", got)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

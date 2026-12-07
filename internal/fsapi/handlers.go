@@ -368,7 +368,7 @@ func (a *API) tree(w http.ResponseWriter, r *http.Request) {
 		fail(w, terr)
 		return
 	}
-	markLeaves(r.Context(), children, showHidden)
+	a.markLeaves(r.Context(), p, children, showHidden)
 	sort.SliceStable(children, func(i, j int) bool { return lessName(children[i].Name, children[j].Name) })
 	writeJSON(w, http.StatusOK, map[string]any{"path": p, "children": children})
 }
@@ -380,13 +380,43 @@ var treeChildBudget = 2 * time.Second
 // treeSubdirs is hasSubdirs (tests replace it to act as a slow volume).
 var treeSubdirs = hasSubdirs
 
-// markLeaves sets HasChildren (true until then) of as many children as it
-// gets to within treeChildBudget. It works in a goroutine of its own, so a
+// treeOverruns counts, per volume (or per folder off /Volumes), the subfolder
+// checks that are still running after their request gave up on them. While
+// one is, a further request does not start another: on a share that stopped
+// answering each one would leave a goroutine stuck in a system call.
+type treeOverruns struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (a *API) treeOverruns() *treeOverruns {
+	return a.State("treeOverruns", func() any { return &treeOverruns{n: map[string]int{}} }).(*treeOverruns)
+}
+
+// treeCheckKey is what a stuck subfolder check holds up: the whole volume
+// for a folder on /Volumes, else the folder itself.
+func treeCheckKey(dir string) string {
+	if root := volumeRootOf(dir); root != "" {
+		return root
+	}
+	return filepath.Clean(dir)
+}
+
+// markLeaves sets HasChildren (true until then) of as many children of dir as
+// it gets to within treeChildBudget. It works in a goroutine of its own, so a
 // volume that stops answering midway does not hold the request. The children
 // it does not reach keep true, as a folder too big to scan does: the tree
-// finds out when one is expanded.
-func markLeaves(ctx context.Context, children []treeNode, showHidden bool) {
+// finds out when one is expanded. While an earlier check on the same volume
+// is still running past its budget, it does not look at all.
+func (a *API) markLeaves(ctx context.Context, dir string, children []treeNode, showHidden bool) {
 	if len(children) == 0 {
+		return
+	}
+	ov, key := a.treeOverruns(), treeCheckKey(dir)
+	ov.mu.Lock()
+	busy := ov.n[key] > 0
+	ov.mu.Unlock()
+	if busy {
 		return
 	}
 	subdirs := treeSubdirs
@@ -397,9 +427,20 @@ func markLeaves(ctx context.Context, children []treeNode, showHidden bool) {
 	has := make([]bool, len(paths))
 	var reached atomic.Int64 // has[:reached] is final
 	var stop atomic.Bool
+	var finished, overran bool // under ov.mu
 	done := make(chan struct{})
 	safego.Detached("tree.subdirs", func() {
-		defer close(done)
+		defer func() {
+			ov.mu.Lock()
+			finished = true
+			if overran {
+				if ov.n[key]--; ov.n[key] <= 0 {
+					delete(ov.n, key)
+				}
+			}
+			ov.mu.Unlock()
+			close(done)
+		}()
 		for i, p := range paths {
 			if stop.Load() {
 				return
@@ -416,6 +457,12 @@ func markLeaves(ctx context.Context, children []treeNode, showHidden bool) {
 	case <-ctx.Done():
 	}
 	stop.Store(true)
+	ov.mu.Lock()
+	if !finished {
+		overran = true
+		ov.n[key]++
+	}
+	ov.mu.Unlock()
 	n := int(reached.Load())
 	for i := 0; i < n; i++ {
 		children[i].HasChildren = has[i]
