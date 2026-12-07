@@ -131,25 +131,41 @@ func listedNameIn(dir, name string, fi os.FileInfo, names []string) string {
 	return name
 }
 
-// dirNames caches folder listings for listedPath within one task.
-type dirNames map[string][]string
+// dirNames caches folder listings for listedPath within one task: each
+// folder is read once, and a name is looked up in a set.
+type dirNames map[string]*dirListing
 
-func (c dirNames) names(dir string) ([]string, bool) {
-	if v, ok := c[dir]; ok {
-		return v, v != nil
-	}
+type dirListing struct {
+	names []string // in listing order (listedNameIn)
+	set   map[string]bool
+}
+
+// readDirNames reads a folder's names (a variable for tests that count
+// the folders read).
+var readDirNames = func(dir string) ([]string, error) {
 	f, err := os.Open(dir)
 	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Readdirnames(-1)
+}
+
+func (c dirNames) listing(dir string) *dirListing {
+	if v, ok := c[dir]; ok {
+		return v
+	}
+	names, err := readDirNames(dir)
+	if err != nil && len(names) == 0 {
 		c[dir] = nil
-		return nil, false
+		return nil
 	}
-	names, _ := f.Readdirnames(-1)
-	f.Close()
-	if names == nil {
-		names = []string{}
+	l := &dirListing{names: names, set: make(map[string]bool, len(names))}
+	for _, n := range names {
+		l.set[n] = true
 	}
-	c[dir] = names
-	return names, true
+	c[dir] = l
+	return l
 }
 
 // listedPath returns p with every existing component written the way its
@@ -169,43 +185,77 @@ func listedPath(p string, cache dirNames) string {
 	comps := strings.FieldsFunc(p, func(c rune) bool { return c == '/' })
 	cur := "/"
 	for i, c := range comps {
-		names, ok := cache.names(cur)
-		if ok && containsStr(names, c) {
+		l := cache.listing(cur)
+		if l != nil && l.set[c] {
 			cur = filepath.Join(cur, c)
 			continue
 		}
 		fi, err := os.Lstat(filepath.Join(cur, c))
-		if err != nil || !ok {
+		if err != nil || l == nil {
 			return filepath.Join(append([]string{cur}, comps[i:]...)...)
 		}
-		cur = filepath.Join(cur, listedNameIn(cur, c, fi, names))
+		cur = filepath.Join(cur, listedNameIn(cur, c, fi, l.names))
 	}
 	return cur
 }
 
-// foldKey is a loose key of a name under which every spelling a volume
-// that ignores case and Unicode form treats as the same name is equal:
-// lower case, without any non-ASCII rune, and a combining mark also takes
-// the letter before it away ("e"+U+0301 and U+00E9 both give ""). Different
-// names can share a key; it only decides whether a path is worth comparing
-// on disk (listedPath).
-func foldKey(s string) string {
-	b := make([]rune, 0, len(s))
-	for _, r := range s {
-		switch {
-		case r < 0x80:
-			b = append(b, unicode.ToLower(r))
-		case unicode.Is(unicode.Mn, r):
-			if len(b) > 0 {
-				b = b[:len(b)-1]
+// foldRunes returns name lower-cased, with Hangul syllables written as
+// their conjoining jamo (the algorithmic part of NFD), for foldEqual.
+func foldRunes(name string) []rune {
+	out := make([]rune, 0, len(name))
+	for _, r := range name {
+		if r >= 0xAC00 && r <= 0xD7A3 { // Hangul syllable: L V (T)
+			i := r - 0xAC00
+			out = append(out, 0x1100+i/588, 0x1161+(i%588)/28)
+			if t := i % 28; t != 0 {
+				out = append(out, 0x11A7+t)
 			}
+			continue
+		}
+		out = append(out, unicode.ToLower(r))
+	}
+	return out
+}
+
+// foldEqual reports whether two names may be one name on a volume that
+// ignores case and Unicode form (APFS): equal after lower-casing, except
+// that a letter followed by combining marks on one side may stand for a
+// single non-ASCII letter on the other (NFD "e"+U+0301 for NFC U+00E9, "е"+
+// U+0308 for "ё", "か"+U+3099 for "が"). Names in any script keep their
+// letters, so unrelated names differ; two names that pass can still be
+// different (it only decides whether a path is worth comparing on disk,
+// listedPath).
+func foldEqual(a, b string) bool {
+	if a == b {
+		return true
+	}
+	x, y := foldRunes(a), foldRunes(b)
+	marks := func(rs []rune, i int) int { // combining marks after rs[i]
+		n := 0
+		for i+1+n < len(rs) && unicode.Is(unicode.Mn, rs[i+1+n]) {
+			n++
+		}
+		return n
+	}
+	i, j := 0, 0
+	for i < len(x) && j < len(y) {
+		mx, my := marks(x, i), marks(y, j)
+		switch {
+		case x[i] == y[j] && mx == my && string(x[i+1:i+1+mx]) == string(y[j+1:j+1+my]):
+			i, j = i+1+mx, j+1+my
+		case mx > 0 && my == 0 && y[j] >= 0x80:
+			i, j = i+1+mx, j+1
+		case my > 0 && mx == 0 && x[i] >= 0x80:
+			i, j = i+1, j+1+my
+		default:
+			return false
 		}
 	}
-	return string(b)
+	return i == len(x) && j == len(y)
 }
 
 // mayBeWithin reports whether p could be inside dir under another spelling
-// of dir's components (compared with foldKey).
+// of dir's components (compared with foldEqual).
 func mayBeWithin(p, dir string) bool {
 	pc := strings.FieldsFunc(p, func(c rune) bool { return c == '/' })
 	dc := strings.FieldsFunc(dir, func(c rune) bool { return c == '/' })
@@ -213,7 +263,7 @@ func mayBeWithin(p, dir string) bool {
 		return false
 	}
 	for i := range dc {
-		if pc[i] != dc[i] && foldKey(pc[i]) != foldKey(dc[i]) {
+		if !foldEqual(pc[i], dc[i]) {
 			return false
 		}
 	}
@@ -224,13 +274,17 @@ func mayBeWithin(p, dir string) bool {
 // p: its listed spelling (listedPath), written under the watched folder's
 // configured spelling when it lies in one. A folder opened in chat as typed
 // ("~/documents/taxes") is then read and indexed under the spelling the
-// scanner uses, not stored a second time under the typed one.
-func (m *Mind) scopeSpelling(p string) string {
+// scanner uses, not stored a second time under the typed one. cache (may
+// be nil) is shared by the paths of one request, so each folder is read
+// once.
+func (m *Mind) scopeSpelling(p string, cache dirNames) string {
 	p = filepath.Clean(p)
 	if !filepath.IsAbs(p) {
 		return p
 	}
-	cache := dirNames{}
+	if cache == nil {
+		cache = dirNames{}
+	}
 	lp := listedPath(p, cache)
 	for _, r := range m.GetSettings().Roots {
 		if !mayBeWithin(p, r) && !mayBeWithin(lp, r) {

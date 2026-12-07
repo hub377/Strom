@@ -170,6 +170,8 @@ func TestVersion(t *testing.T) {
 // TestMain lets tests run the real main() in a child process
 // (STROM_RUN_MAIN=1, arguments after "--").
 func TestMain(m *testing.M) {
+	os.Setenv("STROM_OLLAMA_LAUNCH", "off")             // never start the developer's Ollama
+	os.Setenv("STROM_OLLAMA_URL", "http://127.0.0.1:1") // nor ask one that is running
 	if os.Getenv("STROM_RUN_MAIN") == "1" {
 		for i, a := range os.Args {
 			if a == "--" {

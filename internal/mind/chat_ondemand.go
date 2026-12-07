@@ -164,7 +164,7 @@ func (m *Mind) addPassageVectors(ctx context.Context, path string, mtime, size i
 func (m *Mind) IndexFolder(dir string) (int, error) {
 	dir = filepath.Clean(dir)
 	if filepath.IsAbs(dir) {
-		dir = m.scopeSpelling(dir) // not stored again under a typed spelling (path-identity#1)
+		dir = m.scopeSpelling(dir, nil) // not stored again under a typed spelling (path-identity#1)
 	}
 	if ai, _, _ := m.allowedReal(dir); !ai {
 		return 0, ErrOff

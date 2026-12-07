@@ -9,12 +9,26 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 )
 
 // DefaultOllamaURL is Ollama's standard local address.
 const DefaultOllamaURL = "http://127.0.0.1:11434"
+
+// OllamaURLEnv, when set, replaces DefaultOllamaURL as the address the
+// default settings and a provider without an address use. The test suites
+// point it at a closed port, so an Ollama the developer has running is
+// never asked.
+const OllamaURLEnv = "STROM_OLLAMA_URL"
+
+func defaultOllamaURL() string {
+	if u := os.Getenv(OllamaURLEnv); u != "" {
+		return u
+	}
+	return DefaultOllamaURL
+}
 
 // Ollama talks to a local Ollama server.
 type Ollama struct {
@@ -25,7 +39,7 @@ type Ollama struct {
 // NewOllama returns an Ollama provider (client may be nil).
 func NewOllama(baseURL string, client *http.Client, timeout time.Duration) *Ollama {
 	if baseURL == "" {
-		baseURL = DefaultOllamaURL
+		baseURL = defaultOllamaURL()
 	}
 	return &Ollama{httpBase: newHTTPBase(baseURL, timeout, client), KeepAlive: "5m"}
 }

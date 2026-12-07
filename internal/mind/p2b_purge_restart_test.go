@@ -24,6 +24,7 @@ func copyBack(t *testing.T, paths ...string) func() {
 	return func() {
 		for p, b := range saved {
 			os.MkdirAll(filepath.Dir(p), 0o755)
+			os.Chmod(p, 0o600) // pack copies are read-only; only root writes them as they are
 			if err := os.WriteFile(p, b, 0o600); err != nil {
 				t.Fatal(err)
 			}

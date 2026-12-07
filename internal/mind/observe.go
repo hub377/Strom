@@ -370,6 +370,17 @@ type descendant struct {
 	parent string // id of the node's parent folder; "" for one without an "in" edge
 }
 
+// hasParentEdgeLocked reports whether id has an "in" edge to a parent
+// folder (edgesOf also lists the edges of its own children).
+func (m *Mind) hasParentEdgeLocked(id string) bool {
+	for _, e := range m.g.edgesOf(id, EdgeIn) {
+		if e.From == id {
+			return true
+		}
+	}
+	return false
+}
+
 // descendantsLocked returns the nodes below folder, parents before their
 // children: every node reached through "in" edges, and the nodes listed
 // under dir/ that have no "in" edge at all (the node of a watched folder
@@ -378,26 +389,29 @@ type descendant struct {
 func (m *Mind) descendantsLocked(folder *Node, dir string) []descendant {
 	var out []descendant
 	seen := map[string]bool{folder.ID: true}
-	queue := []string{folder.ID}
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		var kids []string
-		for _, e := range m.g.edgesOf(cur, EdgeIn) {
-			if e.To == cur && !seen[e.From] && m.g.Nodes[e.From] != nil {
-				kids = append(kids, e.From)
+	walk := func(from string) {
+		queue := []string{from}
+		for len(queue) > 0 {
+			cur := queue[0]
+			queue = queue[1:]
+			var kids []string
+			for _, e := range m.g.edgesOf(cur, EdgeIn) {
+				if e.To == cur && !seen[e.From] && m.g.Nodes[e.From] != nil {
+					kids = append(kids, e.From)
+				}
+			}
+			sort.Strings(kids)
+			for _, k := range kids {
+				seen[k] = true
+				out = append(out, descendant{n: m.g.Nodes[k], parent: cur})
+				queue = append(queue, k)
 			}
 		}
-		sort.Strings(kids)
-		for _, k := range kids {
-			seen[k] = true
-			out = append(out, descendant{n: m.g.Nodes[k], parent: cur})
-			queue = append(queue, k)
-		}
 	}
+	walk(folder.ID)
 	var loose []string
 	for p, id := range m.g.byPath {
-		if strings.HasPrefix(p, dir+"/") && !seen[id] && len(m.g.edgesOf(id, EdgeIn)) == 0 {
+		if strings.HasPrefix(p, dir+"/") && !seen[id] && !m.hasParentEdgeLocked(id) {
 			loose = append(loose, p)
 		}
 	}
@@ -406,6 +420,7 @@ func (m *Mind) descendantsLocked(folder *Node, dir string) []descendant {
 		if n := m.g.byPathNode(p); n != nil && !seen[n.ID] {
 			seen[n.ID] = true
 			out = append(out, descendant{n: n})
+			walk(n.ID) // the files and folders below a nested watched folder
 		}
 	}
 	return out

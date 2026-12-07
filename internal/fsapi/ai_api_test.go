@@ -72,7 +72,7 @@ func TestAISettingsRoute(t *testing.T) {
 	if c := f.get("/api/mind/settings", nil, &got); c != 200 {
 		t.Fatalf("GET %d", c)
 	}
-	if got.Settings.Providers["ollama"].BaseURL != "http://127.0.0.1:11434" || got.Settings.LoadPolicy.Mode != "power-idle" ||
+	if got.Settings.Providers["ollama"].BaseURL != os.Getenv(ai.OllamaURLEnv) /* TestMain: the default address, moved off a running Ollama */ || got.Settings.LoadPolicy.Mode != "power-idle" ||
 		got.Settings.Routing["embed"].Provider != "ollama" || got.KeysStore != "file" || got.Tier.ID == "" || got.Settings.MCP.AllowLocalOnlyForMCP {
 		t.Errorf("defaults %+v", got)
 	}

@@ -70,6 +70,8 @@ func stromBinary(t *testing.T) string {
 }
 
 func TestMain(m *testing.M) {
+	os.Setenv("STROM_OLLAMA_LAUNCH", "off")             // never start the developer's Ollama
+	os.Setenv("STROM_OLLAMA_URL", "http://127.0.0.1:1") // nor ask one that is running
 	code := m.Run()
 	if buildDir != "" {
 		os.RemoveAll(buildDir)
