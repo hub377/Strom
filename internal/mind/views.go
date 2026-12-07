@@ -267,7 +267,7 @@ func (m *Mind) List(idOrName, doctype string, scope ...Visible) (VirtualList, er
 			files = append(files, f)
 		}
 	}
-	vl := VirtualList{ID: n.ID, Title: m.labelV(n, m.filesV(n.ID, 0, vis), vis), Kind: n.Kind, Type: n.Type, Paths: []string{}, Groups: monthGroups(files), Doctypes: []Count{}}
+	vl := VirtualList{ID: m.idForLocked(n.ID, vis), Title: m.labelV(n, m.filesV(n.ID, 0, vis), vis), Kind: n.Kind, Type: n.Type, Paths: []string{}, Groups: monthGroups(files), Doctypes: []Count{}}
 	if vl.Groups == nil {
 		vl.Groups = []Group{}
 	}
@@ -296,7 +296,9 @@ type EntityInfo struct {
 
 func (m *Mind) entityInfoLocked(n *Node, vis Visible) EntityInfo {
 	al := append([]string{}, n.Aliases...)
-	return EntityInfo{ID: n.ID, Name: n.Name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
+	// for an agent the id made from the current name: the engine id may
+	// spell an earlier name (p1_agentids.go)
+	return EntityInfo{ID: m.idForLocked(n.ID, vis), Name: n.Name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
 		Confirmed: n.Confirmed, Pinned: n.Pinned, Hidden: n.Hidden, Origin: n.Origin}
 }
 
@@ -370,6 +372,9 @@ func (m *Mind) Entity(nameOrID, doctype string, scope ...Visible) (EntityPage, e
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	n := m.g.Nodes[vl.ID]
+	if vis != nil {
+		n, _ = m.agentByIDLocked(vl.ID) // List gives agents their ids
+	}
 	if n == nil {
 		return EntityPage{}, ErrNotFound
 	}

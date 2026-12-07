@@ -2,6 +2,7 @@ package mind
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -295,8 +296,8 @@ func TestAgentCannotFindEntityByAlias(t *testing.T) {
 // The engine id of an entity is made from its first name and stays when the
 // entity is renamed. Agents know a renamed entity by an id made from its
 // current name: every lookup takes that id, the engine id resolves to
-// nothing (like an unknown id), and AgentIDs writes the agent id into
-// answers, inside longer texts too.
+// nothing (like an unknown id), and the agent views give the agent id in
+// the id fields they fill from the graph.
 func TestAgentIDsFollowTheCurrentName(t *testing.T) {
 	f := newFix(t)
 	f.write("Documents/Hidden/ZQX-9137 contract.txt", "contract", 0)
@@ -312,44 +313,40 @@ func TestAgentIDsFollowTheCurrentName(t *testing.T) {
 		t.Fatal(err)
 	}
 	vis := f.sharedOnly()
-	ids := f.m.AgentIDs()
-	if !ids.Empty() || ids.Out(engine) != engine {
-		t.Fatalf("before the rename the agent id is the engine id: %q", ids.Out(engine))
+	if got := f.m.AgentID(engine); got != engine {
+		t.Fatalf("before the rename the agent id is the engine id: %q", got)
 	}
 	if _, err := f.m.Rename(engine, "Client A"); err != nil {
 		t.Fatal(err)
 	}
 	const agent = "e:project:client-a"
-	ids = f.m.AgentIDs()
-	if got := ids.Out(engine); got != agent {
+	if got := f.m.AgentID(engine); got != agent {
 		t.Fatalf("agent id of the renamed entity = %q, want %q", got, agent)
 	}
-	for in, want := range map[string]string{
-		"mind:" + engine:                 "mind:" + agent,
-		"no entity " + engine + ".":      "no entity " + agent + ".",
-		engine + "-":                     agent + "-",
-		engine + "-x":                    engine + "-x", // another id
-		"type:" + engine:                 "type:" + agent,
-		"e:project:prj-2001":             "e:project:prj-2001",
-		"fe:project:zqx-9137":            "fe:project:zqx-9137",
-		"a " + engine + " and " + engine: "a " + agent + " and " + agent,
-		"Type: invoice":                  "Type: invoice",
-	} {
-		if got := ids.Out(in); got != want {
-			t.Errorf("Out(%q) = %q, want %q", in, got, want)
-		}
+	if got := f.m.AgentID("e:project:prj-2001"); got != "e:project:prj-2001" {
+		t.Errorf("agent id of an entity never renamed = %q", got)
+	}
+	// the agent views give the agent id; the user's keep the engine id
+	if es := f.m.Entities("client", "", 10, vis); len(es) != 1 || es[0].ID != agent {
+		t.Errorf("agent entities: %+v", es)
+	}
+	if es := f.m.Entities("client", "", 10); len(es) != 1 || es[0].ID != engine {
+		t.Errorf("user entities: %+v", es)
+	}
+	if nv, err := f.m.AgentNode(v, vis); err != nil || !strings.Contains(fmt.Sprint(nv.Edges), agent) || strings.Contains(fmt.Sprint(nv), engine) {
+		t.Errorf("agent node of the linked file: %v %+v", err, nv)
 	}
 	// the agent id resolves everywhere an agent names an entity
 	if ref, ok := f.m.P1Lookup(agent); !ok || ref.ID != engine || !ref.ByID {
 		t.Errorf("P1Lookup(agent id) = %+v %v", ref, ok)
 	}
-	if pg, err := f.m.Entity(agent, "", vis); err != nil || pg.Entity.ID != engine {
+	if pg, err := f.m.Entity(agent, "", vis); err != nil || pg.Entity.ID != agent || pg.List.ID != agent {
 		t.Errorf("agent entity page by the agent id: %v %+v", err, pg.Entity)
 	}
-	if _, err := f.m.List(agent, "", vis); err != nil {
-		t.Errorf("agent list by the agent id: %v", err)
+	if vl, err := f.m.List(agent, "", vis); err != nil || vl.ID != agent {
+		t.Errorf("agent list by the agent id: %v %q", err, vl.ID)
 	}
-	if _, err := f.m.AgentNode(agent, vis); err != nil {
+	if nv, err := f.m.AgentNode(agent, vis); err != nil || nv.Node.ID != agent {
 		t.Errorf("AgentNode by the agent id: %v", err)
 	}
 	if _, err := f.m.AgentWhyIn(v, agent, vis); err != nil {
@@ -394,11 +391,10 @@ func TestAgentIDsFollowTheCurrentName(t *testing.T) {
 	if _, err := f.m.Rename(engine, "Client B"); err != nil {
 		t.Fatal(err)
 	}
-	ids = f.m.AgentIDs()
-	if got := ids.Out(engine); got != "e:project:client-b~2" {
+	if got := f.m.AgentID(engine); got != "e:project:client-b~2" {
 		t.Errorf("agent id next to a taken id = %q", got)
 	}
-	if got := ids.Out("e:project:client-b"); got != "e:project:client-old" {
+	if got := f.m.AgentID("e:project:client-b"); got != "e:project:client-old" {
 		t.Errorf("agent id of the other renamed entity = %q", got)
 	}
 	if ref, ok := f.m.P1Lookup("e:project:client-b~2"); !ok || ref.ID != engine {
@@ -655,7 +651,7 @@ func TestAgentProposalLeavesOutEarlierNames(t *testing.T) {
 		t.Fatal("the merge is not shown to the agent")
 	}
 	b, _ := json.Marshal(ap)
-	if out := f.m.AgentIDs().Out(string(b)); strings.Contains(strings.ToLower(out), "zqx") { // ids as the gate writes them
+	if out := string(b); strings.Contains(strings.ToLower(out), "zqx") || !strings.Contains(out, "e:project:client-a") {
 		t.Errorf("the agent's copy spells the earlier name: %s", out)
 	}
 	if len(ap.Evidence) != 1 || ap.Evidence[0] != "both are projects" {
@@ -714,7 +710,7 @@ func TestAgentClusterLabelUsesCurrentNames(t *testing.T) {
 	}
 	ap, ok := f.m.AgentProposal(prop, vis)
 	b, _ := json.Marshal(ap)
-	if out := f.m.AgentIDs().Out(string(b)); !ok || strings.Contains(strings.ToLower(out), "zqx") ||
+	if out := string(b); !ok || strings.Contains(strings.ToLower(out), "zqx") ||
 		ap.Label != "Client A" || ap.Title != "These 6 files form “Client A”" || len(ap.Evidence) != 2 || ap.Evidence[0] != "6 files are about Client A" {
 		t.Errorf("the rules' proposal of the cluster for the agent: %v %s", ok, out)
 	}
@@ -723,5 +719,71 @@ func TestAgentClusterLabelUsesCurrentNames(t *testing.T) {
 	}
 	if up, _ := f.m.AgentProposal(prop, nil); up.Label != "ZQX-9137" {
 		t.Errorf("the user's proposal changed: %+v", up)
+	}
+}
+
+// The agent ids are worked out once per state of the graph (it walks every
+// entity), not for every lookup, and again after anything that can change
+// them: a rename, a new node that takes an agent id, a removed node.
+func TestAgentIDsAreWorkedOutOncePerGraphState(t *testing.T) {
+	f := newFix(t)
+	v := f.write("Documents/Shared/notes.txt", "notes", 0)
+	f.write("Documents/Shared/ZQX-9137 contract.txt", "contract", 0)
+	f.index()
+	engine := f.entityByName("ZQX-9137").ID
+	if _, err := f.m.Link(v, engine, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.Rename(engine, "Client A"); err != nil {
+		t.Fatal(err)
+	}
+	cached := func() string {
+		f.m.agentIDMu.Lock()
+		defer f.m.agentIDMu.Unlock()
+		return fmt.Sprintf("%p", f.m.agentIDs.ids.out)
+	}
+	if got := f.m.AgentID(engine); got != "e:project:client-a" {
+		t.Fatalf("agent id = %q", got)
+	}
+	first := cached()
+	for i := 0; i < 3; i++ {
+		f.m.AgentID(engine)
+		f.m.P1Lookup("e:project:client-a")
+		f.m.Entities("", "", 100, f.sharedOnly())
+	}
+	if cached() != first {
+		t.Error("the agent ids were worked out again without a change of the graph")
+	}
+	// a node that takes the agent id: the renamed entity gets "~2"
+	f.locked(func(g *Graph) {
+		g.put(&Node{ID: "e:project:client-a", Kind: KindEntity, Type: TypeProject, Name: "Client A Two", Created: 1})
+	})
+	if got := f.m.AgentID(engine); got != "e:project:client-a~2" {
+		t.Errorf("agent id after another node took it = %q", got)
+	}
+	// that node gone: the agent id is free again
+	f.locked(func(g *Graph) { g.remove("e:project:client-a") })
+	if got := f.m.AgentID(engine); got != "e:project:client-a" {
+		t.Errorf("agent id after the other node is gone = %q", got)
+	}
+	// renamed again
+	if _, err := f.m.Rename(engine, "Client B"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.m.AgentID(engine); got != "e:project:client-b" {
+		t.Errorf("agent id after the second rename = %q", got)
+	}
+	if ref, ok := f.m.P1Lookup("e:project:client-b"); !ok || ref.ID != engine {
+		t.Errorf("P1Lookup after the second rename: %+v %v", ref, ok)
+	}
+	if _, ok := f.m.P1Lookup("e:project:client-a"); ok {
+		t.Error("the agent id of the earlier name still resolves")
+	}
+	// back to its first name: the engine id again
+	if _, err := f.m.Rename(engine, "ZQX-9137"); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.m.AgentID(engine); got != engine {
+		t.Errorf("agent id after renaming back = %q", got)
 	}
 }

@@ -6,6 +6,7 @@ package fsapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -469,4 +470,257 @@ func TestP1AgentProposalsMadeFromHiddenFiles(t *testing.T) {
 		}
 	}
 	a.noLeaks()
+}
+
+// What an agent writes and Strom keeps (a proposal's detail, evidence and
+// new name, a context pack's name and purpose) is given back as written: an
+// engine id of a renamed entity in it reads back exactly like an unknown id,
+// whether it was written before or after the rename. A text rewritten or
+// masked on the way would tell the agent that its guess is an earlier name
+// of the entity.
+func TestP1AgentStoredTextIsKeptAsWritten(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	var ents struct {
+		Entities []mind.EntityInfo `json:"entities"`
+	}
+	f.do("GET", "/api/mind/entities?q="+url.QueryEscape(f.hiddenEntity), nil, &ents)
+	if len(ents.Entities) != 1 {
+		t.Fatalf("user view of %q: %+v", f.hiddenEntity, ents)
+	}
+	engine := ents.Entities[0].ID
+	const unknown = "e:customer:nosuch-example-ltd"
+	type stored struct{ guess, prop, name, pack string }
+	var all []stored
+	files := []string{"Scope PRJ-4711 alpha.txt", "Minutes PRJ-4711 alpha.txt", "Budget PRJ-4711 alpha.txt", visMarker + " notes 1.txt"}
+	write := func(round int) {
+		t.Helper()
+		for i, guess := range []string{engine, unknown} {
+			target := f.sh("Project Alpha/" + files[2*round+i])
+			code, b := a.do("POST", "/api/mind/proposals", nil, map[string]any{"createdBy": "agent:x", "proposals": []any{
+				map[string]any{"kind": "link", "targets": []string{target}, "to": "PRJ-4711", "detail": "see " + guess, "evidence": []string{guess, "about " + guess}},
+			}})
+			var added struct {
+				Added []struct{ ID string } `json:"added"`
+			}
+			if json.Unmarshal(b, &added); code != 200 || len(added.Added) != 1 {
+				t.Fatalf("proposal with %s: %d %s", guess, code, b)
+			}
+			name := fmt.Sprintf("Round %d %s", round, guess)
+			code, b = a.do("POST", "/api/mind/pack", nil, map[string]any{"paths": []string{target}, "name": name, "purpose": "about " + guess})
+			var pk mind.PackResult
+			if json.Unmarshal(b, &pk); code != 200 || pk.Name == "" {
+				t.Fatalf("pack with %s: %d %s", guess, code, b)
+			}
+			var sc struct{ Packs []string }
+			_, b = a.do("GET", "/api/mcp/scope", nil, nil)
+			json.Unmarshal(b, &sc)
+			folder := ""
+			for _, p := range sc.Packs {
+				if strings.HasPrefix(p, pk.Name+" ") {
+					folder = p
+				}
+			}
+			all = append(all, stored{guess, added.Added[0].ID, name, folder})
+		}
+	}
+	write(0) // before the rename
+	renameHiddenEntity(t, f)
+	write(1) // after it
+	// the agent's own texts come back as written
+	for _, s := range all {
+		var p mind.Proposal
+		code, b := a.do("GET", "/api/mind/proposals/"+s.prop, nil, nil)
+		if json.Unmarshal(b, &p); code != 200 || p.Detail != "see "+s.guess || len(p.Evidence) != 2 || p.Evidence[0] != s.guess || p.Evidence[1] != "about "+s.guess {
+			t.Errorf("proposal %s with %s reads back as %d %s", s.prop, s.guess, code, b)
+		}
+		code, b = a.do("GET", "/api/mind/pack", p1q("name", s.pack), nil)
+		if code != 200 || !strings.Contains(string(b), "about "+s.guess) {
+			t.Errorf("pack %q with %s reads back as %d %.400s", s.pack, s.guess, code, b)
+		}
+	}
+	// and an engine id reads back exactly like an unknown id, in lists too
+	norm := func(b []byte, guess string) string {
+		s := strings.ReplaceAll(string(b), guess, "ID")
+		return strings.ReplaceAll(s, strings.ReplaceAll(guess, ":", " "), "ID")
+	}
+	for round := 0; round < 2; round++ {
+		e, u := all[2*round], all[2*round+1]
+		for _, rq := range []struct {
+			path string
+			q    func(stored) url.Values
+		}{
+			{"/api/mind/proposals/" + "%s", nil},
+			{"/api/mind/pack", func(s stored) url.Values { return p1q("name", s.pack) }},
+		} {
+			var ce, cu int
+			var be, bu []byte
+			if rq.q == nil {
+				ce, be = a.do("GET", fmt.Sprintf(rq.path, e.prop), nil, nil)
+				cu, bu = a.do("GET", fmt.Sprintf(rq.path, u.prop), nil, nil)
+				be, bu = []byte(strings.ReplaceAll(string(be), e.prop, "P")), []byte(strings.ReplaceAll(string(bu), u.prop, "P"))
+				be, bu = []byte(strings.ReplaceAll(string(be), files[2*round], "F")), []byte(strings.ReplaceAll(string(bu), files[2*round+1], "F"))
+			} else {
+				ce, be = a.do("GET", rq.path, rq.q(e), nil)
+				cu, bu = a.do("GET", rq.path, rq.q(u), nil)
+			}
+			if se, su := norm(be, e.guess), norm(bu, u.guess); ce != cu || strings.Count(se, "ID") != strings.Count(su, "ID") || strings.Contains(se, "∶") {
+				t.Errorf("round %d %s: the engine id reads back otherwise than an unknown id:\n engine  %d %.600s\n unknown %d %.600s", round, rq.path, ce, se, cu, su)
+			}
+		}
+	}
+	for _, list := range []struct {
+		method, path string
+		q            url.Values
+	}{{"GET", "/api/mind/proposals", p1q("status", "all", "limit", "500")}, {"GET", "/api/mcp/scope", nil}} {
+		_, b := a.do(list.method, list.path, list.q, nil)
+		if strings.Contains(string(b), "∶") || strings.Count(norm(b, engine), "ID") != strings.Count(norm(b, unknown), "ID") ||
+			strings.Contains(strings.ReplaceAll(string(b), `"to":"e:customer:client-a"`, ""), "e:customer:client-a") {
+			t.Errorf("%s: the engine id reads back otherwise than an unknown id: %s", list.path, b)
+		}
+	}
+	s := newP1Session(t, a)
+	line := string(s.call("resources/list", map[string]any{}))
+	if strings.Contains(line, "∶") || strings.Contains(line, "client-a") || strings.Count(norm([]byte(line), engine), "ID") != strings.Count(norm([]byte(line), unknown), "ID") {
+		t.Errorf("resources/list: the engine id reads back otherwise than an unknown id: %s", line)
+	}
+}
+
+// No answer an agent gets spells the engine id of a renamed entity: every
+// Mind route that names entities gives the id made from the current name.
+// What the agent writes (a question, a proposal's detail) is given back as
+// written, so the same request with the engine id and with an unknown id is
+// answered alike.
+func TestP1AgentNoAnswerSpellsTheEngineID(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	engine := renameHiddenEntity(t, f)
+	const agentID = "e:customer:client-a"
+	// a proposal the user made about the entity, and one the agent made
+	if c := f.do("POST", "/api/mind/proposals", map[string]any{"createdBy": "user", "proposals": []any{
+		map[string]any{"kind": "link", "targets": []string{f.sh("Project Alpha/Budget PRJ-4711 alpha.txt")}, "to": engine},
+	}}, nil); c != 200 {
+		t.Fatalf("user proposal: %d", c)
+	}
+	code, b := a.do("POST", "/api/mind/proposals", nil, map[string]any{"createdBy": "agent:x", "proposals": []any{
+		map[string]any{"kind": "link", "targets": []string{f.sh("Project Alpha/Scope PRJ-4711 alpha.txt")}, "to": agentID},
+	}})
+	if code != 200 || !strings.Contains(string(b), `"added":[{`) {
+		t.Fatalf("agent proposal: %d %s", code, b)
+	}
+	saw := 0
+	get := func(path string, q url.Values) {
+		t.Helper()
+		_, b := a.do("GET", path, q, nil)
+		if strings.Contains(string(b), agentID) {
+			saw++
+		}
+	}
+	post := func(path string, body any) {
+		t.Helper()
+		_, b := a.do("POST", path, nil, body)
+		if strings.Contains(string(b), agentID) {
+			saw++
+		}
+	}
+	get("/api/mind/entities", p1q("q", "client"))
+	get("/api/mind/entities", p1q("limit", "1000"))
+	get("/api/mind/entity", p1q("id", agentID))
+	get("/api/mind/entity", p1q("name", "Client A"))
+	get("/api/mind/list", p1q("id", agentID))
+	get("/api/mind/list", p1q("name", "Client A"))
+	get("/api/mind/node", p1q("id", agentID))
+	get("/api/mind/node", p1q("path", f.visFile))
+	get("/api/mind/related", p1q("id", agentID))
+	get("/api/mind/related", p1q("path", f.visFile))
+	get("/api/mind/why", p1q("id", agentID))
+	get("/api/mind/why", p1q("path", f.visFile))
+	get("/api/mind/why", p1q("path", f.visFile, "context", agentID))
+	get("/api/mind/clusters", nil)
+	get("/api/mind/changes", p1q("since", "0", "limit", "1000"))
+	get("/api/mind/proposals", p1q("status", "all", "limit", "500"))
+	for _, p := range agentProposals(t, a) {
+		get("/api/mind/proposals/"+p.ID, nil)
+	}
+	post("/api/mind/ask", map[string]any{"q": "client a"})
+	post("/api/mind/ask", map[string]any{"q": "plan"})
+	post("/api/mind/ask", map[string]any{"query": map[string]any{"entities": []string{agentID}}})
+	post("/api/mind/passages", map[string]any{"question": "client a plan"})
+	post("/api/mind/passages", map[string]any{"question": "budget plan", "scope": map[string]any{"kind": "entity", "value": agentID}})
+	post("/api/mind/pack", map[string]any{"entity": agentID, "name": "Client pack"})
+	get("/api/mcp/scope", nil)
+	var sc struct{ Packs []string }
+	_, b = a.do("GET", "/api/mcp/scope", nil, nil)
+	json.Unmarshal(b, &sc)
+	for _, p := range sc.Packs {
+		get("/api/mind/pack", p1q("name", p))
+	}
+	s := newP1Session(t, a)
+	s.call("tools/call", map[string]any{"name": "strom_entities", "arguments": map[string]any{"query": "client"}})
+	s.call("tools/call", map[string]any{"name": "strom_entity", "arguments": map[string]any{"name": agentID}})
+	s.call("resources/read", map[string]any{"uri": "strom://entity/" + url.PathEscape("Client A")})
+	s.call("resources/list", map[string]any{})
+	if saw < 10 {
+		t.Errorf("the agent id is in only %d answers", saw)
+	}
+	a.noLeaks()
+	if a.sawText("∶") {
+		t.Error("an answer holds a masked id")
+	}
+	// the same request with the engine id and with an unknown id
+	const unknown = "e:customer:nosuch-example-ltd"
+	vis := f.sh("Project Alpha/Minutes PRJ-4711 alpha.txt")
+	for i, r := range []struct {
+		method, path string
+		q            func(string) url.Values
+		body         func(string) any
+	}{
+		{"GET", "/api/mind/entity", func(s string) url.Values { return p1q("id", s) }, nil},
+		{"GET", "/api/mind/entity", func(s string) url.Values { return p1q("name", s) }, nil},
+		{"GET", "/api/mind/list", func(s string) url.Values { return p1q("id", s) }, nil},
+		{"GET", "/api/mind/node", func(s string) url.Values { return p1q("id", s) }, nil},
+		{"GET", "/api/mind/related", func(s string) url.Values { return p1q("id", s) }, nil},
+		{"GET", "/api/mind/why", func(s string) url.Values { return p1q("id", s) }, nil},
+		{"GET", "/api/mind/why", func(s string) url.Values { return p1q("path", f.visFile, "context", s) }, nil},
+		{"GET", "/api/mind/entities", func(s string) url.Values { return p1q("q", s) }, nil},
+		{"POST", "/api/mind/ask", nil, func(s string) any { return map[string]any{"q": "files about " + s + " please"} }},
+		{"POST", "/api/mind/ask", nil, func(s string) any { return map[string]any{"q": s} }},
+		{"POST", "/api/mind/ask", nil, func(s string) any { return map[string]any{"query": map[string]any{"entities": []string{s}}} }},
+		{"POST", "/api/mind/ask", nil, func(s string) any { return map[string]any{"q": "client a", "note": s} }},
+		{"POST", "/api/mind/passages", nil, func(s string) any { return map[string]any{"question": "what about " + s} }},
+		{"POST", "/api/mind/passages", nil, func(s string) any {
+			return map[string]any{"question": "plan", "scope": map[string]any{"kind": "entity", "value": s}}
+		}},
+		{"POST", "/api/mind/pack", nil, func(s string) any { return map[string]any{"entity": s, "dryRun": true} }},
+		{"POST", "/api/mind/pack", nil, func(s string) any { return map[string]any{"q": s, "dryRun": true} }},
+		{"POST", "/api/mind/proposals", nil, func(s string) any {
+			return map[string]any{"createdBy": "agent:y", "proposals": []any{map[string]any{"kind": "link", "targets": []string{vis}, "to": s}}}
+		}},
+	} {
+		var qe, qu url.Values
+		var be, bu any
+		if r.q != nil {
+			qe, qu = r.q(engine), r.q(unknown)
+		}
+		if r.body != nil {
+			be, bu = r.body(engine), r.body(unknown)
+		}
+		ce, xe := a.do(r.method, r.path, qe, be)
+		cu, xu := a.do(r.method, r.path, qu, bu)
+		// (a question's words are its words: tokens of the id, not the id)
+		words := func(id string) string {
+			var w []string
+			for _, t := range mind.Tokens(id) {
+				if len(t) > 1 {
+					w = append(w, t)
+				}
+			}
+			return strings.Join(w, " ")
+		}
+		se := strings.ReplaceAll(strings.ReplaceAll(string(xe), engine, "ID"), words(engine), "WORDS")
+		su := strings.ReplaceAll(strings.ReplaceAll(string(xu), unknown, "ID"), words(unknown), "WORDS")
+		if ce != cu || se != su {
+			t.Errorf("%d %s %s: the engine id and an unknown id are answered otherwise:\n engine  %d %.700s\n unknown %d %.700s", i, r.method, r.path, ce, xe, cu, xu)
+		}
+	}
 }

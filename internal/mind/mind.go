@@ -116,6 +116,10 @@ type Mind struct {
 	keepHistory func() bool
 	ps          *passageStore // §20.2 passages + BM25 (own lock)
 	rob         *robustState  // WP G: model retries (g_retry.go)
+	// agentIDMu guards agentIDs, the agent ids of the renamed entities for
+	// one state of the graph (p1_agentids.go); a leaf lock taken under mu
+	agentIDMu sync.Mutex
+	agentIDs  agentIDCache
 
 	mu                                            sync.RWMutex
 	g                                             *Graph

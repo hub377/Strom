@@ -164,6 +164,9 @@ type Graph struct {
 	adj    map[string]map[string]struct{}
 	byPath map[string]string
 	alias  map[string]string // folded name/alias → entity id
+	// gen counts changes of the nodes' ids, names and presence (indexNode,
+	// remove, reindex): the agent ids are worked out again when it moves
+	gen uint64
 }
 
 func newGraph() *Graph {
@@ -172,6 +175,7 @@ func newGraph() *Graph {
 }
 
 func (g *Graph) reindex() {
+	g.gen++
 	g.adj = map[string]map[string]struct{}{}
 	g.byPath = map[string]string{}
 	g.alias = map[string]string{}
@@ -188,6 +192,7 @@ func (g *Graph) reindex() {
 }
 
 func (g *Graph) indexNode(n *Node) {
+	g.gen++
 	if n.Path != "" && (n.Kind == KindFile || n.Kind == KindFolder) {
 		g.byPath[n.Path] = n.ID
 	}
@@ -246,6 +251,7 @@ func (g *Graph) remove(id string) {
 	if n == nil {
 		return
 	}
+	g.gen++
 	for k := range g.adj[id] {
 		g.removeEdgeKey(k)
 	}
@@ -375,6 +381,7 @@ func (g *Graph) rekey(old, nu string) {
 		delete(g.byPath, n.Path)
 	}
 	delete(g.Nodes, old)
+	g.gen++
 	if g.Nodes[nu] != nil {
 		g.remove(nu)
 	}

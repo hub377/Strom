@@ -42,7 +42,6 @@ import (
 	"sync"
 	"time"
 
-	"strom/internal/mind"
 	"strom/internal/store"
 )
 
@@ -706,28 +705,6 @@ func (a *API) serveMCPOnce(w http.ResponseWriter, r *http.Request, p string, rt 
 		}
 		q.Set("limit", "10000")
 	}
-	// Entity ids (mind.AgentIDs): the engine id of a renamed entity spells
-	// its earlier name. Agents know it by an id made from the current name;
-	// an engine id an agent sends anyway is masked, so it is answered like
-	// an id that does not exist, and given back as sent where the answer
-	// repeats it (masked).
-	var inIDs mind.AgentIDs
-	var masked []string
-	mindRoute := strings.HasPrefix(p, "/api/mind/")
-	if mindRoute {
-		if m := a.existingMind(); m != nil {
-			inIDs = m.AgentIDs()
-		}
-	}
-	if !inIDs.Empty() {
-		for _, vs := range q {
-			for i, v := range vs {
-				var ms []string
-				vs[i], ms = inIDs.Mask(v)
-				masked = append(masked, ms...)
-			}
-		}
-	}
 	r.URL.RawQuery = q.Encode()
 	var body []byte
 	if r.Body != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -744,24 +721,6 @@ func (a *API) serveMCPOnce(w http.ResponseWriter, r *http.Request, p string, rt 
 				if bad := mcpFirstHidden(v, "", vis); bad != "" {
 					MCPDeny(w, bad)
 					return
-				}
-			}
-			if !inIDs.Empty() {
-				dec := json.NewDecoder(bytes.NewReader(body))
-				dec.UseNumber() // numbers pass unchanged
-				var v any
-				if dec.Decode(&v) == nil {
-					var ms []string
-					v, _ = mcpRewriteValues(v, func(s string) string {
-						out, m := inIDs.Mask(s)
-						ms = append(ms, m...)
-						return out
-					})
-					if len(ms) > 0 {
-						if b, err := json.Marshal(v); err == nil {
-							body, masked = b, append(masked, ms...)
-						}
-					}
 				}
 			}
 		}
@@ -798,51 +757,26 @@ func (a *API) serveMCPOnce(w http.ResponseWriter, r *http.Request, p string, rt 
 		w.Header()[k] = v
 	}
 	out := rec.buf.Bytes()
-	// Entity ids: the engine id of a renamed entity spells its earlier name;
-	// agents know it by an id made from the current name (mind.AgentIDs),
-	// in every answer of the Mind routes, errors included.
-	var ids mind.AgentIDs
-	if mindRoute {
-		if m := a.existingMind(); m != nil {
-			ids = m.AgentIDs() // again: a rename may have happened meanwhile
-		}
-	}
-	rewrite := !ids.Empty() || len(masked) > 0
-	if strings.HasPrefix(rec.h.Get("Content-Type"), "application/json") && (rec.status == http.StatusOK || rewrite) {
+	if rec.status == http.StatusOK && strings.HasPrefix(rec.h.Get("Content-Type"), "application/json") {
 		var v any
 		if err := json.Unmarshal(out, &v); err == nil {
-			changed := false
-			if rec.status == http.StatusOK {
-				changed = true
-				if m, ok := v.(map[string]any); ok {
-					if p, ok := m["path"].(string); ok && looksAbsPath(p) && !vis(p) {
-						MCPDeny(w, p)
-						return
-					}
-					mcpScrub(p, m)
+			if m, ok := v.(map[string]any); ok {
+				if p, ok := m["path"].(string); ok && looksAbsPath(p) && !vis(p) {
+					MCPDeny(w, p)
+					return
 				}
-				v, _ = mcpFilterValue(v, "", vis)
-				if m, ok := v.(map[string]any); ok && reqLimit > 0 {
-					if es, ok := m["entries"].([]any); ok && len(es) > reqLimit {
-						m["entries"], m["truncated"] = es[:reqLimit], true
-					}
-				}
+				mcpScrub(p, m)
 			}
-			if rewrite {
-				var c bool
-				v, c = mcpRewriteStrings(v, func(s string) string {
-					s = ids.Out(s)
-					for _, id := range masked {
-						s = strings.ReplaceAll(s, mind.MaskedID(id), id)
-					}
-					return s
-				})
-				changed = changed || c
+			v, _ = mcpFilterValue(v, "", vis)
+			if m, ok := v.(map[string]any); ok && reqLimit > 0 {
+				if es, ok := m["entries"].([]any); ok && len(es) > reqLimit {
+					m["entries"], m["truncated"] = es[:reqLimit], true
+				}
 			}
 			var b bytes.Buffer
 			enc := json.NewEncoder(&b)
 			enc.SetEscapeHTML(false)
-			if changed && enc.Encode(v) == nil {
+			if enc.Encode(v) == nil {
 				out = b.Bytes()
 			}
 		}
@@ -960,58 +894,6 @@ func mcpFilterValue(v any, key string, vis func(string) bool) (any, bool) {
 		return x, true
 	}
 	return v, true
-}
-
-// mcpRewriteStrings applies f to every string of a JSON value, object keys
-// included; changed reports whether any string changed.
-func mcpRewriteStrings(v any, f func(string) string) (out any, changed bool) {
-	switch x := v.(type) {
-	case string:
-		y := f(x)
-		return y, y != x
-	case []any:
-		for i, e := range x {
-			var c bool
-			x[i], c = mcpRewriteStrings(e, f)
-			changed = changed || c
-		}
-		return x, changed
-	case map[string]any:
-		y := make(map[string]any, len(x))
-		for k, e := range x {
-			nk := f(k)
-			ne, c := mcpRewriteStrings(e, f)
-			y[nk] = ne
-			changed = changed || c || nk != k
-		}
-		return y, changed
-	}
-	return v, false
-}
-
-// mcpRewriteValues applies f to every string value of a JSON value (not to
-// object keys); changed reports whether any string changed.
-func mcpRewriteValues(v any, f func(string) string) (out any, changed bool) {
-	switch x := v.(type) {
-	case string:
-		y := f(x)
-		return y, y != x
-	case []any:
-		for i, e := range x {
-			var c bool
-			x[i], c = mcpRewriteValues(e, f)
-			changed = changed || c
-		}
-		return x, changed
-	case map[string]any:
-		for k, e := range x {
-			var c bool
-			x[k], c = mcpRewriteValues(e, f)
-			changed = changed || c
-		}
-		return x, changed
-	}
-	return v, false
 }
 
 // mcpRecorder buffers a handler's response.

@@ -901,12 +901,13 @@ func (a *API) mindAsk(w http.ResponseWriter, r *http.Request) {
 	res.Results = a.fillResults(r, res.Results)
 	if IsMCPRequest(r) {
 		// the question may name an entity that only hidden files made: do
-		// not echo what it resolved to
+		// not echo what it resolved to; the others by the ids agents know
+		// them by (mind.AgentID)
 		vis := a.agentVis(r)
 		ents := []string{}
 		for _, e := range res.Query.Entities {
 			if ref, ok := m.P1LookupEngine(e); ok && ref.Shown(vis) {
-				ents = append(ents, e)
+				ents = append(ents, m.AgentID(e))
 			}
 		}
 		res.Query.Entities = ents
@@ -1218,7 +1219,7 @@ func (a *API) agentPropose(w http.ResponseWriter, r *http.Request, m *mind.Mind,
 			}
 			p.Dest = c
 		}
-		// an agent names entities by its own ids (mind.AgentIDs): the
+		// an agent names entities by its own ids (mind.AgentID): the
 		// proposal keeps the engine's
 		if p.To != "" {
 			ref, ok := m.P1Lookup(p.To)
