@@ -473,6 +473,20 @@ func ruleNeedsTaken(s string) bool {
 // expandRuleTokensMeta is expandRuleTokens with a metadata lookup (nil =
 // stdlib reader).
 func expandRuleTokensMeta(s, p string, fi os.FileInfo, metaFn func(string) metaData) string {
+	return expandRuleTokensEsc(s, p, fi, metaFn, func(v string) string { return v })
+}
+
+// expandRuleTokensMask is expandRuleTokensMeta for a rename mask. {name} and
+// {ext} are the item's own text, not tokens: a "[" in them is written as
+// "[[]", which the mask engine turns back into "[", so "T-Shirt [M].pdf"
+// keeps its "[M]" instead of getting the month.
+func expandRuleTokensMask(s, p string, fi os.FileInfo, metaFn func(string) metaData) string {
+	return expandRuleTokensEsc(s, p, fi, metaFn, func(v string) string { return strings.ReplaceAll(v, "[", "[[]") })
+}
+
+// expandRuleTokensEsc expands the tokens; esc rewrites the item's name and
+// extension before they are inserted.
+func expandRuleTokensEsc(s, p string, fi os.FileInfo, metaFn func(string) metaData, esc func(string) string) string {
 	if !strings.Contains(s, "{") {
 		return s
 	}
@@ -518,8 +532,8 @@ func expandRuleTokensMeta(s, p string, fi os.FileInfo, metaFn func(string) metaD
 		"{YYYY}", strconv.Itoa(d.Year()),
 		"{MM}", pad2(int(d.Month())),
 		"{DD}", pad2(d.Day()),
-		"{ext}", strings.ToLower(ext),
-		"{name}", base,
+		"{ext}", esc(strings.ToLower(ext)),
+		"{name}", esc(base),
 	).Replace(s)
 }
 
@@ -910,7 +924,7 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		return cur, true, false, nil
 
 	case "rename":
-		mask := expandRuleTokensMeta(ruleRenameMask(ac.Mask), cur, fi, x.a.metaOne)
+		mask := expandRuleTokensMask(ruleRenameMask(ac.Mask), cur, fi, x.a.metaOne)
 		me := maskEntry{Path: cur, Name: filepath.Base(cur), IsDir: isDir && !isPackageName(filepath.Base(cur)), Mtime: fi.ModTime()}
 		if maskNeedsMeta(&MaskOptions{Mask: &mask}) {
 			m := x.a.metaOne(cur)

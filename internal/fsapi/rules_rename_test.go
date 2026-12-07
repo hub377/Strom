@@ -131,3 +131,29 @@ func TestRuleRenameCounterIsTheNextFreeNumber(t *testing.T) {
 		t.Fatalf("items went to the Trash: %q", left)
 	}
 }
+
+// Brackets in a file's own name are not tokens: {name} is the name as it is.
+func TestRuleRenameNameWithBracketsStaysAsItIs(t *testing.T) {
+	f := newRulesFix(t)
+	a := f.write("in/T-Shirt [M].pdf", "a")
+	b := f.write("in/Mix [C] [N2] [[x]].pdf", "b")
+	rule := map[string]any{"name": "Done", "folder": filepath.Join(f.root, "in"),
+		"conditions": []any{cond("ext", "is", "pdf")},
+		"actions":    []any{map[string]any{"type": "rename", "mask": "{name} done"}}}
+	var plan ruleTestResp
+	if code := f.do("POST", "/api/rules/test", map[string]any{"rule": rule}, &plan); code != 200 {
+		t.Fatalf("test %d %s", code, plan.Error)
+	}
+	want := map[string]string{
+		a: filepath.Join(f.root, "in", "T-Shirt [M] done.pdf"),
+		b: filepath.Join(f.root, "in", "Mix [C] [N2] [[x]] done.pdf"),
+	}
+	if len(plan.Matches) != 2 {
+		t.Fatalf("matches %+v", plan.Matches)
+	}
+	for _, m := range plan.Matches {
+		if len(m.Actions) != 1 || m.Actions[0].Target != want[m.Path] {
+			t.Errorf("%s: plan %+v, want %s", m.Path, m.Actions, want[m.Path])
+		}
+	}
+}

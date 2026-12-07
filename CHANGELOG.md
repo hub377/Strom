@@ -117,6 +117,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   same name (`Scan 1`, `Scan 1 2`, …), and with "Replace" each new file sent
   the previous one to the Trash. `[C]` is now the first number that gives a
   free name: `Scan 1`, `Scan 2`, `Scan 3`.
+* **Fixed: folder rules read brackets in file names as rename tokens.**
+  `{name} done` renamed `T-Shirt [M].pdf` to `T-Shirt 12 done.pdf` (12 being
+  the month). A file's own name is now kept as it is.
 
 ## Unreleased — Documentation
 
