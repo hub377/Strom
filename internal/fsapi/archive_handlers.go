@@ -305,9 +305,9 @@ func (a *API) trackOpenTemp(dir string) {
 // exiting.
 func (a *API) Close() {
 	a.closing.Store(true)
-	for _, h := range closeHooks {
-		h(a)
-	}
+	// the temp folders first: a close hook can wait longer than the shutdown
+	// budget (Strom Mind's loops finish the file they are on), and the
+	// engine exits once the budget is spent (§12.4)
 	t := a.openTempState()
 	t.mu.Lock()
 	dirs := t.dirs
@@ -315,6 +315,9 @@ func (a *API) Close() {
 	t.mu.Unlock()
 	for _, d := range dirs {
 		os.RemoveAll(d)
+	}
+	for _, h := range closeHooks {
+		h(a)
 	}
 }
 

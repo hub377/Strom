@@ -104,6 +104,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   folder's names, summaries, vectors and passage text back on disk, where the
   next start loaded them again. Saves of the index and of the passage index
   now run one at a time, so the newest state is the one kept.
+* **Fixed: quitting while Strom Mind was busy lost recent changes.** If
+  Strom Mind was in the middle of a file (waiting for a model or reading a
+  long PDF) when you quit, it waited for that file before saving, the
+  3-second shutdown ran out and Strom exited without saving. What changed
+  since its last periodic save (up to half a minute: proposals you rejected,
+  entities you renamed, links you removed, recent indexing) was lost, and
+  temp copies of files opened from archives stayed behind. Strom Mind now
+  saves first and then stops, and the temp copies are removed first.
 
 ## Unreleased — Documentation
 

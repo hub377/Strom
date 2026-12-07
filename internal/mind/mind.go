@@ -254,7 +254,7 @@ func (m *Mind) Start() {
 	safego.Go("mind.saver", m.saverLoop)
 }
 
-// Close stops the loops and writes a final snapshot.
+// Close writes the snapshot, stops the loops and writes a final snapshot.
 func (m *Mind) Close() error {
 	m.mu.Lock()
 	if m.closed {
@@ -266,6 +266,16 @@ func (m *Mind) Close() error {
 	close(m.stop)
 	m.q.close()
 	m.ps.q.close()
+	// Save first, then wait for the loops: a loop inside a model call or an
+	// extraction ends only when that call does (up to FileTimeout), and the
+	// engine exits once the shutdown budget is spent (§12.4 step 3). The
+	// saves after the wait add what the loops finished meanwhile.
+	if err := m.ps.save(false); err != nil {
+		logf("mind: passages: save: %v", err)
+	}
+	if err := m.Save(); err != nil {
+		logf("mind: save: %v", err)
+	}
 	m.wg.Wait()
 	if err := m.ps.save(false); err != nil {
 		logf("mind: passages: save: %v", err)
