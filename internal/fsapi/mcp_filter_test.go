@@ -443,8 +443,11 @@ func TestMCPAgentsFollowRenamedOffFolder(t *testing.T) {
 	store.Clear(filepath.Join(dir, "privacy.json"))
 	check("after a restart", newFixtureCfg(t, cfg))
 	// privacy.json changed by hand while the engine runs (another folder
-	// added): agents are judged by a view of the file, which keeps the
-	// remembered identities
+	// added): agents are judged by the stricter of the engine's evaluator
+	// and a view of the file, so the renamed folder stays Off. The engine
+	// alone already answers Off here; that the view itself follows a rename
+	// through the remembered identities is tested in internal/ai
+	// (TestPrivacyViewOfFile).
 	var doc map[string]any
 	raw, _ := os.ReadFile(filepath.Join(dir, "privacy.json"))
 	if err := json.Unmarshal(raw, &doc); err != nil || doc["ids"] == nil {
