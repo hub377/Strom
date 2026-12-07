@@ -71,10 +71,31 @@ type fsOps struct {
 	evalSymlinks func(string) (string, error)
 	now          func() time.Time
 	key          func(os.FileInfo) (fileKey, bool) // device + inode, when the platform says
+	// stall is what every evaluator of this file system knows about
+	// configured folders that do not answer (nil: one of its own).
+	stall *stallState
 }
 
+// osStall is the hung-folder memory of the process: the engine's
+// evaluator and every view built for an agent request share it, so a
+// share that stopped answering is asked once, not once per view.
+var osStall = newStallState()
+
 func osFS() fsOps {
-	return fsOps{stat: os.Stat, lstat: os.Lstat, sameFile: os.SameFile, evalSymlinks: filepath.EvalSymlinks, now: time.Now, key: fileKeyOf}
+	return fsOps{stat: os.Stat, lstat: os.Lstat, sameFile: os.SameFile, evalSymlinks: filepath.EvalSymlinks, now: time.Now, key: fileKeyOf, stall: osStall}
+}
+
+// stallState: configured folders (clean paths) that did not answer, and
+// the checks of them that have not returned yet.
+type stallState struct {
+	mu       sync.Mutex
+	stalled  map[string]time.Time  // configured folder → when its stat did not return
+	inflight map[string]*statCall  // configured folder → its stat that has not returned yet
+	scoping  map[string]*scopeCall // configured folder → ScopePaths' check of it that has not returned yet
+}
+
+func newStallState() *stallState {
+	return &stallState{stalled: map[string]time.Time{}, inflight: map[string]*statCall{}, scoping: map[string]*scopeCall{}}
 }
 
 // fileKey is a file's identity as numbers (device + inode, what os.SameFile
@@ -141,10 +162,7 @@ type Privacy struct {
 	// and Set is refused until ResetFailClosed.
 	failClosed atomic.Bool
 
-	stallMu  sync.Mutex
-	stalled  map[string]time.Time // configured folder → when its stat did not return
-	inflight map[string]*statCall // configured folder → its stat that has not returned yet
-	scoping  map[string]bool      // configured folder → ScopePaths' check of it has not returned yet
+	st *stallState // shared by the evaluators of one file system (fsOps.stall)
 
 	cmu    sync.Mutex
 	cache  map[string]*list.Element
@@ -203,7 +221,10 @@ func newPrivacy(path string, ops fsOps) *Privacy {
 
 func (p *Privacy) init() {
 	p.cache, p.lru = map[string]*list.Element{}, list.New()
-	p.stalled, p.inflight, p.scoping = map[string]time.Time{}, map[string]*statCall{}, map[string]bool{}
+	p.st = p.fs.stall
+	if p.st == nil {
+		p.st = newStallState()
+	}
 }
 
 // LoadPrivacyView reads the privacy settings at path for a second reader
@@ -349,22 +370,22 @@ func (p *Privacy) statFolders(folders map[string]string, prev *privSnap) map[str
 	now := p.fs.now()
 	calls := map[string]*statCall{}
 	var start []string
-	p.stallMu.Lock()
+	p.st.mu.Lock()
 	for k := range folders {
-		if t, ok := p.stalled[k]; ok && now.Sub(t) < privacyStallMemory {
+		if t, ok := p.st.stalled[k]; ok && now.Sub(t) < privacyStallMemory {
 			out[k] = prev.identity(k)
 			continue
 		}
-		delete(p.stalled, k)
-		c := p.inflight[k]
+		delete(p.st.stalled, k)
+		c := p.st.inflight[k]
 		if c == nil {
 			c = &statCall{done: make(chan struct{})}
-			p.inflight[k] = c
+			p.st.inflight[k] = c
 			start = append(start, k)
 		}
 		calls[k] = c
 	}
-	p.stallMu.Unlock()
+	p.st.mu.Unlock()
 	for _, k := range start {
 		c := calls[k]
 		safego.Detached("privacy.stat", func() {
@@ -373,11 +394,11 @@ func (p *Privacy) statFolders(folders map[string]string, prev *privSnap) map[str
 				fi = nil
 			}
 			c.fi = fi
-			p.stallMu.Lock()
-			if p.inflight[k] == c {
-				delete(p.inflight, k)
+			p.st.mu.Lock()
+			if p.st.inflight[k] == c {
+				delete(p.st.inflight, k)
 			}
-			p.stallMu.Unlock()
+			p.st.mu.Unlock()
 			close(c.done)
 		})
 	}
@@ -406,12 +427,12 @@ func (p *Privacy) statFolders(folders map[string]string, prev *privSnap) map[str
 		}
 	}
 	if len(late) > 0 {
-		p.stallMu.Lock()
+		p.st.mu.Lock()
 		for _, k := range late {
-			p.stalled[k] = now
+			p.st.stalled[k] = now
 			out[k] = prev.identity(k)
 		}
-		p.stallMu.Unlock()
+		p.st.mu.Unlock()
 	}
 	return out
 }
@@ -866,49 +887,81 @@ func (p *Privacy) ScopePaths(roots []string) []string {
 	return out
 }
 
+// scopeCall is one running check of scopeWithin: roots is what it was
+// asked about, in its answer once done is closed.
+type scopeCall struct {
+	roots string
+	done  chan struct{}
+	in    bool
+}
+
 // scopeWithin is Within(folder, root) for any of roots, for ScopePaths. It
 // waits at most privacyStatTimeout: a configured folder on a share that
 // stopped answering counts as inside, so the request stays as strict as
 // that folder, and it is not asked again while it does not answer
-// (privacyStallMemory, and never while the earlier check still runs).
+// (privacyStallMemory). A caller that finds a check of the folder still
+// running waits for it (within the same bound) instead of asking again,
+// and takes its answer when it was about the same roots.
 func (p *Privacy) scopeWithin(folder string, roots []string) bool {
 	for _, r := range roots {
 		if underFold(filepath.Clean(folder), filepath.Clean(r)) {
 			return true
 		}
 	}
+	key := strings.Join(roots, "\x00")
 	now := p.fs.now()
-	p.stallMu.Lock()
-	if t, ok := p.stalled[folder]; (ok && now.Sub(t) < privacyStallMemory) || p.scoping[folder] {
-		p.stallMu.Unlock()
-		return true
-	}
-	p.scoping[folder] = true
-	p.stallMu.Unlock()
-	done := make(chan bool, 1) // buffered: a late answer never blocks its goroutine
-	safego.Detached("privacy.within", func() {
-		in := false
-		for _, r := range roots {
-			if p.Within(folder, r) {
-				in = true
-				break
-			}
-		}
-		p.stallMu.Lock()
-		delete(p.scoping, folder)
-		p.stallMu.Unlock()
-		done <- in
-	})
 	timer := time.NewTimer(privacyStatTimeout)
 	defer timer.Stop()
-	select {
-	case in := <-done:
-		return in
-	case <-timer.C:
-		p.stallMu.Lock()
-		p.stalled[folder] = now
-		p.stallMu.Unlock()
+	stalled := func() bool {
+		p.st.mu.Lock()
+		p.st.stalled[folder] = now
+		p.st.mu.Unlock()
 		return true
+	}
+	for {
+		p.st.mu.Lock()
+		if t, ok := p.st.stalled[folder]; ok && now.Sub(t) < privacyStallMemory {
+			p.st.mu.Unlock()
+			return true
+		}
+		c := p.st.scoping[folder]
+		if c != nil {
+			p.st.mu.Unlock()
+			select {
+			case <-c.done:
+				if c.roots == key {
+					return c.in
+				}
+				continue // another question: the folder answers, ask ours
+			case <-timer.C:
+				return stalled()
+			}
+		}
+		c = &scopeCall{roots: key, done: make(chan struct{})}
+		p.st.scoping[folder] = c
+		p.st.mu.Unlock()
+		safego.Detached("privacy.within", func() {
+			in := false
+			for _, r := range roots {
+				if p.Within(folder, r) {
+					in = true
+					break
+				}
+			}
+			c.in = in
+			p.st.mu.Lock()
+			if p.st.scoping[folder] == c {
+				delete(p.st.scoping, folder)
+			}
+			p.st.mu.Unlock()
+			close(c.done)
+		})
+		select {
+		case <-c.done:
+			return c.in
+		case <-timer.C:
+			return stalled()
+		}
 	}
 }
 

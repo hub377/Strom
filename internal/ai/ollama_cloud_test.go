@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Ollama's cloud models ("…-cloud" or ":cloud" tags, and models /api/tags
@@ -160,5 +161,81 @@ func TestOllamaRemoteModelListedBeforeFirstRequest(t *testing.T) {
 	defer mu.Unlock()
 	if asked["renamed"]+asked["renamed-embed"] != 0 {
 		t.Errorf("remote models got Local content: %v", asked)
+	}
+}
+
+// privacy#2: the listing that decides whether a model Strom has not seen
+// yet runs online is a new one, not the 5 s health cache: a listing taken
+// just before the model was created (ollama cp) does not count. A model
+// once listed as local is listed again after a minute, so a name that was
+// re-created as an online model is found then.
+func TestOllamaRemoteModelListingIsCurrent(t *testing.T) {
+	var mu sync.Mutex
+	remote := map[string]bool{} // name → listed as remote; absent: not listed
+	asked := map[string]int{}
+	fake := newFake(t, func(w http.ResponseWriter, r *http.Request, body map[string]any, n int) {
+		switch r.URL.Path {
+		case "/api/tags":
+			mu.Lock()
+			models := []map[string]any{{"name": "qwen3.5:4b"}}
+			for name, rem := range remote {
+				m := map[string]any{"name": name + ":latest"}
+				if rem {
+					m["remote_model"], m["remote_host"] = "big", "https://ollama.example:443"
+				}
+				models = append(models, m)
+			}
+			mu.Unlock()
+			writeJ(w, map[string]any{"models": models})
+		case "/api/chat":
+			m, _ := body["model"].(string)
+			mu.Lock()
+			asked[m]++
+			mu.Unlock()
+			writeJ(w, map[string]any{"message": map[string]any{"role": "assistant", "content": `{"summary":"s"}`}})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	set := func(name string, rem bool) {
+		mu.Lock()
+		remote[name] = rem
+		mu.Unlock()
+	}
+	got := func(name string) int {
+		mu.Lock()
+		defer mu.Unlock()
+		return asked[name]
+	}
+	clk := &testClock{t: time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)}
+	dir := t.TempDir()
+	s := New(Options{Dir: dir, Keys: NewFileKeys(dir + "/keys.json"), Now: clk.now,
+		Hardware: StaticProbe{MemBytes: 16 * gib, AppleSilicon: true, OS: "darwin"},
+		Power:    staticPower{IdleSeconds: 1000, BatteryPercent: -1}, Timeout: 2 * time.Second})
+	t.Cleanup(s.Close)
+	mustSettings(t, s, `{"providers":{"ollama":{"baseURL":"`+fake.URL+`"}},"routing":{"garden":{"provider":"ollama","model":"renamed","fallback":[]}}}`)
+	local := filepath.Join(t.TempDir(), "Private", "contract.txt")
+	ask := func() error {
+		_, _, err := s.ChatJSON(context.Background(), ChatRequestSpec{Task: TaskGarden, Paths: []string{local}, User: "secret text", Schema: objSchema})
+		return err
+	}
+
+	// Settings opened (listing cached), then the online model is created
+	s.Overview(context.Background(), nil, false)
+	set("renamed", true)
+	if err := ask(); !errors.Is(err, ErrNoModel) || got("renamed") != 0 {
+		t.Fatalf("a listing older than the model let Local content through: %v (requests %d)", err, got("renamed"))
+	}
+
+	// a local model, later re-created under the same name as an online one
+	set("other", false)
+	mustSettings(t, s, `{"routing":{"garden":{"provider":"ollama","model":"other","fallback":[]}}}`)
+	if err := ask(); err != nil || got("other") != 1 {
+		t.Fatalf("local model: %v (requests %d)", err, got("other"))
+	}
+	set("other", true)
+	clk.add(2 * time.Minute)
+	if err := ask(); !errors.Is(err, ErrNoModel) || got("other") != 1 {
+		t.Errorf("a re-created online model got Local content: %v (requests %d)", err, got("other"))
 	}
 }

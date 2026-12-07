@@ -61,10 +61,11 @@ type Service struct {
 	// remoteMu guards remote: the Ollama models a listing reported as remote
 	// (cloud models under any name), by ollamaKey. Kept for the process;
 	// a name is never taken off, so a step is never thought local again.
-	// listed holds every model a listing showed (remote or not).
+	// listed holds every model a listing showed (remote or not) and when
+	// (s.now) it last did.
 	remoteMu sync.Mutex
 	remote   map[string]bool
-	listed   map[string]bool
+	listed   map[string]time.Time
 
 	// OnEvent receives progress events (pulls, gardener runs) for SSE.
 	evMu    sync.RWMutex
@@ -329,6 +330,21 @@ func (s *Service) defaultModel(set Settings, provider, role string) string {
 	return pc.ChatModel
 }
 
+// stepProvider is provider for a step the privacy gate has let through:
+// the loopback Ollama provider learns whether the gate judged the step as
+// running on this Mac, so it can refuse when a listing made since then
+// reports the model as remote.
+func (s *Service) stepProvider(set Settings, st step) (Provider, error) {
+	p, err := s.provider(set, st.Provider)
+	if a, ok := p.(*autoOllama); ok {
+		a.gate = gateCloud
+		if st.Locality == LocThisMac || st.Locality == "" {
+			a.gate = gateLocal
+		}
+	}
+	return p, err
+}
+
 // provider builds a provider instance from the current settings.
 func (s *Service) provider(set Settings, name string) (Provider, error) {
 	if !ModelsAllowed() && name != ProvLexical {
@@ -398,14 +414,15 @@ func ollamaKey(model string) string {
 // noteRemote remembers the models an Ollama listing showed, and which of
 // them it reported as remote.
 func (s *Service) noteRemote(models []ModelInfo) {
+	now := s.now()
 	s.remoteMu.Lock()
 	defer s.remoteMu.Unlock()
 	if s.remote == nil {
-		s.remote, s.listed = map[string]bool{}, map[string]bool{}
+		s.remote, s.listed = map[string]bool{}, map[string]time.Time{}
 	}
 	for _, m := range models {
 		k := ollamaKey(m.Name)
-		s.listed[k] = true
+		s.listed[k] = now
 		if m.Remote {
 			s.remote[k] = true
 		}
@@ -418,12 +435,40 @@ func (s *Service) isRemoteModel(model string) bool {
 	return s.remote[ollamaKey(model)]
 }
 
+// ollamaRelist: how long a listing that showed a model as local is
+// trusted. After that the model is listed again before it gets content
+// of a Local folder, so a name re-created as an online model (ollama rm,
+// ollama cp) is found.
+const ollamaRelist = time.Minute
+
+// listedLocal reports whether a recent listing showed model and not as
+// remote, so no new listing is needed before a step that treats it as
+// running on this Mac.
+func (s *Service) listedLocal(model string) bool {
+	k := ollamaKey(model)
+	s.remoteMu.Lock()
+	at, ok := s.listed[k]
+	remote := s.remote[k]
+	s.remoteMu.Unlock()
+	return ok && !remote && s.now().Sub(at) < ollamaRelist
+}
+
+// listOllama lists the Ollama on this Mac for the remote check of a model
+// and reports whether it answered. The listing is always a new one: the
+// 5 s health cache may predate the model or the start of Ollama. Once a
+// model is listed, listedLocal spares further listings for a minute.
+func (s *Service) listOllama(ctx context.Context, set Settings) bool {
+	h := s.ollamaHealthCached(ctx, set, true)
+	return h.Running != nil && *h.Running
+}
+
 // learnOllama makes sure Strom has asked the Ollama on this Mac for its
 // models before a step of provider/model is checked against the privacy
 // level: a model Ollama runs on its online service under a name without a
 // cloud tag (ollama cp) is known as remote only from that listing. It
-// lists (cached for 5 s, at most 2 s) only when no listing has shown the
-// model yet, so a headless run that never opened the overview is covered.
+// lists (at most 2 s) when no listing of the last minute has shown the
+// model, so a headless run that never opened the overview is covered. The
+// listing is made for the Ollama provider only.
 func (s *Service) learnOllama(ctx context.Context, set Settings, provider, model string) {
 	if provider != ProvOllama || model == "" || isCloudModelName(model) || !ModelsAllowed() || !set.UseModels {
 		return
@@ -431,11 +476,8 @@ func (s *Service) learnOllama(ctx context.Context, set Settings, provider, model
 	if pc := set.Providers[ProvOllama]; !pc.Enabled || !isLoopbackURL(pc.BaseURL) {
 		return
 	}
-	s.remoteMu.Lock()
-	known := s.listed[ollamaKey(model)]
-	s.remoteMu.Unlock()
-	if !known {
-		s.ollamaHealthCached(ctx, set, false)
+	if !s.listedLocal(model) && !s.isRemoteModel(model) {
+		s.listOllama(ctx, set)
 	}
 }
 
@@ -622,7 +664,7 @@ func (s *Service) ChatJSON(ctx context.Context, rq ChatRequestSpec) (json.RawMes
 			cerr.Failed = true
 			continue
 		}
-		p, err := s.provider(set, st.Provider)
+		p, err := s.stepProvider(set, st)
 		if err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
 			continue
@@ -716,7 +758,7 @@ func (s *Service) Embed(ctx context.Context, paths []string, texts []string) ([]
 			cerr.Failed = true
 			continue
 		}
-		p, err := s.provider(set, st.Provider)
+		p, err := s.stepProvider(set, st)
 		if err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
 			continue

@@ -36,10 +36,11 @@ type fakeFS struct {
 	lstats int
 	evals  int
 	clock  time.Time
+	stall  *stallState // like osStall: one per simulated file system
 }
 
 func newFakeFS(fold func(string) string) *fakeFS {
-	f := &fakeFS{fold: fold, nodes: map[string]*fnode{}, clock: time.Unix(1_700_000_000, 0)}
+	f := &fakeFS{fold: fold, nodes: map[string]*fnode{}, clock: time.Unix(1_700_000_000, 0), stall: newStallState()}
 	f.nodes["/"] = &fnode{id: 0, dir: true, real: "/"}
 	return f
 }
@@ -142,8 +143,9 @@ func (f *fakeFS) ops() fsOps {
 			_, real, err := f.resolve(p, true, 0)
 			return real, err
 		},
-		now: func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.clock },
-		key: func(fi os.FileInfo) (fileKey, bool) { return fileKey{Dev: 1, Ino: uint64(fi.(fakeInfo).n.id)}, true },
+		now:   func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.clock },
+		key:   func(fi os.FileInfo) (fileKey, bool) { return fileKey{Dev: 1, Ino: uint64(fi.(fakeInfo).n.id)}, true },
+		stall: f.stall,
 	}
 }
 
@@ -811,5 +813,99 @@ func TestPrivacyScopePathsHungLocalFolder(t *testing.T) {
 	f.advance(privacyStallMemory + identityTTL)
 	if got := strings.Join(scope(), ","); got != "/Users/me/Documents,/Users/me/Documents/Mine" {
 		t.Errorf("once the share answers again: %s", got)
+	}
+}
+
+// privacy#7: two ScopePaths calls at once (Ask vocabulary and the gardener
+// digest) give the same answer: the second waits for the check the first
+// started (at most privacyStatTimeout) instead of counting a Local folder
+// on a disk that is only slow as inside.
+func TestPrivacyScopePathsConcurrentSlowCheck(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/Ext", "/Volumes/Ext/Work", "/Users", "/Users/me", "/Users/me/Documents"} {
+		f.add(d, true)
+	}
+	ops := f.ops()
+	var slow atomic.Bool
+	var asked atomic.Int32
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if slow.Load() && strings.HasPrefix(p, "/Volumes/Ext") {
+			asked.Add(1)
+			time.Sleep(40 * time.Millisecond)
+		}
+		return stat(p)
+	}
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	for _, s := range [][2]string{{"/Users/me/Documents", LevelCloud}, {"/Volumes/Ext/Work", LevelLocal}} {
+		if err := p.Set(s[0], s[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slow.Store(true)
+	for run := 0; run < 3; run++ {
+		ch := make(chan []string, 2)
+		for i := 0; i < 2; i++ {
+			go func() { ch <- p.ScopePaths([]string{"/Users/me/Documents"}) }()
+		}
+		for i := 0; i < 2; i++ {
+			if got := strings.Join(<-ch, ","); got != "/Users/me/Documents" {
+				t.Fatalf("run %d: a slow Local folder outside the roots counted as inside: %s", run, got)
+			}
+		}
+	}
+}
+
+// privacy#7: the agents' filter may build a new evaluator of privacy.json
+// for each request (a view of the file). The memory of a folder that does
+// not answer, and its stat that has not returned, are the process's, not
+// the evaluator's: a hung share is asked once and waited for once, however
+// many evaluators are made, and the engine's evaluator shares that memory.
+func TestPrivacyViewsShareHungFolderMemory(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Private", "/Users", "/Users/me"} {
+		f.add(d, true)
+	}
+	f.add("/Users/me/a.txt", false)
+	f.add("/Volumes/NAS/Private/x.txt", false)
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasStats atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if p == "/Volumes/NAS/Private" && hung.Load() {
+			nasStats.Add(1)
+			<-release
+		}
+		return stat(p)
+	}
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 200 * time.Millisecond
+	pp := filepath.Join(t.TempDir(), "privacy.json")
+	p := newPrivacy(pp, ops)
+	if err := p.Set("/Volumes/NAS/Private", LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	hung.Store(true)
+	start := time.Now()
+	const n = 5
+	for i := 0; i < n; i++ {
+		v := newPrivacy(pp, ops) // a new evaluator per agent request
+		wantLevel(t, v, "/Users/me/a.txt", LevelLocal)
+		wantLevel(t, p, "/Users/me/a.txt", LevelLocal)
+	}
+	if el := time.Since(start); el > 2*privacyStatTimeout {
+		t.Errorf("each view waited for the hung folder: %v for %d views", el, n)
+	}
+	if got := nasStats.Load(); got != 1 {
+		t.Errorf("the hung folder was asked %d times by %d views, want 1", got, n)
+	}
+	// the evaluators of the real file system share one memory per process
+	if real := newPrivacy(filepath.Join(t.TempDir(), "p2.json"), osFS()); real.st != osStall || osFS().stall != osStall {
+		t.Error("views of the real file system do not share the hung-folder memory")
 	}
 }
