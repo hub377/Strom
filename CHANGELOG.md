@@ -119,8 +119,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: agents could find out an entity's earlier names.** After you
   renamed or merged an entity, agents could still search for it and look it
   up by its old name, so trying parts of a name told them the old one, even
-  when it came from files they may not see. Agents now find entities only by
-  the name they see.
+  when it came from files they may not see. The entity's id, which is made
+  from its first name, also showed the old name in every answer. Agents now
+  find entities only by the name they see, and know a renamed entity by an id
+  made from its new name.
 
 ## Unreleased — Documentation
 

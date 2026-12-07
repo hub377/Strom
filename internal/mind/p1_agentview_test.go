@@ -249,7 +249,7 @@ func TestAgentCannotFindEntityByAlias(t *testing.T) {
 	if _, err := f.m.List("ZQX-9137", "", vis); err != ErrNotFound {
 		t.Errorf("agent list by alias: %v", err)
 	}
-	for _, name := range []string{"Client A", ent.ID} {
+	for _, name := range []string{"Client A", "e:project:client-a"} {
 		if _, err := f.m.Entity(name, "", vis); err != nil {
 			t.Errorf("agent entity page by %q: %v", name, err)
 		}
@@ -286,5 +286,122 @@ func TestAgentCannotFindEntityByAlias(t *testing.T) {
 	}
 	if ents, _ := f.m.graphBoostSets("ZQX-9137", vis); len(ents) != 0 {
 		t.Errorf("agent chat boost by alias: %v", ents)
+	}
+}
+
+// The engine id of an entity is made from its first name and stays when the
+// entity is renamed. Agents know a renamed entity by an id made from its
+// current name: every lookup takes that id, the engine id resolves to
+// nothing (like an unknown id), and AgentIDs writes the agent id into
+// answers, inside longer texts too.
+func TestAgentIDsFollowTheCurrentName(t *testing.T) {
+	f := newFix(t)
+	f.write("Documents/Hidden/ZQX-9137 contract.txt", "contract", 0)
+	v := f.write("Documents/Shared/notes.txt", "notes", 0)
+	f.write("Documents/Shared/Project Beta/Beta plan PRJ-2001.txt", "plan", 0)
+	f.index()
+	ent := f.entityByName("ZQX-9137")
+	if ent == nil || f.entityByName("PRJ-2001") == nil {
+		t.Fatal("entities missing from the fixture")
+	}
+	engine := ent.ID
+	if _, err := f.m.Link(v, engine, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	vis := f.sharedOnly()
+	ids := f.m.AgentIDs()
+	if !ids.Empty() || ids.Out(engine) != engine {
+		t.Fatalf("before the rename the agent id is the engine id: %q", ids.Out(engine))
+	}
+	if _, err := f.m.Rename(engine, "Client A"); err != nil {
+		t.Fatal(err)
+	}
+	const agent = "e:project:client-a"
+	ids = f.m.AgentIDs()
+	if got := ids.Out(engine); got != agent {
+		t.Fatalf("agent id of the renamed entity = %q, want %q", got, agent)
+	}
+	for in, want := range map[string]string{
+		"mind:" + engine:                 "mind:" + agent,
+		"no entity " + engine + ".":      "no entity " + agent + ".",
+		engine + "-":                     agent + "-",
+		engine + "-x":                    engine + "-x", // another id
+		"type:" + engine:                 "type:" + agent,
+		"e:project:prj-2001":             "e:project:prj-2001",
+		"fe:project:zqx-9137":            "fe:project:zqx-9137",
+		"a " + engine + " and " + engine: "a " + agent + " and " + agent,
+		"Type: invoice":                  "Type: invoice",
+	} {
+		if got := ids.Out(in); got != want {
+			t.Errorf("Out(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// the agent id resolves everywhere an agent names an entity
+	if ref, ok := f.m.P1Lookup(agent); !ok || ref.ID != engine || !ref.ByID {
+		t.Errorf("P1Lookup(agent id) = %+v %v", ref, ok)
+	}
+	if pg, err := f.m.Entity(agent, "", vis); err != nil || pg.Entity.ID != engine {
+		t.Errorf("agent entity page by the agent id: %v %+v", err, pg.Entity)
+	}
+	if _, err := f.m.List(agent, "", vis); err != nil {
+		t.Errorf("agent list by the agent id: %v", err)
+	}
+	if _, err := f.m.AgentNode(agent, vis); err != nil {
+		t.Errorf("AgentNode by the agent id: %v", err)
+	}
+	if _, err := f.m.AgentWhyIn(v, agent, vis); err != nil {
+		t.Errorf("AgentWhyIn by the agent id: %v", err)
+	}
+	if _, _, err := f.m.scopeFilter(bg(), ChatScope{Kind: "entity", Value: agent}, vis); err != nil {
+		t.Errorf("agent chat scope by the agent id: %v", err)
+	}
+	// the engine id answers like an id that does not exist
+	if _, ok := f.m.P1Lookup(engine); ok {
+		t.Error("P1Lookup resolves the engine id of a renamed entity")
+	}
+	if _, err := f.m.Entity(engine, "", vis); err != ErrNotFound {
+		t.Errorf("agent entity page by the engine id: %v", err)
+	}
+	if _, err := f.m.List(engine, "", vis); err != ErrNotFound {
+		t.Errorf("agent list by the engine id: %v", err)
+	}
+	if _, err := f.m.AgentNode(engine, vis); err != ErrNotFound {
+		t.Errorf("AgentNode by the engine id: %v", err)
+	}
+	if _, err := f.m.AgentWhyIn(v, engine, vis); err != ErrNotFound {
+		t.Errorf("AgentWhyIn by the engine id: %v", err)
+	}
+	if _, _, err := f.m.scopeFilter(bg(), ChatScope{Kind: "entity", Value: engine}, vis); err != ErrNotFound {
+		t.Errorf("agent chat scope by the engine id: %v", err)
+	}
+	// the user and the engine keep the engine id
+	if _, err := f.m.Entity(engine, ""); err != nil {
+		t.Errorf("user entity page by the engine id: %v", err)
+	}
+	if res, _ := f.m.Ask(bg(), "client a", 10, vis); len(res.Results) != 1 {
+		t.Errorf("agent ask by the current name: %+v", res)
+	}
+	// another entity already holds the id of the new name: the agent id
+	// gets a suffix that no engine id has
+	f.write("Documents/Shared/Delta memo.txt", "memo", 0)
+	f.index()
+	f.locked(func(g *Graph) {
+		g.put(&Node{ID: "e:project:client-b", Kind: KindEntity, Type: TypeProject, Name: "Client Old", Created: 1})
+	})
+	if _, err := f.m.Rename(engine, "Client B"); err != nil {
+		t.Fatal(err)
+	}
+	ids = f.m.AgentIDs()
+	if got := ids.Out(engine); got != "e:project:client-b~2" {
+		t.Errorf("agent id next to a taken id = %q", got)
+	}
+	if got := ids.Out("e:project:client-b"); got != "e:project:client-old" {
+		t.Errorf("agent id of the other renamed entity = %q", got)
+	}
+	if ref, ok := f.m.P1Lookup("e:project:client-b~2"); !ok || ref.ID != engine {
+		t.Errorf("P1Lookup of the suffixed agent id: %+v %v", ref, ok)
+	}
+	if _, ok := f.m.P1Lookup("e:project:client-b"); ok {
+		t.Error("P1Lookup resolves the engine id of the other renamed entity")
 	}
 }

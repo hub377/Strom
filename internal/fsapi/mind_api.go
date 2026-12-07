@@ -905,7 +905,7 @@ func (a *API) mindAsk(w http.ResponseWriter, r *http.Request) {
 		vis := a.agentVis(r)
 		ents := []string{}
 		for _, e := range res.Query.Entities {
-			if ref, ok := m.P1Lookup(e); ok && ref.Shown(vis) {
+			if ref, ok := m.P1LookupEngine(e); ok && ref.Shown(vis) {
 				ents = append(ents, e)
 			}
 		}
@@ -1218,17 +1218,25 @@ func (a *API) agentPropose(w http.ResponseWriter, r *http.Request, m *mind.Mind,
 			}
 			p.Dest = c
 		}
+		// an agent names entities by its own ids (mind.AgentIDs): the
+		// proposal keeps the engine's
 		if p.To != "" {
-			if ref, ok := m.P1Lookup(p.To); !ok || (ref.Kind != mind.KindEntity && ref.Kind != mind.KindCluster) || !ref.Shown(vis) {
+			ref, ok := m.P1Lookup(p.To)
+			if !ok || (ref.Kind != mind.KindEntity && ref.Kind != mind.KindCluster) || !ref.Shown(vis) {
 				writeErr(w, http.StatusBadRequest, "unknown entity or cluster")
 				return
 			}
+			p.To = ref.ID
 		}
 		if p.Entity != nil && p.Entity.ID != "" {
-			if ref, ok := m.P1Lookup(p.Entity.ID); !ok || ref.Kind != mind.KindEntity || !ref.Shown(vis) {
+			ref, ok := m.P1Lookup(p.Entity.ID)
+			if !ok || ref.Kind != mind.KindEntity || !ref.Shown(vis) {
 				writeErr(w, http.StatusBadRequest, "unknown entity or cluster")
 				return
 			}
+			e := *p.Entity
+			e.ID = ref.ID
+			p.Entity = &e
 		}
 		ps = append(ps, p)
 	}

@@ -261,4 +261,149 @@ func TestP1AgentCannotProbeEntityAliases(t *testing.T) {
 	if code, b := a.do("GET", "/api/mind/entity", p1q("name", "Client A"), nil); code != 200 || !strings.Contains(string(b), "Plan PRJ-4711") {
 		t.Errorf("entity page by name: %d %s", code, b)
 	}
+	a.noLeaks() // the entity's id does not spell the old name either
+}
+
+// renameHiddenEntity links a visible file to the entity made from the Off
+// customer folder only and renames it "Client A" (as the user). It returns
+// the engine id, which spells the old name.
+func renameHiddenEntity(t *testing.T, f *canaryFix) string {
+	t.Helper()
+	var ents struct {
+		Entities []mind.EntityInfo `json:"entities"`
+	}
+	f.do("GET", "/api/mind/entities?q="+url.QueryEscape(f.hiddenEntity), nil, &ents)
+	if len(ents.Entities) != 1 || !strings.Contains(ents.Entities[0].ID, strings.ToLower(canary)) {
+		t.Fatalf("user view of %q: %+v", f.hiddenEntity, ents)
+	}
+	id := ents.Entities[0].ID
+	if c := f.do("POST", "/api/mind/link", map[string]any{"from": f.visFile, "to": id}, nil); c != 200 {
+		t.Fatalf("link: %d", c)
+	}
+	if c := f.do("POST", "/api/mind/rename", map[string]any{"id": id, "name": "Client A"}, nil); c != 200 {
+		t.Fatalf("rename: %d", c)
+	}
+	return id
+}
+
+// An entity's engine id is made from its first name and stays when the user
+// renames it. Agents know the renamed entity by an id made from the name
+// they see, in every answer (HTTP and MCP), and can use that id wherever an
+// entity is named; the engine id is answered like an id that does not exist.
+func TestP1AgentEntityIDFollowsTheName(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	engine := renameHiddenEntity(t, f)
+	const agentID = "e:customer:client-a"
+	var ents struct {
+		Entities []mind.EntityInfo `json:"entities"`
+	}
+	_, b := a.do("GET", "/api/mind/entities", p1q("q", "client"), nil)
+	json.Unmarshal(b, &ents)
+	if len(ents.Entities) != 1 || ents.Entities[0].ID != agentID || ents.Entities[0].Name != "Client A" {
+		t.Fatalf("the agent's entity list: %s", b)
+	}
+	// the agent id works wherever an agent names an entity
+	ok := func(what string, code int, b []byte) {
+		t.Helper()
+		if code != 200 {
+			t.Errorf("%s by the agent id: %d %s", what, code, b)
+		}
+	}
+	code, b := a.do("GET", "/api/mind/entity", p1q("id", agentID), nil)
+	ok("entity page", code, b)
+	if !strings.Contains(string(b), `"mind:`+agentID+`"`) {
+		t.Errorf("the entity page's listing path does not use the agent id: %s", b)
+	}
+	code, b = a.do("GET", "/api/mind/list", p1q("id", agentID), nil)
+	ok("list", code, b)
+	code, b = a.do("GET", "/api/mind/node", p1q("id", agentID), nil)
+	ok("node", code, b)
+	code, b = a.do("GET", "/api/mind/node", p1q("path", f.visFile), nil)
+	if code != 200 || !strings.Contains(string(b), agentID) {
+		t.Errorf("the file's node does not name the entity by the agent id: %d %s", code, b)
+	}
+	code, b = a.do("GET", "/api/mind/why", p1q("path", f.visFile, "context", agentID), nil)
+	ok("why in context", code, b)
+	code, b = a.do("POST", "/api/mind/passages", nil, map[string]any{"question": "budget plan", "scope": map[string]any{"kind": "entity", "value": agentID}})
+	ok("passages scope", code, b)
+	code, b = a.do("POST", "/api/mind/proposals", nil, map[string]any{"createdBy": "agent:canary-client", "proposals": []any{
+		map[string]any{"kind": "link", "targets": []string{f.sh("Project Alpha/Scope PRJ-4711 alpha.txt")}, "to": agentID},
+	}})
+	ok("link proposal", code, b)
+	var added struct {
+		Added []struct{ ID string } `json:"added"`
+	}
+	json.Unmarshal(b, &added)
+	if len(added.Added) == 1 {
+		var p mind.Proposal
+		if f.do("GET", "/api/mind/proposals/"+added.Added[0].ID, nil, &p); p.To != engine {
+			t.Errorf("the stored proposal points at %q, not the engine id %q", p.To, engine)
+		}
+		code, b = a.do("GET", "/api/mind/proposals/"+added.Added[0].ID, nil, nil)
+		if code != 200 || !strings.Contains(string(b), `"to":"`+agentID+`"`) {
+			t.Errorf("the agent's copy of its proposal: %d %s", code, b)
+		}
+	}
+	code, b = a.do("POST", "/api/mind/pack", nil, map[string]any{"entity": agentID})
+	ok("pack of an entity", code, b)
+	// the engine id is answered like an id that does not exist
+	const unknown = "e:customer:nosuch-example-ltd"
+	same := func(what, method, path string, q func(string) url.Values, body func(string) any) {
+		t.Helper()
+		var qe, qu url.Values
+		var be, bu any
+		if q != nil {
+			qe, qu = q(engine), q(unknown)
+		}
+		if body != nil {
+			be, bu = body(engine), body(unknown)
+		}
+		ce, _ := a.do(method, path, qe, be)
+		cu, _ := a.do(method, path, qu, bu)
+		if ce != cu || ce == 200 {
+			t.Errorf("%s: the engine id answers %d, an unknown id %d", what, ce, cu)
+		}
+	}
+	same("entity page", "GET", "/api/mind/entity", func(id string) url.Values { return p1q("id", id) }, nil)
+	same("list", "GET", "/api/mind/list", func(id string) url.Values { return p1q("id", id) }, nil)
+	same("node", "GET", "/api/mind/node", func(id string) url.Values { return p1q("id", id) }, nil)
+	same("why in context", "GET", "/api/mind/why", func(id string) url.Values { return p1q("path", f.visFile, "context", id) }, nil)
+	same("passages scope", "POST", "/api/mind/passages", nil, func(id string) any {
+		return map[string]any{"question": "budget plan", "scope": map[string]any{"kind": "entity", "value": id}}
+	})
+	same("link proposal", "POST", "/api/mind/proposals", nil, func(id string) any {
+		return map[string]any{"createdBy": "agent:x", "proposals": []any{map[string]any{"kind": "link", "targets": []string{f.sh("Project Alpha/Minutes PRJ-4711 alpha.txt")}, "to": id}}}
+	})
+	same("pack of an entity", "POST", "/api/mind/pack", nil, func(id string) any { return map[string]any{"entity": id} })
+	// an answer that repeats the request gives the engine id back as sent:
+	// with the agent id written into it, it would tell whose id it is
+	for _, body := range []map[string]any{{"q": engine}, {"q": "what is " + engine + "?"}} {
+		_, b = a.do("POST", "/api/mind/ask", nil, body)
+		if strings.Contains(string(b), agentID) || !strings.Contains(string(b), engine) {
+			t.Errorf("ask %v: %s", body, b)
+		}
+	}
+	_, b = a.do("POST", "/api/mind/passages", nil, map[string]any{"question": engine})
+	if strings.Contains(string(b), agentID) || !strings.Contains(string(b), `"question":"`+engine+`"`) {
+		t.Errorf("passages for the engine id: %s", b)
+	}
+	// nor does an engine id sent along keep the entity's own id from being
+	// written as the agent's
+	_, b = a.do("POST", "/api/mind/ask", nil, map[string]any{"q": "client a", "note": engine})
+	if !strings.Contains(string(b), agentID) || strings.Contains(string(b), engine) {
+		t.Errorf("ask with the engine id sent along: %s", b)
+	}
+	// the MCP tools relay the same answers
+	s := newP1Session(t, a)
+	line := string(s.call("tools/call", map[string]any{"name": "strom_entities", "arguments": map[string]any{"query": "client"}}))
+	if !strings.Contains(line, agentID) {
+		t.Errorf("strom_entities does not give the agent id: %s", line)
+	}
+	s.call("resources/read", map[string]any{"uri": "strom://entity/" + url.PathEscape("Client A")})
+	line = string(s.call("tools/call", map[string]any{"name": "strom_entity", "arguments": map[string]any{"name": agentID}}))
+	if !strings.Contains(line, "Plan PRJ-4711") {
+		t.Errorf("strom_entity by the agent id: %s", line)
+	}
+	a.noLeaks()
 }

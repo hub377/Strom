@@ -242,9 +242,11 @@ func (m *Mind) List(idOrName, doctype string, scope ...Visible) (VirtualList, er
 	vis := firstVis(scope)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.g.Nodes[idOrName]
-	if n == nil {
-		n = m.entityForLocked(idOrName, vis)
+	var n *Node
+	if vis != nil {
+		n = m.agentRefLocked(idOrName) // agent ids, never an alias
+	} else if n = m.g.Nodes[idOrName]; n == nil {
+		n = m.g.lookupEntity(idOrName)
 	}
 	if n == nil || (n.Kind != KindEntity && n.Kind != KindCluster) {
 		return VirtualList{}, ErrNotFound
@@ -329,9 +331,18 @@ func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo
 		}
 		out = append(out, info)
 	}
+	// an agent's order never follows engine ids: the id of a renamed entity
+	// spells its earlier name (p1_agentids.go)
+	key := func(e EntityInfo) string { return e.ID }
+	if vis != nil {
+		key = func(e EntityInfo) string { return entityID(e.Type, e.Name) }
+	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Count != out[j].Count {
 			return out[i].Count > out[j].Count
+		}
+		if ki, kj := key(out[i]), key(out[j]); ki != kj {
+			return ki < kj
 		}
 		return out[i].ID < out[j].ID
 	})

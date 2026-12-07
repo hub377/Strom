@@ -11,7 +11,8 @@ package mind
 //   - aggregate (entity, cluster): shown only with at least one visible
 //     member; its counts, edges, evidence and label are restricted to the
 //     visible members (a cluster label that may come from hidden files is
-//     recomputed from the visible ones, aliases are never given out);
+//     recomputed from the visible ones, aliases are never given out, and
+//     a renamed entity has the agent id of p1_agentids.go);
 //   - edge: both ends shown; evidence and "why" texts are rebuilt so that
 //     they never name a file the client cannot see.
 //
@@ -65,19 +66,33 @@ func (r P1Ref) VisibleMembers(vis Visible) []string {
 	return out
 }
 
-// P1Lookup resolves t for an agent (node id, absolute path or entity name;
-// never an alias, resolveNameLocked) without changing anything.
+// P1Lookup resolves what an agent sent (agentRefLocked: an agent id, an
+// absolute path or the current name of an entity; never an alias) without
+// changing anything.
 func (m *Mind) P1Lookup(t string) (P1Ref, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveNameLocked(t)
-	byID := false
-	if n != nil {
-		_, byID = m.g.Nodes[t]
+	n, byID := m.agentByIDLocked(t)
+	if !byID {
+		n = m.agentRefLocked(t)
 	}
 	if n == nil || n.Gone != 0 {
 		return P1Ref{}, false
 	}
+	return m.p1RefLocked(n, byID), true
+}
+
+// P1LookupEngine is P1Lookup for a reference the engine made (an engine id,
+// an absolute path or a current name), such as the entities a question was
+// turned into.
+func (m *Mind) P1LookupEngine(t string) (P1Ref, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	n := m.resolveNameLocked(t)
+	if n == nil || n.Gone != 0 {
+		return P1Ref{}, false
+	}
+	_, byID := m.g.Nodes[t]
 	return m.p1RefLocked(n, byID), true
 }
 
@@ -108,17 +123,28 @@ func (m *Mind) resolveNameLocked(t string) *Node {
 	return m.g.lookupEntityName(t)
 }
 
-// agentResolveLocked resolves t for a client: a scoped client (vis set)
-// never by an alias.
+// agentResolveLocked resolves what a client sent: for a scoped client (vis
+// set) an agent id, a path or a current name (agentRefLocked).
 func (m *Mind) agentResolveLocked(t string, vis Visible) *Node {
+	if vis == nil {
+		return m.resolveTargetLocked(t)
+	}
+	return m.agentRefLocked(t)
+}
+
+// storedRefLocked resolves a reference the engine stored (the targets and
+// the destination of a proposal): for a scoped client never by an alias.
+func (m *Mind) storedRefLocked(t string, vis Visible) *Node {
 	if vis == nil {
 		return m.resolveTargetLocked(t)
 	}
 	return m.resolveNameLocked(t)
 }
 
-// entityForLocked is lookupEntity for a client: a scoped client (vis set)
-// never by an alias.
+// entityForLocked is lookupEntity for an entity the engine names (an engine
+// id or a name, such as the entities a question was turned into): for a
+// scoped client never by an alias. What a client sent goes through
+// agentEntityLocked.
 func (m *Mind) entityForLocked(nameOrID string, vis Visible) *Node {
 	if vis == nil {
 		return m.g.lookupEntity(nameOrID)
@@ -446,13 +472,13 @@ func (m *Mind) AgentProposalShown(p Proposal, vis Visible) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, t := range p.Targets {
-		n := m.agentResolveLocked(t, vis)
+		n := m.storedRefLocked(t, vis)
 		if !m.agentShownLocked(n, vis) {
 			return false
 		}
 	}
 	if p.To != "" {
-		if n := m.agentResolveLocked(p.To, vis); n == nil || !m.agentShownLocked(n, vis) {
+		if n := m.storedRefLocked(p.To, vis); n == nil || !m.agentShownLocked(n, vis) {
 			return false
 		}
 	}

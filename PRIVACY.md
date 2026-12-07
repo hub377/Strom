@@ -174,7 +174,9 @@ which you accept or reject in Strom, and it can ask Strom to show a file.
 Strom writes the title of such a proposal itself, shows which agent sent it,
 and refuses agent proposals that would trash or merge. The proposals an agent
 can list name clusters the way its other answers do, and leave out what the
-gardener, a model or you wrote about them. A context pack made
+gardener, a model or you wrote about them. An agent finds an entity only by
+the name it sees; a renamed entity has an id made from its new name, so
+nothing an agent gets spells the old one. A context pack made
 by an agent is a list of references; no copies are written. The chat tool
 answers only with "Agents may use Strom's model" turned on in Settings ›
 Intelligence › Agents.

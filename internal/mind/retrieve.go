@@ -143,7 +143,7 @@ func (m *Mind) scopeFilter(ctx context.Context, sc ChatScope, vis Visible) (func
 		m.mu.RLock()
 		var n *Node
 		if sc.Kind == "entity" {
-			n = m.entityForLocked(sc.Value, vis)
+			n = m.agentEntityLocked(sc.Value, vis)
 		} else if x := m.g.Nodes[sc.Value]; x != nil && x.Kind == KindCluster {
 			n = x
 		}

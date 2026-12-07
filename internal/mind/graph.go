@@ -461,7 +461,13 @@ func (g *Graph) lookupEntityName(nameOrID string) *Node {
 	if n := g.Nodes[nameOrID]; n != nil && n.Kind == KindEntity {
 		return n
 	}
-	k := aliasKey(nameOrID)
+	return g.lookupEntityByName(nameOrID)
+}
+
+// lookupEntityByName resolves the current name of an entity (folded): no
+// id, no alias.
+func (g *Graph) lookupEntityByName(name string) *Node {
+	k := aliasKey(name)
 	if n := g.Nodes[g.alias[k]]; n != nil && k != "" && aliasKey(n.Name) == k {
 		return n
 	}
