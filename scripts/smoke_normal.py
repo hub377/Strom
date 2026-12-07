@@ -181,7 +181,7 @@ def main():
                 cfg = base / "config"
                 assert json.loads((cfg / "pins.json").read_text()).get("version") == 1
                 (cfg / "pins.json").write_text('{"pins": [')
-                page.reload()
+                page.goto(url)   # a browser keeps the token in memory only: reload = the launch link
                 page.wait_for_selector(".row", timeout=15000)
                 page.wait_for_selector('.store-banner[data-kind="recovered"][data-file$="pins.json"]', timeout=8000)
                 r = api("GET", "/api/pins")
@@ -190,7 +190,7 @@ def main():
                 page.click('.store-banner[data-kind="recovered"] .btn.primary')
                 page.wait_for_timeout(200)
                 assert page.locator(".store-banner").count() == 0, "the banner stayed after OK"
-                page.reload()
+                page.goto(url)
                 page.wait_for_selector(".row", timeout=15000)
                 page.wait_for_timeout(800)
                 assert page.locator(".store-banner").count() == 0, "a dismissed banner came back"

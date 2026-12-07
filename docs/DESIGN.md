@@ -61,10 +61,16 @@ strom/
   (`RouteClass`): a credential that may not call a route → 403 `{"error", "code":"scope"}`.
   * **uiToken** (the page). `index.html` is served with `<meta name="strom-token" content="…">` filled **only**
     when the request carries a valid launch key, `GET /?k=<launchKey>`; otherwise the meta is empty and the page
-    (`web/static/auth.js` + `#no-access` in index.html) says "Open Strom from the Strom app, or open the link
-    printed in the terminal". `auth.js` runs first in `<head>`: it keeps the token in `sessionStorage`
-    (`strom.uiToken`, per window and origin, survives a reload), removes `k` with `history.replaceState` and
-    writes the token back into the meta for app.js/tools.js. The engine prints `STROM_URL=http://127.0.0.1:<port>/?k=<key>`
+    (`web/static/auth.js` + `#no-access` in index.html) says "Open Strom from the Strom app or start it again, or
+    open the link printed in the terminal". `auth.js` runs first in `<head>`: it removes `k` with
+    `history.replaceState` and writes the token back into the meta for app.js/tools.js. Only in the Strom app's
+    window (`window.webkit.messageHandlers.strom`) does it keep the token in `sessionStorage` (`strom.uiToken`; the
+    WKWebView holds it in memory, so it survives a reload). A browser keeps it in memory only, and a token an older
+    version stored there is removed: Chromium browsers write a window's `sessionStorage` and its frames' addresses
+    to the profile on disk (session restore) and cacheable answers to the disk cache, where any program of the user
+    could read them. So in a browser a document reload needs the launch link again (⌘R/Ctrl+R refresh the folder,
+    not the page), the PDF preview is fetched with the token in the header and shown from a `blob:` address, and
+    `/api/thumb` answers (asked with `t=`) are `no-store`. The engine prints `STROM_URL=http://127.0.0.1:<port>/?k=<key>`
     on stdout; that key is reusable for the run (stdout reaches only whoever started the engine: the shell's pipe,
     the MCP server, a test, the terminal). A browser window the engine opens itself gets its own **single-use**
     key (its command line is visible in the process list): spent by the first `GET`, dead after 2 min.
@@ -366,7 +372,7 @@ Backend notes (v0.2 implementation):
   from Strom.app and browser starts without `--test`): app data, `instance.json`, caches and logs under it, settings as
   the JSON file there (never the defaults domain), no stable port, no hand-over to the installed app (`config_dir.go`).
 * All responses: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. JSON bodies > 1 MiB → 413.
-  `index.html` CSP: `default-src 'self'; img-src 'self' data: blob:; media-src 'self'; frame-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'`
+  `index.html` CSP: `default-src 'self'; img-src 'self' data: blob:; media-src 'self'; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'`
   (no inline scripts or `on*=` handlers allowed in the UI).
 * `--version` prints `0.2.0`.
 

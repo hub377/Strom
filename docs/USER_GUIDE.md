@@ -469,6 +469,9 @@ data](#14-permissions-and-data).
 
 - If you start the engine yourself in a terminal, the link it prints (`STROM_URL=…?k=`) opens the window for as
   long as the engine runs. Anyone who can read that terminal can use it, so don't share the output.
+- In a browser window (on Linux, or the engine without the app), the browser's own Reload asks you to open Strom
+  again: start Strom again or open that link. The window keeps its access token in memory only, so that it never
+  lands in the browser's files on disk. ⌘R (Ctrl+R) refreshes the folder and keeps the window.
 - A build made with the Command Line Tools (including Homebrew) runs the app window on Apple silicon only; the
   engine inside is universal. An Intel build needs full Xcode.
 - Shortcuts actions (App Intents) need a build with full Xcode.

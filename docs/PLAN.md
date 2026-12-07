@@ -82,8 +82,9 @@ removed; never a silent rescan; nothing leaves the Mac and the Time Machine excl
   (`{"v":1,"shellToken":"…","launchKey":"…"}`), never in argv/env/disk. Authorises everything plus, exclusively,
   the native-bridge endpoints (`/api/mind/apple*`, `/api/mind/native*`, future `/api/native/*`).
 * `uiToken` — page ↔ engine. Random per engine start, memory only. `GET /` embeds it **only** when the request
-  carries a valid `?k=<launchKey>`; the page keeps it in `sessionStorage` (origin = host+port, survives reload) and
-  strips `k` with `history.replaceState`. `GET /` without a key returns the page without a token (page shows
+  carries a valid `?k=<launchKey>`; in the Strom app's window the page keeps it in `sessionStorage` (origin =
+  host+port, survives reload; a browser keeps it in memory only, because Chromium writes `sessionStorage` to the
+  profile on disk) and strips `k` with `history.replaceState`. `GET /` without a key returns the page without a token (page shows
   "open Strom from the app / use the link printed in the terminal"). Browser mode: the engine generates the launch
   key itself and prints the launch URL on stdout. One code path for shell and browser, testable on Linux.
 * `clientToken` — CLI and MCP. The only credential in `instance.json` (0600). Allow-list: `/api/ping`,

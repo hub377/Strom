@@ -323,7 +323,10 @@ func (a *API) thumbHandler(w http.ResponseWriter, r *http.Request) {
 	} else {
 		h.Set("Content-Type", "image/jpeg")
 	}
-	h.Set("Cache-Control", "private, no-cache")
+	// The page asks with its token in the address (an <img> cannot send a
+	// header): a browser that stored the answer would write the token to its
+	// disk cache. Strom keeps its own thumbnail cache, so nothing is lost.
+	h.Set("Cache-Control", "no-store")
 	h.Set("ETag", `"`+strings.TrimSuffix(strings.TrimSuffix(name, ".jpg"), ".png")+`"`)
 	h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; sandbox")
 	http.ServeContent(w, r, "", time.Time{}, f)

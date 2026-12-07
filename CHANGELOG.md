@@ -111,6 +111,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   list or search files. They now go on through the running Strom (or start
   one) at once; a question whose connection broke after it was sent is still
   not asked twice.
+* **Fixed: the window's token reached the browser's files.** In a browser
+  window (Linux, or the engine without the app), Chrome wrote the window's
+  access token to its profile folder: in the saved session, through the PDF
+  preview's address and through cached thumbnails. Any program of yours could
+  read it there and use the whole local API. The page now keeps the token in
+  memory only, shows PDFs without it in their address, and thumbnails are no
+  longer cached by the browser. The browser's own Reload therefore asks you to
+  open Strom again (start it again or open the terminal link); ⌘R (Ctrl+R)
+  still refreshes the folder. In the Strom app a reload works as before.
 
 ## Unreleased — Documentation
 
