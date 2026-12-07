@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 	"strom/internal/platform"
+	"strom/internal/store"
 	"sync"
 	"time"
 )
@@ -92,6 +93,7 @@ type passageStore struct {
 
 	mu       sync.RWMutex
 	loaded   bool
+	readOnly bool // the index was written by a newer Strom: nothing is read into it or saved (AD-3)
 	files    map[string]*PassageFileMeta
 	failed   map[string]*PassageFail
 	bm       *BM25
@@ -147,14 +149,21 @@ func (ps *passageStore) ensureLocked() {
 	err := readGobGz(ps.indexPath(), &d)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
+		ps.clearNewerIssue() // a newer index reported earlier is gone ("Delete Strom Mind data")
 		return
 	case err != nil: // unreadable: keep what is there before a rescan writes over it
 		c, _ := keepCopy(ps.indexPath(), fmt.Sprintf("unreadable-%d", time.Now().Unix()))
 		logf("mind: passages: %v (copy kept at %s; scanning again)", err, c)
 		return
-	case d.Version > passageStoreVersion: // written by a newer Strom
+	case d.Version > passageStoreVersion:
+		// written by a newer Strom: reported and never overwritten (AD-3), like
+		// graph.json.gz. Nothing is indexed into it, so its passage files
+		// stay as they are too; chat finds no passages in this version.
+		ps.readOnly = true
 		c, _ := keepCopy(ps.indexPath(), fmt.Sprintf("v%d", d.Version))
-		logf("mind: passages: index format %d is newer than this Strom (copy kept at %s; scanning again)", d.Version, c)
+		store.Report(ps.indexPath(), "Strom Mind passage index", true, store.Issue{Kind: store.KindNewer, Version: d.Version,
+			Message: fmt.Sprintf("The Strom Mind passage index was saved by a newer version of Strom (format %d). It is left as it is: this version finds no passages in your files and saves none.", d.Version)})
+		logf("mind: passages: index format %d is newer than this Strom (left as it is; copy kept at %s)", d.Version, c)
 		return
 	case d.Version < passageStoreVersion:
 		from := d.Version
@@ -194,6 +203,15 @@ func (ps *passageStore) ensureLocked() {
 	if len(ps.bm.ByFile) != len(ps.files) {
 		ps.rebuildBM25Locked()
 	}
+	ps.clearNewerIssue()
+}
+
+// clearNewerIssue forgets a newer-index report once this version's own index
+// is used again.
+func (ps *passageStore) clearNewerIssue() {
+	if is, ok := store.IssueOf(ps.indexPath()); ok && is.Kind == store.KindNewer {
+		store.Clear(ps.indexPath())
+	}
 }
 
 func (ps *passageStore) rebuildBM25Locked() {
@@ -225,7 +243,7 @@ func (ps *passageStore) save(force bool) error {
 	ps.saveMu.Lock()
 	defer ps.saveMu.Unlock()
 	ps.mu.Lock()
-	if !ps.loaded || (!ps.dirty && !force) {
+	if !ps.loaded || ps.readOnly || (!ps.dirty && !force) {
 		ps.mu.Unlock()
 		return nil
 	}
@@ -403,6 +421,12 @@ type passageCandidate struct {
 func (m *Mind) ReconcilePassages() int {
 	m.retryUnreadable()
 	ps := m.passages()
+	ps.mu.RLock()
+	ro := ps.readOnly
+	ps.mu.RUnlock()
+	if ro { // a newer Strom's index: nothing is read into it
+		return 0
+	}
 	_, ost := m.getExtractors()
 	m.mu.RLock()
 	var cands []passageCandidate
@@ -637,6 +661,10 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	defer ps.release(path)
 	ps.mu.Lock()
 	ps.ensureLocked()
+	if ps.readOnly { // a newer Strom's index: its passage files are left as they are
+		ps.mu.Unlock()
+		return
+	}
 	force := ps.force[path]
 	delete(ps.force, path)
 	ps.mu.Unlock()
