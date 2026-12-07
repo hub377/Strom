@@ -209,6 +209,7 @@ func (c *chatStore) forgetUnder(sel func(string) bool) int {
 			}
 		}
 	}
+	c.removedLocked(chatRemoval{ids: gone, sel: sel, whole: true})
 	return len(gone)
 }
 
@@ -268,6 +269,7 @@ func (c *chatStore) dropFrom(sel func(string) bool) int {
 			}
 		}
 	}
+	c.removedLocked(chatRemoval{ids: changed, sel: sel})
 	return len(changed)
 }
 

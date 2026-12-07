@@ -123,6 +123,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   the folder, undo data of a merge and what Strom noticed about folders you
   visit still named the files and folders after Forget or Off. They are now
   deleted with the rest.
+* **Fixed: a chat answer could bring back a deleted conversation.** When an
+  answer was still being written while you deleted its conversation, cleared
+  the history, forgot or turned Off a folder it drew on, or deleted Strom
+  Mind's data, the finished answer saved the conversation again, sources
+  included. Such an answer is now shown but not saved.
 
 ## Unreleased — Documentation
 

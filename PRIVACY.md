@@ -68,6 +68,9 @@ sizes, the text of documents (for search and chat), short summaries, the
 names of customers, projects, people and topics found in them, and numeric
 fingerprints of that text. Chat conversations are kept while chat history is
 on (it is on by default; you can clear it or turn it off in the chat panel).
+An answer still being written when you delete or clear its conversation,
+forget or set to Off a folder it draws on, or delete Strom Mind's data is not
+kept.
 
 Every folder has a privacy level; subfolders inherit it.
 

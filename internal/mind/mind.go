@@ -260,6 +260,7 @@ func (m *Mind) Close() error {
 	}
 	m.closed = true
 	m.mu.Unlock()
+	m.chatHist.close() // an answer still in flight is not written (Delete Strom Mind Data deletes the folder next)
 	close(m.stop)
 	m.q.close()
 	m.ps.q.close()

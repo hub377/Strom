@@ -75,7 +75,8 @@ passages that answer the question and cites the files.
 - Chat history is kept by default; clear it or turn it off in the chat panel. When you set a folder to Off,
   each conversation loses the first answer that drew on that folder's files and everything after it (a
   conversation that began with them is deleted), and an earlier answer is sent along with a follow-up only to a
-  model the folders it came from still allow.
+  model the folders it came from still allow. An answer still being written when you delete its conversation,
+  clear the history, or forget or turn Off a folder it draws on is not saved.
 
 ## Ask, context packs and the gardener
 
