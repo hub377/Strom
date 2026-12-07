@@ -299,18 +299,29 @@ taken), add or remove tags, extract, compress, run a shortcut or an action scrip
   first and says how many items match now.
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.
+- A rule handles an item once. It does not handle it again after Strom restarts, when you rename the rule, switch
+  **Apply to** or **Include subfolders**, or turn it off and on, only when the item changes or when you change the
+  rule's folder, conditions or actions.
+  Rules don't feed each other either: what another rule makes of an item a rule has handled is not handled by the
+  first rule again until it changes. An item a rule could not handle (see the **Log**), or a file Strom Mind found no place for, is tried again after Strom restarts.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
 - A new rule starts disabled: turn it on after checking it.
-- Extract and Compress never download a file that is only in the cloud (iCloud or OneDrive placeholder). Such an
-  item, or a folder that holds one, is skipped and the **Log** says why. Use **Download Now**, then the rule handles
+- **Age** counts the days since the item arrived in the folder or last changed, whichever is later, so a file you
+  have just copied or downloaded is never old, even when it brings an old date along.
+- A rule extracts an archive only when its contents add up to at most 16 GB and leave 1 GB free on the disk;
+  otherwise the archive stays and the **Log** says why. Use **Extract to folder** for bigger archives.
+- Extract, Compress and Propose a place never download a file that is only in the cloud (iCloud or OneDrive
+  placeholder). Such an item, or a folder that holds one, is skipped and the **Log** says why. Use **Download Now**, then the rule handles
   the file the next time it runs (or click **Run Now**).
 
 **iPhone Inbox.** The template "iPhone Inbox (iCloud Drive)" creates the folder **Strom Inbox** in iCloud Drive when
 you save the rule (iCloud Drive must be turned on). On your iPhone or iPad, tap **Share › Save to Files › iCloud
 Drive › Strom Inbox**. When a file arrives on the Mac, Strom Mind proposes the folder it belongs in (Proposals Inbox); nothing moves
-until you accept, unless you turn on auto-file.
+until you accept, unless you turn on auto-file. A file that is still only in iCloud gets its proposal once it has been
+downloaded.
 
-Rules are stored in `~/Library/Application Support/Strom/rules.json`.
+Rules are stored in `~/Library/Application Support/Strom/rules.json`, the items each rule has handled in
+`rules-memo.json` next to it.
 
 ### Actions
 

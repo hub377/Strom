@@ -56,6 +56,14 @@ func newRulesFixIn(t *testing.T, root, cfg string) *rulesFix {
 		api.Close()
 		hub.unsubscribe(f.ch)
 	})
+	// the first arm runs in the background; tests start from an armed
+	// engine (and an arm that ends later would drop the memo of the
+	// unsaved rules they run directly)
+	select {
+	case <-api.rulesEngine().armed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("rules engine not armed")
+	}
 	return f
 }
 

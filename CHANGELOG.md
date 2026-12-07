@@ -542,6 +542,51 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   cleared, and kept until the next check up to 10 minutes later; a forgotten
   file could even be quoted in chat. Strom Mind now checks the folder again
   after reading the file and before storing anything, and keeps nothing.
+* **Fixed: a folder rule could take a paused Safari download apart.** A rule
+  that includes subfolders went into Safari's "….download" folder and could
+  move or extract the unfinished file inside it, which broke the download.
+  Rules now never look inside a download in progress.
+* **Fixed: folder rules repeated their actions after a restart.** A rule
+  handled again, at every launch, the items it had already handled since it
+  was turned on: a rename that adds a prefix added it once more and a copy
+  made another copy. Renaming a rule, or turning it off and on, did the same.
+  Strom now remembers what each rule has handled (`rules-memo.json`) and only
+  handles an item again when it changes or when the rule's folder,
+  conditions or actions change.
+* **Fixed: iPhone Inbox files that arrived in the cloud got no proposal.** A
+  file still only in iCloud was handed to Strom Mind as a placeholder it
+  can't read, so the place was guessed from the name or not found, and the
+  file was never looked at again after it downloaded. The rule now skips such
+  a file, says so in the Log, and proposes a place once it has been
+  downloaded.
+* **Fixed: two folder rules could rename or move a file in an endless loop.**
+  Two rules whose actions matched each other's results, for example one
+  adding a prefix and one adding a suffix, or one moving files from folder A
+  to B and one from B to A, kept handling the same file, filling the undo
+  history. A rule now leaves alone what another rule made of its own result,
+  so each rule acts once.
+* **Fixed: "Clean up old downloads" could trash a file that had just
+  arrived.** The rule condition labelled "days since modified" counted from
+  the file's creation date, which a Finder copy, a download that keeps the
+  server's date or an unpacked archive can set years back; such a file went
+  to the Trash seconds after it arrived, and a file edited yesterday still
+  counted as old. Age now counts from when the item arrived or last changed,
+  whichever is later, and the editor says so ("Age (days since added or
+  changed)").
+* **Fixed: a folder rule on a network share could keep Strom from opening.**
+  When the share had stopped answering (after sleep or a network change),
+  Strom waited for it before showing its window, and saving the rules, even
+  to turn that rule off, waited too. Rules are now set up in the background:
+  the window opens at once, the rules can be saved at once, and the folder
+  rules start working once the share answers again.
+* **Fixed: a folder rule could fill the disk by extracting an archive.** The
+  extract action had no limit on the total size and no check of free space,
+  so a small archive that unpacks to a huge size, landing in Downloads with
+  the "extract and trash" template on, was written until the disk was full,
+  and quitting did not stop it. A rule now extracts an archive only when its
+  contents add up to at most 16 GB and leave 1 GB free; otherwise the
+  archive stays and the Log says why. Quitting stops an extraction and
+  removes the half-extracted folder.
 
 ## Unreleased — Documentation
 

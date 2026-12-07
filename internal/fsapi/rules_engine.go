@@ -9,12 +9,14 @@ package fsapi
 // (rulesDebounce, reset by every change).
 //
 // A run of a rule: walk the folder (recursive: up to rulesWalkDepth
-// levels, no hidden folders or package contents), skip hidden items and
+// levels, no hidden folders, package contents or the inside of a Safari
+// "<name>.download" folder), skip hidden items and
 // downloads in progress (.download/.crdownload/.part/.tmp) unless a
 // condition names them, apply applyTo "new" (see below), the loop guard
 // (an item the rule produced isn't touched by the same rule for
 // rulesLoopGuard) and the per-rule memo (an item the rule already handled
-// is skipped while its size and mtime are unchanged), evaluate the
+// is skipped while its size and mtime are unchanged), both of which follow
+// an item through other rules (followLocked), evaluate the
 // conditions, take at most rulesMaxFiles items, wait rulesStableWait and
 // drop items whose size or mtime changed (they are retried later), then
 // apply the actions. One undo entry per run covers every step; changed
@@ -29,6 +31,16 @@ package fsapi
 // Manual runs (/api/rules/run) and dry runs ignore applyTo, the memo and
 // the loop guard.
 //
+// The memo is kept in <ConfigDir>/rules-memo.json and loaded at start-up:
+// many actions are not idempotent (a rename that adds a prefix, a copy that
+// keeps both), and items a rule handled while Strom ran are not in its
+// baseline, so without it every launch would handle them again. It is reset
+// for a rule when its definition changes (folder, conditions, actions),
+// never for a new title, a change of applyTo or recursive, or for turning
+// the rule off and on, and dropped when the rule is deleted. Items whose actions failed without
+// changing anything, and items propose-place found no suggestion for, are
+// memoized in memory only (ruleSig.failed).
+//
 // The log (last rulesLogMax entries) is kept in memory only.
 
 import (
@@ -39,9 +51,12 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"strom/internal/platform"
+	"strom/internal/safego"
+	"strom/internal/store"
 )
 
 // Tunables (tests shorten them before creating the API).
@@ -50,6 +65,10 @@ var (
 	rulesScanInterval = 5 * time.Minute
 	rulesStableWait   = 1 * time.Second
 	rulesLoopGuard    = 60 * time.Second
+	// rulesArmWait is how long a save waits for its arm before it answers;
+	// the arm goes on in the background (a rule folder on a share that
+	// stopped answering)
+	rulesArmWait = 2 * time.Second
 	// rulesShortcutHook replaces the Shortcuts runner (tests).
 	rulesShortcutHook func(ctx context.Context, name string, paths []string, cwd string) actRun
 )
@@ -61,7 +80,23 @@ const (
 	rulesWalkDepth       = 8
 	rulesMaxWatchPerRule = 32
 	rulesMemoMax         = 20000
+	rulesMemoTotalMax    = 200000 // all rules together (bounds rules-memo.json)
 	rulesWatchID         = "rules"
+	rulesMemoFile        = "rules-memo.json"
+)
+
+// rulesMemoSpec is the store of the per-rule memo.
+var rulesMemoSpec = store.Spec{Name: "Folder rules memo", Version: 1}
+
+// rulesMemoDoc is rules-memo.json: rule id → path → [size, mtime (Unix
+// ns), flags (memoDir | memoCloud)].
+type rulesMemoDoc struct {
+	Rules map[string]map[string][3]int64 `json:"rules"`
+}
+
+const (
+	memoDir   = 1
+	memoCloud = 2
 )
 
 type runMode int
@@ -88,6 +123,10 @@ type ruleSig struct {
 	dir   bool
 	// cloudSkip: the run skipped the item because it was cloud-only (AD-6).
 	cloudSkip bool
+	// failed: the actions failed without changing anything. Such an entry
+	// is not saved, so the item is tried again after a restart (the cause,
+	// say an unmounted destination, may be gone), not every 5 minutes.
+	failed bool
 }
 
 func ruleSigOf(fi os.FileInfo) ruleSig {
@@ -100,11 +139,17 @@ func ruleSigOf(fi os.FileInfo) ruleSig {
 // need not change size or date).
 func (s ruleSig) unchanged(fi os.FileInfo) bool {
 	cur := ruleSigOf(fi)
-	cur.cloudSkip = s.cloudSkip
-	if cur != s {
+	if cur.size != s.size || cur.mtime != s.mtime || cur.dir != s.dir {
 		return false
 	}
 	return !s.cloudSkip || fi.IsDir() || platform.IsDataless(fi)
+}
+
+// sameItem reports whether fi has the size, date and type stored in s,
+// whatever the cloud state.
+func (s ruleSig) sameItem(fi os.FileInfo) bool {
+	cur := ruleSigOf(fi)
+	return cur.size == s.size && cur.mtime == s.mtime && cur.dir == s.dir
 }
 
 type ruleBaseline struct {
@@ -121,22 +166,38 @@ type rulesEngine struct {
 	ctx                                        context.Context
 	cancel                                     context.CancelFunc
 
-	saveMu sync.Mutex // serialises save+arm
+	saveMu sync.Mutex // serialises saves (validate, store, memo reset)
+	// armMu serialises the end of an arm (applying its result and the
+	// watcher subscription); the slow part, listing the folders, runs
+	// outside every lock but mu's short sections
+	armMu sync.Mutex
+	// memoSaveMu serialises writes of rules-memo.json (taken before mu).
+	memoSaveMu sync.Mutex
+	// memoStopped (under memoSaveMu): close wrote the memo for the last
+	// time; nothing writes rules-memo.json after the engine has stopped
+	memoStopped bool
 
-	mu       sync.Mutex
-	rules    []Rule
-	base     map[string]*ruleBaseline
-	timers   map[string]*time.Timer
-	guard    map[string]time.Time
-	memo     map[string]map[string]ruleSig
-	log      []RuleLogEntry
-	closed   bool
-	ticking  bool
-	stopTick chan struct{}
-	watching bool
+	mu        sync.Mutex
+	rules     []Rule
+	base      map[string]*ruleBaseline
+	timers    map[string]*time.Timer
+	guard     map[string]time.Time
+	memo      map[string]map[string]ruleSig
+	memoDirty bool // memo changed since rules-memo.json was written
+	log       []RuleLogEntry
+	closed    bool
+	ticking   bool
+	stopTick  chan struct{}
+	watching  bool
+	// armGen counts saves: an arm started for an older set of rules (the
+	// first arm still waiting for a share that stopped answering) drops its
+	// result
+	armGen uint64
 
 	runMu sync.Mutex // one rule run at a time
 	wg    sync.WaitGroup
+
+	armed chan struct{} // closed when the first arm (start) has finished
 }
 
 func (a *API) rulesEngine() *rulesEngine {
@@ -146,7 +207,8 @@ func (a *API) rulesEngine() *rulesEngine {
 		e := &rulesEngine{a: a, debounce: rulesDebounce, scanEvery: rulesScanInterval,
 			stableWait: rulesStableWait, loopGuard: rulesLoopGuard, ctx: ctx, cancel: cancel,
 			base: map[string]*ruleBaseline{}, timers: map[string]*time.Timer{},
-			guard: map[string]time.Time{}, memo: map[string]map[string]ruleSig{}}
+			guard: map[string]time.Time{}, memo: map[string]map[string]ruleSig{},
+			armed: make(chan struct{})}
 		e.shortcut = a.runShortcut
 		if rulesShortcutHook != nil {
 			e.shortcut = rulesShortcutHook
@@ -155,15 +217,143 @@ func (a *API) rulesEngine() *rulesEngine {
 	}).(*rulesEngine)
 }
 
-// start loads rules.json and arms the enabled rules.
+// start loads rules.json and the memo (in the config folder), then arms the
+// enabled rules in the background. Arming lists and watches the rule
+// folders, and a folder on a network volume that stopped answering can
+// block that for minutes (a hard NFS mount: for ever); it must not hold up
+// the start of the app, which serves its window only once New has returned.
+// The goroutine is detached (DESIGN §12.4): a blocked file system call can't
+// be cancelled, and shutdown does not wait for it.
 func (e *rulesEngine) start() {
 	rules := e.a.loadRules()
-	e.saveMu.Lock()
-	defer e.saveMu.Unlock()
 	e.mu.Lock()
 	e.rules = rules
 	e.mu.Unlock()
-	e.arm()
+	e.loadMemo(rules)
+	safego.Detached("rules.arm", func() {
+		defer close(e.armed)
+		e.arm()
+		e.flushMemo()
+	})
+}
+
+func (e *rulesEngine) memoPath() string { return filepath.Join(e.a.opts.ConfigDir, rulesMemoFile) }
+
+// loadMemo reads rules-memo.json; entries of rules that no longer exist are
+// dropped. A missing or damaged file (with no usable previous copy) leaves
+// the memo empty.
+func (e *rulesEngine) loadMemo(rules []Rule) {
+	var doc rulesMemoDoc
+	if _, err := store.LoadJSON(e.memoPath(), rulesMemoSpec, &doc); err != nil {
+		appLog("rules: %v", err)
+	}
+	ids := map[string]bool{}
+	for _, r := range rules {
+		ids[r.ID] = true
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	total := 0
+	for id, m := range doc.Rules {
+		if !ids[id] {
+			e.memoDirty = true
+			continue
+		}
+		memo := make(map[string]ruleSig, len(m))
+		for p, v := range m {
+			if len(memo) >= rulesMemoMax || total >= rulesMemoTotalMax {
+				break
+			}
+			memo[p] = ruleSig{size: v[0], mtime: v[1], dir: v[2]&memoDir != 0, cloudSkip: v[2]&memoCloud != 0}
+			total++
+		}
+		e.memo[id] = memo
+	}
+}
+
+// flushMemo writes rules-memo.json if the memo changed since the last
+// successful write.
+func (e *rulesEngine) flushMemo() { e.writeMemo(false) }
+
+// writeMemo is flushMemo; final is the last write, by close: later calls
+// (a detached arm that ends after close) write nothing.
+func (e *rulesEngine) writeMemo(final bool) {
+	e.memoSaveMu.Lock()
+	defer e.memoSaveMu.Unlock()
+	if e.memoStopped {
+		return
+	}
+	if final {
+		e.memoStopped = true
+	}
+	e.mu.Lock()
+	if !e.memoDirty {
+		e.mu.Unlock()
+		return
+	}
+	e.memoDirty = false
+	// only saved rules: a manual run of a rule not saved yet, or a deleted
+	// rule's loop guard followed by another rule (followLocked), leaves a
+	// memo in memory that the next arm drops
+	exists := make(map[string]bool, len(e.rules))
+	for _, r := range e.rules {
+		exists[r.ID] = true
+	}
+	doc := rulesMemoDoc{Rules: make(map[string]map[string][3]int64, len(e.memo))}
+	for id, memo := range e.memo {
+		if len(memo) == 0 || !exists[id] {
+			continue
+		}
+		m := make(map[string][3]int64, len(memo))
+		for p, s := range memo {
+			if s.failed {
+				continue
+			}
+			var fl int64
+			if s.dir {
+				fl |= memoDir
+			}
+			if s.cloudSkip {
+				fl |= memoCloud
+			}
+			m[p] = [3]int64{s.size, s.mtime, fl}
+		}
+		if len(m) > 0 {
+			doc.Rules[id] = m
+		}
+	}
+	e.mu.Unlock()
+	if err := store.SaveJSON(e.memoPath(), rulesMemoSpec, doc); err != nil {
+		appLog("rules: memo: %v", err)
+		// written again by the next flush, even if the memo does not
+		// change until then
+		e.mu.Lock()
+		e.memoDirty = true
+		e.mu.Unlock()
+	}
+}
+
+// memoTotalLocked counts the memo entries of all rules. Caller holds mu.
+func (e *rulesEngine) memoTotalLocked() int {
+	n := 0
+	for _, m := range e.memo {
+		n += len(m)
+	}
+	return n
+}
+
+// sameDefinition reports whether a and b do the same to an item: same
+// folder, conditions and actions. The title, the on/off state, "Apply to"
+// and "Include subfolders" don't count: they change which items are due, not
+// what happens to one the rule already handled (entries outside the walk are
+// pruned by the next complete run).
+func sameDefinition(a, b Rule) bool {
+	a.Name, b.Name = "", ""
+	a.Enabled, b.Enabled = false, false
+	a.EnabledAt, b.EnabledAt = 0, 0
+	a.ApplyTo, b.ApplyTo = "", ""
+	a.Recursive, b.Recursive = false, false
+	return reflect.DeepEqual(a, b)
 }
 
 func (e *rulesEngine) snapshot() []Rule {
@@ -186,15 +376,21 @@ func (e *rulesEngine) find(id string) (Rule, bool) {
 }
 
 // save validates, stores and re-arms the rules.
+//
+// saveMu is not held while the rules are armed: arming lists the rule
+// folders, and one on a share that stopped answering would otherwise hold
+// up every later save, including the one that turns that rule off. A newer
+// save makes an arm still running for older rules drop its result.
 func (e *rulesEngine) save(in []Rule) ([]Rule, error) {
 	e.saveMu.Lock()
-	defer e.saveMu.Unlock()
 	prev := e.snapshot()
 	rules, err := e.a.validateRules(in, prev, time.Now())
 	if err != nil {
+		e.saveMu.Unlock()
 		return nil, err
 	}
 	if err := e.a.saveRules(rules); err != nil {
+		e.saveMu.Unlock()
 		return nil, err
 	}
 	old := map[string]Rule{}
@@ -204,27 +400,47 @@ func (e *rulesEngine) save(in []Rule) ([]Rule, error) {
 	e.mu.Lock()
 	e.rules = rules
 	for _, r := range rules {
-		o, ok := old[r.ID]
-		o.EnabledAt, r.EnabledAt = 0, 0
-		if !ok || !reflect.DeepEqual(o, r) {
-			delete(e.memo, r.ID) // definition changed: handle everything again
+		if o, ok := old[r.ID]; !ok || !sameDefinition(o, r) {
+			if _, had := e.memo[r.ID]; had {
+				delete(e.memo, r.ID) // definition changed: handle everything again
+				e.memoDirty = true
+			}
 		}
 	}
+	e.armGen++
 	e.mu.Unlock()
-	e.arm()
+	e.saveMu.Unlock()
+	done := make(chan struct{})
+	// detached (DESIGN §12.4): a blocked file system call can't be
+	// cancelled, and shutdown does not wait for it
+	safego.Detached("rules.arm", func() {
+		defer close(done)
+		e.arm()
+		e.flushMemo()
+	})
+	select {
+	case <-done:
+	case <-time.After(rulesArmWait):
+		appLog("rules: arming goes on in the background (a rule folder does not answer)")
+	}
 	return rules, nil
 }
 
 // arm rebuilds baselines, watcher subscriptions and the periodic scan,
-// and schedules a run of every enabled folder. Caller holds saveMu.
+// and schedules a run of every enabled folder, for the rules as they are
+// when it starts. If the rules are saved again before it ends, it drops its
+// result: the arm of that save applies the newer rules.
 func (e *rulesEngine) arm() {
 	e.mu.Lock()
 	if e.closed {
 		e.mu.Unlock()
 		return
 	}
+	gen := e.armGen
 	var enabled []Rule
+	exists := map[string]bool{}
 	for _, r := range e.rules {
+		exists[r.ID] = true
 		if r.Enabled {
 			enabled = append(enabled, r)
 		}
@@ -238,9 +454,12 @@ func (e *rulesEngine) arm() {
 			delete(e.base, id)
 		}
 	}
+	// a disabled rule keeps its memo: turned on again, it still knows what
+	// it has handled
 	for id := range e.memo {
-		if !keep[id] {
+		if !exists[id] {
 			delete(e.memo, id)
+			e.memoDirty = true
 		}
 	}
 	type need struct {
@@ -291,8 +510,10 @@ func (e *rulesEngine) arm() {
 		}
 	}
 
+	e.armMu.Lock()
+	defer e.armMu.Unlock()
 	e.mu.Lock()
-	if e.closed {
+	if e.closed || e.armGen != gen {
 		e.mu.Unlock()
 		return
 	}
@@ -318,7 +539,16 @@ func (e *rulesEngine) arm() {
 	e.mu.Unlock()
 
 	if len(watch) > 0 {
-		e.a.watchHub().setInternal(rulesWatchID, watch, e.onChange)
+		h := e.a.watchHub()
+		h.setInternal(rulesWatchID, watch, e.onChange)
+		// close may have run since the check above (the first arm runs in
+		// the background) and found nothing to unsubscribe yet
+		e.mu.Lock()
+		closed := e.closed
+		e.mu.Unlock()
+		if closed {
+			h.setInternal(rulesWatchID, nil, nil)
+		}
 	} else if watching {
 		if v, ok := e.a.lookupState("watch"); ok {
 			v.(*watchHub).setInternal(rulesWatchID, nil, nil)
@@ -413,14 +643,31 @@ func (e *rulesEngine) runFolder(folder string) {
 	}
 }
 
+// ruleReadDirHook replaces os.ReadDir in ruleWalk (tests: a folder that
+// does not answer).
+var ruleReadDirHook atomic.Pointer[func(dir string) ([]os.DirEntry, error)]
+
+func ruleReadDir(dir string) ([]os.DirEntry, error) {
+	if h := ruleReadDirHook.Load(); h != nil {
+		return (*h)(dir)
+	}
+	return os.ReadDir(dir)
+}
+
 type ruleWalkItem struct {
 	path string
 	fi   os.FileInfo
 }
 
 // ruleWalk lists root's items (recursive: subfolders too, breadth-first,
-// skipping hidden folders, packages and symlinked folders). dirs are the
-// subfolders visited; complete is false when max was reached.
+// skipping hidden folders, packages, symlinked folders and folders of a
+// download in progress). dirs are the subfolders visited; complete is false
+// when max was reached.
+//
+// A download in progress can be a folder: Safari keeps the partial file,
+// already under its final name, inside "<name>.download". The bundle itself
+// is skipped as an item (skipName), and its contents must never be reached
+// either, even by a rule whose condition names .download items.
 func ruleWalk(ctx context.Context, root string, recursive bool, max int) (items []ruleWalkItem, dirs []string, complete bool) {
 	type lvl struct {
 		dir   string
@@ -434,7 +681,7 @@ func ruleWalk(ctx context.Context, root string, recursive bool, max int) (items 
 		if ctx.Err() != nil {
 			return items, dirs, false
 		}
-		des, err := os.ReadDir(cur.dir)
+		des, err := ruleReadDir(cur.dir)
 		if err != nil {
 			continue
 		}
@@ -448,7 +695,7 @@ func ruleWalk(ctx context.Context, root string, recursive bool, max int) (items 
 			}
 			p := filepath.Join(cur.dir, de.Name())
 			items = append(items, ruleWalkItem{p, fi})
-			if recursive && fi.IsDir() && !isPackageName(de.Name()) && !strings.HasPrefix(de.Name(), ".") && cur.depth+1 < rulesWalkDepth {
+			if recursive && fi.IsDir() && !isPackageName(de.Name()) && !strings.HasPrefix(de.Name(), ".") && !ruleTempName(de.Name()) && cur.depth+1 < rulesWalkDepth {
 				queue = append(queue, lvl{p, cur.depth + 1})
 				dirs = append(dirs, p)
 			}
@@ -499,6 +746,7 @@ func (e *rulesEngine) candidates(ctx context.Context, cr *compiledRule, mode run
 		for p := range memo {
 			if !present[p] {
 				delete(memo, p)
+				e.memoDirty = true
 			}
 		}
 	}
@@ -540,13 +788,18 @@ func (e *rulesEngine) candidates(ctx context.Context, cr *compiledRule, mode run
 
 func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	var out ruleRunOut
+	defer e.flushMemo()
 	cr, err := compileRule(r)
 	if err != nil {
 		e.addLog(RuleLogEntry{RuleID: r.ID, Rule: r.Name, Path: r.Folder, Action: "run", Error: errMessage(err)})
 		return out
 	}
 	ctx := e.ctx
-	cands, truncated := e.candidates(ctx, cr, mode, time.Now())
+	// ownership of an item by another rule (followLocked) is judged by the
+	// loop guard as it stood when this run took its candidates: a run can
+	// last longer than the guard
+	start := time.Now()
+	cands, truncated := e.candidates(ctx, cr, mode, start)
 	out.again = truncated && mode == runAuto
 	if len(cands) == 0 {
 		return out
@@ -577,10 +830,13 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	}
 	x := &ruleExec{a: e.a, e: e, ctx: ctx, rule: cr, planned: map[string]bool{}}
 	var finals []string
+	var changes []ruleChange
+	failed := map[string]bool{}
 	for _, it := range stable {
 		if ctx.Err() != nil {
 			break
 		}
+		nProduced := len(x.produced)
 		results, changed := x.apply(it.path)
 		final := it.path
 		for _, res := range results {
@@ -588,13 +844,24 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 				final = res.Target
 			}
 		}
-		finals = append(finals, final)
 		if changed {
 			out.processed++
 		}
 		out.results = append(out.results, results...)
 		for _, res := range results {
 			e.addLog(RuleLogEntry{RuleID: r.ID, Rule: r.Name, Path: res.Path, Action: res.Action, Target: res.Target, Error: res.Error})
+		}
+		if x.cut && !changed {
+			// stopped (shutdown) before anything happened to the item: not
+			// marked as handled, so the next start handles it
+			break
+		}
+		finals = append(finals, final)
+		if !changed && !x.cloudSkipped[it.path] && (ruleFailed(results) || x.noSuggestion[it.path]) {
+			failed[final] = true
+		}
+		if changed || len(x.produced) > nProduced {
+			changes = append(changes, ruleChange{src: it.path, srcFi: it.fi, final: final, produced: append([]string(nil), x.produced[nProduced:]...)})
 		}
 	}
 	label := "Rule “" + r.Name + "”"
@@ -613,19 +880,120 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 		memo = map[string]ruleSig{}
 		e.memo[r.ID] = memo
 	}
+	total := e.memoTotalLocked()
 	for _, p := range append(append([]string(nil), x.produced...), finals...) {
 		e.guard[e.guardKey(r.ID, p)] = now.Add(e.loopGuard)
-		if fi, err := os.Lstat(p); err == nil && len(memo) < rulesMemoMax {
-			sig := ruleSigOf(fi)
-			sig.cloudSkip = x.cloudSkipped[p]
-			memo[p] = sig
-		}
+		e.memoNoteLocked(memo, p, ruleSig{cloudSkip: x.cloudSkipped[p], failed: failed[p]}, &total)
 	}
+	e.followLocked(r.ID, changes, start, now, &total)
 	e.mu.Unlock()
 	if out.processed > 0 {
 		e.a.eventHub().Broadcast(map[string]any{"type": "rule", "id": r.ID, "rule": r.Name, "count": out.processed})
 	}
 	return out
+}
+
+// ruleChange is what a run did to one item: src (srcFi: as the run found
+// it) became final, and produced lists the items the run created from it
+// (copies, archives, folders).
+type ruleChange struct {
+	src, final string
+	srcFi      os.FileInfo
+	produced   []string
+}
+
+// ruleFailed reports whether one of the results is an error.
+func ruleFailed(results []RuleResult) bool {
+	for _, res := range results {
+		if res.Error != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// memoNoteLocked stores p's current size and date in memo, with the flags
+// of flags. Caller holds mu; total counts the entries of all rules.
+func (e *rulesEngine) memoNoteLocked(memo map[string]ruleSig, p string, flags ruleSig, total *int) {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return
+	}
+	sig := ruleSigOf(fi)
+	sig.cloudSkip, sig.failed = flags.cloudSkip, flags.failed
+	if old, ok := memo[p]; ok {
+		if old != sig {
+			memo[p] = sig
+			e.memoDirty = true
+		}
+	} else if len(memo) < rulesMemoMax && *total < rulesMemoTotalMax {
+		memo[p] = sig
+		*total++
+		e.memoDirty = true
+	}
+}
+
+// followLocked carries the loop guard and the memo of other rules along with
+// the items rule id just changed. An item another rule produced or handled,
+// and that this run renamed, moved, changed or made something from, still
+// counts as that rule's product: the rule leaves the result alone until it
+// changes. Another rule owns src when its loop guard covered src when this
+// run started (start), or when src is in its memo with the size and date
+// this run found (it handled the item and nothing changed it since). The
+// memo makes this hold when runs take longer than the guard (a shortcut over
+// many files, a slow share, a folder only the periodic scan reaches).
+// Without this, two rules whose actions match each other's results (a
+// prefix and a suffix rename, moves back and forth between two rule
+// folders, compress and extract) feed each other until a file system limit
+// stops them, each round adding an undo entry. Caller holds mu.
+func (e *rulesEngine) followLocked(id string, changes []ruleChange, start, now time.Time, total *int) {
+	if len(changes) == 0 {
+		return
+	}
+	srcs := make(map[string]bool, len(changes))
+	for _, c := range changes {
+		srcs[c.src] = true
+	}
+	guarded := map[string]map[string]bool{} // src → other rules whose guard covered it
+	for k, until := range e.guard {
+		rid, p, _ := strings.Cut(k, "\x00")
+		if rid != id && srcs[p] && start.Before(until) {
+			if guarded[p] == nil {
+				guarded[p] = map[string]bool{}
+			}
+			guarded[p][rid] = true
+		}
+	}
+	for _, c := range changes {
+		owners := map[string]ruleSig{} // rule → its memo entry of src
+		for rid := range guarded[c.src] {
+			owners[rid] = e.memo[rid][c.src]
+		}
+		for rid, memo := range e.memo {
+			if rid == id {
+				continue
+			}
+			if s, ok := memo[c.src]; ok && c.srcFi != nil && s.sameItem(c.srcFi) {
+				owners[rid] = s
+			}
+		}
+		for rid, old := range owners {
+			memo := e.memo[rid]
+			if memo == nil {
+				memo = map[string]ruleSig{}
+				e.memo[rid] = memo
+			}
+			// a file the owner skipped because it was cloud-only stays due
+			// for it once downloaded, and one whose actions failed is tried
+			// again after a restart, wherever this run put it
+			e.guard[e.guardKey(rid, c.final)] = now.Add(e.loopGuard)
+			e.memoNoteLocked(memo, c.final, ruleSig{cloudSkip: old.cloudSkip, failed: old.failed}, total)
+			for _, p := range c.produced {
+				e.guard[e.guardKey(rid, p)] = now.Add(e.loopGuard)
+				e.memoNoteLocked(memo, p, ruleSig{}, total)
+			}
+		}
+	}
 }
 
 // RuleMatch is one item of a dry run.
@@ -704,6 +1072,8 @@ func (e *rulesEngine) close() {
 	e.mu.Unlock()
 	e.cancel()
 	e.wg.Wait()
+	// what the runs cut short by the shutdown handled is kept
+	e.writeMemo(true)
 	if watching {
 		if v, ok := e.a.lookupState("watch"); ok {
 			v.(*watchHub).setInternal(rulesWatchID, nil, nil)

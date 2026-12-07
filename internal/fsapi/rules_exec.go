@@ -81,6 +81,25 @@ func (it *ruleItem) ext() string {
 
 func (it *ruleItem) added() time.Time { return ruleDateAdded(it.fi) }
 
+// ageFrom is where the age condition starts counting: the newest of the date
+// added, the modification time and the status change time. Each of the
+// first two can lie far in the past for an item that has just arrived (a
+// Finder copy keeps both dates, curl -R and unpacked archives set an old
+// modification date, which on macOS also moves the birth time back), and an
+// old file edited yesterday is not old. The status change time is set by
+// the arrival itself and by every change, so an item that just arrived or
+// changed is never old, and "Downloads older than 30 days → Trash" never
+// trashes it.
+func (it *ruleItem) ageFrom() time.Time {
+	t := ruleDateAdded(it.fi)
+	for _, u := range []time.Time{it.fi.ModTime(), ruleChangeTime(it.fi)} {
+		if u.After(t) {
+			t = u
+		}
+	}
+	return t
+}
+
 var ruleSizeRe = regexp.MustCompile(`^(?i)\s*([0-9]+(?:\.[0-9]+)?)\s*([kmgt]?i?b?|bytes?)?\s*$`)
 
 // parseRuleSize parses "10", "10 MB", "1.5GB", "500k", "2 MiB" (decimal
@@ -337,7 +356,7 @@ func (c *ruleCond) eval(it *ruleItem, now time.Time) bool {
 		}
 		return ruleNumMatch(c.op, float64(it.fi.Size()), c.num)
 	case "age":
-		days := now.Sub(it.added()).Hours() / 24
+		days := now.Sub(it.ageFrom()).Hours() / 24
 		if c.op == "is" || c.op == "isNot" {
 			days = math.Floor(days)
 		}
@@ -398,6 +417,18 @@ type compiledRule struct {
 
 var ruleTempExts = []string{"download", "crdownload", "part", "tmp"}
 
+// ruleTempName reports whether name has the extension of a download in
+// progress or a temp file.
+func ruleTempName(name string) bool {
+	ext := extOf(name)
+	for _, t := range ruleTempExts {
+		if ext == t {
+			return true
+		}
+	}
+	return false
+}
+
 func compileRule(r Rule) (*compiledRule, error) {
 	cr := &compiledRule{Rule: r, tempOK: map[string]bool{}}
 	for _, c := range r.Conditions {
@@ -430,13 +461,7 @@ func (cr *compiledRule) skipName(name string) bool {
 	if strings.HasPrefix(name, ".") && !cr.hiddenOK {
 		return true
 	}
-	ext := extOf(name)
-	for _, t := range ruleTempExts {
-		if ext == t && !cr.tempOK[t] {
-			return true
-		}
-	}
-	return false
+	return ruleTempName(name) && !cr.tempOK[extOf(name)]
 }
 
 func (cr *compiledRule) matches(it *ruleItem, now time.Time) bool {
@@ -675,6 +700,12 @@ type ruleExec struct {
 	origin   string // dry runs: the item being planned (its later paths don't exist yet)
 	// cloudSkipped: items skipped because they are cloud-only (AD-6).
 	cloudSkipped map[string]bool
+	// noSuggestion: items Strom Mind found no place for (propose-place);
+	// like a failed item they are not retried while Strom runs but after a
+	// restart, when Strom Mind may know more
+	noSuggestion map[string]bool
+	// cut: the last apply stopped because the run was cancelled.
+	cut bool
 }
 
 // mkdirAll creates dir (recording the folders it created for undo).
@@ -855,9 +886,11 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 	cur := p
 	changed := false
 	var dryFi os.FileInfo // dry runs: the item's info at its planned path
+	x.cut = false
 	for _, ac := range x.rule.Actions {
 		if x.ctx.Err() != nil {
 			out = append(out, RuleResult{Path: cur, Action: ac.Type, Error: "Cancelled"})
+			x.cut = true
 			break
 		}
 		fi, err := os.Lstat(cur)
@@ -879,6 +912,7 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 		if err != nil {
 			res.Error = errMessage(err)
 			out = append(out, res)
+			x.cut = x.ctx.Err() != nil
 			break
 		}
 		if did || x.dry || res.Error != "" {
@@ -1069,12 +1103,15 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			return cur, false, true, err
 		}
 		if x.dry {
+			if err := x.a.ruleExtractCheck(cur, dir); err != nil {
+				return cur, false, true, err
+			}
 			t, _, _, _ := x.freeTarget(cur, dir, archiveBaseName(cur), policyKeepBoth, true)
 			x.planned[t] = true
 			res.Target = t
 			return cur, false, false, nil
 		}
-		target, err := x.a.ruleExtract(cur, dir)
+		target, err := x.a.ruleExtract(x.ctx, cur, dir)
 		if err != nil {
 			return cur, false, true, err
 		}
@@ -1213,10 +1250,11 @@ func (a *API) ruleTag(name string) finder.Tag {
 	return finder.Tag{Name: name, Color: "none"}
 }
 
-// skipCloudOnly reports whether a compress or extract of cur must be skipped
-// because it would read cloud-only content (AD-6); the reason goes into the
-// rule log. The chain stops for the item, so a later action (for example
-// trashing the archive after extracting it) never runs on it.
+// skipCloudOnly reports whether a compress, extract or propose-place of cur
+// must be skipped because it would read cloud-only content (AD-6); the
+// reason goes into the rule log. The chain stops for the item, so a later
+// action (for example trashing the archive after extracting it) never runs
+// on it.
 func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (bool, error) {
 	n, err := ruleCloudOnly(x.ctx, cur, fi)
 	if err != nil {
@@ -1235,9 +1273,67 @@ func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (b
 	return true, nil
 }
 
+// Limits of extraction by folder rules (tests lower them). A rule runs
+// unattended, often on whatever lands in Downloads, so it extracts an
+// archive only when everything in it adds up to at most rulesExtractMax and
+// still leaves rulesExtractReserve free on the destination volume. Zip and
+// tar members can't write more than they declare (the readers enforce it),
+// so the check before extracting bounds what is written; "Extract to
+// folder" has no such limit.
+var (
+	rulesExtractMax     int64 = 16e9
+	rulesExtractReserve int64 = 1e9
+	rulesFreeSpace            = volumeFree
+)
+
+// ruleExtractFits reports why ix (the index of arch) must not be extracted
+// into dest by a rule, or nil.
+func ruleExtractFits(ix *archIndex, arch, dest string) error {
+	_, total := ix.subtreeSize(ix.root)
+	name := filepath.Base(arch)
+	if total > rulesExtractMax {
+		return badRequest("Not extracted: “%s” would take %s; folder rules extract archives up to %s (use Extract to folder)", name, ruleSize(total), ruleSize(rulesExtractMax))
+	}
+	d := dest
+	for d != "/" && d != "." && !pathExists(d) {
+		d = filepath.Dir(d)
+	}
+	if free, ok := rulesFreeSpace(d); ok && total > free-rulesExtractReserve {
+		return badRequest("Not extracted: “%s” would take %s, and only %s are free on the volume (folder rules leave %s free)", name, ruleSize(total), ruleSize(max(free, 0)), ruleSize(rulesExtractReserve))
+	}
+	return nil
+}
+
+// ruleExtractCheck is ruleExtractFits for a dry run.
+func (a *API) ruleExtractCheck(arch, dest string) error {
+	ix, err := a.archives().acquire(archRef{Archive: arch, Format: supportedArchive(arch)})
+	if err != nil {
+		return err
+	}
+	defer ix.release()
+	return ruleExtractFits(ix, arch, dest)
+}
+
+// ruleSize formats n bytes like Finder (decimal units).
+func ruleSize(n int64) string {
+	f := func(v float64, unit string) string {
+		return strings.TrimSuffix(strconv.FormatFloat(v, 'f', 1, 64), ".0") + " " + unit
+	}
+	switch {
+	case n >= 1e9:
+		return f(float64(n)/1e9, "GB")
+	case n >= 1e6:
+		return f(float64(n)/1e6, "MB")
+	case n >= 1e3:
+		return f(float64(n)/1e3, "KB")
+	}
+	return strconv.FormatInt(n, 10) + " bytes"
+}
+
 // ruleExtract extracts arch into a new folder in dest (like /api/extract
-// mode "folder") and returns that folder.
-func (a *API) ruleExtract(arch, dest string) (string, error) {
+// mode "folder") and returns that folder. It stops when ctx ends (Strom
+// quits) and removes what it had written.
+func (a *API) ruleExtract(ctx context.Context, arch, dest string) (string, error) {
 	format := supportedArchive(arch)
 	if format == "" {
 		return "", errUnsupportedArchive(filepath.Base(arch))
@@ -1247,12 +1343,19 @@ func (a *API) ruleExtract(arch, dest string) (string, error) {
 		return "", err
 	}
 	defer ix.release()
+	if err := ruleExtractFits(ix, arch, dest); err != nil {
+		return "", err
+	}
 	target, err := createUnique(dest, archiveBaseName(arch), true)
 	if err != nil {
 		return "", err
 	}
-	if _, _, err := ix.extractNodeCtl(ix.root, target, nil); err != nil {
+	ctl := &platform.CopyControl{Ctx: ctx, Wait: ctx.Err}
+	if _, _, err := ix.extractNodeCtl(ix.root, target, ctl); err != nil {
 		os.RemoveAll(target)
+		if ctx.Err() != nil {
+			return "", errors.New("Cancelled")
+		}
 		return "", errArchive(err)
 	}
 	return target, nil
@@ -1267,6 +1370,13 @@ func (a *API) ruleExtract(arch, dest string) (string, error) {
 func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *RuleResult) (string, bool, bool, error) {
 	if fi.IsDir() {
 		return cur, false, true, badRequest("Only files can be placed: %s", filepath.Base(cur))
+	}
+	// A cloud-only file (AD-6) would reach Strom Mind as a placeholder whose
+	// content can't be read, so the place would be guessed from the name, or
+	// not found and the file marked as handled for good. It is skipped like
+	// extract and compress do, and handled once it has been downloaded.
+	if skip, err := x.skipCloudOnly(cur, fi, res); skip || err != nil {
+		return cur, false, true, err
 	}
 	m := x.a.Mind()
 	if m == nil {
@@ -1298,6 +1408,10 @@ func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *
 	}
 	if !ok {
 		res.Target = "No suggestion"
+		if x.noSuggestion == nil {
+			x.noSuggestion = map[string]bool{}
+		}
+		x.noSuggestion[cur] = true
 		return cur, false, false, nil
 	}
 	res.Target = "Proposal " + p.ID + ": " + p.Dest
