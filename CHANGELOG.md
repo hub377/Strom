@@ -105,6 +105,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   way to stop it, which could fill the disk. Now Strom only renames the item
   into the Trash of its own disk; on a disk without a Trash (a network share)
   and after Cancel in Finder the item stays where it is.
+* **Fixed: jobs stuck behind a disk that stopped answering.** When a network
+  volume went offline during two copies, Cancel left both jobs running and
+  every later copy, move, trash, extraction or compression waited forever.
+  Now a cancelled job that can't stop within 3 seconds is shown as cancelled
+  and the next job starts; it finishes stopping when the disk answers again.
 
 ## Unreleased — Documentation
 
