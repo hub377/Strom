@@ -668,6 +668,10 @@ type ruleExec struct {
 	dry      bool
 	// cloudSkipped: items skipped because they are cloud-only (AD-6).
 	cloudSkipped map[string]bool
+	// noSuggestion: items Strom Mind found no place for (propose-place);
+	// like a failed item they are not retried while Strom runs but after a
+	// restart, when Strom Mind may know more
+	noSuggestion map[string]bool
 	// cut: the last apply stopped because the run was cancelled.
 	cut bool
 }
@@ -1299,6 +1303,10 @@ func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *
 	}
 	if !ok {
 		res.Target = "No suggestion"
+		if x.noSuggestion == nil {
+			x.noSuggestion = map[string]bool{}
+		}
+		x.noSuggestion[cur] = true
 		return cur, false, false, nil
 	}
 	res.Target = "Proposal " + p.ID + ": " + p.Dest

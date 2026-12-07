@@ -38,7 +38,8 @@ package fsapi
 // for a rule when its definition changes (folder, conditions, actions),
 // never for a new title, a change of applyTo or recursive, or for turning
 // the rule off and on, and dropped when the rule is deleted. Items whose actions failed without
-// changing anything are memoized in memory only (ruleSig.failed).
+// changing anything, and items propose-place found no suggestion for, are
+// memoized in memory only (ruleSig.failed).
 //
 // The log (last rulesLogMax entries) is kept in memory only.
 
@@ -853,7 +854,7 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 			break
 		}
 		finals = append(finals, final)
-		if !changed && !x.cloudSkipped[it.path] && ruleFailed(results) {
+		if !changed && !x.cloudSkipped[it.path] && (ruleFailed(results) || x.noSuggestion[it.path]) {
 			failed[final] = true
 		}
 		if changed || len(x.produced) > nProduced {

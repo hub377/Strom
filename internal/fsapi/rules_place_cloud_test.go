@@ -63,3 +63,40 @@ func TestRuleProposePlaceWaitsForDownload(t *testing.T) {
 		t.Fatalf("no proposal after the download: %+v", out.results)
 	}
 }
+
+// A file Strom Mind found no place for is not proposed again every 5
+// minutes, but is tried again after a restart (as before the memo was
+// saved): by then Strom Mind may know where it belongs.
+func TestRuleProposePlaceNoSuggestionRetriedAfterRestart(t *testing.T) {
+	f := newMindFix(t)
+	inbox := f.mkdirB("Inbox")
+	p := f.write("Inbox/zzqx.bin", "qqqq zzzz")
+	e := f.api.rulesEngine()
+	r := f.saveRules(map[string]any{"id": "in", "name": "iPhone Inbox", "enabled": false, "folder": inbox, "applyTo": "all",
+		"conditions": []any{cond("name", "matches", "*")},
+		"actions":    []any{map[string]any{"type": "propose-place", "minConfidence": 0.9}}})[0]
+	if m, _, err := e.dryRun(context.Background(), r); err != nil || len(m) != 1 || len(m[0].Actions) != 1 || m[0].Actions[0].Target != "No suggestion" {
+		t.Fatalf("test file has a suggestion: %+v %v", m, err)
+	}
+	e.runRule(r, runAuto)
+	for _, pr := range f.m.Proposals("open", 0) {
+		if pr.Kind == "place" && len(pr.Paths) == 1 && pr.Paths[0] == p {
+			t.Fatalf("a place was proposed: %+v", pr)
+		}
+	}
+	e.mu.Lock()
+	_, handled := e.memo["in"][p]
+	e.mu.Unlock()
+	if !handled {
+		t.Fatal("not marked as handled while Strom runs (it would be asked every 5 minutes)")
+	}
+	f.api.Close()
+	g := newRulesFixIn(t, f.root, f.cfg)
+	ge := g.api.rulesEngine()
+	ge.mu.Lock()
+	_, kept := ge.memo["in"][p]
+	ge.mu.Unlock()
+	if kept {
+		t.Fatal("the item with no suggestion is still marked as handled after a restart")
+	}
+}
