@@ -5158,7 +5158,7 @@
 
   function newTab(path, opts = {}) {
     if (!path) return;
-    const t = makeTab(path);
+    const t = makeTab(path, opts.select ? { sel: new Set(opts.select), anchor: opts.select[0], focus: opts.select[0] } : undefined);
     S.tabs.splice(S.active + 1, 0, t);
     if (opts.activate) switchTab(S.active + 1);
     else {
@@ -5167,6 +5167,7 @@
       const n = $(`.tab[data-id="${t.id}"]`, el.tabList);
       if (n) { n.classList.add('flash'); setTimeout(() => n.classList.remove('flash'), 600); }
     }
+    return t;
   }
 
   function closeTab(i) {
@@ -6042,8 +6043,33 @@
       else if (m.type === 'open' && m.path) remoteOpen(m.path);
       else if (m.type === 'mind') document.dispatchEvent(new CustomEvent('strom:mind', { detail: m }));   // §19.10
       else if (m.type === 'stores') showStoreIssues();   // AD-3: a data file problem found after the window opened
-      else if (m.type === 'reveal' && m.path) { try { window.focus(); } catch (e) { /* ignore */ } reveal(m.path); }
+      else if (m.type === 'reveal' && m.path) remoteReveal(m.path);
     };
+  }
+  // A reveal from the CLI or an agent (SSE). It never takes the user's place: their tab keeps its folder and
+  // selection, and the item is selected in a new tab. While they work in this window (it has focus and they
+  // have used it), that tab opens in the background, so a key press meant for their own selection can't act
+  // on the item instead (Delete would trash it); a toast offers to show it. Otherwise (a window opened for
+  // the item, the user in another app) the window goes to the item.
+  let usedHere = false;
+  for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => { usedHere = true; }, true);
+  function remoteReveal(path) {
+    const parent = dirname(path);
+    if (!parent || inS !== AP) return;
+    if (!(usedHere && document.hasFocus())) {
+      try { window.focus(); } catch (e) { /* ignore */ }
+      // nothing of the user's to keep (a window just opened in this folder): select it right here
+      if (!S.search && S.cur === parent && !S.sel.size) reveal(path);
+      else newTab(parent, { activate: true, select: [path] });
+      return;
+    }
+    const pi = AP;
+    const t = newTab(parent, { activate: false, select: [path] });
+    toast(`Shown in a new tab: ${basename(path)}`, 'info', 0, { label: 'Show', run: () => {
+      if (AP !== pi) activatePane(pi);
+      const i = S.tabs.indexOf(t);
+      if (i >= 0) switchTab(i);
+    } });
   }
   async function remoteOpen(path) {
     try { window.focus(); } catch (e) { /* ignore */ }

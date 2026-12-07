@@ -452,6 +452,7 @@ Backend notes (v0.2 implementation):
 * `strom [--reveal] [path]` (same binary, also `Contents/MacOS/strom-cli` symlink-able to `/usr/local/bin/strom`): if instance.json exists and `/api/ping` answers → POST `/api/remote` and exit 0; else start normally with `--start path`.
 * Use from Shortcuts: *Run Shell Script* → `/Applications/Strom.app/Contents/MacOS/strom "$1"` with input as arguments; README documents a "Open in Strom" Quick Action recipe.
 * `build-mac.sh` adds `Contents/MacOS/strom-cli` wrapper and `scripts/install-cli.sh` (symlink to `/usr/local/bin/strom`, asks for sudo only if needed).
+* The page shows a reveal (SSE `{"type":"reveal"}`: `strom --reveal`, `strom <file>`, the agents' `strom_open`) in a new tab with the item selected; the user's tab keeps its folder and selection. While the user works in the window (it has focus and has had a key press or click since it loaded), the tab opens in the background and a toast "Shown in a new tab: <name>" offers **Show**, so a key press meant for their own selection can't act on the item instead. A tab that already shows the item's folder with nothing selected (a window just opened for the item) selects it in place.
 
 ### 9.6 UI contract additions (frontend)
 | Feature | Selectors / behaviour |

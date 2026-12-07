@@ -8,6 +8,7 @@ On a private temporary home and config, through the real page:
   * a held Return that pressed the button asking a question doesn't answer it; a new press does
   * a drop whose drag data names files (application/x-strom-paths) but didn't start in Strom's list moves nothing
     and attaches nothing to Chat; a real drag of a row still moves it
+  * a reveal from the CLI or an agent while the user works keeps their tab, folder and selection
 
 Without --binary it builds the experimental engine (Chat is part of it). Exit status 0 = all passed.
 """
@@ -192,6 +193,23 @@ def main():
                 wait_for("StromChat._state.attachments.length === 1")
                 page.evaluate("StromChat.clearAttachments(true)")
             check("a drop that didn't start in Strom's list attaches nothing to Chat; a dragged row does", t_forged_chat_drop)
+
+            def t_remote_reveal():
+                page.evaluate(f"window.strom.navigate({json.dumps(str(docs))})")
+                wait_for(f"window.strom.current() === {json.dumps(str(docs))}")
+                mine = f"{docs}/note-6.txt"
+                row(mine).click()
+                tabs = page.evaluate("window.strom.tabs().length")
+                r = remote("reveal", str(other / "plan.txt"))
+                assert r.get("clients") == 1, r
+                wait_for(f"window.strom.tabs().length === {tabs + 1}")
+                page.wait_for_timeout(500)
+                assert page.evaluate("window.strom.current()") == str(docs), "the reveal changed the user's folder"
+                assert page.evaluate("window.strom.selection().map((e) => e.path)") == [mine], "the reveal replaced the user's selection"
+                assert page.evaluate("window.strom.tabs()")[-1] == str(other)
+                page.locator("#toast .t-action").click()   # "Show" goes to the item
+                wait_for(f"window.strom.selection().map((e) => e.path).join() === {json.dumps(str(other / 'plan.txt'))}")
+            check("a reveal from the CLI or an agent keeps the user's tab and selection", t_remote_reveal)
 
             def t_no_errors():
                 assert not errors, "; ".join(errors[:3])

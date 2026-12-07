@@ -40,7 +40,8 @@ The engine has three credentials, one per job ([PLAN.md](docs/PLAN.md) AD-1, [DE
   works once and expires after two minutes.
 * **The command line and agents** use the only credential written to disk (`instance.json`, readable only by
   you). It can check that Strom runs, show a file in the window, and call the agent routes, which see only the
-  folders you share with agents. Everything else is refused.
+  folders you share with agents. Everything else is refused. A file it shows opens in a new tab, in the
+  background while you are using the window, so it never replaces your selection while you work with it.
 * **The Strom app** will get a credential of its own, sent to the engine through a private pipe. It alone will
   reach the bridge through which the app answers model and PDF-text requests for the engine.
 

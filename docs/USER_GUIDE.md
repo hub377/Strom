@@ -383,10 +383,12 @@ scripts/install-cli.sh --system     # → /usr/local/bin/strom (asks for sudo on
 ```sh
 strom                               # opens the current folder
 strom ~/Projects                    # opens the folder in a new tab of the running window
-strom --reveal invoice.pdf          # goes to the folder and selects the file
+strom --reveal invoice.pdf          # shows the file selected, in a new tab
 ```
 
-If Strom is running, the request goes to that window. If not, a new window starts in that folder.
+If Strom is running, the request goes to that window. If not, a new window starts in that folder. A file shown
+while you are working in the window opens in a background tab, and a message offers **Show**: your own tab and
+selection stay as they were.
 
 ---
 

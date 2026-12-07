@@ -110,6 +110,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   window, a drag that carried Strom's own drag type with any file paths was
   accepted: dropped on a folder it moved those files there, dropped on Chat it
   attached them. Only rows dragged from Strom's own list are dropped now.
+* **Fixed: a file shown from the command line or by an agent took over the
+  window.** `strom --reveal` and an agent's "show in Strom" replaced the folder
+  and selection of the tab you were using, so your next key press could act on
+  that file. The file now opens in a new tab; while you are working in the
+  window, the tab opens in the background and a toast offers Show.
 
 ## Unreleased — Documentation
 
