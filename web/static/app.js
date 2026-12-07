@@ -815,7 +815,8 @@
   const thumbKey = (e) => `${e.path}|${e.mtime}|${e.size}|${thumbPx()}`;
   const thumbPx = () => (iconSize() * (window.devicePixelRatio || 1) > 128 ? 256 : 128);
   function wantsThumb(e) {
-    if (!e || e.isDir || (e.isPackage && !THUMB_ANY)) return false;
+    // Only in the cloud: the engine refuses (204), as making the thumbnail would download the item (A-01).
+    if (!e || e.isDir || e.cloud === 'cloud' || (e.isPackage && !THUMB_ANY)) return false;
     const x = (e.ext || '').toLowerCase();
     return THUMB_ANY ? (e.isPackage || THUMB_EXT.has(x)) : THUMB_EXT_PLAIN.has(x);
   }

@@ -290,9 +290,12 @@ func (a *API) thumbHandler(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusNotFound, errNoThumb.Error())
 			return
 		}
-		if !fi.IsDir() && !contentReadable(fi) {
+		if fi.IsDir() && platform.IsDataless(fi) || !fi.IsDir() && !contentReadable(fi) {
 			// A-01: never read a cloud-only (or non-regular) file for a
 			// thumbnail; the UI shows the type icon and the cloud badge.
+			// A package is a folder, so contentReadable does not apply,
+			// but an evicted one is cloud-only as a whole and qlmanage
+			// opening it would start its download.
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}

@@ -110,6 +110,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   every new Quick Look of it made another copy. The copy is now removed when
   the Quick Look window closes, when Strom quits, and after a crash at the
   next start.
+* **Fixed: thumbnails could download iCloud documents.** In the icons view
+  with Quick Look thumbnails, a Keynote, Pages or Numbers document (or another
+  package) that "Optimize Mac Storage" had moved to iCloud was handed to Quick
+  Look for its thumbnail, which could start downloading it. Such items now
+  show their type icon and the cloud badge, like other files that are only in
+  the cloud.
 
 ## Unreleased — Documentation
 
