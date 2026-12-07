@@ -19,7 +19,7 @@ func (f *fix) chatAbout(path string) string {
 	f.t.Helper()
 	cv := f.m.chatHist.getOrNew("", "What does the agreement say?", f.m.nowMs(), true)
 	f.m.chatHist.appendTurns(cv, ChatScope{Kind: "all"}, ChatDone{Question: "What does the agreement say?", Answer: "It names Examplecorp [1].",
-		Sources: []Source{{N: 1, Path: path, Name: filepath.Base(path), Snippet: "zephyrine harbour"}}}, f.m.nowMs(), true)
+		Sources: []Source{{N: 1, Path: path, Name: filepath.Base(path), Snippet: "zephyrine harbour"}}}, f.m.nowMs(), true, 0)
 	return cv.ID
 }
 

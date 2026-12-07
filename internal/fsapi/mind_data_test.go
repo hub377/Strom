@@ -199,7 +199,7 @@ func TestMindDeleteAllInTheApp(t *testing.T) {
 		switch n {
 		case "roots.json", "privacy.json", "ai-settings.json", "ai-usage.json", "keys.json", "garden.json", "passages":
 		default:
-			if n == "graph.json.gz" || n == "vectors.bin" || n == "events.log" || n == "learn.json" {
+			if n == "graph.json.gz" || n == "vectors.bin" || n == "events.log" || n == "learn.json" || n == "off-swept.json" {
 				continue // the empty store the new Mind may have written already
 			}
 			t.Errorf("left in Strom Mind's folder: %s (all: %v)", n, left)

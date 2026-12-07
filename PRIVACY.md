@@ -68,6 +68,9 @@ sizes, the text of documents (for search and chat), short summaries, the
 names of customers, projects, people and topics found in them, and numeric
 fingerprints of that text. Chat conversations are kept while chat history is
 on (it is on by default; you can clear it or turn it off in the chat panel).
+An answer still being written when you delete or clear its conversation,
+forget or set to Off a folder it draws on, or delete Strom Mind's data is not
+kept.
 
 Every folder has a privacy level; subfolders inherit it.
 
@@ -100,15 +103,31 @@ Every folder has a privacy level; subfolders inherit it.
   online service.
 * Setting a folder to **Off** deletes at once what Strom Mind derived from
   its files: text, summaries, names, fingerprints, chat passages and copies
-  in context packs, proposals about them, and their names and locations.
-  Strom Mind then knows nothing about those files; the file manager still
-  lists them like any others. A folder that is allowed again is scanned again.
+  in context packs, proposals about them, what it learned from your
+  decisions about them (rejected suggestions, "never for this folder") and
+  from your visits there, and their names and locations.
+  Names of customers, projects, people and topics found only in those files
+  go too, even when you confirmed or pinned them; only names you typed in
+  yourself stay (and names accepted from a suggestion long ago, when Strom
+  can no longer tell where they came from), and a name with no file behind
+  it is never sent to a model.
+  In chat conversations, the first answer that drew on those files goes with
+  everything after it (a conversation that began with them is deleted).
+  Copies of Strom Mind's index set aside earlier (an older format, a
+  damaged file) are deleted too. If Strom Mind was not running, or was
+  stopped before it finished, it completes this when it next starts.
+  This holds whichever spelling or link you used to choose the folder. A
+  folder inside it that keeps its own level (Local or Cloud) is not Off and
+  keeps everything. Strom Mind then knows nothing about the Off files; the
+  file manager still lists them like any others. A folder that is allowed
+  again is scanned again.
 * **Forget this folder** (Settings › Intelligence › Index › Forget…, or
   "Forget in Strom Mind…" in the context menu of a folder) deletes at once
   everything Strom Mind keeps about the files inside that folder: their names
   and locations, text, summaries, passages, fingerprints, links, entities
-  found only there, proposals about them, their lines in the change log,
-  copies in context packs, what the tree learned about them, chat
+  found only there, proposals about them, what it learned from your
+  decisions about them, their lines in the change log, copies in context
+  packs, what the tree learned about them, chat
   conversations that cited them, and their paths in the model request log
   (the entries stay, without the paths). Strom then stops reading the folder;
   a folder inside one Strom reads goes on the ignore list ("Forgotten
@@ -129,7 +148,8 @@ Every folder has a privacy level; subfolders inherit it.
 * With a cloud model, or a model server on another computer, Strom may send
   file names, paths and up to 20 KB of text per file from *Cloud* folders,
   and nothing from other folders. Earlier chat answers that came from
-  *Local* folders are not sent along.
+  *Local* folders are not sent along; whether an earlier answer may go is
+  decided by the level its folders have now, not when it was given.
 * Every model request (time, provider, model, task, folders, size, and
   whether it left this Mac) is recorded on your Mac in Settings ›
   Intelligence › Log.

@@ -240,9 +240,10 @@ on this Mac, and both ask before they do anything.
 - **Forget this folder**: in Settings › Intelligence › Index, click **Forget…** next to a folder Strom reads, or
   choose **Forget in Strom Mind…** in the context menu of a folder (in the file list or the sidebar) that Strom
   reads or that lies inside one. Strom Mind forgets everything it knows about the files in that folder: their
-  names and locations, their text and passages, links, entities found only there, proposals about them, what the
-  Tree learned from them and chat conversations that cited them. Strom stops reading the folder. A folder inside
-  one Strom reads is listed under **Forgotten folders** in the same pane; **Read Again** reads it again.
+  names and locations, their text and passages, links, entities found only there, proposals about them, what it
+  learned from your decisions about them, what the Tree learned from them and chat conversations that cited
+  them. Strom stops reading the folder. A folder inside one Strom reads is listed under **Forgotten folders** in
+  the same pane; **Read Again** reads it again.
 - **Delete Strom Mind data**: Settings › Intelligence › Index › **Delete Strom Mind Data…** deletes everything
   Strom Mind keeps (the index, passages, entities, links, proposals, learned working folders, what the Tree
   learned and, in a build with language models, chat history and the model request log) and starts Strom Mind again, empty. The folder choice is reset

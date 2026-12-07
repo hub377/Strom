@@ -13,6 +13,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"strom/internal/store"
@@ -99,5 +101,28 @@ func dropCopyIf(live string, check func() bool) {
 		delete(pendingCopies, live)
 		pendingMu.Unlock()
 		logf("mind: converted index proven, copy %s removed", c)
+	}
+}
+
+// dropKeptCopies removes the copies keepCopy set aside beside path (an
+// unreadable index, one of a newer or an older format). Off and Forget call
+// it: those copies still hold the names and text of the purged files.
+func dropKeptCopies(path string) {
+	des, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		return
+	}
+	pre := filepath.Base(path) + "."
+	for _, de := range des {
+		tag, ok := strings.CutPrefix(de.Name(), pre)
+		if !ok {
+			continue
+		}
+		if v, isV := strings.CutPrefix(tag, "v"); (isV && v != "" && strings.Trim(v, "0123456789") == "") ||
+			strings.HasPrefix(tag, "unreadable-") {
+			if err := os.Remove(filepath.Join(filepath.Dir(path), de.Name())); err != nil && !os.IsNotExist(err) {
+				logf("mind: kept copy: %v", err)
+			}
+		}
 	}
 }

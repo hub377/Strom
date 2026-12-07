@@ -484,6 +484,43 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   said it applied to new items only. Turning it on, or saving a change to an
   enabled rule for all items, now asks first and says how many items match;
   the status says it includes existing ones.
+* **Fixed: Off deleted too much, or too little.** Setting a folder to Off also
+  deleted what Strom Mind knew about a folder inside it that you had kept at
+  Local or Cloud, including your own links, accepted proposals and copies in
+  context packs. Off chosen through a link, or with the folder's name typed in
+  another case, deleted nothing at once. Now Off deletes exactly the files
+  that are Off, whichever way the folder was named, and the check at start-up
+  also removes their names, change-log lines and pack copies.
+* **Fixed: confirmed names outlived Off and Forget.** A customer, project or
+  person found only in a folder you then set to Off or forgot stayed in Strom
+  Mind once you had confirmed it, and could be sent to a cloud model as if
+  you had typed it in. Such names are now deleted with the folder's files,
+  and a name without any file behind it is never sent to a model.
+* **Fixed: chat history kept answers from folders set to Off.** Earlier answers
+  drawn from a folder you then set to Off stayed in the conversation, with the
+  quoted text and file names, and were sent along with follow-up questions.
+  Now Off removes them from the conversation, and an earlier answer goes with
+  a follow-up only to a model that the folders it came from still allow.
+* **Fixed: the search index kept words of forgotten files.** After Forget or
+  Off, Strom Mind's search index on disk still held the paths of the files and
+  every word of their text until a rare clean-up. It is now cleaned at once.
+* **Fixed: decisions about forgotten files kept their paths.** Rejected
+  suggestions, "never for this folder" choices, suggestions to move files into
+  the folder, undo data of a merge and what Strom noticed about folders you
+  visit still named the files and folders after Forget or Off, and a name
+  suggested for one of those files stayed in what Strom learned. They are now
+  deleted with the rest.
+* **Fixed: Off was not completed after a restart.** When Strom Mind was not
+  running as a folder was set to Off, was stopped before the deletion
+  finished, or kept data from an older version, conversations, change-log
+  lines, pack copies and older copies of its index could keep what came from
+  that folder. Strom Mind now completes the deletion when it starts, and Off
+  also deletes the copies of the index set aside earlier.
+* **Fixed: a chat answer could bring back a deleted conversation.** When an
+  answer was still being written while you deleted its conversation, cleared
+  the history, forgot or turned Off a folder it drew on, or deleted Strom
+  Mind's data, the finished answer saved the conversation again, sources
+  included. Such an answer is now shown but not saved.
 
 ## Unreleased — Documentation
 

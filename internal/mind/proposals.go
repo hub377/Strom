@@ -902,7 +902,7 @@ func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 	// ensure returns the entity (t, name), created when needed, noting which
 	ensure := func(t, name string) *Node {
 		before := len(g.Nodes)
-		e := g.ensureEntity(t, name, "user", now)
+		e := g.ensureEntity(t, name, entityOrigin(p.CreatedBy), now)
 		if e != nil {
 			u.Node, u.Created = e.ID, len(g.Nodes) > before
 			if !u.Created {

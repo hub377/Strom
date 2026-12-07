@@ -92,6 +92,11 @@ var DefaultIgnores = []string{"node_modules", ".git", "build", "dist", "target",
 type Mind struct {
 	opts Options
 	dir  string
+	// saveMu serialises Save; once Close has saved for the last time,
+	// storeClosed makes Save a no-op, so a request still in flight cannot
+	// write the store again after Delete Strom Mind Data removed it.
+	saveMu      sync.Mutex
+	storeClosed bool
 	// dupMu guards dupCache: duplicateSets' hashes by path, reused while a
 	// file's identity, size and mtime are unchanged (m_verify.go).
 	dupMu    sync.Mutex
@@ -238,7 +243,12 @@ func (m *Mind) Start() {
 		m.purgeOutOfScopeLocked() // folders watched by default before the owner had to choose: forget what was read
 	}
 	m.mu.Unlock()
+	swept := m.offSweptRecord()
+	if swept == nil {
+		m.relabelAcceptedEntities() // before any sweep, which may remove the accept
+	}
 	m.sweepOffDerived()
+	m.sweepOffFoldersIn(swept)
 	if m.opts.NoWatch {
 		return
 	}
@@ -260,6 +270,7 @@ func (m *Mind) Close() error {
 	}
 	m.closed = true
 	m.mu.Unlock()
+	m.chatHist.close() // an answer still in flight is not written (Delete Strom Mind Data deletes the folder next)
 	close(m.stop)
 	m.q.close()
 	m.ps.q.close()
@@ -271,6 +282,10 @@ func (m *Mind) Close() error {
 		m.opts.Watch(nil, nil)
 	}
 	err := m.Save()
+	m.saveMu.Lock()
+	m.storeClosed = true
+	m.saveMu.Unlock()
+	m.ps.close()
 	m.evlog.close()
 	return err
 }

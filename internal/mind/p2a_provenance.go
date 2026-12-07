@@ -7,6 +7,7 @@ package mind
 
 import (
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,9 @@ func (p *provenance) node(id string) bool {
 		ok = p.path(n.Path)
 	default:
 		fs := p.m.g.filesOf(id, 0)
+		// an entity or cluster without files has no folder to vouch for its
+		// name or label (it may have come from files that are gone or Off)
+		ok = len(fs) > 0
 		paths := make([]string, 0, len(fs))
 		for _, f := range fs {
 			if fn := p.m.g.Nodes[f]; fn != nil {
@@ -60,17 +64,16 @@ func (p *provenance) node(id string) bool {
 // from every file it was found in, so one allowed file is enough to keep it
 // (ok); allowed is the number of such files and all says whether every file
 // passed. Only allowed files are recorded as sources. An entity without any
-// file (typed in by the user) derives from no folder and is kept. The caller
-// holds m.mu.
+// file is left out: nothing says where its name came from (files that were
+// deleted or set to Off; a confirmed entity outlives its files), and it
+// matches no file anyway. The caller holds m.mu.
 func (p *provenance) entity(id string) (ok bool, allowed int, all bool) {
 	all = true
-	files := 0
 	for _, f := range p.m.g.filesOf(id, 0) {
 		fn := p.m.g.Nodes[f]
 		if fn == nil {
 			continue
 		}
-		files++
 		if p.allow(fn.Path) {
 			allowed++
 			p.src[fn.Path] = struct{}{}
@@ -78,7 +81,25 @@ func (p *provenance) entity(id string) (ok bool, allowed int, all bool) {
 			all = false
 		}
 	}
-	return files == 0 || allowed > 0, allowed, all
+	return allowed > 0, allowed, all
+}
+
+// entityOrigin is the Origin of an entity created by accepting a proposal
+// of createdBy: "user" only for a name the owner typed himself. A name the
+// gardener, a model, an agent or the rules suggested came from what they
+// read, and goes with the files it came from (purgeMatching).
+func entityOrigin(createdBy string) string {
+	switch {
+	case createdBy == "user":
+		return "user"
+	case IsAgentSource(createdBy):
+		return "agent"
+	case strings.HasPrefix(createdBy, "model:"):
+		return "llm"
+	case createdBy == "gardener" || strings.HasPrefix(createdBy, "gardener:"):
+		return "gardener"
+	}
+	return "rules"
 }
 
 // trimEntity cuts an entity summary to what its allowed files carry: the

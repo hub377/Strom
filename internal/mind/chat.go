@@ -79,7 +79,10 @@ type ChatEvents struct {
 	Indexing func(IndexProgress) // on-demand indexing progress (1.1.1)
 }
 
-// ChatDone is the final answer.
+// ChatDone is the final answer. Turn is the index of the answer in the
+// conversation, 0 when the exchange was not recorded (the conversation was
+// deleted, or a folder it cites forgotten or set to Off, while the answer was
+// generated).
 type ChatDone struct {
 	ConversationID string   `json:"conversationId"`
 	Turn           int      `json:"turn"`
@@ -154,7 +157,10 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 		return ChatDone{}, err
 	}
 	var conv *Conversation
+	var since uint64
 	if !req.Ephemeral {
+		since = m.chatHist.begin()
+		defer m.chatHist.end()
 		conv = m.chatHist.getOrNew(req.ConversationID, q, m.nowMs(), m.keepChatHistory())
 	}
 	// 1.1.1: read the scope's files and the files the question names first
@@ -247,7 +253,7 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 		done.ElapsedMs = time.Since(start).Milliseconds()
 		done.Level = m.answerLevel(req.Scope, done.Sources)
 		if conv != nil {
-			done.Turn = m.chatHist.appendTurns(conv, req.Scope, done, m.nowMs(), m.keepChatHistory())
+			done.Turn = m.chatHist.appendTurns(conv, req.Scope, done, m.nowMs(), m.keepChatHistory(), since)
 			if done.Turn == 1 {
 				m.chatHist.prune() // a new conversation: keep the store within its cap (WP G)
 			}
@@ -297,12 +303,15 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 	}
 	// History pairs are filtered per step: a provider that is not on this
 	// Mac (ChatStep.Cloud, the field that already filters the sources of the
-	// step) only gets pairs whose recorded level is cloud (B2-05).
+	// step) only gets pairs whose recorded level is cloud (B2-05). The level
+	// recorded with a pair may be out of date, so its sources are checked
+	// again now: a pair of a folder set to Off goes to no model, a pair of a
+	// folder no longer Cloud to no cloud provider (AD-5).
 	var historyAll, historyCloud []ChatMessage
 	droppedHistory := 0
 	if conv != nil {
-		historyAll, _ = m.chatHist.historyFor(conv, historyTurns, 0)
-		historyCloud, droppedHistory = m.chatHist.historyFor(conv, historyTurns, levelRank("cloud"))
+		historyAll, _ = m.chatHist.historyFor(conv, historyTurns, 0, m.historyAllowed(false))
+		historyCloud, droppedHistory = m.chatHist.historyFor(conv, historyTurns, levelRank("cloud"), m.historyAllowed(true))
 	}
 	focus := ""
 	if len(targets) == 1 {
@@ -680,6 +689,59 @@ type chatStore struct {
 	dir string
 	mu  sync.Mutex
 	mem map[string]*Conversation // conversations of this session
+	// closed: the Mind was closed, nothing more is recorded (Delete Strom
+	// Mind Data deletes the folder next).
+	closed bool
+	// Removals since the oldest answer in flight began: an answer recorded
+	// after one of them does not bring back what it removed (mind#6).
+	seq      uint64
+	inflight int
+	removals []chatRemoval
+}
+
+// chatRemoval is one deletion from the chat history: the conversations it
+// deleted or cut (all: every one) and, for Forget and Off, the paths whose
+// answers may not be recorded afterwards (whole: Forget deletes a
+// conversation that cites them; Off leaves out the exchange).
+type chatRemoval struct {
+	seq   uint64
+	all   bool
+	ids   map[string]bool
+	sel   func(string) bool
+	whole bool
+}
+
+// begin marks an answer in flight and returns the mark appendTurns takes;
+// end must follow.
+func (c *chatStore) begin() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.inflight++
+	return c.seq
+}
+
+func (c *chatStore) end() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.inflight--; c.inflight <= 0 {
+		c.inflight, c.removals = 0, nil
+	}
+}
+
+// removedLocked records a removal for the answers in flight (c.mu held).
+func (c *chatStore) removedLocked(r chatRemoval) {
+	c.seq++
+	if c.inflight > 0 {
+		r.seq = c.seq
+		c.removals = append(c.removals, r)
+	}
+}
+
+// close stops recording: answers still in flight are not written.
+func (c *chatStore) close() {
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
 }
 
 func newChatStore(dir string) *chatStore {
@@ -741,8 +803,46 @@ var (
 // from earlier answers (they point at earlier passage lists) and extractive
 // answers (passage dumps) are left out with their question.
 func (c *chatStore) history(cv *Conversation, n int) []ChatMessage {
-	h, _ := c.historyFor(cv, n, 0)
+	h, _ := c.historyFor(cv, n, 0, nil)
 	return h
+}
+
+// historyAllowed returns the check historyFor applies to the paths an
+// earlier answer was built from: every one may be read by a model now, and
+// with cloud by a cloud provider (allowedReal).
+func (m *Mind) historyAllowed(cloud bool) func(paths []string) bool {
+	return func(paths []string) bool {
+		for _, p := range paths {
+			ai, cl, _ := m.allowedReal(p)
+			if !ai || (cloud && !cl) {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// pairPaths are the paths an answer was built from: its sources, or the
+// paths of its scope when it has none (as answerLevel decides its level).
+func pairPaths(q, a Turn) []string {
+	var out []string
+	for _, s := range a.Sources {
+		if s.Path != "" {
+			out = append(out, s.Path)
+		}
+	}
+	if len(out) > 0 || q.Scope == nil {
+		return out
+	}
+	if filepath.IsAbs(q.Scope.Value) {
+		out = append(out, filepath.Clean(q.Scope.Value))
+	}
+	for _, p := range q.Scope.Paths {
+		if filepath.IsAbs(p) {
+			out = append(out, filepath.Clean(p))
+		}
+	}
+	return out
 }
 
 // HistoryDroppedNote is added to an answer when earlier pairs were not sent
@@ -750,11 +850,12 @@ func (c *chatStore) history(cv *Conversation, n int) []ChatMessage {
 const HistoryDroppedNote = "Earlier answers from private folders were not sent."
 
 // historyFor is history that leaves out (question, answer) pairs whose
-// recorded level ranks below minRank (levelRank); dropped counts them.
-func (c *chatStore) historyFor(cv *Conversation, n int, minRank int) ([]ChatMessage, int) {
+// recorded level ranks below minRank (levelRank) or whose paths (pairPaths)
+// fail allowed (nil: no check); dropped counts them.
+func (c *chatStore) historyFor(cv *Conversation, n int, minRank int, allowed func([]string) bool) ([]ChatMessage, int) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	turns := cv.Turns
+	turns := append([]Turn(nil), cv.Turns...)
+	c.mu.Unlock() // allowed looks at the file system
 	var pairs [][]ChatMessage
 	dropped := 0
 	for i := len(turns) - 1; i >= 0 && (len(pairs)+dropped)*2 < n; i-- {
@@ -771,7 +872,7 @@ func (c *chatStore) historyFor(cv *Conversation, n int, minRank int) ([]ChatMess
 		if lvl == "" {
 			lvl = "local" // stored before levels were recorded: treated as local
 		}
-		if levelRank(lvl) < minRank {
+		if levelRank(lvl) < minRank || (allowed != nil && !allowed(pairPaths(u, t))) {
 			dropped++
 			continue
 		}
@@ -796,10 +897,18 @@ func (c *chatStore) historyFor(cv *Conversation, n int, minRank int) ([]ChatMess
 }
 
 // appendTurns records the question and the answer; returns the turn index
-// of the answer.
-func (c *chatStore) appendTurns(cv *Conversation, sc ChatScope, d ChatDone, now int64, keep bool) int {
+// of the answer. since is the mark begin returned when the answer started:
+// nothing is recorded (0) when the conversation was deleted, cleared, or cut
+// by Off since then (a cut may have taken the history the answer was built
+// on), when the exchange names a folder forgotten or set to Off since then
+// (Forget then deletes the whole conversation, as forgetUnder), or when the
+// Mind was closed.
+func (c *chatStore) appendTurns(cv *Conversation, sc ChatScope, d ChatDone, now int64, keep bool, since uint64) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return 0
+	}
 	scope := sc
 	srcs := make([]Source, len(d.Sources))
 	for i, s := range d.Sources {
@@ -807,9 +916,28 @@ func (c *chatStore) appendTurns(cv *Conversation, sc ChatScope, d ChatDone, now 
 		srcs[i] = s
 	}
 	sk := d.Skipped
-	cv.Turns = append(cv.Turns, Turn{Role: "user", Text: d.Question, Time: now, Scope: &scope},
-		Turn{Role: "assistant", Text: d.Answer, Time: now, Sources: srcs, Citations: d.Citations, Model: d.Model,
-			Provider: d.Provider, Extractive: d.Extractive, Skipped: &sk, Note: d.Note, Level: d.Level})
+	q := Turn{Role: "user", Text: d.Question, Time: now, Scope: &scope}
+	a := Turn{Role: "assistant", Text: d.Answer, Time: now, Sources: srcs, Citations: d.Citations, Model: d.Model,
+		Provider: d.Provider, Extractive: d.Extractive, Skipped: &sk, Note: d.Note, Level: d.Level}
+	for _, r := range c.removals {
+		if r.seq <= since {
+			continue
+		}
+		if r.all || r.ids[cv.ID] {
+			return 0
+		}
+		if r.sel == nil || (!turnNames(q, r.sel) && !turnNames(a, r.sel)) {
+			continue
+		}
+		if r.whole || len(cv.Turns) == 0 {
+			delete(c.mem, cv.ID)
+			if err := os.Remove(c.file(cv.ID)); err != nil && !os.IsNotExist(err) {
+				logf("mind: chat history: %v", err)
+			}
+		}
+		return 0
+	}
+	cv.Turns = append(cv.Turns, q, a)
 	cv.Updated = now
 	capTurns(cv) // WP G: bounded conversations
 	if keep {
@@ -883,6 +1011,7 @@ func (m *Mind) ChatDelete(id string) error {
 	defer c.mu.Unlock()
 	_, inMem := c.mem[id]
 	delete(c.mem, id)
+	c.removedLocked(chatRemoval{ids: map[string]bool{id: true}})
 	err := errors.New("")
 	if chatIDRe.MatchString(id) {
 		err = os.Remove(c.file(id))
@@ -903,6 +1032,7 @@ func (m *Mind) ChatClear() int {
 		ids[id] = true
 	}
 	c.mem = map[string]*Conversation{}
+	c.removedLocked(chatRemoval{all: true})
 	if ents, err := os.ReadDir(c.dir); err == nil {
 		for _, e := range ents {
 			id := strings.TrimSuffix(e.Name(), ".json")

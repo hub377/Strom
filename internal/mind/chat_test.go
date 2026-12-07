@@ -126,6 +126,11 @@ type testModels struct {
 	chat    *fakeChat
 }
 
+// OffFolders implements OffLister.
+func (x *testModels) OffFolders() []string {
+	return append([]string(nil), x.off...)
+}
+
 func (x *testModels) level(p string) string {
 	for _, d := range x.off {
 		if within(p, d) {
