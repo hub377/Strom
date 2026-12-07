@@ -200,7 +200,7 @@ time in System Settings › Privacy & Security.
 |---|---|
 | Settings, including the update settings (`SU…` keys: automatic checks, last check) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
 | A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
-| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
+| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit), the paths of copies still being written (`staging.jsonl`, only while a copy, move, compression or extraction runs, so the next start can clean up after a crash) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |

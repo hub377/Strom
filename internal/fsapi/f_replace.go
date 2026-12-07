@@ -10,7 +10,6 @@ package fsapi
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 
 	"strom/internal/platform"
@@ -30,19 +29,27 @@ type replaceResult struct {
 func (a *API) replaceInto(src, target string, move bool, ctl *platform.CopyControl) (replaceResult, error) {
 	var res replaceResult
 	tmp := platform.TempSibling(target)
+	// Journalled (adverse-storage#5): after a crash the next start removes a
+	// partial copy, and puts moved content (the only copy) back to src.
+	origin := ""
+	if move {
+		origin = src
+	}
+	platform.StageBegin(tmp, origin)
 	if move {
 		skipped, err := platform.MovePathCtl(src, tmp, ctl)
 		res.skip = skipped
 		var pe *platform.PartialMoveError
 		if err != nil && !errors.As(err, &pe) {
-			return res, err // MovePathCtl removed its own partial copy
+			platform.StageEnd(tmp) // MovePathCtl removed its own partial copy
+			return res, err
 		}
 		res.moveEr = err
 	} else {
 		rep, err := platform.CopyTreeCtl(src, tmp, ctl)
 		res.rep = rep
 		if err != nil {
-			os.RemoveAll(tmp) // our own temp name
+			platform.RemoveStaging(tmp) // our own temp name
 			return res, err
 		}
 	}
@@ -50,12 +57,14 @@ func (a *API) replaceInto(src, target string, move bool, ctl *platform.CopyContr
 		if move && res.moveEr == nil {
 			if !pathExists(src) {
 				if err := platform.MovePath(tmp, src); err == nil {
+					platform.StageEnd(tmp)
 					return res, cause
 				}
 			}
+			// stays journalled: the next start puts it back or shows it
 			return res, errors.New(errMessage(cause) + " (the new content was left as “" + filepath.Base(tmp) + "”)")
 		}
-		os.RemoveAll(tmp)
+		platform.RemoveStaging(tmp)
 		return res, cause
 	}
 	tr, warn, err := a.trashItem(target)
@@ -71,5 +80,6 @@ func (a *API) replaceInto(src, target string, move bool, ctl *platform.CopyContr
 		res.trash = platform.TrashResult{}
 		return rollback(err)
 	}
+	platform.StageEnd(tmp)
 	return res, nil
 }

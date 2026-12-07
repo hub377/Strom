@@ -246,9 +246,9 @@ func (a *API) extract(w http.ResponseWriter, r *http.Request) {
 	} else {
 		target = dest
 		var tmp string
-		tmp, err = os.MkdirTemp(dest, ".strom-x-")
+		tmp, err = platform.MkdirStaging(dest)
 		if err == nil {
-			defer os.RemoveAll(tmp)
+			defer platform.RemoveStaging(tmp)
 			count, warns, err = ix.extractNodeCtl(ix.root, tmp, nil)
 		}
 		if err == nil {

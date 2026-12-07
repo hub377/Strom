@@ -110,6 +110,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   every later copy, move, trash, extraction or compression waited forever.
   Now a cancelled job that can't stop within 3 seconds is shown as cancelled
   and the next job starts; it finishes stopping when the disk answers again.
+* **Fixed: hidden leftovers after a crash.** A move to another disk, a
+  replace or an extraction that was cut off by a crash, a forced quit or a
+  power cut left a hidden `.strom-…` copy in the destination folder that took
+  space for good. Strom now notes these while they exist and cleans up at the
+  next start; an item that was being moved goes back where it came from.
 
 ## Unreleased — Documentation
 

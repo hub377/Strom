@@ -352,11 +352,11 @@ func isDirPath(p string) bool {
 // The extracted tree is quarantined (q) in the temp folder, before anything
 // is moved into place.
 func (ix *archIndex) extractBsdtar(ctx context.Context, n *archNode, target string, q []byte) error {
-	tmp, err := os.MkdirTemp(filepath.Dir(target), ".strom-x-")
+	tmp, err := platform.MkdirStaging(filepath.Dir(target))
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer platform.RemoveStaging(tmp)
 	if err := bsdtarExtractCtx(ctx, ix.ref.Archive, n.inner, tmp); err != nil {
 		return err
 	}

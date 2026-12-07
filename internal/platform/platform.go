@@ -161,22 +161,25 @@ func MovePathCtl(src, dst string, c *CopyControl) ([]string, error) {
 		return nil, err
 	}
 	tmp := TempSibling(dst)
+	// a crash leaves a partial copy there: removed at the next start
+	StageBegin(tmp, "")
 	st := &copyState{c: c} // strict: a move never leaves items behind silently
 	if err := copyTree(src, tmp, st, true); err != nil {
-		os.RemoveAll(tmp)
+		RemoveStaging(tmp)
 		return nil, unwrapAbort(err)
 	}
 	if err := verifyCopy(src, tmp); err != nil {
-		os.RemoveAll(tmp)
+		RemoveStaging(tmp)
 		return nil, err
 	}
 	if err := RenameNoReplace(tmp, dst); err != nil {
-		os.RemoveAll(tmp)
+		RemoveStaging(tmp)
 		if errors.Is(err, fs.ErrExist) {
 			return nil, &TargetExistsError{dst}
 		}
 		return nil, err
 	}
+	StageEnd(tmp)
 	if err := os.RemoveAll(src); err != nil {
 		return st.report.Special, &PartialMoveError{err}
 	}

@@ -493,11 +493,11 @@ func (j *job) placeFromArchive(vsrc, dest string, u *jobUndo) (placeResult, erro
 	if n == ix.root {
 		name = archiveBaseName(ix.ref.Archive)
 	}
-	tmp, err := os.MkdirTemp(dest, ".strom-x-")
+	tmp, err := platform.MkdirStaging(dest)
 	if err != nil {
 		return res, err
 	}
-	defer os.RemoveAll(tmp)
+	defer platform.RemoveStaging(tmp)
 	staged := filepath.Join(tmp, name)
 	_, warns, err := ix.extractNodeCtl(n, staged, j.ctl())
 	if err != nil {
@@ -618,11 +618,11 @@ func (j *job) runExtract() error {
 		}
 	}
 	j.setKnownConflicts(known)
-	tmp, err := os.MkdirTemp(dest, ".strom-x-")
+	tmp, err := platform.MkdirStaging(dest)
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer platform.RemoveStaging(tmp)
 	_, warns, err := ix.extractNodeCtl(ix.root, tmp, j.ctl())
 	if err != nil {
 		if isCancel(err) {
