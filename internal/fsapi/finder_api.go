@@ -7,6 +7,8 @@ package fsapi
 //	GET  /api/finder            → finder.Snapshot
 //	POST /api/finder/favorites  {"add":path} | {"remove":path} → {"ok":true,"favorites":[...]}
 //	                            501 {"error":"Writing Finder favorites isn't supported on this Mac","canWrite":false}
+//	                            404 when "remove" names an item the sidebar does not hold;
+//	                            "add" of a path already there changes nothing
 //	POST /api/tags              {"paths":[...]} → {"tags":{path:[{"name","color"}]},"errors"?:{path:msg}}
 //	POST /api/tags/set          {"paths":[...],"add":[{"name","color"}],"remove":["name"]} → same shape;
 //	                            one undo entry for the items it changed
@@ -189,6 +191,10 @@ func (a *API) finderFavorites(w http.ResponseWriter, r *http.Request) {
 			resp["detail"] = we.Detail // A-10: the real reason (osascript error)
 		}
 		writeJSON(w, http.StatusNotImplemented, resp)
+		return
+	}
+	if errors.Is(err, finder.ErrFavoriteNotFound) {
+		writeErr(w, http.StatusNotFound, err.Error())
 		return
 	}
 	if err != nil {

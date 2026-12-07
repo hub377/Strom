@@ -48,12 +48,16 @@ function run(argv) {
 
 // jxaWriteFavorites adds or removes a sidebar favorite through the
 // (deprecated, still shipping) LSSharedFileList API. argv: op ("add" |
-// "remove"), absolute path. Prints "ok" on success, throws otherwise.
+// "remove"), absolute path, and for remove optionally the URL a special
+// item is stored as (iCloud Drive: x-apple-finder:icloud). Prints "ok" on
+// success and "missing" when remove finds no matching item; throws
+// otherwise. The Go side never calls add for a path already in the list:
+// LSSharedFileListInsertItemURL would move that item to the end.
 const jxaWriteFavorites = `
 ObjC.import('Foundation');
 ObjC.import('CoreServices');
 function run(argv) {
-  var op = argv[0], target = argv[1];
+  var op = argv[0], target = argv[1], asURL = (argv[2] || '').toLowerCase();
   var list = $.LSSharedFileListCreate(null, $.kLSSharedFileListFavoriteItems, null);
   if (!list) throw new Error('LSSharedFileListCreate failed');
   var url = $.NSURL.fileURLWithPath(target);
@@ -73,13 +77,14 @@ function run(argv) {
       var ref = $.LSSharedFileListItemCopyResolvedURL(it, 3, null);
       if (!ref) continue;
       var u = ObjC.castRefToObject(ref);
-      if (u.URLByStandardizingPath.path.js === want) {
+      var abs = String(u.absoluteString.js || '').toLowerCase();
+      if (u.URLByStandardizingPath.path.js === want || (asURL && abs.indexOf(asURL) === 0)) {
         var st = $.LSSharedFileListItemRemove(list, it);
         if (st !== 0) throw new Error('LSSharedFileListItemRemove failed: ' + st);
         removed++;
       }
     }
-    if (removed === 0) throw new Error('item not found in Finder favorites');
+    if (removed === 0) return 'missing';
     return 'ok';
   }
   throw new Error('unknown operation');

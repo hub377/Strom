@@ -160,7 +160,7 @@ func TestServiceDarwin(t *testing.T) {
 }
 
 func TestServiceDarwinWrites(t *testing.T) {
-	home := darwinHome(t, nil)
+	home := darwinHome(t, []FixtureItem{{Path: "/Users/h/Old"}})
 	old := lookPath
 	lookPath = func(string) (string, error) { return "/usr/bin/osascript", nil }
 	defer func() { lookPath = old }()
@@ -199,7 +199,7 @@ func TestServiceDarwinWrites(t *testing.T) {
 		}
 	}
 	ok = false
-	if err := s.RemoveFavorite(ctx, "/Users/h/Work"); !errors.Is(err, ErrWriteUnsupported) {
+	if err := s.RemoveFavorite(ctx, "/Users/h/Old"); !errors.Is(err, ErrWriteUnsupported) {
 		t.Fatalf("err %v", err)
 	}
 	if s.CanWriteFavorites() {
@@ -224,5 +224,62 @@ func TestServiceLinux(t *testing.T) {
 	}
 	if NewWindowTarget() == "" {
 		t.Fatal("NewWindowTarget empty")
+	}
+}
+
+// Adding a folder that is already a favorite must not move it to the end
+// of Finder's sidebar (LSSharedFileListInsertItemURL moves an existing
+// item), and removing an item the list does not hold is an answer, not a
+// broken writer.
+func TestServiceDarwinFavoriteWriterChecksTheList(t *testing.T) {
+	home := darwinHome(t, []FixtureItem{{Path: "/Users/h/Documents"}, {URL: "x-apple-finder:icloud"}})
+	cloud := iCloudDrivePath(home)
+	os.MkdirAll(cloud, 0o755)
+	old := lookPath
+	lookPath = func(string) (string, error) { return "/usr/bin/osascript", nil }
+	defer func() { lookPath = old }()
+	var writes [][]string
+	reply := "ok\n"
+	run := func(ctx context.Context, stdin []byte, name string, args ...string) ([]byte, error) {
+		if name == "osascript" && len(args) > 3 && (args[3] == "add" || args[3] == "remove") {
+			writes = append(writes, args[3:])
+			return []byte(reply), nil
+		}
+		return nil, errors.New("not available") // the built-in decoder reads the list
+	}
+	s := NewService(Options{Home: home, GOOS: "darwin", Run: run})
+	ctx := context.Background()
+	if favs, _, err := s.Favorites(ctx); err != nil || len(favs) != 2 || !s.CanWriteFavorites() {
+		t.Fatalf("setup: %v %+v", err, favs)
+	}
+	if err := s.AddFavorite(ctx, "/Users/h/Documents/"); err != nil {
+		t.Fatal(err)
+	}
+	if len(writes) != 0 {
+		t.Fatalf("an existing favorite was inserted again: %v", writes)
+	}
+	if err := s.RemoveFavorite(ctx, "/Users/h/Elsewhere"); !errors.Is(err, ErrFavoriteNotFound) || errors.Is(err, ErrWriteUnsupported) {
+		t.Fatalf("remove of a non-favorite: %v", err)
+	}
+	if len(writes) != 0 || !s.CanWriteFavorites() {
+		t.Fatalf("calls %v, writer on %v", writes, s.CanWriteFavorites())
+	}
+	// The list holds the item but macOS finds no match (moved folder,
+	// unmounted volume): still not a broken writer.
+	reply = "missing\n"
+	if err := s.RemoveFavorite(ctx, "/Users/h/Documents"); !errors.Is(err, ErrFavoriteNotFound) {
+		t.Fatalf("remove miss: %v", err)
+	}
+	if !s.CanWriteFavorites() {
+		t.Fatal("a remove miss disabled the writer")
+	}
+	// iCloud Drive is stored as a URL, which the script matches too.
+	reply = "ok\n"
+	writes = nil
+	if err := s.RemoveFavorite(ctx, cloud); err != nil {
+		t.Fatal(err)
+	}
+	if len(writes) != 1 || strings.Join(writes[0], " ") != "remove "+cloud+" x-apple-finder:icloud" {
+		t.Fatalf("iCloud remove: %v", writes)
 	}
 }

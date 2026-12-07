@@ -122,6 +122,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   tags added afterwards, in Strom or Finder, were lost, also on another file
   that had taken the name. Undo now takes back only what the rule changed,
   and refuses when the file was replaced.
+* **Fixed: pinning a Finder favorite moved it in Finder's sidebar.** With
+  "Show Finder favorites" off, pinning a folder that was already a Finder
+  favorite moved it to the bottom of Finder's sidebar; it now stays where it
+  is. Unpinning an item Finder could not find (iCloud Drive, a moved folder)
+  did nothing visible and stopped Strom from changing Finder's sidebar for 5
+  minutes. Strom now says why, and the next pin works.
 
 ## Unreleased — Documentation
 

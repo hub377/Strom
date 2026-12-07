@@ -2416,9 +2416,9 @@
     renderQuick();
     return true;
   }
-  async function finderFavorites(body) {
+  async function finderFavorites(body, showError) {
     try { await apiPost('/api/finder/favorites', body); await loadFinder(true); renderQuick(); return true; }
-    catch (e) { return false; }
+    catch (e) { if (showError) toastError(e); return false; }
   }
   async function addPins(paths) {
     const pins = currentPins();
@@ -2441,8 +2441,11 @@
     let ok = false;
     if (isPinned(path)) ok = await savePins(currentPins().filter((x) => x.path !== path));
     if (isFinderFav(path)) {
-      if (canWriteFinder()) ok = (await finderFavorites({ remove: path })) || ok;
-      else if (!ok) { toast('This is a Finder favorite. Remove it in Finder’s sidebar.', 'info', 5000); return; }
+      if (canWriteFinder()) {
+        // the item stays in Finder's sidebar (and Quick access): say why instead of "Removed"
+        if (!(await finderFavorites({ remove: path }, true))) return;
+        ok = true;
+      } else if (!ok) { toast('This is a Finder favorite. Remove it in Finder’s sidebar.', 'info', 5000); return; }
     }
     if (ok) toast(`Removed from Quick access: ${displayName(path)}`);
   }
