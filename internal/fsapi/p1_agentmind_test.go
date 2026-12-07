@@ -190,3 +190,75 @@ func TestP1AgentEmptyPackIsHidden(t *testing.T) {
 	}
 	a.noLeaks()
 }
+
+// An entity renamed by the user keeps its old name as an alias, which may
+// come from hidden files. An agent can neither find the entity by part of
+// that name nor address it by it: the answer is the one for a name that
+// does not exist.
+func TestP1AgentCannotProbeEntityAliases(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	old := f.hiddenEntity // made from the Off customer folder only
+	var ents struct {
+		Entities []mind.EntityInfo `json:"entities"`
+	}
+	f.do("GET", "/api/mind/entities?q="+url.QueryEscape(old), nil, &ents)
+	if len(ents.Entities) != 1 {
+		t.Fatalf("user view of %q: %+v", old, ents)
+	}
+	id := ents.Entities[0].ID
+	if c := f.do("POST", "/api/mind/link", map[string]any{"from": f.visFile, "to": id}, nil); c != 200 {
+		t.Fatalf("link: %d", c)
+	}
+	if c := f.do("POST", "/api/mind/rename", map[string]any{"id": id, "name": "Client A"}, nil); c != 200 {
+		t.Fatalf("rename: %d", c)
+	}
+	sees := func(q string) bool {
+		var out struct {
+			Entities []mind.EntityInfo `json:"entities"`
+		}
+		_, b := a.do("GET", "/api/mind/entities", p1q("q", q), nil)
+		json.Unmarshal(b, &out)
+		return len(out.Entities) == 1 && out.Entities[0].Name == "Client A"
+	}
+	if !sees("client") {
+		t.Fatal("the agent does not find the entity by its name")
+	}
+	for _, q := range []string{old[:3], old[2:7], strings.ToLower(old)} {
+		if sees(q) {
+			t.Errorf("the agent finds the entity by %q, part of an alias", q)
+		}
+	}
+	same := func(what, path string, alias, unknown url.Values, body func(string) any) {
+		t.Helper()
+		var ca, cu int
+		if body != nil {
+			ca, _ = a.do("POST", path, nil, body(old))
+			cu, _ = a.do("POST", path, nil, body("Nosuch Example Ltd"))
+		} else {
+			ca, _ = a.do("GET", path, alias, nil)
+			cu, _ = a.do("GET", path, unknown, nil)
+		}
+		if ca != cu {
+			t.Errorf("%s: alias answers %d, an unknown name %d", what, ca, cu)
+		}
+	}
+	same("entity page", "/api/mind/entity", p1q("name", old), p1q("name", "Nosuch Example Ltd"), nil)
+	same("list", "/api/mind/list", p1q("name", old), p1q("name", "Nosuch Example Ltd"), nil)
+	same("why in context", "/api/mind/why", p1q("path", f.visFile, "context", old), p1q("path", f.visFile, "context", "Nosuch Example Ltd"), nil)
+	same("link proposal", "/api/mind/proposals", nil, nil, func(to string) any {
+		return map[string]any{"createdBy": "agent:x", "proposals": []any{map[string]any{"kind": "link", "targets": []string{f.sh("Project Alpha/Scope PRJ-4711 alpha.txt")}, "to": to}}}
+	})
+	same("pack of an entity", "/api/mind/pack", nil, nil, func(e string) any { return map[string]any{"entity": e} })
+	var ask struct {
+		Results []json.RawMessage `json:"results"`
+	}
+	_, b := a.do("POST", "/api/mind/ask", nil, map[string]any{"q": old})
+	json.Unmarshal(b, &ask)
+	if len(ask.Results) != 0 {
+		t.Errorf("ask by an alias finds the entity's files: %s", b)
+	}
+	if code, b := a.do("GET", "/api/mind/entity", p1q("name", "Client A"), nil); code != 200 || !strings.Contains(string(b), "Plan PRJ-4711") {
+		t.Errorf("entity page by name: %d %s", code, b)
+	}
+}

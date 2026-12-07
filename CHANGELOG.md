@@ -116,6 +116,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   folder's name and your purpose text, even when the folder was not shared
   with them. Agents now see only packs that list files, all of which they may
   see.
+* **Fixed: agents could find out an entity's earlier names.** After you
+  renamed or merged an entity, agents could still search for it and look it
+  up by its old name, so trying parts of a name told them the old one, even
+  when it came from files they may not see. Agents now find entities only by
+  the name they see.
 
 ## Unreleased — Documentation
 

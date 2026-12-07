@@ -65,12 +65,12 @@ func (r P1Ref) VisibleMembers(vis Visible) []string {
 	return out
 }
 
-// P1Lookup resolves t like the proposal targets do (node id, absolute
-// path, entity name or alias) without changing anything.
+// P1Lookup resolves t for an agent (node id, absolute path or entity name;
+// never an alias, resolveNameLocked) without changing anything.
 func (m *Mind) P1Lookup(t string) (P1Ref, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(t)
+	n := m.resolveNameLocked(t)
 	byID := false
 	if n != nil {
 		_, byID = m.g.Nodes[t]
@@ -94,6 +94,36 @@ func (m *Mind) p1RefLocked(n *Node, byID bool) P1Ref {
 		r.Members = []string{n.Path}
 	}
 	return r
+}
+
+// resolveNameLocked is resolveTargetLocked without entity aliases: an
+// alias may be an earlier name that came from files an agent cannot see.
+func (m *Mind) resolveNameLocked(t string) *Node {
+	if n := m.g.Nodes[t]; n != nil {
+		return n
+	}
+	if filepath.IsAbs(t) {
+		return m.g.byPathNode(filepath.Clean(t))
+	}
+	return m.g.lookupEntityName(t)
+}
+
+// agentResolveLocked resolves t for a client: a scoped client (vis set)
+// never by an alias.
+func (m *Mind) agentResolveLocked(t string, vis Visible) *Node {
+	if vis == nil {
+		return m.resolveTargetLocked(t)
+	}
+	return m.resolveNameLocked(t)
+}
+
+// entityForLocked is lookupEntity for a client: a scoped client (vis set)
+// never by an alias.
+func (m *Mind) entityForLocked(nameOrID string, vis Visible) *Node {
+	if vis == nil {
+		return m.g.lookupEntity(nameOrID)
+	}
+	return m.g.lookupEntityName(nameOrID)
 }
 
 // shownLocked is Shown for a node.
@@ -249,7 +279,7 @@ func (m *Mind) agentWhyLocked(n *Node, vis Visible) string {
 func (m *Mind) AgentNode(idOrPath string, vis Visible) (NodeView, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
+	n := m.agentResolveLocked(idOrPath, vis)
 	if !m.agentShownLocked(n, vis) {
 		return NodeView{}, ErrNotFound
 	}
@@ -280,7 +310,7 @@ func (m *Mind) AgentNode(idOrPath string, vis Visible) (NodeView, error) {
 func (m *Mind) AgentExplain(idOrPath string, vis Visible) (Explanation, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
+	n := m.agentResolveLocked(idOrPath, vis)
 	if !m.agentShownLocked(n, vis) {
 		return Explanation{}, ErrNotFound
 	}
@@ -299,8 +329,8 @@ func (m *Mind) AgentExplain(idOrPath string, vis Visible) (Explanation, error) {
 func (m *Mind) AgentWhyIn(idOrPath, context string, vis Visible) (string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
-	c := m.resolveTargetLocked(context)
+	n := m.agentResolveLocked(idOrPath, vis)
+	c := m.agentResolveLocked(context, vis)
 	if !m.agentShownLocked(n, vis) || !m.agentShownLocked(c, vis) {
 		return "", ErrNotFound
 	}
@@ -328,7 +358,7 @@ func (m *Mind) AgentWhyIn(idOrPath, context string, vis Visible) (string, error)
 func (m *Mind) AgentRelated(idOrPath string, vis Visible) (Related, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
+	n := m.agentResolveLocked(idOrPath, vis)
 	if n == nil || n.Kind != KindFile || !m.agentShownLocked(n, vis) {
 		return Related{}, ErrNotFound
 	}
@@ -416,13 +446,13 @@ func (m *Mind) AgentProposalShown(p Proposal, vis Visible) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, t := range p.Targets {
-		n := m.resolveTargetLocked(t)
+		n := m.agentResolveLocked(t, vis)
 		if !m.agentShownLocked(n, vis) {
 			return false
 		}
 	}
 	if p.To != "" {
-		if n := m.resolveTargetLocked(p.To); n == nil || !m.agentShownLocked(n, vis) {
+		if n := m.agentResolveLocked(p.To, vis); n == nil || !m.agentShownLocked(n, vis) {
 			return false
 		}
 	}

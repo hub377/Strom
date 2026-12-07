@@ -207,3 +207,84 @@ func TestAgentPackWithoutFilesIsNotShown(t *testing.T) {
 		t.Fatalf("empty pack markdown: %v", err)
 	}
 }
+
+// An entity's aliases (earlier names, names merged into it) may come from
+// files an agent cannot see: they are never given out, so an agent cannot
+// look an entity up by one or find it with part of one either.
+func TestAgentCannotFindEntityByAlias(t *testing.T) {
+	f := newFix(t)
+	f.write("Documents/Hidden/ZQX-9137 contract.txt", "contract", 0)
+	v := f.write("Documents/Shared/notes.txt", "notes", 0)
+	f.index()
+	ent := f.entityByName("ZQX-9137")
+	if ent == nil {
+		t.Fatal("no entity from the hidden file")
+	}
+	if _, err := f.m.Link(v, ent.ID, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.m.Rename(ent.ID, "Client A"); err != nil {
+		t.Fatal(err)
+	}
+	vis := f.sharedOnly()
+	names := func(es []EntityInfo) (out []string) {
+		for _, e := range es {
+			out = append(out, e.Name)
+		}
+		return out
+	}
+	// the user finds it by the old name; an agent only by the name it sees
+	if got := names(f.m.Entities("zqx", "", 0)); len(got) != 1 {
+		t.Fatalf("user search by alias: %v", got)
+	}
+	if got := names(f.m.Entities("zqx", "", 0, vis)); len(got) != 0 {
+		t.Errorf("agent search by part of an alias: %v", got)
+	}
+	if got := names(f.m.Entities("client", "", 0, vis)); len(got) != 1 {
+		t.Errorf("agent search by name: %v", got)
+	}
+	if _, err := f.m.Entity("ZQX-9137", "", vis); err != ErrNotFound {
+		t.Errorf("agent entity page by alias: %v", err)
+	}
+	if _, err := f.m.List("ZQX-9137", "", vis); err != ErrNotFound {
+		t.Errorf("agent list by alias: %v", err)
+	}
+	for _, name := range []string{"Client A", ent.ID} {
+		if _, err := f.m.Entity(name, "", vis); err != nil {
+			t.Errorf("agent entity page by %q: %v", name, err)
+		}
+	}
+	if _, err := f.m.Entity("ZQX-9137", ""); err != nil {
+		t.Errorf("user entity page by alias: %v", err)
+	}
+	if _, ok := f.m.P1Lookup("ZQX-9137"); ok {
+		t.Error("P1Lookup resolves an alias")
+	}
+	if _, err := f.m.AgentNode("ZQX-9137", vis); err != ErrNotFound {
+		t.Errorf("AgentNode by alias: %v", err)
+	}
+	if _, err := f.m.AgentWhyIn(v, "ZQX-9137", vis); err != ErrNotFound {
+		t.Errorf("AgentWhyIn by alias: %v", err)
+	}
+	if _, err := f.m.AgentWhyIn(v, "Client A", vis); err != nil {
+		t.Errorf("AgentWhyIn by name: %v", err)
+	}
+	if rs, _ := f.m.Query(StructuredQuery{Entities: []string{"ZQX-9137"}}, vis); len(rs) != 0 {
+		t.Errorf("agent query by alias: %+v", rs)
+	}
+	if rs, _ := f.m.Query(StructuredQuery{Entities: []string{"Client A"}}, vis); len(rs) != 1 {
+		t.Errorf("agent query by name: %+v", rs)
+	}
+	if res, _ := f.m.Ask(bg(), "ZQX-9137", 10, vis); len(res.Results) != 0 || len(res.Query.Entities) != 0 {
+		t.Errorf("agent ask by alias: %+v", res)
+	}
+	if res, _ := f.m.Ask(bg(), "ZQX-9137", 10); len(res.Query.Entities) != 1 {
+		t.Errorf("user ask by alias: %+v", res.Query)
+	}
+	if _, _, err := f.m.scopeFilter(bg(), ChatScope{Kind: "entity", Value: "ZQX-9137"}, vis); err != ErrNotFound {
+		t.Errorf("agent chat scope by alias: %v", err)
+	}
+	if ents, _ := f.m.graphBoostSets("ZQX-9137", vis); len(ents) != 0 {
+		t.Errorf("agent chat boost by alias: %v", ents)
+	}
+}
