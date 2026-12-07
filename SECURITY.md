@@ -37,7 +37,9 @@ The engine has three credentials, one per job ([PLAN.md](docs/PLAN.md) AD-1, [DE
 * **The window's token** is put into the start page only when the page is opened with the launch key that the
   engine gives to whoever started it (the Strom app's private pipe, or the terminal). A program that simply
   asks for the start page gets a page without a token. A browser window the engine opens itself gets a key that
-  works once and expires after two minutes.
+  works once and expires after two minutes. The addresses of the preview's pictures, videos and PDFs carry it:
+  the Strom app opens no address of the engine outside its window, and does not offer WebKit's menu items that
+  would copy, share or download one.
 * **The command line and agents** use the only credential written to disk (`instance.json`, readable only by
   you). It can check that Strom runs, show a file in the window, and call the agent routes, which see only the
   folders you share with agents. Everything else is refused.

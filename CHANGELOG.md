@@ -92,6 +92,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: the window's token could reach the browser.** Open Image in New
+  Window or Open Video in New Window on the preview handed its address, with
+  the window's token, to the default browser and its history; Copy Video
+  Address and Copy Image put it on the clipboard. The Strom app now opens no
+  address on this Mac outside its window and no longer offers those items
+  (nor Download, or Share for a video).
 
 ## Unreleased — Documentation
 

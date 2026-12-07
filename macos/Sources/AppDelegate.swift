@@ -837,7 +837,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             NSLog("Strom: did not open %@ (only web, mail and System Settings links leave the window)", url.scheme ?? "?")
             return
         }
+        // AD-1: no address on this Mac leaves the window. The engine's own (always http://127.0.0.1:<port>) would
+        // take the page's token to the browser and its history: the preview's image, video and PDF addresses are
+        // /api/raw?…&t=<token>, valid for the engine's whole run. WebKit's "Open Image in New Window" ends here,
+        // and so do the old page's frames while the engine restarts (serverURL is nil then, so decidePolicyFor
+        // no longer knows them as the engine's).
+        if AppDelegate.isLoopbackAddress(url) {
+            NSLog("Strom: did not open a local address (127.0.0.1, localhost) outside the window")
+            return
+        }
         NSWorkspace.shared.open(url)
+    }
+
+    /// Whether a web address names this Mac: localhost (and *.localhost), 127.0.0.0/8, 0.0.0.0, ::, ::1 or an
+    /// IPv4-mapped loopback address, also in the spellings a browser turns into 127.0.0.1 (127.1, 0x7f.0.0.1,
+    /// 2130706433), with or without a final dot. inet_aton reads those spellings the way browsers do.
+    private static func isLoopbackAddress(_ url: URL) -> Bool {
+        guard var host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if host.hasPrefix("["), host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        while host.hasSuffix(".") { host.removeLast() }
+        if host == "localhost" || host.hasSuffix(".localhost") { return true }
+        var v4 = in_addr()
+        if inet_aton(host, &v4) != 0 {
+            let a = UInt32(bigEndian: v4.s_addr)
+            return a >> 24 == 127 || a == 0
+        }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, host, &v6) == 1 {
+            let b = withUnsafeBytes(of: &v6) { Array($0) }
+            let zeroTo = { (n: Int) in b[0..<n].allSatisfy { $0 == 0 } }
+            if zeroTo(15), b[15] <= 1 { return true }                                   // :: and ::1
+            if zeroTo(10), b[10] == 0xff, b[11] == 0xff {                               // ::ffff:a.b.c.d
+                return b[12] == 127 || b[12...15].allSatisfy { $0 == 0 }
+            }
+        }
+        return false
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
