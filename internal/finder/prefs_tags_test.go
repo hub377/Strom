@@ -121,7 +121,7 @@ func TestReadWriteTags(t *testing.T) {
 	if _, err := ChangeTags(f, nil, []string{"home", "blue"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := getxattr(f, TagAttrName()); !errors.Is(err, errNoAttr) {
+	if _, err := getxattr(f, TagAttrName(), tagMaxXattr); !errors.Is(err, errNoAttr) {
 		t.Fatalf("attribute not removed: %v", err)
 	}
 	if _, err := ReadTags(filepath.Join(dir, "missing")); !errors.Is(err, os.ErrNotExist) {

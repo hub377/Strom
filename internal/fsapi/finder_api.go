@@ -234,6 +234,9 @@ func tagErr(err error) string {
 	if errors.Is(err, finder.ErrXattrUnsupported) {
 		return "Tags aren't supported on this volume"
 	}
+	if errors.Is(err, finder.ErrTagsTooLarge) {
+		return "This item's tags are too large to read, so Strom leaves them alone"
+	}
 	return errMessage(err)
 }
 

@@ -56,6 +56,15 @@ func TagAttrName() string {
 // extended attribute support.
 var ErrXattrUnsupported = errors.New("extended attributes are not supported here")
 
+// ErrTagsTooLarge is returned for a tag attribute above tagMaxXattr.
+var ErrTagsTooLarge = errors.New("the tags attribute is too large")
+
+// tagMaxXattr caps the tag attribute ReadTags accepts. Finder writes well
+// under 1 KB even for many tags; the value travels with files from outside
+// (archives with AppleDouble data, external disks, shares), so a crafted
+// one must not cost more than a small, fixed amount to look at.
+var tagMaxXattr = 64 << 10
+
 func colorIndex(c string) int {
 	c = strings.ToLower(strings.TrimSpace(c))
 	if c == "grey" {
@@ -132,7 +141,7 @@ func EncodeTags(tags []Tag) ([]byte, error) {
 
 // ReadTags returns the Finder tags of path (empty slice when none).
 func ReadTags(path string) ([]Tag, error) {
-	data, err := getxattr(path, TagAttrName())
+	data, err := getxattr(path, TagAttrName(), tagMaxXattr)
 	if err != nil {
 		if errors.Is(err, errNoAttr) {
 			if _, serr := os.Lstat(path); serr != nil {

@@ -64,6 +64,29 @@ type bpReader struct {
 	cache     map[uint64]any
 	inProg    map[uint64]bool
 	numObject uint64
+	// budget is the decoding work left (see spend).
+	budget uint64
+}
+
+// bpWorkPerByte bounds the decoding work by the input size. Each object
+// is decoded once per object index, but nothing stops the offset table
+// from pointing many indexes at the same bytes (or at overlapping
+// collections), and every alias is then decoded again: a 100 KB value
+// could build gigabytes of slices. A well-formed file spends at most one
+// unit per byte (every object takes at least one byte per unit charged);
+// twice that leaves room and still caps the output near the input size.
+const bpWorkPerByte = 2
+
+var errBplistWork = errors.New("bplist: too much decoding work for the file size (aliased objects)")
+
+// spend charges n units of work (one per object, per collection ref and
+// per string or data byte) before the matching allocation.
+func (r *bpReader) spend(n uint64) error {
+	if n > r.budget {
+		return errBplistWork
+	}
+	r.budget -= n
+	return nil
 }
 
 // ParseBplist decodes a binary property list ("bplist00").
@@ -97,7 +120,8 @@ func ParseBplist(data []byte) (any, error) {
 		return nil, errors.New("bplist: offset table out of range")
 	}
 	r := &bpReader{buf: data[:end], refSize: refSize, numObject: numObjects,
-		cache: map[uint64]any{}, inProg: map[uint64]bool{}}
+		cache: map[uint64]any{}, inProg: map[uint64]bool{},
+		budget: bpWorkPerByte * uint64(len(data))}
 	r.offsets = make([]uint64, numObjects)
 	for i := uint64(0); i < numObjects; i++ {
 		p := tableOff + i*uint64(offIntSize)
@@ -157,6 +181,9 @@ func (r *bpReader) refs(p, n uint64) ([]uint64, error) {
 	if err := r.need(p, n*uint64(r.refSize)); err != nil {
 		return nil, err
 	}
+	if err := r.spend(n); err != nil {
+		return nil, err
+	}
 	out := make([]uint64, n)
 	for i := range out {
 		q := p + uint64(i)*uint64(r.refSize)
@@ -191,6 +218,9 @@ func (r *bpReader) object(idx uint64, depth int) (any, error) {
 func (r *bpReader) decode(idx uint64, depth int) (any, error) {
 	off := r.offsets[idx]
 	if err := r.need(off, 1); err != nil {
+		return nil, err
+	}
+	if err := r.spend(1); err != nil {
 		return nil, err
 	}
 	m := r.buf[off]
@@ -250,6 +280,9 @@ func (r *bpReader) decode(idx uint64, depth int) (any, error) {
 		if err := r.need(p, n); err != nil {
 			return nil, err
 		}
+		if err := r.spend(n); err != nil {
+			return nil, err
+		}
 		return append([]byte(nil), r.buf[p:p+n]...), nil
 	case 0x5:
 		n, p, err := r.count(off, m)
@@ -257,6 +290,9 @@ func (r *bpReader) decode(idx uint64, depth int) (any, error) {
 			return nil, err
 		}
 		if err := r.need(p, n); err != nil {
+			return nil, err
+		}
+		if err := r.spend(n); err != nil {
 			return nil, err
 		}
 		return string(r.buf[p : p+n]), nil
@@ -269,6 +305,9 @@ func (r *bpReader) decode(idx uint64, depth int) (any, error) {
 			return nil, errors.New("bplist: utf16 string too long")
 		}
 		if err := r.need(p, 2*n); err != nil {
+			return nil, err
+		}
+		if err := r.spend(2 * n); err != nil {
 			return nil, err
 		}
 		u := make([]uint16, n)
@@ -305,6 +344,9 @@ func (r *bpReader) decode(idx uint64, depth int) (any, error) {
 		n, p, err := r.count(off, m)
 		if err != nil {
 			return nil, err
+		}
+		if n > r.numObject { // checked before doubling: 2*n must not wrap
+			return nil, fmt.Errorf("bplist: dict count %d too large", n)
 		}
 		refs, err := r.refs(p, 2*n)
 		if err != nil {

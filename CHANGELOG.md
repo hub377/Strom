@@ -98,6 +98,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: a crafted tag attribute could exhaust memory.** A file whose
+  Finder tags had been crafted to point many entries at the same data (it can
+  arrive in an archive, on a disk or a share) made Strom use gigabytes of
+  memory each time its folder was shown. Tag values above 64 KB are no longer
+  read, and Strom stops decoding any property list that asks for far more
+  work than its size allows.
 
 ## Unreleased — Documentation
 
