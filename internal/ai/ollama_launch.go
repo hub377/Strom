@@ -746,18 +746,41 @@ func (m *ollamaManager) emit() {
 // while Ollama is starting waits for it (≤ 20 s); a call refused because
 // Ollama is not running triggers an automatic start (rate limited) and is
 // retried once when the start succeeds.
+//
+// A model the privacy gate let through as one on this Mac, and that no
+// listing of the last minute showed as local, is listed first: Ollama may
+// run it on its online service under a plain name (ollama cp). When
+// Ollama does not answer that listing, nothing is sent until Ollama has
+// been started (or the start in progress has finished) and listed again;
+// this holds for every request, not only the one that starts Ollama.
 type autoOllama struct {
 	*Ollama
 	m *ollamaManager
 }
 
 func (o *autoOllama) do(ctx context.Context, model string, f func() error) error {
+	s := o.m.s
 	o.m.waitIfStarting(ctx)
 	// what the privacy gate knew: a model not known as remote was let
 	// through as one on this Mac
-	gatedLocal := !isCloudModelName(model) && !o.m.s.isRemoteModel(model)
+	gatedLocal := !isCloudModelName(model) && !s.isRemoteModel(model)
+	started := false
+	if gatedLocal && !s.listedLocal(model) {
+		set := s.Settings()
+		if !s.listOllama(ctx, set) {
+			// Ollama did not answer: start it, or wait for the start in
+			// progress, and list the new Ollama before anything is sent
+			if ch, serr := o.m.start(false, "model"); serr == nil && o.m.wait(ctx, ch) && o.m.ok() {
+				started = true
+				s.ollamaHealthCached(ctx, set, true)
+			}
+		}
+		if s.isRemoteModel(model) {
+			return ErrOllamaRemote
+		}
+	}
 	err := f()
-	if err == nil || !isConnRefused(err) || ctx.Err() != nil {
+	if err == nil || !isConnRefused(err) || ctx.Err() != nil || started {
 		return err
 	}
 	ch, serr := o.m.start(false, "model")
@@ -767,8 +790,8 @@ func (o *autoOllama) do(ctx context.Context, model string, f func() error) error
 	// Ollama was not running, so no listing could tell before whether it
 	// runs this model on its online service: ask now, before the retry
 	if gatedLocal {
-		o.m.s.ollamaHealthCached(ctx, o.m.s.Settings(), true)
-		if o.m.s.isRemoteModel(model) {
+		s.ollamaHealthCached(ctx, s.Settings(), true)
+		if s.isRemoteModel(model) {
 			return ErrOllamaRemote
 		}
 	}

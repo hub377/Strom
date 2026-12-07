@@ -747,3 +747,57 @@ func TestUseModelsOffMakesNoRequests(t *testing.T) {
 		t.Errorf("on again: %v", err)
 	}
 }
+
+// privacy#2: requests for a Local folder that arrive while Ollama is down
+// or starting do not trigger the start themselves (one request does), so
+// they never see the connection refused. They too must wait for the
+// started Ollama's listing: a model it lists as remote gets none of them.
+func TestOllamaRemoteModelConcurrentWithLazyStart(t *testing.T) {
+	ollamaAtRemote.Store(true)
+	t.Cleanup(func() { ollamaAtRemote.Store(false) })
+	fl := &fakeLauncher{inst: cliInst, delay: 300 * time.Millisecond}
+	s, _ := launchService(t, fl, freeAddr(t))
+	var wg sync.WaitGroup
+	var sent atomic.Int32
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			time.Sleep(time.Duration(i) * 20 * time.Millisecond)
+			if _, _, err := s.Embed(context.Background(), []string{"/x/a.txt"}, []string{"secret"}); err == nil {
+				sent.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	fl.mu.Lock()
+	srv := fl.server
+	fl.mu.Unlock()
+	if fl.count() != 1 || srv == nil {
+		t.Fatalf("launches %d", fl.count())
+	}
+	if n := srv.models.Load(); n != 0 || sent.Load() != 0 {
+		t.Errorf("the remote model got %d requests with Local text (%d succeeded)", n, sent.Load())
+	}
+}
+
+// privacy#2: Strom Mind's first status starts Ollama ("Mind starts"); a
+// request for a Local folder made while that start is in progress waits
+// for it and is checked against the new Ollama's listing.
+func TestOllamaRemoteModelDuringMindStart(t *testing.T) {
+	ollamaAtRemote.Store(true)
+	t.Cleanup(func() { ollamaAtRemote.Store(false) })
+	fl := &fakeLauncher{inst: cliInst, delay: 300 * time.Millisecond}
+	s, _ := launchService(t, fl, freeAddr(t))
+	s.Overview(context.Background(), nil, true) // first status: Mind starts Ollama
+	_, _, err := s.Embed(context.Background(), []string{"/x/a.txt"}, []string{"secret"})
+	fl.mu.Lock()
+	srv := fl.server
+	fl.mu.Unlock()
+	if srv == nil {
+		t.Fatal("Ollama was not started")
+	}
+	if n := srv.models.Load(); n != 0 || err == nil {
+		t.Errorf("Local text reached a model the started Ollama lists as remote: %d requests (err %v)", n, err)
+	}
+}
