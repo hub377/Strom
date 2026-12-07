@@ -56,7 +56,8 @@ API) or OpenAI. API keys are stored in the macOS Keychain.
 | **Cloud** | yes | yes | yes | yes |
 
 "On this Mac" means a model server at `localhost`, or Apple's on-device model; a model server on another computer
-counts as cloud. With a cloud model, Strom may send file names, paths and up to 20 KB of text per file from
+counts as cloud, and so does one of Ollama's cloud models (a tag such as `example:120b-cloud`), which Ollama sends
+on to its online service. With a cloud model, Strom may send file names, paths and up to 20 KB of text per file from
 *Cloud* folders only. Every model request is listed in Settings › Intelligence › **Log**. Details:
 [PRIVACY.md](../PRIVACY.md#strom-mind).
 

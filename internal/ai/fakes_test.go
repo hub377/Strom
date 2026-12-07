@@ -56,6 +56,19 @@ func (f *fakeServer) requests() []recorded {
 	return append([]recorded(nil), f.reqs...)
 }
 
+// modelRequests are the requests other than Ollama's model listing
+// (GET /api/tags, which Strom sends before the first request to a model
+// no listing has shown yet).
+func (f *fakeServer) modelRequests() []recorded {
+	var out []recorded
+	for _, r := range f.requests() {
+		if r.Method != http.MethodGet || r.Path != "/api/tags" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func (f *fakeServer) paths() []string {
 	var out []string
 	for _, r := range f.requests() {

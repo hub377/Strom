@@ -42,6 +42,7 @@ import (
 	"sync"
 	"time"
 
+	"strom/internal/ai"
 	"strom/internal/store"
 )
 
@@ -124,7 +125,10 @@ func (a *API) MCPPolicy() MCPPolicy {
 // {"mcp":{"allowLocalOnlyForMCP":bool}} (default false). Missing files
 // yield the defaults. privacy.json that exists but can't be used (and has
 // no usable previous copy, privacy.json.bak) fails closed (AD-3): no roots,
-// every path Off, so agents see nothing.
+// every path Off, so agents see nothing. A path's level is the stricter of
+// the name rule over privacy.json and the identity evaluator (ai.Privacy:
+// the engine's, or a view of the file when the engine holds other
+// settings), which follows renamed and moved folders.
 func (a *API) mcpFallbackPolicy() MCPPolicy {
 	home := a.opts.Home
 	dir := filepath.Join(a.opts.ConfigDir, "mind")
@@ -143,12 +147,13 @@ func (a *API) mcpFallbackPolicy() MCPPolicy {
 		}
 	}
 	var priv struct {
-		Folders map[string]string `json:"folders"`
+		Folders map[string]string       `json:"folders"`
+		IDs     map[string][]ai.FileKey `json:"ids"`
 	}
 	levels := map[string]string{}
 	privPath := filepath.Join(dir, "privacy.json")
-	exists, ok := store.Peek(privPath, store.Spec{Version: 1}, func(b []byte) error {
-		priv.Folders = nil
+	exists, ok := store.Peek(privPath, store.Spec{Version: 1, FailClosed: true}, func(b []byte) error {
+		priv.Folders, priv.IDs = nil, nil
 		return json.Unmarshal(b, &priv)
 	})
 	if is, bad := store.IssueOf(privPath); (exists && !ok) || (bad && is.Kind == store.KindFailClosed) {
@@ -163,7 +168,24 @@ func (a *API) mcpFallbackPolicy() MCPPolicy {
 			}
 		}
 	}
-	pol.Level = func(p string) string { return LevelFromMap(levels, p, PrivacyLocal) }
+	// The engine's evaluator (ai.Privacy, AD-5) decides by file identity: it
+	// sees through other spellings of a path and follows a folder that was
+	// renamed or moved on its volume (the identities it remembers). When
+	// privacy.json says something else than it holds (the file was changed
+	// outside the engine), a view of the file with the same rules decides.
+	// The name rule over the file stays as well, and the stricter answer
+	// wins, so neither can open what the other closes.
+	pv := a.aiService().Privacy
+	if !pv.SameSettings(levels) {
+		pv = ai.NewPrivacyView(levels, priv.IDs)
+	}
+	pol.Level = func(p string) string {
+		l := LevelFromMap(levels, p, PrivacyLocal)
+		if l == PrivacyOff {
+			return l
+		}
+		return stricterLevel(l, pv.Level(p))
+	}
 	for k := range levels {
 		pol.Folders = append(pol.Folders, k)
 	}
@@ -207,6 +229,24 @@ func LevelFromMap(levels map[string]string, p, def string) string {
 		}
 	}
 	return lvl
+}
+
+// stricterLevel returns the more restrictive of two privacy levels (an
+// unknown level counts as Off).
+func stricterLevel(a, b string) string {
+	rank := func(l string) int {
+		switch l {
+		case PrivacyCloud:
+			return 2
+		case PrivacyLocal:
+			return 1
+		}
+		return 0
+	}
+	if rank(b) < rank(a) {
+		return b
+	}
+	return a
 }
 
 // pathWithin reports whether p is root or inside it (both clean).

@@ -132,3 +132,59 @@ func TestAIStoresLegacyAndNewer(t *testing.T) {
 		t.Fatalf("changed: %s", b)
 	}
 }
+
+// A restart must not undo failing closed: the damaged privacy.json was
+// moved aside on the first start, so on the next start the file is missing
+// while its quarantined copy is there. That is still damage the owner has
+// not decided about, not a fresh install with every folder at Local.
+// store.Clear stands in for the new process (its issue list starts empty).
+func TestPrivacyFailClosedSurvivesRestart(t *testing.T) {
+	dir := t.TempDir()
+	pp := filepath.Join(dir, "privacy.json")
+	medical := filepath.Join(t.TempDir(), "Medical")
+	os.MkdirAll(medical, 0o755)
+	os.WriteFile(pp, []byte(`{"version":1,"folders":{"`+medical+`":"off"`), 0o600) // torn, no .bak
+	if p := NewPrivacy(pp); !p.FailClosed() {
+		t.Fatal("first start: not fail-closed")
+	}
+	for run := 2; run <= 3; run++ {
+		store.Clear(pp)
+		p := NewPrivacy(pp)
+		if !p.FailClosed() || p.Level(medical) != LevelOff {
+			t.Fatalf("start %d: fail-closed %v, level %s", run, p.FailClosed(), p.Level(medical))
+		}
+		if is, ok := store.IssueOf(pp); !ok || is.Kind != store.KindFailClosed {
+			t.Fatalf("start %d: no banner: %+v", run, is)
+		}
+	}
+	// Start Over is the way out, and it lasts
+	if err := NewPrivacy(pp).ResetFailClosed(); err != nil {
+		t.Fatal(err)
+	}
+	store.Clear(pp)
+	if p := NewPrivacy(pp); p.FailClosed() || p.Level(medical) != DefaultLevel {
+		t.Fatalf("after Start Over: %v %s", p.FailClosed(), p.Level(medical))
+	}
+}
+
+// privacy.json missing next to a good previous generation (a crash between
+// moving the damaged file aside and putting the backup back) loads the
+// backup, as the agent filter's store.Peek already does, and puts it back.
+func TestPrivacyMissingFileUsesBackup(t *testing.T) {
+	dir := t.TempDir()
+	pp := filepath.Join(dir, "privacy.json")
+	medical := filepath.Join(t.TempDir(), "Medical")
+	os.MkdirAll(medical, 0o755)
+	os.WriteFile(store.BackupPath(pp), []byte(`{"version":1,"folders":{"`+medical+`":"off"}}`), 0o600)
+	os.WriteFile(pp+".corrupt-20260101-101010", []byte("{"), 0o600)
+	p := NewPrivacy(pp)
+	if p.FailClosed() || p.Level(medical) != LevelOff {
+		t.Fatalf("fail-closed %v, level %s", p.FailClosed(), p.Level(medical))
+	}
+	if b, err := os.ReadFile(pp); err != nil || !strings.Contains(string(b), "Medical") {
+		t.Fatalf("backup not put back: %s %v", b, err)
+	}
+	if is, _ := store.IssueOf(pp); is.Kind != store.KindRecovered {
+		t.Fatalf("issue %+v", is)
+	}
+}

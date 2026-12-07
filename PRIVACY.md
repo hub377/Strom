@@ -83,9 +83,21 @@ Every folder has a privacy level; subfolders inherit it.
   several names) gets at most the strictest level set for any folder on its
   drive, because its other names cannot be seen from one path: a hard link
   in a Cloud folder never sends a file of an Off or Local folder anywhere.
+* A folder you rename or move on the same drive keeps its level, in Finder
+  or in Strom, also after Strom restarts, for Strom Mind, models and agents
+  alike: Strom remembers which folder it is, not only its name. Such a
+  remembered level can only make the new place stricter, never more open
+  (a renamed Cloud folder inside a Local folder is Local), and a level you
+  set at the new place wins; the setting stays listed under the old name
+  until you change or remove it there. A folder copied to another
+  drive (a move between drives is a copy) is a new folder and gets the
+  level of its new place.
 * "On this Mac" means a model server at `localhost` / `127.0.0.1`, or Apple's
   on-device model. A model server on another computer is treated like a
-  cloud model.
+  cloud model. So is one of Ollama's cloud models (a name ending in `-cloud`
+  or `:cloud`, or a model Ollama lists as running on a remote host): it runs
+  through the Ollama on your Mac, but Ollama sends the request on to its
+  online service.
 * Setting a folder to **Off** deletes at once what Strom Mind derived from
   its files: text, summaries, names, fingerprints, chat passages and copies
   in context packs, proposals about them, and their names and locations.
@@ -227,7 +239,9 @@ If your privacy levels (`mind/privacy.json`) can't be read and no usable
 safety copy exists, Strom does not guess: Strom Mind stays paused, no model is
 asked anything and agents see nothing until you restore the file or choose
 **Start Over…** in the notice Strom shows (every folder then returns to the
-default level, Local).
+default level, Local). This holds across restarts: quitting or updating Strom
+does not count as starting over, and neither does **Delete Strom Mind data**,
+which keeps the privacy file's safety copies.
 
 On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
 `~/.local/state/strom/`.

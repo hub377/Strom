@@ -751,8 +751,11 @@ type autoOllama struct {
 	m *ollamaManager
 }
 
-func (o *autoOllama) do(ctx context.Context, f func() error) error {
+func (o *autoOllama) do(ctx context.Context, model string, f func() error) error {
 	o.m.waitIfStarting(ctx)
+	// what the privacy gate knew: a model not known as remote was let
+	// through as one on this Mac
+	gatedLocal := !isCloudModelName(model) && !o.m.s.isRemoteModel(model)
 	err := f()
 	if err == nil || !isConnRefused(err) || ctx.Err() != nil {
 		return err
@@ -761,19 +764,31 @@ func (o *autoOllama) do(ctx context.Context, f func() error) error {
 	if serr != nil || !o.m.wait(ctx, ch) || !o.m.ok() {
 		return err
 	}
+	// Ollama was not running, so no listing could tell before whether it
+	// runs this model on its online service: ask now, before the retry
+	if gatedLocal {
+		o.m.s.ollamaHealthCached(ctx, o.m.s.Settings(), true)
+		if o.m.s.isRemoteModel(model) {
+			return ErrOllamaRemote
+		}
+	}
 	return f()
 }
 
+// ErrOllamaRemote: a request was let through as one on this Mac, and the
+// Ollama started for it lists the model as running on its online service.
+var ErrOllamaRemote = fmt.Errorf("%w: Ollama runs this model on its online service", ErrPrivacy)
+
 func (o *autoOllama) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
 	var r ChatResponse
-	err := o.do(ctx, func() (e error) { r, e = o.Ollama.Chat(ctx, req); return })
+	err := o.do(ctx, req.Model, func() (e error) { r, e = o.Ollama.Chat(ctx, req); return })
 	return r, err
 }
 
 func (o *autoOllama) Embed(ctx context.Context, model string, texts []string) ([][]float32, Usage, error) {
 	var v [][]float32
 	var u Usage
-	err := o.do(ctx, func() (e error) { v, u, e = o.Ollama.Embed(ctx, model, texts); return })
+	err := o.do(ctx, model, func() (e error) { v, u, e = o.Ollama.Embed(ctx, model, texts); return })
 	return v, u, err
 }
 

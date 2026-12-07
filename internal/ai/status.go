@@ -72,6 +72,7 @@ func (s *Service) ollamaHealthCached(ctx context.Context, set Settings, fresh bo
 			h.Error = "Ollama is not running at " + pc.BaseURL
 		} else {
 			h.Models = models
+			s.noteRemote(models)
 		}
 	}
 	hc.key, hc.at, hc.val = pc.BaseURL, time.Now(), h
@@ -93,10 +94,10 @@ func (s *Service) Overview(ctx context.Context, listCloud []string, fresh bool) 
 	o := Overview{Tier: s.Tier(), Routing: map[string][]step{}, Power: s.power.State(),
 		CloudUsage: s.CloudUsage(), CloudBudget: set.CloudTokenBudget, Installed: []string{}, Missing: []string{},
 		Pulls: s.Pulls.List(), Garden: s.Garden.Summary()}
-	for _, t := range AllTasks {
+	oh := s.ollamaHealthCached(ctx, set, fresh)
+	for _, t := range AllTasks { // after the listing: it tells which models are remote
 		o.Routing[t] = s.chain(set, t)
 	}
-	oh := s.ollamaHealthCached(ctx, set, fresh)
 	installed := map[string]bool{}
 	for _, m := range oh.Models {
 		o.Installed = append(o.Installed, m.Name)

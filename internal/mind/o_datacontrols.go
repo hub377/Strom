@@ -216,12 +216,32 @@ var storeKeep = map[string]bool{
 	"roots.json":       true,
 }
 
+// storeKeepCopies are the files of storeKeep whose previous generation
+// (.bak) and quarantined copies (.corrupt-*) stay too. privacy.json fails
+// closed (store.Spec.FailClosed): while it is damaged, its quarantined copy
+// or .bak is what tells the next start that the owner's levels exist but
+// can't be used. Deleting them would make the next start read "never
+// written" and put every Off folder back at the default level, which only
+// Start Over may do (DESIGN §12.1).
+var storeKeepCopies = []string{"privacy.json"}
+
+// keptCopy reports whether name is a copy that storeKeepCopies keeps.
+func keptCopy(name string) bool {
+	for _, k := range storeKeepCopies {
+		if store.IsCopyName(name, k) {
+			return true
+		}
+	}
+	return false
+}
+
 // ResetStore deletes what Strom Mind keeps in dir (ConfigDir/mind) while no
 // Mind runs on it: the index (graph, vectors, passages and their texts),
 // events.log, learned folders, proposals, entities, links, chat
 // conversations, the model request log and every kept copy of an older
-// format. It keeps the files of storeKeep. The folder choice in roots.json
-// (watched folders, customer folders, ignore list, learned and never-suggest
+// format. It keeps the files of storeKeep, and the previous generation and
+// quarantined copies of privacy.json (storeKeepCopies). The folder choice
+// in roots.json (watched folders, customer folders, ignore list, learned and never-suggest
 // folders, suggestions) goes back to the start, so that Strom Mind reads no
 // folder until the owner chooses again; the context pack settings and the
 // file limit stay. With pickedOnly (the app, Options.PickedOnly) roots.json
@@ -245,7 +265,7 @@ func ResetStore(dir string, pickedOnly bool) error {
 	var first error
 	for _, de := range des {
 		name := de.Name()
-		if storeKeep[name] {
+		if storeKeep[name] || keptCopy(name) {
 			continue
 		}
 		if strings.HasPrefix(name, ".") && keptTemp(name) {

@@ -21,6 +21,40 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   now start Strom with a window, which takes the data folder over as opening
   the app does. Requests waiting for a window are now limited to the newest
   32 and dropped after 2 minutes.
+* **Fixed: unreadable privacy levels were forgotten after a restart.** When
+  the privacy levels could not be read, Strom Mind paused and agents saw
+  nothing, but only until Strom was quit or updated: the next start treated
+  the moved-aside file as a fresh install and put every folder, Off ones
+  included, at Local. Strom now stays paused across restarts until you
+  restore the file or choose Start Over, and a missing file with a good
+  safety copy loads that copy. Delete Strom Mind Data no longer deletes the
+  privacy file's safety copies, so it can't undo this either.
+* **Fixed: Strom Mind froze when a network share stopped answering.** With a
+  privacy level set on a folder on a network share that dropped off without
+  being ejected, every privacy check, and with it Strom Mind and chat,
+  waited for that share. Strom now waits at
+  most 2 seconds for such a folder, keeps its level, and leaves it alone for
+  30 seconds before asking again (and never asks again while the first
+  question has not been answered). This also holds for the folder check
+  behind Ask and the gardener.
+* **Fixed: a renamed or moved folder lost its privacy level.** Renaming an
+  Off or Local folder (in Finder or in Strom), or moving it on the same
+  drive, made it inherit the level of its new parent within seconds, so a
+  Cloud parent could let Strom Mind read it and send its text to a cloud
+  model, and let agents list and read it. The folder now keeps its level
+  for Strom Mind, models and agents, also after a restart; a remembered
+  level only ever makes the new place stricter. Agents are now judged by
+  the same identity rules as Strom Mind, so a hard link in a Cloud folder
+  to a file of an Off folder is hidden from them too.
+* **Fixed: Ollama's cloud models counted as "on this Mac".** A model such as
+  `example:120b-cloud` runs through the Ollama on your Mac, but Ollama sends
+  the request on to its online service. Strom treated it as a local model,
+  sent it the content of Local folders and logged the request as staying on
+  this Mac. Such models (a `-cloud` or `:cloud` tag, or a model Ollama lists
+  as remote) are now cloud models: only Cloud folders are sent to them, the
+  Log marks the requests as leaving this Mac, they count against the cloud
+  token budget, and Settings names them. Strom asks Ollama for its list of
+  models before it first uses one, also when it has just started Ollama.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own

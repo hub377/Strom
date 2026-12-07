@@ -313,6 +313,56 @@ func TestNoBackupAndPeek(t *testing.T) {
 	}
 }
 
+// Spec.FailClosed: a missing file that was moved aside after damage is not
+// "never written". Without the flag nothing changes (a store that resets
+// by deleting its file keeps working).
+func TestFailClosedMissingFile(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "privacy.json")
+	fc := pinSpec
+	fc.FailClosed = true
+	// a fresh install: nothing there
+	if res, err := LoadJSON(p, fc, &pinsDoc{}); err != nil || res.Found {
+		t.Fatalf("fresh: %+v %v", res, err)
+	}
+	if ex, ok := Peek(p, fc, func([]byte) error { return nil }); ex || ok {
+		t.Fatal("fresh: peeked")
+	}
+	// only a quarantined copy left: damaged, every reader says so
+	os.WriteFile(p+".corrupt-20260101-101010", []byte("{"), 0o600)
+	d := pinsDoc{Pins: []string{"default"}}
+	if _, err := LoadJSON(p, fc, &d); !errors.Is(err, ErrCorrupt) || d.Pins[0] != "default" {
+		t.Fatalf("quarantined only: %v %+v", err, d)
+	}
+	if is, _ := IssueOf(p); is.Kind != KindReset || is.Quarantined != "privacy.json.corrupt-20260101-101010" {
+		t.Fatalf("issue %+v", is)
+	}
+	if ex, ok := Peek(p, fc, func([]byte) error { return nil }); !ex || ok {
+		t.Fatalf("quarantined only: Peek %v %v", ex, ok)
+	}
+	if res, err := LoadJSON(p, pinSpec, &d); err != nil || res.Found {
+		t.Fatalf("without the flag: %+v %v", res, err)
+	}
+	// a previous generation is there: used and put back
+	os.WriteFile(BackupPath(p), []byte(`{"version":1,"pins":["/kept"]}`), 0o600)
+	d = pinsDoc{}
+	if res, err := LoadJSON(p, fc, &d); err != nil || !res.Recovered || len(d.Pins) != 1 || d.Pins[0] != "/kept" {
+		t.Fatalf("backup: %+v %v %+v", res, err, d)
+	}
+	if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), "/kept") {
+		t.Fatalf("not put back: %s %v", b, err)
+	}
+	if is, _ := IssueOf(p); is.Kind != KindRecovered {
+		t.Fatalf("issue %+v", is)
+	}
+	// a damaged previous generation and no file: damaged
+	os.Remove(p)
+	os.WriteFile(BackupPath(p), []byte("["), 0o600)
+	if _, err := LoadJSON(p, fc, &d); !errors.Is(err, ErrCorrupt) {
+		t.Fatalf("damaged backup: %v", err)
+	}
+}
+
 func TestReportAndClear(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "mind", "graph.json.gz")
 	Report(p, "Strom Mind index", true, Issue{Kind: KindNewer, Version: 2, Message: "m"})
