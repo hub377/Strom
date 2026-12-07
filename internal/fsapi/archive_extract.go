@@ -398,18 +398,22 @@ func (ix *archIndex) copyFromArchiveCtl(n *archNode, dest string, ctl *platform.
 	if n == ix.root {
 		name = archiveBaseName(ix.ref.Archive)
 	}
-	target := platform.UniquePath(dest, name, n.isDir)
-	_, warns, err := ix.extractNodeCtl(n, target, ctl)
-	if err == nil && !pathExists(target) {
-		// a single member that was skipped (or an empty link)
-		if len(warns) > 0 {
-			err = badRequest("%s", strings.TrimPrefix(warns[0], "Skipped “"+n.name+"”: "))
-		} else {
-			err = badRequest("Nothing to copy: %s", n.name)
+	var warns []string
+	// under a hidden temp name until complete (adverse-storage#1)
+	target, err := stageNew(dest, name, n.isDir, func(tmp string) error {
+		var err error
+		_, warns, err = ix.extractNodeCtl(n, tmp, ctl)
+		if err == nil && !pathExists(tmp) {
+			// a single member that was skipped (or an empty link)
+			if len(warns) > 0 {
+				err = badRequest("%s", strings.TrimPrefix(warns[0], "Skipped “"+n.name+"”: "))
+			} else {
+				err = badRequest("Nothing to copy: %s", n.name)
+			}
 		}
-	}
+		return err
+	}, false)
 	if err != nil {
-		os.RemoveAll(target)
 		return "", nil, err
 	}
 	return target, warns, nil

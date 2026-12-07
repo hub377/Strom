@@ -336,9 +336,36 @@ func CopyTreeReport(src, dst string) ([]string, error) {
 // (permission denied, ...) is reported in CopyReport.Failed and the rest is
 // still copied (QA2-23). Failing on src itself, or a cancel, returns an
 // error; then a partially written file is removed and completed items stay.
+//
+// The copy is written under a hidden temp name next to dst and renamed to
+// dst when it is complete (or, on cancel, holds the completed items of a
+// folder), so nothing appears under dst while the copy runs, is paused or
+// waits for a stalled source, and a crash or kill leaves no truncated item
+// there (adverse-storage#1): only the temp name, which the next start
+// removes. A dst that appears meanwhile is never replaced (TargetExistsError).
 func CopyTreeCtl(src, dst string, c *CopyControl) (CopyReport, error) {
 	st := &copyState{lenient: true, c: c}
-	err := copyTree(src, dst, st, true)
+	if _, err := os.Lstat(dst); err == nil {
+		return st.report, &TargetExistsError{dst}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return st.report, err
+	}
+	tmp := TempSibling(dst)
+	StageBegin(tmp, "")
+	err := copyTree(src, tmp, st, true)
+	var ae *abortError
+	if err != nil && (!errors.As(err, &ae) || !pathPresent(tmp)) {
+		RemoveStaging(tmp)
+		return st.report, unwrapAbort(err)
+	}
+	if rerr := RenameNoReplace(tmp, dst); rerr != nil {
+		RemoveStaging(tmp)
+		if errors.Is(rerr, fs.ErrExist) {
+			return st.report, &TargetExistsError{dst}
+		}
+		return st.report, rerr
+	}
+	StageEnd(tmp)
 	return st.report, unwrapAbort(err)
 }
 

@@ -115,6 +115,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   power cut left a hidden `.strom-…` copy in the destination folder that took
   space for good. Strom now notes these while they exist and cleans up at the
   next start; an item that was being moved goes back where it came from.
+* **Fixed: half-written copies looked finished.** A copy, a new archive or an
+  extracted folder was written under its final name, so a paused job, a crash
+  or a pulled drive left a truncated file that looked complete. Folder rules
+  and sync acted on it, and because it was dated "now", sync rated it newer
+  than the original: "update" kept the broken backup for good and "two-way"
+  copied it back over the good original. Now these items are written under a
+  hidden name and appear only when complete; Compare and sync never list
+  Strom's own temporary items, even with hidden items shown.
 
 ## Unreleased — Documentation
 

@@ -1,11 +1,14 @@
 package fsapi
 
-// Staging journal (adverse-storage#5; platform/staging.go): the hidden temp
-// names that moves, replacements and extractions write are journalled in
-// the data folder, so that the next start removes what a crash left behind
-// (or puts back content that was moved into a temp name).
+// Staging (adverse-storage#1, #5; platform/staging.go): new items are
+// written under a hidden temp name and renamed into place when complete,
+// and the temp names are journalled in the data folder so that the next
+// start removes what a crash left behind (or puts back content that was
+// moved into a temp name).
 
 import (
+	"errors"
+	"io/fs"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -54,4 +57,35 @@ func (a *API) startStaging() {
 			}
 		})
 	}
+}
+
+// stageNew creates a new item named name (or "name 2", "name 3", ... when
+// that is taken, like createUnique) in dir: write gets a hidden temp path
+// in dir, which it must create, and the result is renamed into place only
+// when write succeeded, so nothing appears under the real name while it is
+// written and a crash leaves only the temp name. keepOnCancel publishes
+// what a cancelled write completed (extraction keeps completed items, DESIGN
+// 10.2); the cancel error is returned with the path.
+func stageNew(dir, name string, isDir bool, write func(tmp string) error, keepOnCancel bool) (string, error) {
+	tmp := platform.TempSibling(filepath.Join(dir, name))
+	platform.StageBegin(tmp, "")
+	err := write(tmp)
+	if err != nil && !(keepOnCancel && isCancel(err) && pathExists(tmp)) {
+		platform.RemoveStaging(tmp)
+		return "", err
+	}
+	for n := 1; n < 10000; n++ {
+		p := filepath.Join(dir, numberedName(name, n, isDir))
+		rerr := platform.RenameNoReplace(tmp, p)
+		if rerr == nil {
+			platform.StageEnd(tmp)
+			return p, err
+		}
+		if !errors.Is(rerr, fs.ErrExist) {
+			platform.RemoveStaging(tmp)
+			return "", rerr
+		}
+	}
+	platform.RemoveStaging(tmp)
+	return "", conflict("Couldn't find a free name for %s", name)
 }

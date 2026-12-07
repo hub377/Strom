@@ -124,6 +124,11 @@ func (s *cmpState) cmpNames(dir string) map[string]bool {
 		if !s.hidden && strings.HasPrefix(de.Name(), ".") {
 			continue
 		}
+		// Strom's own temp names (a copy still being written, a staged
+		// extraction): never compared, copied or deleted by a sync
+		if strings.HasPrefix(de.Name(), ".strom-") {
+			continue
+		}
 		if de.Name() == ".DS_Store" {
 			continue
 		}
