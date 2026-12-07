@@ -126,9 +126,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: agents saw suggestions made from files they may not see.** A
   suggested link that only hidden files supported was listed to agents, and
   the confidence of suggested links, topics and places counted related files
-  in folders not shared with them. Agents now see a link only when at least
-  two files they can see support it, with confidence worked out from those
-  files.
+  in folders not shared with them. Suggestions of a new file name or a new
+  entity that the gardener, a model or you wrote were listed with that name.
+  Agents now see a link only when at least two files they can see support it,
+  with confidence worked out from those files, and no longer see new names
+  that others wrote.
 
 ## Unreleased — Documentation
 

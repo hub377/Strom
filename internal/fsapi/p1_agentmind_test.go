@@ -411,7 +411,8 @@ func TestP1AgentEntityIDFollowsTheName(t *testing.T) {
 
 // Proposals made from what agents cannot see are not listed to them, nor
 // counted: a rule-made link that only hidden files support (its confidence
-// counts them).
+// counts them) and a new file name or entity the gardener wrote (it reads
+// Local folders).
 func TestP1AgentProposalsMadeFromHiddenFiles(t *testing.T) {
 	f := newCanaryFix(t)
 	a := &p1Agent{t: t, f: f}
@@ -424,17 +425,26 @@ func TestP1AgentProposalsMadeFromHiddenFiles(t *testing.T) {
 		}
 	}
 	f.m.GenerateProposals()
+	var gp struct {
+		Added []mind.Proposal `json:"added"`
+	}
+	if c := f.do("POST", "/api/mind/proposals", map[string]any{"createdBy": "gardener", "proposals": []any{
+		map[string]any{"kind": "name", "targets": []string{f.sh("Project Alpha/Budget PRJ-4711 alpha.txt")}, "newName": "Budget " + canary + ".txt"},
+		map[string]any{"kind": "entity", "targets": []string{f.sh("Project Alpha/Minutes PRJ-4711 alpha.txt")}, "entity": map[string]any{"name": canary + " Board", "type": "topic"}},
+	}}, &gp); c != 200 || len(gp.Added) != 2 {
+		t.Fatalf("gardener proposals: %d %+v", c, gp)
+	}
 	var ui struct {
 		Proposals []mind.Proposal `json:"proposals"`
 	}
 	f.do("GET", "/api/mind/proposals?status=open&limit=500", nil, &ui)
-	hidden := map[string]bool{}
+	hidden := map[string]bool{gp.Added[0].ID: true, gp.Added[1].ID: true}
 	for _, p := range ui.Proposals {
 		if p.Kind == mind.PropLink && p.CreatedBy == "rules" && len(p.Paths) == 1 && p.Paths[0] == q && p.To == "e:project:prj-4711" {
 			hidden[p.ID] = true
 		}
 	}
-	if len(hidden) != 1 {
+	if len(hidden) != 3 {
 		t.Fatalf("the user does not see the rule-made link of %s: %+v", q, ui.Proposals)
 	}
 	var list struct {

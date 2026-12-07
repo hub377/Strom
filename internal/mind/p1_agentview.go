@@ -460,8 +460,10 @@ func (m *Mind) AgentChanges(sinceMs int64, limit int, vis Visible) []Change {
 // target (file, or entity/cluster with a visible member), the destination
 // and every path must be shown. Proposals made by the folder learner and
 // proposals without any target (unless an agent made them) are not shown,
-// nor is a link, topic or place that the rules made from files the agent
-// cannot see (agentRulesViewLocked).
+// nor are a name the gardener, a model or the user wrote (a new file name
+// or a new entity: it may come from files the agent cannot see, and it is
+// the proposal itself) and a link, topic or place that the rules made from
+// files the agent cannot see (agentRulesViewLocked).
 func (m *Mind) AgentProposalShown(p Proposal, vis Visible) bool {
 	if vis == nil {
 		return true
@@ -501,6 +503,9 @@ func (m *Mind) agentProposalShownLocked(p *Proposal, vis Visible, label func(*No
 		if x != "" && !vis(x) {
 			return agentRulesView{}, false
 		}
+	}
+	if !agentOwnWords(p.CreatedBy) && (p.NewName != "" || p.Entity != nil && p.Entity.ID == "") {
+		return agentRulesView{}, false
 	}
 	return m.agentRulesViewLocked(p, vis, label)
 }

@@ -75,13 +75,12 @@ func TestAgentProposalLeavesOutTextOthersWrote(t *testing.T) {
 	f.mixedCluster(a, h)
 	vis := f.sharedOnly()
 	words := Proposal{Title: "Hiddenword title", Detail: "Hiddenword detail", Evidence: []string{"Hiddenword evidence"}}
-	link, clus, name := words, words, words
+	link, clus := words, words
 	link.Kind, link.Targets, link.To = PropLink, []string{b}, "c:900"
 	clus.Kind, clus.Targets, clus.Label = PropCluster, []string{a, b}, "Hiddenword set"
-	name.Kind, name.Targets, name.NewName = PropName, []string{b}, "2026-11-20 Alpha budget.txt"
 	for _, by := range []string{"gardener", "model:test", "user"} {
-		added, err := f.m.AddProposals([]Proposal{link, clus, name}, by)
-		if err != nil || len(added) != 3 {
+		added, err := f.m.AddProposals([]Proposal{link, clus}, by)
+		if err != nil || len(added) != 2 {
 			t.Fatalf("%s: %v %+v", by, err, added)
 		}
 		for _, p := range added {
@@ -406,6 +405,40 @@ func TestAgentIDsFollowTheCurrentName(t *testing.T) {
 	}
 	if _, ok := f.m.P1Lookup("e:project:client-b"); ok {
 		t.Error("P1Lookup resolves the engine id of the other renamed entity")
+	}
+}
+
+// A name the gardener, a model or the user wrote (a new file name or a new
+// entity) is the proposal itself, and it may come from files agents cannot
+// see: agents are not shown such proposals. The same proposals by the rules
+// or an agent are shown.
+func TestAgentProposalHidesNamesOthersWrote(t *testing.T) {
+	f := newFix(t)
+	a := f.write("Documents/Shared/Alpha plan.txt", "plan", 0)
+	b := f.write("Documents/Shared/Alpha budget.txt", "budget", 0)
+	f.index()
+	vis := f.sharedOnly()
+	name := Proposal{Kind: PropName, Targets: []string{b}, NewName: "2026-11-20 Alpha budget.txt"}
+	topic := Proposal{Kind: PropEntity, Targets: []string{a, b}, Entity: &EntityRef{Name: "Hiddenword", Type: TypeTopic}}
+	link := Proposal{Kind: PropLink, Targets: []string{b}, Entity: &EntityRef{Name: "Hiddenword Example Ltd", Type: TypeCustomer}}
+	for _, by := range []string{"gardener", "model:test", "user", "agent:test"} {
+		added, err := f.m.AddProposals([]Proposal{name, topic, link}, by)
+		if err != nil || len(added) != 3 {
+			t.Fatalf("%s: %v %+v", by, err, added)
+		}
+		for _, p := range added {
+			if got, want := f.m.AgentProposalShown(p, vis), by == "agent:test"; got != want {
+				t.Errorf("%s %s shown to the agent: %v, want %v", by, p.Kind, got, want)
+			}
+			if !f.m.AgentProposalShown(p, nil) {
+				t.Errorf("%s %s is not shown to the user", by, p.Kind)
+			}
+			f.m.Reject(p.ID, RejectOptions{})
+		}
+		f.m.mu.Lock()
+		f.m.rejected = map[string]int64{}
+		f.m.stats = map[string]*Stat{}
+		f.m.mu.Unlock()
 	}
 }
 
