@@ -3,7 +3,8 @@ package finder
 // Finder tags: the extended attribute com.apple.metadata:_kMDItemUserTags
 // holds a binary plist array of strings "Name\nColorIndex" (index 0–7, the
 // "\n<index>" suffix is omitted for colourless tags). The attribute is read
-// and written with getxattr/setxattr (no xattr CLI).
+// and written with getxattr/setxattr (no xattr CLI), on the item itself: a
+// symbolic link is never followed.
 //
 // On non-darwin systems, and in --test mode (SetTagTestMode), the attribute
 // is stored as "user.com.apple.metadata:_kMDItemUserTags" because Linux only
@@ -55,6 +56,10 @@ func TagAttrName() string {
 // ErrXattrUnsupported is returned when the platform or file system has no
 // extended attribute support.
 var ErrXattrUnsupported = errors.New("extended attributes are not supported here")
+
+// ErrTagsOnSymlink is returned where the system keeps no tags on a symbolic
+// link itself (Linux). Tags are never written to a link's target instead.
+var ErrTagsOnSymlink = errors.New("tags can't be set on a symbolic link here")
 
 // ErrTagsTooLarge is returned for a tag attribute above tagMaxXattr.
 var ErrTagsTooLarge = errors.New("the tags attribute is too large")
