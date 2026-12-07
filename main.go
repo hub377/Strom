@@ -80,10 +80,6 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	// Run as the command (`strom-cli`, or the `strom` link to it that
-	// install-cli.sh and Homebrew create) without a path: behave like
-	// `strom .` so the current folder opens in Strom. A --start folder and
-	// the other modes keep their meaning.
 	idleSet, portSet, startSet := false, false, false
 	flag.Visit(func(f *flag.Flag) {
 		switch f.Name {
@@ -95,6 +91,10 @@ func main() {
 			startSet = true
 		}
 	})
+	// Run as the command (`strom-cli`, or the `strom` link to it that
+	// install-cli.sh and Homebrew create) without a path: behave like
+	// `strom .` so the current folder opens in Strom. A --start folder and
+	// the other modes keep their meaning.
 	if flag.NArg() == 0 && !*reveal && !*showVersion && !*shell && !*headless && !*mcpMode && !startSet && invokedAsCommand(os.Args[0]) {
 		_ = flag.CommandLine.Parse(append(os.Args[1:], "."))
 	}
@@ -473,8 +473,11 @@ func invokedAsCommand(argv0 string) bool {
 		// (only to read where the name points; nothing is started)
 		p = ""
 		for _, d := range filepath.SplitList(os.Getenv("PATH")) {
+			if !filepath.IsAbs(d) {
+				continue
+			}
 			c := filepath.Join(d, argv0)
-			if fi, err := os.Stat(c); filepath.IsAbs(d) && err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
+			if fi, err := os.Stat(c); err == nil && fi.Mode().IsRegular() && fi.Mode().Perm()&0o111 != 0 {
 				p = c
 				break
 			}
