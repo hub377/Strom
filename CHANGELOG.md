@@ -628,6 +628,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Strom Mind listed some files in the wrong folder until its next full scan,
   and after 10 minutes forgot files it wrongly thought were gone, along with
   the links you had made to them. Each folder's files now follow that folder.
+* **Fixed: old text stayed in Strom Mind after renaming only the case of a
+  name.** On a Mac, renaming "Report.txt" to "report.txt" or "Projects" to
+  "projects" left the text of the old name in the chat index for good, so
+  chat could still quote it, and Forget in Strom Mind on the renamed folder
+  did not remove it. A folder typed in another case in the path bar was also
+  indexed a second time. Strom Mind now drops the old name's text within ten
+  minutes, Forget and Off remove it at once, and a folder typed in another
+  case is indexed under its real name.
 
 ## Unreleased — Documentation
 

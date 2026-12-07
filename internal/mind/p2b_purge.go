@@ -116,6 +116,7 @@ type purgeSel struct {
 	models  Models
 	aliases func() [][2]string
 	off     map[string]bool // memo of the level check
+	listed  dirNames        // folder listings read by inside (listedPath)
 }
 
 func (m *Mind) newPurgeSel(root string, onlyOff bool) *purgeSel {
@@ -141,9 +142,30 @@ func (m *Mind) newPurgeSel(root string, onlyOff bool) *purgeSel {
 	return s
 }
 
+// inside reports whether p lies in root under one of its spellings. A
+// stored path that only differs from them in case or Unicode form (a file
+// or folder renamed that way after it was stored, or a folder opened as
+// typed) is compared by its listed spelling on disk (listedPath), so a
+// purge of the folder's current spelling also takes what was stored under
+// an earlier one (path-identity#1). Only such paths (foldKey) are looked up
+// on disk.
 func (s *purgeSel) inside(p string) bool {
+	maybe := false
 	for _, f := range s.forms {
 		if within(p, f) {
+			return true
+		}
+		maybe = maybe || mayBeWithin(p, f)
+	}
+	if !maybe {
+		return false
+	}
+	if s.listed == nil {
+		s.listed = dirNames{}
+	}
+	lp := listedPath(p, s.listed)
+	for _, f := range s.forms {
+		if within(lp, f) {
 			return true
 		}
 	}

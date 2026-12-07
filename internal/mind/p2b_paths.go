@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // ReasonPrivateFolder is the skip reason of a link into an Off folder.
@@ -106,6 +107,11 @@ func listedName(dir, name string, fi os.FileInfo) string {
 	}
 	names, _ := f.Readdirnames(-1)
 	f.Close()
+	return listedNameIn(dir, name, fi, names)
+}
+
+// listedNameIn is listedName with dir's listing given.
+func listedNameIn(dir, name string, fi os.FileInfo, names []string) string {
 	var other []string
 	for _, n := range names {
 		if n == name {
@@ -123,6 +129,118 @@ func listedName(dir, name string, fi os.FileInfo) string {
 		}
 	}
 	return name
+}
+
+// dirNames caches folder listings for listedPath within one task.
+type dirNames map[string][]string
+
+func (c dirNames) names(dir string) ([]string, bool) {
+	if v, ok := c[dir]; ok {
+		return v, v != nil
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		c[dir] = nil
+		return nil, false
+	}
+	names, _ := f.Readdirnames(-1)
+	f.Close()
+	if names == nil {
+		names = []string{}
+	}
+	c[dir] = names
+	return names, true
+}
+
+// listedPath returns p with every existing component written the way its
+// folder lists it, links left as they are (unlike diskPath): on a volume
+// that ignores case and Unicode form (APFS), "~/documents/taxes" and
+// "~/Documents/Taxes" name the same folder, and the scanner stores the
+// listed spelling. Components from the first one that does not exist are
+// kept as given. cache may be nil.
+func listedPath(p string, cache dirNames) string {
+	p = filepath.Clean(p)
+	if !filepath.IsAbs(p) {
+		return p
+	}
+	if cache == nil {
+		cache = dirNames{}
+	}
+	comps := strings.FieldsFunc(p, func(c rune) bool { return c == '/' })
+	cur := "/"
+	for i, c := range comps {
+		names, ok := cache.names(cur)
+		if ok && containsStr(names, c) {
+			cur = filepath.Join(cur, c)
+			continue
+		}
+		fi, err := os.Lstat(filepath.Join(cur, c))
+		if err != nil || !ok {
+			return filepath.Join(append([]string{cur}, comps[i:]...)...)
+		}
+		cur = filepath.Join(cur, listedNameIn(cur, c, fi, names))
+	}
+	return cur
+}
+
+// foldKey is a loose key of a name under which every spelling a volume
+// that ignores case and Unicode form treats as the same name is equal:
+// lower case, without any non-ASCII rune, and a combining mark also takes
+// the letter before it away ("e"+U+0301 and U+00E9 both give ""). Different
+// names can share a key; it only decides whether a path is worth comparing
+// on disk (listedPath).
+func foldKey(s string) string {
+	b := make([]rune, 0, len(s))
+	for _, r := range s {
+		switch {
+		case r < 0x80:
+			b = append(b, unicode.ToLower(r))
+		case unicode.Is(unicode.Mn, r):
+			if len(b) > 0 {
+				b = b[:len(b)-1]
+			}
+		}
+	}
+	return string(b)
+}
+
+// mayBeWithin reports whether p could be inside dir under another spelling
+// of dir's components (compared with foldKey).
+func mayBeWithin(p, dir string) bool {
+	pc := strings.FieldsFunc(p, func(c rune) bool { return c == '/' })
+	dc := strings.FieldsFunc(dir, func(c rune) bool { return c == '/' })
+	if len(pc) < len(dc) {
+		return false
+	}
+	for i := range dc {
+		if pc[i] != dc[i] && foldKey(pc[i]) != foldKey(dc[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// scopeSpelling returns the spelling under which Strom stores the paths in
+// p: its listed spelling (listedPath), written under the watched folder's
+// configured spelling when it lies in one. A folder opened in chat as typed
+// ("~/documents/taxes") is then read and indexed under the spelling the
+// scanner uses, not stored a second time under the typed one.
+func (m *Mind) scopeSpelling(p string) string {
+	p = filepath.Clean(p)
+	if !filepath.IsAbs(p) {
+		return p
+	}
+	cache := dirNames{}
+	lp := listedPath(p, cache)
+	for _, r := range m.GetSettings().Roots {
+		if !mayBeWithin(p, r) && !mayBeWithin(lp, r) {
+			continue
+		}
+		if lr := listedPath(r, cache); within(lp, lr) {
+			return filepath.Join(r, strings.TrimPrefix(lp, lr))
+		}
+	}
+	return lp
 }
 
 // spellingsOf lists the spellings under which Strom may have stored the

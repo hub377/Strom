@@ -525,11 +525,13 @@ func (m *Mind) ReconcilePassages() int {
 	m.mu.RLock()
 	var cands []passageCandidate
 	live := map[string]bool{}
+	liveID := map[string]string{} // node id -> path of the live file nodes
 	for _, n := range m.g.Nodes {
 		if n.Kind != KindFile || n.Gone != 0 {
 			continue
 		}
 		live[n.Path] = true
+		liveID[n.ID] = n.Path
 		if PassageExtractable(n.Ext, ost != nil) {
 			cands = append(cands, passageCandidate{n.Path, n.Mtime, n.Size, n.Ext})
 		}
@@ -543,11 +545,43 @@ func (m *Mind) ReconcilePassages() int {
 	for _, c := range cands {
 		allowed[c.path] = real.allowed(c.path) && m.InScope(c.path)
 	}
+	// on-demand roots stored under a spelling that is not the listed one
+	// (opened as typed by an older version) are written as listed: what is
+	// stored under the old spelling then leaves the index scope below
+	ps.mu.RLock()
+	extraRoots := sortedKeys(ps.extra)
+	ps.mu.RUnlock()
+	listed := dirNames{}
+	respell := map[string]string{}
+	for _, r := range extraRoots {
+		if lr := listedPath(r, listed); lr != r {
+			respell[r] = lr
+		}
+	}
 	ps.mu.Lock()
+	for r, lr := range respell {
+		if at, ok := ps.extra[r]; ok {
+			delete(ps.extra, r)
+			if !m.InScope(lr) && !ps.isExtraLocked(lr) {
+				ps.extra[lr] = at
+			}
+			ps.dirty = true
+		}
+	}
 	var stale []string
 	for p := range ps.files {
 		if !live[p] {
-			if _, err := os.Stat(p); err != nil || !m.inIndexScopeLocked(p) {
+			fi, err := os.Stat(p)
+			if err != nil || !m.inIndexScopeLocked(p) {
+				stale = append(stale, p)
+				continue
+			}
+			// the same file as a live node at another path, under a spelling
+			// its folder no longer lists: renamed in case or Unicode form only,
+			// which a volume that ignores both (APFS) still finds under the old
+			// spelling. A second hard link is listed and is kept
+			// (path-identity#1).
+			if lp, ok := liveID[fileKey(p, fi)]; ok && lp != p && listedPath(p, listed) != p {
 				stale = append(stale, p)
 				continue
 			}

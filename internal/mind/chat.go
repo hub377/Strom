@@ -156,6 +156,7 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 	if err := validScope(req.Scope); err != nil {
 		return ChatDone{}, err
 	}
+	req.Scope, req.Folder = m.respellScope(req.Scope), m.respellPath(req.Folder)
 	var conv *Conversation
 	var since uint64
 	if !req.Ephemeral {
@@ -508,6 +509,34 @@ func saysNotFound(answer string) bool {
 		}
 	}
 	return false
+}
+
+// respellScope writes the paths of a folder or selection scope the way
+// Strom stores them (scopeSpelling): a folder opened as typed in another
+// case or Unicode form is read, indexed and looked up under its listed
+// spelling, not stored a second time where Forget of the listed folder would
+// miss it (path-identity#1).
+func (m *Mind) respellScope(sc ChatScope) ChatScope {
+	if sc.Kind != "folder" && sc.Kind != "selection" {
+		return sc
+	}
+	sc.Value = m.respellPath(sc.Value)
+	if len(sc.Paths) > 0 {
+		ps := make([]string, len(sc.Paths))
+		for i, p := range sc.Paths {
+			ps[i] = m.respellPath(p)
+		}
+		sc.Paths = ps
+	}
+	return sc
+}
+
+// respellPath is scopeSpelling for an absolute path; others are kept.
+func (m *Mind) respellPath(p string) string {
+	if p == "" || !filepath.IsAbs(p) {
+		return p
+	}
+	return m.scopeSpelling(p)
 }
 
 // validScope rejects malformed scopes before anything is indexed.
