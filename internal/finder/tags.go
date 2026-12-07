@@ -278,6 +278,54 @@ func TagsEqual(a, b []Tag) bool {
 	return true
 }
 
+func findTag(list []Tag, name string) (Tag, bool) {
+	for _, t := range list {
+		if strings.EqualFold(t.Name, name) {
+			return t, true
+		}
+	}
+	return Tag{}, false
+}
+
+// RevertTags undoes the change from before to after on path and keeps what
+// changed since: a tag the change added is removed if it is still there, a
+// tag it removed is put back if it is missing, and a tag it recoloured gets
+// its old colour back if it still has the new one. Writing the whole old
+// list instead would drop tags set in the meantime.
+func RevertTags(path string, before, after []Tag) error {
+	mu := tagLock(path)
+	mu.Lock()
+	defer mu.Unlock()
+	cur, err := ReadTags(path)
+	if err != nil {
+		return err
+	}
+	next := make([]Tag, 0, len(cur)+len(before))
+	for _, t := range cur {
+		b, inBefore := findTag(before, t.Name)
+		a, inAfter := findTag(after, t.Name)
+		switch {
+		case inAfter && !inBefore:
+			continue // added by the change
+		case inAfter && inBefore && a.Color != b.Color && t.Color == a.Color:
+			t.Color = b.Color // recoloured by the change, not since
+		}
+		next = append(next, t)
+	}
+	for _, b := range before {
+		if _, inAfter := findTag(after, b.Name); inAfter {
+			continue
+		}
+		if _, there := findTag(next, b.Name); !there {
+			next = append(next, b) // removed by the change
+		}
+	}
+	if TagsEqual(cur, next) {
+		return nil
+	}
+	return writeTags(path, next)
+}
+
 // KnownTags returns the user's tag list from
 // ~/Library/SyncedPreferences/com.apple.finder.plist (FinderTagDict →
 // FinderTags: [{"n":name,"l":colorIndex}]), else DefaultTags.

@@ -8,7 +8,8 @@ package fsapi
 //	POST /api/finder/favorites  {"add":path} | {"remove":path} → {"ok":true,"favorites":[...]}
 //	                            501 {"error":"Writing Finder favorites isn't supported on this Mac","canWrite":false}
 //	POST /api/tags              {"paths":[...]} → {"tags":{path:[{"name","color"}]},"errors"?:{path:msg}}
-//	POST /api/tags/set          {"paths":[...],"add":[{"name","color"}],"remove":["name"]} → same shape
+//	POST /api/tags/set          {"paths":[...],"add":[{"name","color"}],"remove":["name"]} → same shape;
+//	                            one undo entry for the items it changed
 //
 // Events: {"type":"finder"} is broadcast when the favorites file changes
 // (5 s mtime poller, started lazily by the first GET /api/finder) and after
@@ -280,22 +281,29 @@ func (a *API) tagsSet(w http.ResponseWriter, r *http.Request) {
 	tags := map[string][]finder.Tag{}
 	errs := map[string]string{}
 	var dirs []string
+	var edits []tagEdit
 	for _, raw := range req.Paths {
 		if r.Context().Err() != nil {
-			break // the client has gone
+			break // the client has gone; what was changed stays undoable
 		}
 		p, err := a.cleanPath(raw)
 		if err != nil {
 			errs[raw] = errMessage(err)
 			continue
 		}
-		t, err := finder.ChangeTags(p, req.Add, req.Remove)
+		before, after, err := finder.UpdateTags(p, req.Add, req.Remove)
 		if err != nil {
 			errs[raw] = tagErr(err)
 			continue
 		}
-		tags[raw] = t
-		dirs = append(dirs, filepath.Dir(p))
+		tags[raw] = after
+		if !finder.TagsEqual(before, after) {
+			edits = append(edits, newTagEdit(p, before, after))
+			dirs = append(dirs, filepath.Dir(p))
+		}
+	}
+	if len(edits) > 0 {
+		a.recordTagUndo(tagEditLabel(req.Add, req.Remove, edits), edits)
 	}
 	a.NotifyChanged(dirs...)
 	tagsResponse(w, tags, errs)

@@ -113,6 +113,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Shortcut, a folder rule) could each keep only their own tag, while both
   reported success. Tag changes on an item now wait for each other, and a
   change stops when the window that asked for it has gone.
+* **Fixed: tag changes could not be undone.** Adding or removing a tag from
+  the context menu or with the Add Tags and Remove Tags shortcuts left
+  nothing in the undo history, so ⌘Z undid an older, unrelated operation
+  instead. Each tag change is now one undo step.
+* **Fixed: undoing a rule's tags removed tags set since.** Undoing a folder
+  rule that had added or removed tags wrote back the whole old tag list, so
+  tags added afterwards, in Strom or Finder, were lost, also on another file
+  that had taken the name. Undo now takes back only what the rule changed,
+  and refuses when the file was replaced.
 
 ## Unreleased — Documentation
 
