@@ -159,11 +159,13 @@ func (ps *passageStore) ensureLocked() {
 		// written by a newer Strom: reported and never overwritten (AD-3), like
 		// graph.json.gz. Nothing is indexed into it, so its passage files
 		// stay as they are too; chat finds no passages in this version.
+		// No copy is kept: the index is never written to, and a copy would be
+		// one more place holding the words of the files that Off or Forget
+		// could miss.
 		ps.readOnly = true
-		c, _ := keepCopy(ps.indexPath(), fmt.Sprintf("v%d", d.Version))
 		store.Report(ps.indexPath(), "Strom Mind passage index", true, store.Issue{Kind: store.KindNewer, Version: d.Version,
 			Message: fmt.Sprintf("The Strom Mind passage index was saved by a newer version of Strom (format %d). It is left as it is: this version finds no passages in your files and saves none.", d.Version)})
-		logf("mind: passages: index format %d is newer than this Strom (left as it is; copy kept at %s)", d.Version, c)
+		logf("mind: passages: index format %d is newer than this Strom (left as it is)", d.Version)
 		return
 	case d.Version < passageStoreVersion:
 		from := d.Version
@@ -204,6 +206,71 @@ func (ps *passageStore) ensureLocked() {
 		ps.rebuildBM25Locked()
 	}
 	ps.clearNewerIssue()
+}
+
+// purgeNewerLocked applies Off or Forget to the data of a passage index
+// written by a newer Strom (ps.mu held for writing, ps.readOnly set). Such an
+// index is never overwritten, but the privacy guarantee comes first (PRIVACY.md:
+// Off and Forget delete the passages at once): every passage document whose
+// file satisfies match is deleted, and if the newer index lists such a file
+// (its word index holds the file's words) or any of its documents matched,
+// the newer index itself is deleted too. The store then starts its own index
+// again at the next use, as after "Delete Strom Mind data", and the rescan
+// indexes the files that may still be indexed. A document that cannot be read
+// is left alone (the newer Strom's own sweep removes it once its index is
+// gone). Returns the paths of the deleted documents.
+func (ps *passageStore) purgeNewerLocked(match func(string) bool) []string {
+	var gone []string
+	hit := false
+	var d passageIndexDisk
+	if err := readGobGz(ps.indexPath(), &d); err == nil {
+		for p := range d.Files {
+			hit = hit || match(p)
+		}
+		for p := range d.Failed {
+			hit = hit || match(p)
+		}
+		for p := range d.Vecs {
+			hit = hit || match(p)
+		}
+		for p := range d.Extra {
+			hit = hit || match(p)
+		}
+		if d.BM != nil {
+			for p := range d.BM.ByFile {
+				hit = hit || match(p)
+			}
+		}
+	}
+	dir := filepath.Join(ps.dir, "files")
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".gob.gz") {
+			continue
+		}
+		var doc passageDoc
+		if readGobGz(filepath.Join(dir, name), &doc) != nil || doc.Path == "" || !match(filepath.Clean(doc.Path)) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			logf("mind: passages: cannot delete a passage file of the newer index: %v", err)
+			continue
+		}
+		gone = append(gone, doc.Path)
+		ps.uncache(doc.Path)
+	}
+	if !hit && len(gone) == 0 {
+		return nil
+	}
+	if err := os.Remove(ps.indexPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		logf("mind: passages: cannot delete the newer passage index: %v", err)
+		return gone
+	}
+	logf("mind: passages: deleted the newer passage index and %d of its passage files (a folder was set to Off or forgotten)", len(gone))
+	ps.readOnly, ps.loaded = false, false
+	ps.clearNewerIssue()
+	return gone
 }
 
 // clearNewerIssue forgets a newer-index report once this version's own index

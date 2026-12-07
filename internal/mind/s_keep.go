@@ -5,8 +5,10 @@ package mind
 // internet"). When the stored index is older than this build understands, it
 // is converted in place; when it is unreadable, it cannot be used and is
 // rebuilt; when it is newer, it is reported and never overwritten (AD-3).
-// In every one of these cases a copy of what was on disk is kept beside it
-// (same 0700 folder, file 0600) before anything could overwrite it, and the
+// In each of these cases but a newer passage index (never written to, and
+// deleted by Off or Forget when it holds their files: see purgeNewerLocked)
+// a copy of what was on disk is kept beside it (same 0700 folder, file 0600)
+// before anything could overwrite it, and the
 // copy of a converted index is removed only after the new one has been
 // written and read back. Nothing here talks to the network.
 
