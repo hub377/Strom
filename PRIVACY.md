@@ -140,7 +140,10 @@ together, links you marked as wrong, files whose history you asked to forget, an
 on the picture. "Forget what I did here" deletes all of it except the places of the branches, which say
 nothing about what you did. "Forget this folder" deletes what it learned about the files of that folder, and
 "Delete Strom Mind data" deletes the whole file. Setting a folder to Off deletes at once what it learned about
-the files of that folder, and nothing about files that are Off is kept or shown again. While the privacy
+the files of that folder, and nothing about files that are Off is kept or shown again. That includes the
+note that you asked it to forget a file's history: if the folder is set back from Off later, the tree shows
+that file's last-used date (which comes from Spotlight) again. The places of the branches stay, named after
+the folder, tag or kind they stand for, also for a folder that is Off; they name no file. While the privacy
 settings can't be read, the tree shows nothing and keeps what it learned as it is. Nothing of this leaves the Mac.
 
 ## Experimental features: not in a normal build
