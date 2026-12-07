@@ -716,6 +716,15 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	}()
 
 	x, err := m.ExtractFile(ctx, path)
+	// The folder may have been set to Off or forgotten while the file was
+	// read (a PDF may take 30 s): then nothing from it is kept and its text
+	// goes to no embedder (§21.3). Checked again where it is stored.
+	if ai, _, _ := m.allowedReal(path); !ai || !m.inIndexScope(path) {
+		ps.mu.Lock()
+		ps.discardLocked(path)
+		ps.mu.Unlock()
+		return
+	}
 	if errors.Is(err, ErrNotSupported) {
 		ps.mu.Lock()
 		ps.dropLocked(path)
@@ -753,7 +762,15 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	if embed {
 		vecs, embedFailed = m.embedPassagesTry(ctx, path, passes)
 	}
+	al := m.pathAliases() // before ps.mu: it takes the passage lock (see realPathWith)
 	ps.mu.Lock()
+	// the last check, under the lock a purge takes: a purge that ran since
+	// the check above found nothing of this file to drop
+	if ai, _, _ := m.allowedRealWith(path, func() [][2]string { return al }); !ai || !m.inIndexScopeLocked(path) {
+		ps.discardLocked(path)
+		ps.mu.Unlock()
+		return
+	}
 	ps.bm.Add(path, passageTexts(passes))
 	ps.files[path] = &PassageFileMeta{Path: path, Key: key, Mtime: mtime, Size: size, N: len(passes), Bytes: x.Len(),
 		Method: x.Method, At: m.nowMs(), Truncated: x.Truncated, NoVec: (!embed && len(passes) > 0) || embedFailed}
@@ -765,6 +782,17 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	delete(ps.failed, path)
 	ps.dirty = true
 	ps.mu.Unlock()
+}
+
+// discardLocked forgets what indexing path produced so far, its passage
+// file included, when the file may no longer be indexed (ps.mu held).
+func (ps *passageStore) discardLocked(path string) {
+	ps.dropLocked(path)
+	os.Remove(ps.docPath(passageKey(path)))
+	if _, ok := ps.failed[path]; ok {
+		delete(ps.failed, path)
+		ps.dirty = true
+	}
 }
 
 func (ps *passageStore) trimFailedLocked() {

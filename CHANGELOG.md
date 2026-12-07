@@ -112,6 +112,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   entities you renamed, links you removed, recent indexing) was lost, and
   temp copies of files opened from archives stayed behind. Strom Mind now
   saves first and then stops, and the temp copies are removed first.
+* **Fixed: a file being read when its folder was set to Off or forgotten
+  was indexed anyway.** If Strom Mind was still reading a file (a large PDF
+  can take half a minute) when you set its folder to Off or used Forget this
+  folder, the file's text was stored for chat after the folder had been
+  cleared, and kept until the next check up to 10 minutes later; a forgotten
+  file could even be quoted in chat. Strom Mind now checks the folder again
+  after reading the file and before storing anything, and keeps nothing.
 
 ## Unreleased — Documentation
 
