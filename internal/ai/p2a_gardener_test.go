@@ -97,7 +97,7 @@ func TestGardenerBackoffB05(t *testing.T) {
 	if src.digests.Load() != before {
 		t.Error("a digest was built with the models off")
 	}
-	if n := f.count.Load(); n != 1 {
+	if n := len(f.modelRequests()); n != 1 {
 		t.Errorf("the model server saw %d requests (want only the one successful run)", n)
 	}
 }

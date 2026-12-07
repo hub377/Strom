@@ -326,7 +326,7 @@ func partialPrefix(s, tag string) int {
 // ChatStream implements Streamer for the lazily started local Ollama.
 func (o *autoOllama) ChatStream(ctx context.Context, req StreamRequest, onToken func(string)) (Usage, error) {
 	var u Usage
-	err := o.do(ctx, func() (e error) { u, e = o.Ollama.ChatStream(ctx, req, onToken); return })
+	err := o.do(ctx, req.Model, func() (e error) { u, e = o.Ollama.ChatStream(ctx, req, onToken); return })
 	return u, err
 }
 
@@ -504,6 +504,7 @@ func (s *Service) ChatSteps() ([]step, string) {
 	}
 	var out []step
 	var why []string
+	s.learnOllamaTask(context.Background(), set, TaskChat)
 	for _, st := range s.chain(set, TaskChat) {
 		if st.Provider == ProvLexical {
 			continue
@@ -542,6 +543,7 @@ func (s *Service) ChatStream(ctx context.Context, st step, paths []string, req S
 	if !set.UseModels {
 		return ErrModelsOff
 	}
+	s.learnOllama(ctx, set, st.Provider, st.Model)
 	st.Locality = s.stepLocality(set, st.Provider, st.Model)
 	st.Cloud = st.Locality != LocThisMac
 	if err := privacyGate(s.Privacy.MinLevel(paths), st); err != nil {

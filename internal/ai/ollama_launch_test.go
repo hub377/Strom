@@ -33,10 +33,15 @@ func freeAddr(t *testing.T) string {
 
 // ollamaAt serves a minimal Ollama on addr and counts requests.
 type ollamaAt struct {
-	srv  *http.Server
-	reqs atomic.Int32
-	done chan struct{}
+	srv    *http.Server
+	reqs   atomic.Int32
+	models atomic.Int32 // /api/embed and /api/chat
+	done   chan struct{}
 }
+
+// ollamaAtRemote makes serveOllamaAt list its models as running on
+// Ollama's online service (remote_host), as Ollama does for cloud models.
+var ollamaAtRemote atomic.Bool
 
 func serveOllamaAt(t *testing.T, addr string) *ollamaAt {
 	t.Helper()
@@ -49,8 +54,15 @@ func serveOllamaAt(t *testing.T, addr string) *ollamaAt {
 		o.reqs.Add(1)
 		switch r.URL.Path {
 		case "/api/tags":
-			writeJ(w, map[string]any{"models": []map[string]any{{"name": "qwen3.5:4b"}, {"name": "qwen3-embedding:0.6b"}}})
+			models := []map[string]any{{"name": "qwen3.5:4b"}, {"name": "qwen3-embedding:0.6b"}}
+			if ollamaAtRemote.Load() {
+				for _, m := range models {
+					m["remote_model"], m["remote_host"] = m["name"], "https://ollama.example:443"
+				}
+			}
+			writeJ(w, map[string]any{"models": models})
 		case "/api/embed":
+			o.models.Add(1)
 			var body struct {
 				Input []string `json:"input"`
 			}
@@ -61,6 +73,7 @@ func serveOllamaAt(t *testing.T, addr string) *ollamaAt {
 			}
 			writeJ(w, map[string]any{"embeddings": v})
 		case "/api/chat":
+			o.models.Add(1)
 			writeJ(w, map[string]any{"message": map[string]any{"content": `{}`}})
 		default:
 			http.NotFound(w, r)
@@ -531,6 +544,39 @@ func TestOllamaLazyStartOnConnectionRefused(t *testing.T) {
 	}
 	if st := s.OllamaState(); fl.count() != 1 || st.StartedBy != "model" || st.State != "running" {
 		t.Errorf("launches %d %+v", fl.count(), st)
+	}
+}
+
+// privacy#2: Ollama was not running, so no listing could tell before the
+// request whether it runs the model on its online service. The Ollama
+// started for the request is asked first; a model it lists as remote does
+// not get the Local folder's text, and the next request is refused by the
+// privacy gate at once.
+func TestOllamaRemoteModelFoundAtLazyStart(t *testing.T) {
+	ollamaAtRemote.Store(true)
+	t.Cleanup(func() { ollamaAtRemote.Store(false) })
+	fl := &fakeLauncher{inst: cliInst, delay: 100 * time.Millisecond}
+	s, _ := launchService(t, fl, freeAddr(t))
+	for i := 0; i < 2; i++ {
+		if _, _, err := s.Embed(context.Background(), []string{"/x/a.txt"}, []string{"secret"}); !errors.Is(err, ErrNoModel) {
+			t.Fatalf("request %d: Local text went to a model Ollama runs online: %v", i+1, err)
+		}
+	}
+	fl.mu.Lock()
+	srv := fl.server
+	fl.mu.Unlock()
+	if fl.count() != 1 || srv == nil {
+		t.Fatalf("Ollama was not started: launches %d", fl.count())
+	}
+	if n := srv.models.Load(); n != 0 {
+		t.Fatalf("the remote model got %d requests for a Local folder", n)
+	}
+	// a Cloud folder may use it
+	if err := s.Privacy.Set("/x", LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	if _, meta, err := s.Embed(context.Background(), []string{"/x/a.txt"}, []string{"shared"}); err != nil || meta.Provider != ProvOllama || srv.models.Load() != 1 {
+		t.Fatalf("Cloud folder: %+v %v (requests %d)", meta, err, srv.models.Load())
 	}
 }
 

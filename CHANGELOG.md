@@ -53,7 +53,8 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   this Mac. Such models (a `-cloud` or `:cloud` tag, or a model Ollama lists
   as remote) are now cloud models: only Cloud folders are sent to them, the
   Log marks the requests as leaving this Mac, they count against the cloud
-  token budget, and Settings names them.
+  token budget, and Settings names them. Strom asks Ollama for its list of
+  models before it first uses one, also when it has just started Ollama.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own

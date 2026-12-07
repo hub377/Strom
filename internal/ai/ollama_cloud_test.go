@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -98,5 +99,66 @@ func TestOllamaCloudModelIsCloud(t *testing.T) {
 		if l := modelLocality(ProvOllama, DefaultOllamaURL, m, nil); l != LocThisMac {
 			t.Errorf("%s: %s", m, l)
 		}
+	}
+}
+
+// A model Ollama runs on its online service under a name without a cloud
+// tag (ollama cp) is known only from Ollama's listing. Strom asks for it
+// before the first request to a model no listing has shown yet, so a run
+// that never opened the overview (headless, agents) is covered too.
+func TestOllamaRemoteModelListedBeforeFirstRequest(t *testing.T) {
+	asked := map[string]int{}
+	var mu sync.Mutex
+	fake := newFake(t, func(w http.ResponseWriter, r *http.Request, body map[string]any, n int) {
+		switch r.URL.Path {
+		case "/api/tags":
+			writeJ(w, map[string]any{"models": []map[string]any{
+				{"name": "renamed:latest", "remote_model": "big", "remote_host": "https://ollama.example:443"},
+				{"name": "renamed-embed:latest", "remote_model": "big-embed", "remote_host": "https://ollama.example:443"},
+				{"name": "qwen3.5:4b"},
+			}})
+		case "/api/chat", "/api/embed":
+			m, _ := body["model"].(string)
+			mu.Lock()
+			asked[m]++
+			mu.Unlock()
+			writeJ(w, map[string]any{"message": map[string]any{"role": "assistant", "content": `{"summary":"s"}`}, "embeddings": [][]float32{{1, 0}}})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	local := filepath.Join(t.TempDir(), "Private", "contract.txt")
+	t.Run("structured request", func(t *testing.T) {
+		s := newTestService(t)
+		mustSettings(t, s, `{"providers":{"ollama":{"baseURL":"`+fake.URL+`"}},"routing":{"garden":{"provider":"ollama","model":"renamed","fallback":[]}}}`)
+		if _, _, err := s.ChatJSON(context.Background(), ChatRequestSpec{Task: TaskGarden, Paths: []string{local}, User: "secret text", Schema: objSchema}); !errors.Is(err, ErrNoModel) {
+			t.Errorf("Local content went to a model Ollama lists as remote: %v", err)
+		}
+	})
+	t.Run("embedding", func(t *testing.T) {
+		s := newTestService(t)
+		mustSettings(t, s, `{"providers":{"ollama":{"baseURL":"`+fake.URL+`"}},"models":{"embed":"renamed-embed"},"routing":{"embed":{"provider":"ollama","fallback":[]}}}`)
+		if _, _, err := s.Embed(context.Background(), []string{local}, []string{"secret text"}); !errors.Is(err, ErrNoModel) {
+			t.Errorf("Local content went to an embedding model Ollama lists as remote: %v", err)
+		}
+	})
+	t.Run("chat", func(t *testing.T) {
+		s := newTestService(t)
+		mustSettings(t, s, `{"providers":{"ollama":{"baseURL":"`+fake.URL+`"}},"models":{"smart":"renamed"},"routing":{"chat":{"provider":"ollama","fallback":[]}}}`)
+		steps, why := s.ChatSteps()
+		if len(steps) != 1 || !steps[0].Cloud || steps[0].Locality != LocCloud {
+			t.Fatalf("chat steps %+v (%s)", steps, why)
+		}
+		s2 := newTestService(t) // ChatStream alone, with a step a caller built
+		mustSettings(t, s2, `{"providers":{"ollama":{"baseURL":"`+fake.URL+`"}}}`)
+		st := step{Provider: ProvOllama, Model: "renamed", Locality: LocThisMac}
+		if err := s2.ChatStream(context.Background(), st, []string{local}, StreamRequest{}, func(string) {}); !errors.Is(err, ErrPrivacy) {
+			t.Errorf("chat with Local passages: %v", err)
+		}
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	if asked["renamed"]+asked["renamed-embed"] != 0 {
+		t.Errorf("remote models got Local content: %v", asked)
 	}
 }

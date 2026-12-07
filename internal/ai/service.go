@@ -61,8 +61,10 @@ type Service struct {
 	// remoteMu guards remote: the Ollama models a listing reported as remote
 	// (cloud models under any name), by ollamaKey. Kept for the process;
 	// a name is never taken off, so a step is never thought local again.
+	// listed holds every model a listing showed (remote or not).
 	remoteMu sync.Mutex
 	remote   map[string]bool
+	listed   map[string]bool
 
 	// OnEvent receives progress events (pulls, gardener runs) for SSE.
 	evMu    sync.RWMutex
@@ -393,16 +395,19 @@ func ollamaKey(model string) string {
 	return m
 }
 
-// noteRemote remembers the models an Ollama listing reported as remote.
+// noteRemote remembers the models an Ollama listing showed, and which of
+// them it reported as remote.
 func (s *Service) noteRemote(models []ModelInfo) {
 	s.remoteMu.Lock()
 	defer s.remoteMu.Unlock()
+	if s.remote == nil {
+		s.remote, s.listed = map[string]bool{}, map[string]bool{}
+	}
 	for _, m := range models {
+		k := ollamaKey(m.Name)
+		s.listed[k] = true
 		if m.Remote {
-			if s.remote == nil {
-				s.remote = map[string]bool{}
-			}
-			s.remote[ollamaKey(m.Name)] = true
+			s.remote[k] = true
 		}
 	}
 }
@@ -411,6 +416,34 @@ func (s *Service) isRemoteModel(model string) bool {
 	s.remoteMu.Lock()
 	defer s.remoteMu.Unlock()
 	return s.remote[ollamaKey(model)]
+}
+
+// learnOllama makes sure Strom has asked the Ollama on this Mac for its
+// models before a step of provider/model is checked against the privacy
+// level: a model Ollama runs on its online service under a name without a
+// cloud tag (ollama cp) is known as remote only from that listing. It
+// lists (cached for 5 s, at most 2 s) only when no listing has shown the
+// model yet, so a headless run that never opened the overview is covered.
+func (s *Service) learnOllama(ctx context.Context, set Settings, provider, model string) {
+	if provider != ProvOllama || model == "" || isCloudModelName(model) || !ModelsAllowed() || !set.UseModels {
+		return
+	}
+	if pc := set.Providers[ProvOllama]; !pc.Enabled || !isLoopbackURL(pc.BaseURL) {
+		return
+	}
+	s.remoteMu.Lock()
+	known := s.listed[ollamaKey(model)]
+	s.remoteMu.Unlock()
+	if !known {
+		s.ollamaHealthCached(ctx, set, false)
+	}
+}
+
+// learnOllamaTask is learnOllama for every step of task.
+func (s *Service) learnOllamaTask(ctx context.Context, set Settings, task string) {
+	for _, st := range s.chain(set, task) {
+		s.learnOllama(ctx, set, st.Provider, st.Model)
+	}
 }
 
 // step is one entry of a resolved routing chain. Cloud means "leaves this
@@ -566,6 +599,7 @@ func (s *Service) ChatJSON(ctx context.Context, rq ChatRequestSpec) (json.RawMes
 		return nil, Meta{}, &ChainError{Task: rq.Task, Steps: []string{ErrModelsOff.Error()}}
 	}
 	level := s.Privacy.MinLevel(rq.Paths)
+	s.learnOllamaTask(ctx, set, rq.Task)
 	cerr := &ChainError{Task: rq.Task}
 	for _, st := range s.chain(set, rq.Task) {
 		if err := ctx.Err(); err != nil {
@@ -660,6 +694,7 @@ func (s *Service) Embed(ctx context.Context, paths []string, texts []string) ([]
 		bytes += len(t)
 	}
 	texts = sent
+	s.learnOllamaTask(ctx, set, TaskEmbed)
 	cerr := &ChainError{Task: TaskEmbed}
 	for _, st := range s.chain(set, TaskEmbed) {
 		if err := ctx.Err(); err != nil {
