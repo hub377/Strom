@@ -73,6 +73,9 @@ const (
 	brJournalExt     = ".journal"
 	brJournalVersion = 1
 	brTempPrefix     = ".strom-rename-"
+	// brNameMax is how many items a message names; the per-item results
+	// name all of them.
+	brNameMax = 5
 )
 
 // Step states: a step's last mark in the journal.
@@ -210,7 +213,8 @@ func (j *brJournal) rollback(cause error) error {
 	return &brLeftError{cause: cause, msg: brLeftMessage(cause, j.steps, left, lost, retry), left: left, lost: lost}
 }
 
-// brLeftMessage names the items not back at their old names.
+// brLeftMessage names the first brNameMax items not back at their old
+// names, and how many more there are.
 func brLeftMessage(cause error, steps []brStep, left map[int]string, lost map[int]bool, retry bool) string {
 	src := brSources(steps)
 	var items []int
@@ -224,12 +228,15 @@ func brLeftMessage(cause error, steps []brStep, left map[int]string, lost map[in
 	}
 	sort.Ints(items)
 	var names []string
-	for _, i := range items {
+	for _, i := range items[:min(len(items), brNameMax)] {
 		if p, ok := left[i]; ok {
 			names = append(names, "“"+filepath.Base(src[i])+"” is now named “"+filepath.Base(p)+"”")
 		} else {
 			names = append(names, "“"+filepath.Base(src[i])+"” can't be reached")
 		}
+	}
+	if more := len(items) - brNameMax; more > 0 {
+		names = append(names, fmt.Sprintf("and %d more", more))
 	}
 	msg := errMessage(cause) + ". Not all old names could be restored: " + strings.Join(names, ", ")
 	if retry {

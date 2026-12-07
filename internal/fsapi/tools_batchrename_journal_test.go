@@ -1,6 +1,7 @@
 package fsapi
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -681,6 +682,50 @@ func TestBatchRenameRecoveryLeavesAChangedFolderAlone(t *testing.T) {
 		brRestart(t, f)
 		brWant(t, f, "", map[string]string{"mine.txt": "a", "b.txt": "b", "c.txt": "c"})
 	})
+}
+
+// When the rollback can't reach many items, the message names the first
+// few and counts the rest; the per-item results name every one.
+func TestBatchRenameLeftMessageIsShort(t *testing.T) {
+	f := bxNew(t)
+	vol := filepath.Join(f.root, "vol")
+	away := filepath.Join(f.root, "vol-away")
+	var items []brItem
+	for i := 0; i < 20; i++ {
+		n := fmt.Sprintf("f%02d.txt", i)
+		items = append(items, brItem{Path: f.write("vol/"+n, n), NewName: "trip " + n})
+	}
+	orig := brRename
+	k := 0
+	brRename = func(from, to string) error {
+		k++
+		if k == 20 {
+			os.Rename(vol, away)
+		}
+		return orig(from, to)
+	}
+	res, err := f.api.runBatchRename(items, true)
+	brRename = orig
+	os.Rename(away, vol)
+	if err == nil {
+		t.Fatal("batch should fail")
+	}
+	msg := errMessage(err)
+	if strings.Count(msg, "” is now named “") != brNameMax || !strings.Contains(msg, "and 15 more") {
+		t.Fatalf("message %q", msg)
+	}
+	for i, r := range res[:19] {
+		if r.Error != "Not rolled back: now named “trip "+fmt.Sprintf("f%02d.txt", i)+"”" {
+			t.Fatalf("result %d: %+v", i, r)
+		}
+	}
+	if res[19].Error != "Not rolled back: Strom can't reach it now" {
+		t.Fatalf("result 19: %+v", res[19])
+	}
+	brRestart(t, f)
+	if got := dirNames(t, vol); len(got) != 20 || got[0] != "f00.txt" || got[19] != "f19.txt" {
+		t.Fatalf("names after the restart: %v", got)
+	}
 }
 
 // A batch started while Strom rolls back a batch of its last run waits for
