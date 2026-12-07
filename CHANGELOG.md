@@ -139,7 +139,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   copy was skipped and the delete moved the backup's only copy to the
   Trash. Compare Folders and Sync now treat names that the disk sees as one
   item (case, and accents written in two ways) as one row, and a sync never
-  deletes an item it copies under another spelling.
+  deletes an item it copies under another spelling. Newer content is
+  written under the backup's own spelling, so the backup keeps its names
+  and Undo puts the old file back under its old name.
 
 ## Unreleased — Documentation
 

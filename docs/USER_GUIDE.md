@@ -148,7 +148,8 @@ in the meantime is never overwritten by mistake.
 
 On a Mac disk, names that differ only in upper and lower case (`Report.pdf` and `report.pdf`) are the same
 item, so compare and sync treat them as one: a file renamed only in case is not copied again and never
-deleted from the other side, and the other side keeps its old spelling.
+deleted from the other side, and the other side keeps its old spelling, also when newer content is copied
+over it.
 
 ![Comparing a project folder with its backup](images/compare.png)
 

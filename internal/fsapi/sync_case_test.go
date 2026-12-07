@@ -165,3 +165,95 @@ func TestCompareTwinsWhenOnlyTheLeftIgnoresCase(t *testing.T) {
 		t.Fatalf("compare: %+v", items)
 	}
 }
+
+// A replace writes under the spelling the destination folder lists, not
+// the plan's spelling from the other side: sync never renames, and undo
+// puts the old item back under the name it had. Before, the right side
+// took the left's spelling when the content differed, but kept its own
+// when the content was equal or only the left ignored case.
+func TestSyncReplaceKeepsTheDestinationSpelling(t *testing.T) {
+	left, right := caseSyncTree(t)
+	if err := os.WriteFile(filepath.Join(left, "Report.pdf"), []byte("REPORT v2"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := newFixture(t)
+	var plan syncPlanResp
+	if c := f.post("/api/sync/plan", map[string]any{"left": left, "right": right, "mode": "mirror", "deleteExtra": true}, &plan); c != 200 {
+		t.Fatalf("plan: %d %+v", c, plan)
+	}
+	items := []map[string]string{}
+	for _, it := range plan.Items {
+		items = append(items, map[string]string{"rel": it.Rel, "op": it.Op})
+	}
+	var st jobStart
+	if c := f.post("/api/sync/run", map[string]any{"left": left, "right": right, "items": items}, &st); c != 202 {
+		t.Fatalf("run: %d %+v", c, st)
+	}
+	v := f.waitJob(st.ID, finished)
+	for _, r := range v.Results {
+		if r.Error != "" || r.Skipped {
+			t.Errorf("step: %+v", r)
+		}
+		if r.Target != "" && filepath.Dir(r.Target) == right && filepath.Base(r.Target) != "report.pdf" {
+			t.Errorf("result names %q, not the item's own spelling", r.Target)
+		}
+	}
+	if got := dirNames(right); len(got) != 2 || got[0] != "photos" || got[1] != "report.pdf" {
+		t.Fatalf("right side after the sync: %v", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(right, "report.pdf")); string(b) != "REPORT v2" {
+		t.Fatalf("right: %q", b)
+	}
+	if c := f.post("/api/undo", map[string]any{}, nil); c != 200 {
+		t.Fatalf("undo: %d", c)
+	}
+	if got := dirNames(right); len(got) != 2 || got[0] != "photos" || got[1] != "report.pdf" {
+		t.Fatalf("right side after undo: %v", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(right, "report.pdf")); string(b) != "REPORT" {
+		t.Fatalf("right after undo: %q", b)
+	}
+}
+
+// Only the left side ignores case and the right side's report.pdf is
+// newer: a two-way sync updates the left's Report.pdf under its own name.
+func TestSyncTwoWayKeepsTheLeftSpellingWhenOnlyTheLeftIgnoresCase(t *testing.T) {
+	left := filepath.Join(caseInsensitiveDir(t), "L")
+	right := filepath.Join(t.TempDir(), "R")
+	if foldsCase(filepath.Dir(right)) {
+		t.Skip("the temp folder ignores case too")
+	}
+	for p, age := range map[string]time.Duration{filepath.Join(left, "Report.pdf"): 2 * time.Hour, filepath.Join(right, "report.pdf"): time.Hour} {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		body := "OLD"
+		if age == time.Hour {
+			body = "NEW"
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().Add(-age)
+		os.Chtimes(p, at, at)
+	}
+	f := newFixture(t)
+	var plan syncPlanResp
+	f.post("/api/sync/plan", map[string]any{"left": left, "right": right, "mode": "two-way"}, &plan)
+	items := []map[string]string{}
+	for _, it := range plan.Items {
+		items = append(items, map[string]string{"rel": it.Rel, "op": it.Op})
+	}
+	var st jobStart
+	if c := f.post("/api/sync/run", map[string]any{"left": left, "right": right, "items": items}, &st); c != 202 {
+		t.Fatalf("run: %d %+v (plan %+v)", c, st, plan.Items)
+	}
+	f.waitJob(st.ID, finished)
+	if got := dirNames(left); len(got) != 1 || got[0] != "Report.pdf" {
+		t.Fatalf("left side after the sync: %v (plan %+v)", got, plan.Items)
+	}
+	if b, _ := os.ReadFile(filepath.Join(left, "Report.pdf")); string(b) != "NEW" {
+		t.Fatalf("left: %q", b)
+	}
+	if got := dirNames(right); len(got) != 1 || got[0] != "report.pdf" {
+		t.Fatalf("right side after the sync: %v", got)
+	}
+}
