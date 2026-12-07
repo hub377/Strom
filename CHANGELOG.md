@@ -460,6 +460,30 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   500 `internal`, and so did a path through a loop of symbolic links. They
   now give 404 `not_found` and 400 `invalid`, as
   [docs/DESIGN.md](docs/DESIGN.md) §4 says.
+* **Fixed: holding Delete trashed one item after another.** Holding Delete, F8
+  or ⌘⌫ a little too long moved the selected item to the Trash and then, as
+  the key repeated, each item selected after it. A held key now trashes once;
+  press it again for the next item.
+* **Fixed: a held Return could confirm a question before it was read.** When
+  Return pressed a button that asks first (Move to Trash in Find Duplicates, a
+  sync that deletes, Delete in Folder Rules), the key's repeat confirmed the
+  question at once. The dialog now answers only a new press of Return.
+* **Fixed: a drag from another web page could move files.** In a browser
+  window, a drag that carried Strom's own drag type with any file paths was
+  accepted: dropped on a folder it moved those files there, dropped on Chat it
+  attached them. Only rows dragged from Strom's own list are dropped now.
+* **Fixed: a file shown from the command line or by an agent took over the
+  window.** `strom --reveal` and an agent's "show in Strom" replaced the folder
+  and selection of the tab you were using, so your next key press could act on
+  that file. The file now opens in a new tab; once you have used the window,
+  the tab opens in the background (one tab, reused until you look at it) and a
+  toast offers Show.
+* **Fixed: turning on a folder rule for all items acted without asking.** A
+  rule set to "All items, also existing ones" handled every matching item
+  already in the folder as soon as its switch was turned on, while the status
+  said it applied to new items only. Turning it on, or saving a change to an
+  enabled rule for all items, now asks first and says how many items match;
+  the status says it includes existing ones.
 
 ## Unreleased — Documentation
 

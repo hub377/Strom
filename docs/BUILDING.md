@@ -70,6 +70,7 @@ bash check.sh                        # one-command check; also runs on Linux
 bash check-strom.sh                  # quick check on the Mac
 bash check-strom.sh --full           # adds the race detector and the Mac check
 python3 scripts/smoke_normal.py      # browser smoke test of a normal build
+python3 scripts/smoke_guards.py      # destructive actions need a deliberate act (browser)
 python3 scripts/smoke.py             # full browser smoke test (experimental engine)
 python3 scripts/mcp_smoke.py         # agents (MCP) smoke test
 ```

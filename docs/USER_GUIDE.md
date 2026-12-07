@@ -292,6 +292,10 @@ example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}` o
 name leaves out the extension, which the file keeps, and `[C]` is the first number that gives a name not yet
 taken), add or remove tags, extract, compress, run a shortcut or an action script, or move to the Trash.
 
+- **Apply to** decides whether a rule handles only the items that arrive after you turn it on (**New items only**,
+  the default) or also the items already in the folder (**All items, also existing ones**). Turning on a rule
+  for all items, or saving any change to an enabled rule for all items (it then handles every match again), asks
+  first and says how many items match now.
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
@@ -415,10 +419,12 @@ scripts/install-cli.sh --system     # → /usr/local/bin/strom (asks for sudo on
 ```sh
 strom                               # opens the current folder
 strom ~/Projects                    # opens the folder in a new tab of the running window
-strom --reveal invoice.pdf          # goes to the folder and selects the file
+strom --reveal invoice.pdf          # shows the file selected, in a new tab
 ```
 
-If Strom is running, the request goes to that window. If not, a new window starts in that folder.
+If Strom is running, the request goes to that window. If not, a new window starts in that folder. Once you have
+used the window, a file shown opens in a background tab (one tab, reused until you look at it), and a message
+offers **Show**: your own tab and selection stay as they were.
 
 ---
 

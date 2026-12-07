@@ -3047,14 +3047,40 @@
         listEl.appendChild(row);
       }
     }
+    // An enabled rule that applies to all items handles the items already in its folder on its next run, at once
+    // (the engine keeps no baseline for it, §16.4): turning one on, or saving a new or changed enabled All-items rule,
+    // asks first, like Run Now, and says how many items match right now.
+    const appliesToAll = (r) => !!(r && r.enabled && r.applyTo === 'all');
+    // The engine forgets which items a rule already handled whenever its stored definition changes — any field,
+    // the name included — and handles them all again (rules_engine save): so an enabled All-items rule asks
+    // before any changed version of it is saved, not only when it is switched to All items.
+    const ruleDef = (r) => JSON.stringify(r, (k, v) => (k === 'enabledAt' ? undefined
+      : v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, x) => { o[x] = v[x]; return o; }, {}) : v));
+    const sameRule = (a, b) => !!(a && b) && ruleDef(a) === ruleDef(b);
+    async function confirmAllItems(r, title, okLabel) {
+      let n = '';
+      try {
+        const res = await api('POST', '/api/rules/test', { rule: Object.assign({}, r, { applyTo: 'all' }) });
+        const k = ((res && res.matches) || []).length;
+        n = k ? (res.truncated ? 'More than ' + count(k, 'item') : count(k, 'item')) + ' in the folder match it now. ' : 'No items in the folder match it right now. ';
+      } catch (err) { n = ''; }
+      return confirmDlg({ title: title + ' ' + quote(r.name || 'this rule') + '?', text: n + 'The rule applies to all items: it handles the matching items already in the folder right away, and new ones from now on. You can undo each run with ⌘Z.', okLabel });
+    }
     async function setEnabled(id, on, toggle) {
       if (dirty && editing && editing.id === id) { toggle.checked = !on; setStatus('Save or discard your changes first.', true); return; }
-      const next = rules.map((r) => (r.id === id ? Object.assign({}, r, { enabled: on }) : r));
+      const r = Object.assign({}, rules.find((x) => x.id === id), { enabled: on });
+      if (on && appliesToAll(r)) {
+        toggle.disabled = true;
+        const ok = await confirmAllItems(r, 'Turn on', 'Turn On');
+        toggle.disabled = false;
+        if (!ok) { toggle.checked = false; setStatus('The rule stays off.'); return; }
+      }
+      const next = rules.map((x) => (x.id === id ? Object.assign({}, x, { enabled: on }) : x));
       try {
         await saveAll(next);
         if (editing && editing.id === id) { editing = clone(rules.find((r) => r.id === id)); renderEditor(); }
         renderList();
-        setStatus(on ? 'Rule enabled — it applies to items added from now on' : 'Rule disabled');
+        setStatus(!on ? 'Rule disabled' : appliesToAll(r) ? 'Rule enabled — it applies to all matching items, including existing ones' : 'Rule enabled — it applies to items added from now on');
       } catch (err) { toggle.checked = !on; setStatus(err.message, true); }
     }
     async function confirmDiscard() {
@@ -3266,6 +3292,10 @@
     }
     saveBtn.addEventListener('click', async () => {
       if (!editing) return;
+      // an enabled All-items rule that is new, switched to All items, or changed in any way starts handling the
+      // existing items once saved
+      const before = editingIsNew ? null : rules.find((x) => x.id === editing.id);
+      if (appliesToAll(editing) && !sameRule(editing, before) && !(await confirmAllItems(clone(editing), 'Save', 'Save'))) { setStatus('Not saved.'); return; }
       ctx.setBusy(true); setStatus('Saving…');
       try { await persistEditing(); setStatus(editing.enabled ? 'Saved — the rule is active' : 'Saved. Turn the rule on in the list to activate it.'); }
       catch (err) { setStatus(err.message, true); }

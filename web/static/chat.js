@@ -337,7 +337,7 @@
     const foot = h('div', { class: 'chat-foot', id: 'chat-foot', text: 'Answers come only from your files and cite them. Return asks, ⇧Return adds a line.' });
     p.append(head, bar, hist, log, atts, form, foot, dropHint);
     p.addEventListener('keydown', panelKeys);
-    // drag & drop (1.1.1): Strom's own rows carry application/x-strom-paths (browser mode); the native shell
+    // drag & drop (1.1.1): Strom's own rows dragged from this page's list (browser mode); the native shell
     // delivers Finder / other-app drops through stromNative.drop → app.js → StromChat.dropPaths
     p.addEventListener('dragenter', onDragOverPanel);
     p.addEventListener('dragover', onDragOverPanel);
@@ -553,10 +553,14 @@
   }
   function dropHighlight(on) { const p = panel(); if (p) p.classList.toggle('drop-active', !!on); }
   function dragTypes(e) { return Array.from((e.dataTransfer && e.dataTransfer.types) || []); }
+  // Rows dragged from Strom's own list in this page (app.js), else null. The paths never come from the drag
+  // data: another page or app can put application/x-strom-paths with any paths into a drag, and attached
+  // files go to the model with the next question.
+  const ownDrag = () => (has('draggedPaths') ? S().draggedPaths() : null);
   function onDragOverPanel(e) {
     const types = dragTypes(e);
     if (!available()) return;
-    if (types.includes('application/x-strom-paths')) {
+    if (ownDrag()) {
       e.preventDefault();
       try { e.dataTransfer.dropEffect = 'copy'; } catch (_) { /* ignore */ }
       dropHighlight(true);
@@ -570,12 +574,11 @@
     const types = dragTypes(e);
     dropHighlight(false);
     if (!available()) return;
-    if (types.includes('application/x-strom-paths')) {
+    const own = ownDrag();
+    if (own) {
       e.preventDefault();
       e.stopPropagation();
-      let paths = null;
-      try { paths = JSON.parse(e.dataTransfer.getData('application/x-strom-paths') || 'null'); } catch (_) { paths = null; }
-      if (Array.isArray(paths) && paths.length) attachPaths(paths);
+      if (own.length) attachPaths(own);
       return;
     }
     if (types.includes('Files')) {
