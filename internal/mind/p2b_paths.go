@@ -183,29 +183,63 @@ func listedPath(p string, cache dirNames) string {
 	return cur
 }
 
-// foldKey is a loose key of a name under which every spelling a volume
-// that ignores case and Unicode form treats as the same name is equal:
-// lower case, without any non-ASCII rune, and a combining mark also takes
-// the letter before it away ("e"+U+0301 and U+00E9 both give ""). Different
-// names can share a key; it only decides whether a path is worth comparing
-// on disk (listedPath).
-func foldKey(s string) string {
-	b := make([]rune, 0, len(s))
-	for _, r := range s {
-		switch {
-		case r < 0x80:
-			b = append(b, unicode.ToLower(r))
-		case unicode.Is(unicode.Mn, r):
-			if len(b) > 0 {
-				b = b[:len(b)-1]
+// foldRunes returns name lower-cased, with Hangul syllables written as
+// their conjoining jamo (the algorithmic part of NFD), for foldEqual.
+func foldRunes(name string) []rune {
+	out := make([]rune, 0, len(name))
+	for _, r := range name {
+		if r >= 0xAC00 && r <= 0xD7A3 { // Hangul syllable: L V (T)
+			i := r - 0xAC00
+			out = append(out, 0x1100+i/588, 0x1161+(i%588)/28)
+			if t := i % 28; t != 0 {
+				out = append(out, 0x11A7+t)
 			}
+			continue
+		}
+		out = append(out, unicode.ToLower(r))
+	}
+	return out
+}
+
+// foldEqual reports whether two names may be one name on a volume that
+// ignores case and Unicode form (APFS): equal after lower-casing, except
+// that a letter followed by combining marks on one side may stand for a
+// single non-ASCII letter on the other (NFD "e"+U+0301 for NFC U+00E9, "е"+
+// U+0308 for "ё", "か"+U+3099 for "が"). Names in any script keep their
+// letters, so unrelated names differ; two names that pass can still be
+// different (it only decides whether a path is worth comparing on disk,
+// listedPath).
+func foldEqual(a, b string) bool {
+	if a == b {
+		return true
+	}
+	x, y := foldRunes(a), foldRunes(b)
+	marks := func(rs []rune, i int) int { // combining marks after rs[i]
+		n := 0
+		for i+1+n < len(rs) && unicode.Is(unicode.Mn, rs[i+1+n]) {
+			n++
+		}
+		return n
+	}
+	i, j := 0, 0
+	for i < len(x) && j < len(y) {
+		mx, my := marks(x, i), marks(y, j)
+		switch {
+		case x[i] == y[j] && mx == my && string(x[i+1:i+1+mx]) == string(y[j+1:j+1+my]):
+			i, j = i+1+mx, j+1+my
+		case mx > 0 && my == 0 && y[j] >= 0x80:
+			i, j = i+1+mx, j+1
+		case my > 0 && mx == 0 && x[i] >= 0x80:
+			i, j = i+1, j+1+my
+		default:
+			return false
 		}
 	}
-	return string(b)
+	return i == len(x) && j == len(y)
 }
 
 // mayBeWithin reports whether p could be inside dir under another spelling
-// of dir's components (compared with foldKey).
+// of dir's components (compared with foldEqual).
 func mayBeWithin(p, dir string) bool {
 	pc := strings.FieldsFunc(p, func(c rune) bool { return c == '/' })
 	dc := strings.FieldsFunc(dir, func(c rune) bool { return c == '/' })
@@ -213,7 +247,7 @@ func mayBeWithin(p, dir string) bool {
 		return false
 	}
 	for i := range dc {
-		if pc[i] != dc[i] && foldKey(pc[i]) != foldKey(dc[i]) {
+		if !foldEqual(pc[i], dc[i]) {
 			return false
 		}
 	}

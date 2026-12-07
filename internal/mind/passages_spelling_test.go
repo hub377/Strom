@@ -235,9 +235,45 @@ func TestMayBeWithinSpellings(t *testing.T) {
 		{"/home/alice/Café/a.txt", "/home/alice/Café", true},
 		{"/home/alice/Documents/Projects old/a.txt", "/home/alice/Documents/Projects", false},
 		{"/home/alice/Documents", "/home/alice/Documents/Projects", false},
+		// names without Latin letters keep their letters: unrelated ones differ
+		{"/h/Документы/Отчёт/a.txt", "/h/Документы/Налоги", false},
+		{"/h/文書/報告/a.txt", "/h/文書/税金", false},
+		{"/h/Έγγραφα/a.txt", "/h/Φόροι", false},
+		// and their case and Unicode-form variants still match
+		{"/h/документы/налоги/a.txt", "/h/Документы/Налоги", true},
+		{"/h/Отчёт/a.txt", "/h/Отчёт", true}, // NFD stored, NFC asked
+		{"/h/がい/a.txt", "/h/がい", true},                                     // kana with a voicing mark
+		{"/h/한/a.txt", "/h/한", true},                                            // Hangul jamo vs syllable
+		{"/h/Εγγραφα/a.txt", "/h/έγγραφα", false}, // a different accent
 	} {
 		if got := mayBeWithin(c.p, c.dir); got != c.want {
 			t.Errorf("mayBeWithin(%q, %q) = %v", c.p, c.dir, got)
 		}
+	}
+}
+
+// path-identity#1 review: a purge of a folder named in a script without
+// Latin letters reads no folder for paths under unrelated sibling names,
+// and reads the folders above root once for a whole variant folder.
+func TestPurgeSelReadsFewFolders(t *testing.T) {
+	f := newFix(t)
+	root := filepath.Join(f.docs, "Налоги") // "Налоги"
+	os.MkdirAll(root, 0o755)
+	sel := f.m.newPurgeSel(root, false)
+	for i := 0; i < 50; i++ {
+		sib := filepath.Join(f.docs, "Отчёт"+strings.Repeat("а", i)) // "Отчёт…"
+		if sel.inside(filepath.Join(sib, "a.txt")) {
+			t.Fatalf("%s counted as inside", sib)
+		}
+	}
+	if len(sel.listed) != 0 {
+		t.Fatalf("read %d folders for unrelated siblings", len(sel.listed))
+	}
+	variant := filepath.Join(f.docs, "налоги") // lower case
+	for i := 0; i < 50; i++ {
+		sel.inside(filepath.Join(variant, "sub", strings.Repeat("x", i+1)+".txt"))
+	}
+	if len(sel.listedPre) != 1 {
+		t.Fatalf("looked up %d prefixes for one variant folder", len(sel.listedPre))
 	}
 }
