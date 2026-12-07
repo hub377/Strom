@@ -1,6 +1,10 @@
 package fsapi
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +56,30 @@ func TestSettingsDefaultsLoadSurvivesUnreadableCharacters(t *testing.T) {
 	}
 	if _, err := s.Update(map[string]any{"lastPath": "/Users/demo/Documents"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The undo fingerprint of a tree stops after sigMaxEntries items, so two
+// fingerprints of a large tree matched while a file further on was edited,
+// and undo of a copy moved the edited copy to the Trash.
+func TestUndoCopyOfLargeTreeNeverTrashesUnverifiedChanges(t *testing.T) {
+	f := newFixture(t)
+	big := f.mkdir("dst/big")
+	for i := 0; i <= sigMaxEntries; i++ {
+		if err := os.WriteFile(filepath.Join(big, fmt.Sprintf("f%05d", i)), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notes := f.write("dst/big/zz_notes.txt", "draft")
+	f.api.recordCopyUndo([]string{big})
+	if err := os.WriteFile(notes, []byte("draft and an afternoon of work"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	u, c := f.undo()
+	if c != 409 || !strings.Contains(u.Error, "too large to check") {
+		t.Errorf("undo %d %+v", c, u)
+	}
+	if b, err := os.ReadFile(notes); err != nil || string(b) != "draft and an afternoon of work" {
+		t.Fatalf("the edited copy was moved: %v", err)
 	}
 }

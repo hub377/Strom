@@ -104,6 +104,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   setting could be read or changed until Settings › Reset. Such a folder is
   no longer remembered as the last folder, and settings that already hold
   such a name are read again, with the character replaced.
+* **Fixed: undoing a large copy could trash your edits.** Undo of a copy
+  with more than 20,000 items checked only the first 20,000 for changes, so
+  it moved a copy you had edited since to the Trash. Undo now leaves such a
+  copy where it is and says it is too large to check. The same applies to
+  folders created by copy jobs, Sync and folder rules.
 
 ## Unreleased — Documentation
 

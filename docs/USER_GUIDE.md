@@ -80,6 +80,8 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
   background jobs with progress. Name conflicts ask whether to replace, keep both or skip.
 - **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**.
 - **Undo.** Every operation can be undone with ⌘Z. The history (⋯ › History) lists past operations.
+  Undoing a copy (or anything else Strom created) moves it to the Trash only if it is unchanged. A folder
+  with more than 20,000 items is too large to check, so undo leaves it where it is and says so.
 - **Dual pane.** The Dual pane button shows two folders side by side. ⇥ switches between panes, **F5** copies
   and **F6** moves the selection to the other pane.
 
