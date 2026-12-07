@@ -724,3 +724,39 @@ func TestP1AgentNoAnswerSpellsTheEngineID(t *testing.T) {
 		}
 	}
 }
+
+// An agent's own texts are kept as written even when they name an earlier
+// name or the user's label of the entity or cluster the proposal points at:
+// left out on reading, they would tell the agent that its guess is one.
+func TestP1AgentOwnTextsAreNotCheckedAgainstHiddenNames(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	renameHiddenEntity(t, f)
+	var files []string
+	for k := 1; k <= 6; k++ {
+		files = append(files, f.write(fmt.Sprintf("Documents/Shared/Inbox/Memo %d.txt", k), fmt.Sprintf("memo number %d", k)))
+	}
+	f.m.Scan()
+	f.m.ProcessAll()
+	i := 0
+	for _, to := range []string{"e:customer:client-a", f.mixedCluster} {
+		for _, guess := range []string{f.hiddenEntity, canary + " team", "Nosuch Example Ltd"} {
+			target := files[i]
+			i++
+			code, b := a.do("POST", "/api/mind/proposals", nil, map[string]any{"createdBy": "agent:x", "proposals": []any{
+				map[string]any{"kind": "link", "targets": []string{target}, "to": to, "detail": "see " + guess, "evidence": []string{"named " + guess}},
+			}})
+			var added struct {
+				Added []struct{ ID string } `json:"added"`
+			}
+			if json.Unmarshal(b, &added); code != 200 || len(added.Added) != 1 {
+				t.Fatalf("proposal to %s with %q: %d %s", to, guess, code, b)
+			}
+			var p mind.Proposal
+			_, b = a.do("GET", "/api/mind/proposals/"+added.Added[0].ID, nil, nil)
+			if json.Unmarshal(b, &p); p.Detail != "see "+guess || len(p.Evidence) != 1 || p.Evidence[0] != "named "+guess {
+				t.Errorf("proposal to %s with %q reads back as %s", to, guess, b)
+			}
+		}
+	}
+}

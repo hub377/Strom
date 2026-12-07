@@ -593,8 +593,10 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 //     with hidden members, is never shown);
 //   - a result that names a label or an earlier name the agent may not read
 //     is written again (accepted link or cluster) or left out, and so is a
-//     detail or an evidence line that names one (the rules write names as
-//     they are when the proposal is made);
+//     detail or an evidence line of the rules that names one (the rules
+//     write names as they are when the proposal is made); an agent's own
+//     detail and evidence are given back as written, never checked against
+//     names it may not read (what is left out would tell it which they are);
 //   - targets, destination and entity name entities by the ids agents know
 //     them by (agentIDLocked);
 //   - the evidence and the confidence of a rule-made link, topic or place
@@ -652,20 +654,24 @@ func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
 			c.Label = m.agentClusterLabelLocked(&c, vis)
 		}
 	}
-	// the rules and agents write names as they are when the proposal is made
-	// (a merge's evidence names both entities): a text that names one the
-	// agent may not read any more, such as the earlier name of an entity the
-	// user renamed, is left out
-	if containsAnyFold(c.Detail, hidden) {
-		c.Detail = ""
-	}
-	ev := []string{}
-	for _, e := range c.Evidence {
-		if !containsAnyFold(e, hidden) {
-			ev = append(ev, e)
+	// the rules write names as they are when the proposal is made (a merge's
+	// evidence names both entities): a text that names one the agent may not
+	// read any more, such as the earlier name of an entity the user renamed,
+	// is left out. An agent's own texts are given back as written: it wrote
+	// them, and a text left out would tell it that a name it guessed is an
+	// earlier name or a label of what the proposal points at.
+	if !IsAgentSource(p.CreatedBy) {
+		if containsAnyFold(c.Detail, hidden) {
+			c.Detail = ""
 		}
+		ev := []string{}
+		for _, e := range c.Evidence {
+			if !containsAnyFold(e, hidden) {
+				ev = append(ev, e)
+			}
+		}
+		c.Evidence = ev
 	}
-	c.Evidence = ev
 	c.Title = m.titleLocked(&c, label)
 	if containsAnyFold(c.Result, hidden) {
 		c.Result = ""
