@@ -13,7 +13,7 @@ On a private temporary home and config, through the real page:
 
 Without --binary it builds the experimental engine (Chat is part of it). Exit status 0 = all passed.
 """
-import argparse, json, os, re, subprocess, sys, tempfile, threading, time, urllib.request
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 from pathlib import Path
 
 try:
@@ -316,6 +316,7 @@ def main():
             proc.wait(5)
         except Exception:  # noqa
             proc.kill()
+        shutil.rmtree(base, ignore_errors=True)
     failed = [n for n, ok in results if not ok]
     print(f"{len(results) - len(failed)} passed, {len(failed)} failed")
     sys.exit(1 if failed else 0)
