@@ -123,7 +123,8 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 
 	// 3. everything derived from its files, names included, whatever their
 	// privacy level
-	res.Files = m.purgeUnder(dir, false)
+	sel := m.newPurgeSel(dir, false)
+	res.Files = m.purgeWith(sel.node, sel.passage)
 
 	// 4. recent opens of files that are gone (co-use sessions)
 	m.mu.Lock()
@@ -137,7 +138,7 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	m.mu.Unlock()
 
 	// 5. chat conversations that drew on its files
-	res.Chats = m.chatHist.forgetUnder(dir)
+	res.Chats = m.chatHist.forgetUnder(sel.passage)
 
 	if err := m.Save(); err != nil {
 		logf("mind: forget: save: %v", err)
@@ -156,25 +157,34 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	return res, nil
 }
 
+// turnNames reports whether the scope or the sources of t name a path that
+// sel selects.
+func turnNames(t Turn, sel func(string) bool) bool {
+	if t.Scope != nil {
+		if filepath.IsAbs(t.Scope.Value) && sel(filepath.Clean(t.Scope.Value)) {
+			return true
+		}
+		for _, p := range t.Scope.Paths {
+			if filepath.IsAbs(p) && sel(filepath.Clean(p)) {
+				return true
+			}
+		}
+	}
+	for _, s := range t.Sources {
+		if s.Path != "" && sel(filepath.Clean(s.Path)) {
+			return true
+		}
+	}
+	return false
+}
+
 // forgetUnder deletes the conversations (stored and of this session) whose
-// scope or sources name a path inside dir. Returns how many.
-func (c *chatStore) forgetUnder(dir string) int {
+// scope or sources name a path that sel selects. Returns how many.
+func (c *chatStore) forgetUnder(sel func(string) bool) int {
 	names := func(cv *Conversation) bool {
 		for _, t := range cv.Turns {
-			if t.Scope != nil {
-				if filepath.IsAbs(t.Scope.Value) && within(filepath.Clean(t.Scope.Value), dir) {
-					return true
-				}
-				for _, p := range t.Scope.Paths {
-					if within(filepath.Clean(p), dir) {
-						return true
-					}
-				}
-			}
-			for _, s := range t.Sources {
-				if s.Path != "" && within(filepath.Clean(s.Path), dir) {
-					return true
-				}
+			if turnNames(t, sel) {
+				return true
 			}
 		}
 		return false
@@ -200,6 +210,65 @@ func (c *chatStore) forgetUnder(dir string) int {
 		}
 	}
 	return len(gone)
+}
+
+// dropFrom cuts each conversation (stored and of this session) before the
+// first exchange whose scope or sources name a path that sel selects: that
+// exchange and every later one go, because a later answer may repeat it
+// (earlier exchanges are sent along as history). A conversation left without
+// turns is deleted. Returns how many conversations changed.
+func (c *chatStore) dropFrom(sel func(string) bool) int {
+	cut := func(cv *Conversation) int {
+		for i, t := range cv.Turns {
+			if !turnNames(t, sel) {
+				continue
+			}
+			if t.Role == "assistant" && i > 0 && cv.Turns[i-1].Role == "user" {
+				return i - 1
+			}
+			return i
+		}
+		return -1
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	changed := map[string]bool{}
+	apply := func(cv *Conversation, stored bool) {
+		i := cut(cv)
+		if i < 0 {
+			return
+		}
+		changed[cv.ID] = true
+		if i == 0 {
+			delete(c.mem, cv.ID)
+			if err := os.Remove(c.file(cv.ID)); err != nil && !os.IsNotExist(err) {
+				logf("mind: chat history: %v", err)
+			}
+			return
+		}
+		cv.Turns = cv.Turns[:i:i]
+		if stored {
+			if err := writeFileAtomic(c.file(cv.ID), mustJSON(cv), 0o600); err != nil {
+				logf("mind: chat history: %v", err)
+			}
+		}
+	}
+	for _, cv := range c.mem {
+		_, err := os.Stat(c.file(cv.ID))
+		apply(cv, err == nil)
+	}
+	if ents, err := os.ReadDir(c.dir); err == nil {
+		for _, e := range ents {
+			id := strings.TrimSuffix(e.Name(), ".json")
+			if !strings.HasSuffix(e.Name(), ".json") || !chatIDRe.MatchString(id) || c.mem[id] != nil || changed[id] {
+				continue
+			}
+			if cv := c.load(id); cv != nil {
+				apply(cv, true)
+			}
+		}
+	}
+	return len(changed)
 }
 
 // storeKeep are the files of ConfigDir/mind that "Delete Strom Mind data"

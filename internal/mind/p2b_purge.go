@@ -35,19 +35,20 @@ import (
 // so the purge does too. A folder inside root that keeps its own Local or
 // Cloud level (the nearest explicit setting wins) is not Off and keeps
 // everything, the owner's links and accepted proposals included.
+//
+// In the chat history, each conversation loses the first exchange that drew
+// on those files and every exchange after it (a later answer may repeat it,
+// since earlier exchanges are sent along as history); a conversation left
+// empty is deleted.
 func (m *Mind) PurgeDerived(root string) (files int) {
-	return m.purgeUnder(root, true)
-}
-
-// purgeUnder is PurgeDerived; with onlyOff false it removes everything
-// inside root whatever its level ("Forget this folder").
-func (m *Mind) purgeUnder(root string, onlyOff bool) int {
 	root = filepath.Clean(root)
 	if !filepath.IsAbs(root) {
 		return 0
 	}
-	sel := m.newPurgeSel(root, onlyOff) // before any lock is taken
-	return m.purgeWith(sel.node, sel.passage)
+	sel := m.newPurgeSel(root, true) // before any lock is taken
+	n := m.purgeWith(sel.node, sel.passage)
+	m.chatHist.dropFrom(sel.passage)
+	return n
 }
 
 // purgeWith removes the stored data of the paths node and pass select (see
@@ -70,6 +71,8 @@ func (m *Mind) purgeWith(node, pass func(string) bool) int {
 // purgeSel decides which stored paths a purge of root removes: those inside
 // root under any of its spellings and, for an Off purge, only those that are
 // Off now (judged like allowedReal, on the stored path and its real path).
+// With onlyOff false it selects everything inside root ("Forget this
+// folder").
 type purgeSel struct {
 	forms   []string
 	onlyOff bool
@@ -134,8 +137,8 @@ func (s *purgeSel) node(p string) bool {
 	return s.inside(p) && s.isOff(p)
 }
 
-// passage selects passage paths, also a passage stored under a link whose
-// target is inside root.
+// passage selects passage paths and the paths chats cite, also one stored
+// under a link whose target is inside root.
 func (s *purgeSel) passage(p string) bool {
 	if !s.inside(p) && !s.inside(s.m.realPathWith(p, s.aliases)) && !s.inside(resolveExistingPath(p)) {
 		return false
@@ -463,6 +466,7 @@ func (m *Mind) sweepOffDerived() {
 		return v
 	}
 	n := m.purgeWith(match, func(p string) bool { return off[p] })
+	m.chatHist.dropFrom(match)
 	if n > 0 {
 		logf("mind: purged derived data of %d files in folders set to Off", n)
 	}

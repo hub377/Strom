@@ -297,12 +297,15 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 	}
 	// History pairs are filtered per step: a provider that is not on this
 	// Mac (ChatStep.Cloud, the field that already filters the sources of the
-	// step) only gets pairs whose recorded level is cloud (B2-05).
+	// step) only gets pairs whose recorded level is cloud (B2-05). The level
+	// recorded with a pair may be out of date, so its sources are checked
+	// again now: a pair of a folder set to Off goes to no model, a pair of a
+	// folder no longer Cloud to no cloud provider (AD-5).
 	var historyAll, historyCloud []ChatMessage
 	droppedHistory := 0
 	if conv != nil {
-		historyAll, _ = m.chatHist.historyFor(conv, historyTurns, 0)
-		historyCloud, droppedHistory = m.chatHist.historyFor(conv, historyTurns, levelRank("cloud"))
+		historyAll, _ = m.chatHist.historyFor(conv, historyTurns, 0, m.historyAllowed(false))
+		historyCloud, droppedHistory = m.chatHist.historyFor(conv, historyTurns, levelRank("cloud"), m.historyAllowed(true))
 	}
 	focus := ""
 	if len(targets) == 1 {
@@ -741,8 +744,46 @@ var (
 // from earlier answers (they point at earlier passage lists) and extractive
 // answers (passage dumps) are left out with their question.
 func (c *chatStore) history(cv *Conversation, n int) []ChatMessage {
-	h, _ := c.historyFor(cv, n, 0)
+	h, _ := c.historyFor(cv, n, 0, nil)
 	return h
+}
+
+// historyAllowed returns the check historyFor applies to the paths an
+// earlier answer was built from: every one may be read by a model now, and
+// with cloud by a cloud provider (allowedReal).
+func (m *Mind) historyAllowed(cloud bool) func(paths []string) bool {
+	return func(paths []string) bool {
+		for _, p := range paths {
+			ai, cl, _ := m.allowedReal(p)
+			if !ai || (cloud && !cl) {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// pairPaths are the paths an answer was built from: its sources, or the
+// paths of its scope when it has none (as answerLevel decides its level).
+func pairPaths(q, a Turn) []string {
+	var out []string
+	for _, s := range a.Sources {
+		if s.Path != "" {
+			out = append(out, s.Path)
+		}
+	}
+	if len(out) > 0 || q.Scope == nil {
+		return out
+	}
+	if filepath.IsAbs(q.Scope.Value) {
+		out = append(out, filepath.Clean(q.Scope.Value))
+	}
+	for _, p := range q.Scope.Paths {
+		if filepath.IsAbs(p) {
+			out = append(out, filepath.Clean(p))
+		}
+	}
+	return out
 }
 
 // HistoryDroppedNote is added to an answer when earlier pairs were not sent
@@ -750,11 +791,12 @@ func (c *chatStore) history(cv *Conversation, n int) []ChatMessage {
 const HistoryDroppedNote = "Earlier answers from private folders were not sent."
 
 // historyFor is history that leaves out (question, answer) pairs whose
-// recorded level ranks below minRank (levelRank); dropped counts them.
-func (c *chatStore) historyFor(cv *Conversation, n int, minRank int) ([]ChatMessage, int) {
+// recorded level ranks below minRank (levelRank) or whose paths (pairPaths)
+// fail allowed (nil: no check); dropped counts them.
+func (c *chatStore) historyFor(cv *Conversation, n int, minRank int, allowed func([]string) bool) ([]ChatMessage, int) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	turns := cv.Turns
+	turns := append([]Turn(nil), cv.Turns...)
+	c.mu.Unlock() // allowed looks at the file system
 	var pairs [][]ChatMessage
 	dropped := 0
 	for i := len(turns) - 1; i >= 0 && (len(pairs)+dropped)*2 < n; i-- {
@@ -771,7 +813,7 @@ func (c *chatStore) historyFor(cv *Conversation, n int, minRank int) ([]ChatMess
 		if lvl == "" {
 			lvl = "local" // stored before levels were recorded: treated as local
 		}
-		if levelRank(lvl) < minRank {
+		if levelRank(lvl) < minRank || (allowed != nil && !allowed(pairPaths(u, t))) {
 			dropped++
 			continue
 		}

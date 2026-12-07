@@ -72,7 +72,10 @@ passages that answer the question and cites the files.
 - With a model, the model writes the answer. Without one, Strom lists the most relevant passages.
 - Strom reads PDF, Word, Excel, PowerPoint, OpenDocument, e-mail, HTML, Markdown, RTF and plain text.
   **Settings › Intelligence › Index** shows what is indexed and what could not be read.
-- Chat history is kept by default; clear it or turn it off in the chat panel.
+- Chat history is kept by default; clear it or turn it off in the chat panel. When you set a folder to Off,
+  each conversation loses the first answer that drew on that folder's files and everything after it (a
+  conversation that began with them is deleted), and an earlier answer is sent along with a follow-up only to a
+  model the folders it came from still allow.
 
 ## Ask, context packs and the gardener
 

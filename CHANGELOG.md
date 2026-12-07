@@ -110,6 +110,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Mind once you had confirmed it, and could be sent to a cloud model as if
   you had typed it in. Such names are now deleted with the folder's files,
   and a name without any file behind it is never sent to a model.
+* **Fixed: chat history kept answers from folders set to Off.** Earlier answers
+  drawn from a folder you then set to Off stayed in the conversation, with the
+  quoted text and file names, and were sent along with follow-up questions.
+  Now Off removes them from the conversation, and an earlier answer goes with
+  a follow-up only to a model that the folders it came from still allow.
 
 ## Unreleased — Documentation
 

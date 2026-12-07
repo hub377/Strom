@@ -92,6 +92,8 @@ Every folder has a privacy level; subfolders inherit it.
   Names of customers, projects, people and topics found only in those files
   go too, even when you confirmed or pinned them; only names you typed in
   yourself stay, and a name with no file behind it is never sent to a model.
+  In chat conversations, the first answer that drew on those files goes with
+  everything after it (a conversation that began with them is deleted).
   This holds whichever spelling or link you used to choose the folder. A
   folder inside it that keeps its own level (Local or Cloud) is not Off and
   keeps everything. Strom Mind then knows nothing about the Off files; the
@@ -123,7 +125,8 @@ Every folder has a privacy level; subfolders inherit it.
 * With a cloud model, or a model server on another computer, Strom may send
   file names, paths and up to 20 KB of text per file from *Cloud* folders,
   and nothing from other folders. Earlier chat answers that came from
-  *Local* folders are not sent along.
+  *Local* folders are not sent along; whether an earlier answer may go is
+  decided by the level its folders have now, not when it was given.
 * Every model request (time, provider, model, task, folders, size, and
   whether it left this Mac) is recorded on your Mac in Settings ›
   Intelligence › Log.
