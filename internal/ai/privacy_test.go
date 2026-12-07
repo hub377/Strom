@@ -856,11 +856,11 @@ func TestPrivacyScopePathsConcurrentSlowCheck(t *testing.T) {
 	}
 }
 
-// privacy#7: the agents' filter may build a view of privacy.json for each
-// request (NewPrivacyView). The memory of a folder that does not answer,
-// and its stat that has not returned, are the process's, not the view's:
-// a hung share is asked once and waited for once, however many views are
-// made, and the engine's evaluator shares that memory.
+// privacy#7: the agents' filter may build a new evaluator of privacy.json
+// for each request (a view of the file). The memory of a folder that does
+// not answer, and its stat that has not returned, are the process's, not
+// the evaluator's: a hung share is asked once and waited for once, however
+// many evaluators are made, and the engine's evaluator shares that memory.
 func TestPrivacyViewsShareHungFolderMemory(t *testing.T) {
 	f := newFakeFS(strings.ToLower)
 	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Private", "/Users", "/Users/me"} {
@@ -885,18 +885,17 @@ func TestPrivacyViewsShareHungFolderMemory(t *testing.T) {
 	}
 	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
 	privacyStatTimeout = 200 * time.Millisecond
-	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	pp := filepath.Join(t.TempDir(), "privacy.json")
+	p := newPrivacy(pp, ops)
 	if err := p.Set("/Volumes/NAS/Private", LevelOff); err != nil {
 		t.Fatal(err)
 	}
-	folders := map[string]string{"/Volumes/NAS/Private": LevelOff}
 	hung.Store(true)
 	start := time.Now()
 	const n = 5
 	for i := 0; i < n; i++ {
-		v := newPrivacyView(folders, nil, ops) // one per agent request
+		v := newPrivacy(pp, ops) // a new evaluator per agent request
 		wantLevel(t, v, "/Users/me/a.txt", LevelLocal)
-		wantLevel(t, v, "/Volumes/NAS/Private/x.txt", LevelOff)
 		wantLevel(t, p, "/Users/me/a.txt", LevelLocal)
 	}
 	if el := time.Since(start); el > 2*privacyStatTimeout {
@@ -906,7 +905,7 @@ func TestPrivacyViewsShareHungFolderMemory(t *testing.T) {
 		t.Errorf("the hung folder was asked %d times by %d views, want 1", got, n)
 	}
 	// the evaluators of the real file system share one memory per process
-	if NewPrivacyView(folders, nil).st != NewPrivacyView(nil, nil).st || newPrivacyView(nil, nil, osFS()).st != osFS().stall {
+	if real := newPrivacy(filepath.Join(t.TempDir(), "p2.json"), osFS()); real.st != osStall || osFS().stall != osStall {
 		t.Error("views of the real file system do not share the hung-folder memory")
 	}
 }
