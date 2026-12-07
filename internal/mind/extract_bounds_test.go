@@ -10,6 +10,7 @@ import (
 	"compress/zlib"
 	"context"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -202,5 +203,66 @@ func TestPDFLongCMapValueIsBounded(t *testing.T) {
 	}
 	if l := rawLen(segs); l > 8*MaxExtractText || l < MaxExtractText {
 		t.Errorf("%d bytes of text", l)
+	}
+}
+
+func TestOfficeTextIsBounded(t *testing.T) {
+	lowerTextLimit(t, 4<<10)
+	dir := t.TempDir()
+	big := strings.Repeat("shared text ", 64<<10/12) // ~64 KB
+	// xlsx: one large shared string in 300 cells
+	cells := strings.Repeat(`<c t="s"><v>0</v></c>`, 300)
+	xlsx := filepath.Join(dir, "a.xlsx")
+	writeZip(t, xlsx, map[string]string{
+		"xl/sharedStrings.xml":     `<sst><si><t>` + big + `</t></si></sst>`,
+		"xl/worksheets/sheet1.xml": `<worksheet><sheetData><row>` + cells + `</row><row>` + cells + `</row></sheetData></worksheet>`,
+	})
+	// ods: cells of 64 KB repeated 50 times each
+	ods := filepath.Join(dir, "a.ods")
+	odfFixture(t, ods, `<office:spreadsheet><table:table table:name="S"><table:table-row>`+
+		strings.Repeat(`<table:table-cell table:number-columns-repeated="50"><text:p>`+big+`</text:p></table:table-cell>`, 10)+
+		`</table:table-row></table:table></office:spreadsheet>`)
+	// pptx: the same slide listed 40 times, with its notes listed 40 times
+	a := `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	var ids, notes strings.Builder
+	for i := 0; i < 40; i++ {
+		fmt.Fprintf(&ids, `<p:sldId id="%d" r:id="rId1"/>`, 256+i)
+		fmt.Fprintf(&notes, `<Relationship Id="rId%d" Target="../notesSlides/notesSlide1.xml"/>`, i)
+	}
+	pptx := filepath.Join(dir, "a.pptx")
+	writeZip(t, pptx, map[string]string{
+		"ppt/presentation.xml": `<p:presentation ` + a + ` xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst>` +
+			ids.String() + `</p:sldIdLst></p:presentation>`,
+		"ppt/_rels/presentation.xml.rels":  `<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>`,
+		"ppt/slides/slide1.xml":            `<p:sld ` + a + `><a:p><a:r><a:t>` + big + `</a:t></a:r></a:p></p:sld>`,
+		"ppt/slides/_rels/slide1.xml.rels": `<Relationships>` + notes.String() + `</Relationships>`,
+		"ppt/notesSlides/notesSlide1.xml":  `<p:notes ` + a + `><a:p><a:r><a:t>` + big + `</a:t></a:r></a:p></p:notes>`,
+	})
+	// docx: a long document (no expansion, but the same limit applies)
+	docx := filepath.Join(dir, "a.docx")
+	writeZip(t, docx, map[string]string{
+		"word/document.xml": `<w:document ` + wNS + `><w:body>` + strings.Repeat(`<w:p><w:r><w:t>`+big[:4096]+`</w:t></w:r></w:p>`, 64) + `</w:body></w:document>`,
+	})
+	for _, c := range []struct{ path, kind string }{{xlsx, "xlsx"}, {ods, "ods"}, {pptx, "pptx"}, {docx, "docx"}} {
+		var segs []Segment
+		var err error
+		alloc := allocated(func() { segs, err = extractOffice(context.Background(), c.path, c.kind) })
+		if err != nil {
+			t.Errorf("%s: %v", c.kind, err)
+			continue
+		}
+		if n := rawLen(segs); n > 8*MaxExtractText || n < MaxExtractText {
+			t.Errorf("%s: %d bytes of text gathered, want between %d and %d", c.kind, n, MaxExtractText, 8*MaxExtractText)
+		}
+		if alloc > 64<<20 {
+			t.Errorf("%s: %d MB allocated", c.kind, alloc>>20)
+		}
+		if !strings.Contains(segs[0].Text, "shared text shared text") {
+			t.Errorf("%s: the start of the text is lost", c.kind)
+		}
+		// what the index keeps is unchanged: the first MaxExtractText bytes
+		if x, err := extractWith(context.Background(), c.path, nil, nil); err != nil || x.Len() > MaxExtractText+64 {
+			t.Errorf("%s: kept %d bytes (%v)", c.kind, x.Len(), err)
+		}
 	}
 }

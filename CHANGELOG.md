@@ -107,6 +107,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   entries or a ToUnicode CMap whose few lines stand for millions of codes are
   now read within fixed limits. A CMap range with a one-byte destination no
   longer makes the whole PDF unreadable.
+* **Fixed: small crafted spreadsheets and presentations could use gigabytes of
+  memory.** An .xlsx whose cells all repeat one long shared string, an .ods
+  cell repeated 50 times, or a slide listed thousands of times no longer
+  builds all of that text: reading stops once 4 times the 2 MB text limit is
+  gathered. What is indexed is unchanged.
 
 ## Unreleased — Documentation
 

@@ -10,11 +10,12 @@ package mind
 // yet, so timed-out work cannot pile up.
 //
 // What an extractor builds from that input is bounded too, because a small
-// file can multiply its text without expanding much: a PDF content stream
-// listed thousands of times, a CMap line that stands for 65 536 entries.
-// Every extraction gathers at most extractTextFactor times MaxExtractText
-// bytes of text (textBudget) and then stops reading, and the ToUnicode maps
-// of one PDF hold at most maxCMapBytes.
+// file can multiply its text without expanding much: one shared string in
+// thousands of spreadsheet cells, a cell repeated 50 times, a slide or a
+// PDF content stream listed thousands of times, a CMap line that stands for
+// 65 536 entries. Every extraction gathers at most extractTextFactor times
+// MaxExtractText bytes of text (textBudget) and then stops reading, and the
+// ToUnicode maps of one PDF hold at most maxCMapBytes.
 
 import (
 	"archive/zip"
