@@ -171,7 +171,7 @@ func MovePathCtl(src, dst string, c *CopyControl) ([]string, error) {
 	}
 	if err := verifyCopy(src, tmp); err != nil {
 		RemoveStaging(tmp)
-		return nil, err
+		return nil, RetargetErr(err, tmp, dst)
 	}
 	if err := RenameNoReplace(tmp, dst); err != nil {
 		RemoveStaging(tmp)
@@ -409,30 +409,50 @@ func CopyTreeCtl(src, dst string, c *CopyControl) (CopyReport, error) {
 	return st.report, unwrapAbort(err)
 }
 
+// InterruptedCopyError: the unfinished (staged) copy for Path, or the folder
+// it was being written in, went missing before the copy was complete, so
+// nothing of it was placed at Path.
+type InterruptedCopyError struct{ Path string }
+
+func (e *InterruptedCopyError) Error() string {
+	return "The copy of “" + filepath.Base(e.Path) + "” was interrupted: its unfinished data or its folder went missing (removed by another app or the drive) — try again: " + e.Path
+}
+
 // RetargetErr rewrites the paths in err that lie in the hidden temp name
 // tmp to the same place under dst, so that an error of a staged write names
 // the item the user is copying (“Not enough disk space: …/movie.mp4”), not
 // the temp name, which goes away. err is returned (its path fields are
 // changed in place: they belong to errors of this write).
+//
+// When the unfinished copy itself went missing (“no such file” on the temp
+// name or inside it: removed by another app or the drive), the error says
+// the copy was interrupted (InterruptedCopyError), not that dst does not
+// exist: another app may well have created dst meanwhile.
 func RetargetErr(err error, tmp, dst string) error {
 	if err == nil {
 		return nil
 	}
+	inTmp := func(p string) bool {
+		return p == tmp || strings.HasPrefix(p, tmp+string(filepath.Separator))
+	}
 	fix := func(p string) string {
-		if p == tmp {
-			return dst
-		}
-		if strings.HasPrefix(p, tmp+string(filepath.Separator)) {
+		if inTmp(p) {
 			return dst + p[len(tmp):]
 		}
 		return p
 	}
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
+		if inTmp(pe.Path) && errors.Is(pe.Err, fs.ErrNotExist) {
+			return &InterruptedCopyError{dst}
+		}
 		pe.Path = fix(pe.Path)
 	}
 	var le *os.LinkError
 	if errors.As(err, &le) {
+		if inTmp(le.Old) && errors.Is(le.Err, fs.ErrNotExist) {
+			return &InterruptedCopyError{dst}
+		}
 		le.Old, le.New = fix(le.Old), fix(le.New)
 	}
 	var te *TargetExistsError

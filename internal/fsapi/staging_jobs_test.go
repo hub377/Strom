@@ -261,6 +261,9 @@ func TestStagedCopyNeverTakesAnotherWritersItem(t *testing.T) {
 			if strings.Contains(v.Error+fmt.Sprint(v.Results), ".strom-tmp-") {
 				t.Errorf("the error names the hidden temp: %q %+v", v.Error, v.Results)
 			}
+			if how == "fail" && strings.Contains(v.Error+fmt.Sprint(v.Results), "does not exist") {
+				t.Errorf("the error says the item does not exist, while another app's item is there: %q %+v", v.Error, v.Results)
+			}
 			for _, l := range f.undoLabels() {
 				if strings.Contains(l, "movie.mp4") {
 					t.Errorf("undo entry for the other app's file: %q", l)
@@ -323,6 +326,9 @@ func TestStagedSyncCopyNeverTakesAnotherWritersItem(t *testing.T) {
 			}
 			if strings.Contains(v.Error+fmt.Sprint(v.Results), ".strom-tmp-") {
 				t.Errorf("the error names the hidden temp: %q %+v", v.Error, v.Results)
+			}
+			if how == "fail" && strings.Contains(v.Error+fmt.Sprint(v.Results), "does not exist") {
+				t.Errorf("the error says the item does not exist, while another app's item is there: %q %+v", v.Error, v.Results)
 			}
 			for _, l := range f.undoLabels() {
 				if l == "Sync" {
