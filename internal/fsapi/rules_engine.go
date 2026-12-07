@@ -9,7 +9,8 @@ package fsapi
 // (rulesDebounce, reset by every change).
 //
 // A run of a rule: walk the folder (recursive: up to rulesWalkDepth
-// levels, no hidden folders or package contents), skip hidden items and
+// levels, no hidden folders, package contents or the inside of a Safari
+// "<name>.download" folder), skip hidden items and
 // downloads in progress (.download/.crdownload/.part/.tmp) unless a
 // condition names them, apply applyTo "new" (see below), the loop guard
 // (an item the rule produced isn't touched by the same rule for
@@ -419,8 +420,14 @@ type ruleWalkItem struct {
 }
 
 // ruleWalk lists root's items (recursive: subfolders too, breadth-first,
-// skipping hidden folders, packages and symlinked folders). dirs are the
-// subfolders visited; complete is false when max was reached.
+// skipping hidden folders, packages, symlinked folders and folders of a
+// download in progress). dirs are the subfolders visited; complete is false
+// when max was reached.
+//
+// A download in progress can be a folder: Safari keeps the partial file,
+// already under its final name, inside "<name>.download". The bundle itself
+// is skipped as an item (skipName), and its contents must never be reached
+// either, even by a rule whose condition names .download items.
 func ruleWalk(ctx context.Context, root string, recursive bool, max int) (items []ruleWalkItem, dirs []string, complete bool) {
 	type lvl struct {
 		dir   string
@@ -448,7 +455,7 @@ func ruleWalk(ctx context.Context, root string, recursive bool, max int) (items 
 			}
 			p := filepath.Join(cur.dir, de.Name())
 			items = append(items, ruleWalkItem{p, fi})
-			if recursive && fi.IsDir() && !isPackageName(de.Name()) && !strings.HasPrefix(de.Name(), ".") && cur.depth+1 < rulesWalkDepth {
+			if recursive && fi.IsDir() && !isPackageName(de.Name()) && !strings.HasPrefix(de.Name(), ".") && !ruleTempName(de.Name()) && cur.depth+1 < rulesWalkDepth {
 				queue = append(queue, lvl{p, cur.depth + 1})
 				dirs = append(dirs, p)
 			}

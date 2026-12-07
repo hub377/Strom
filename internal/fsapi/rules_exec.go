@@ -398,6 +398,18 @@ type compiledRule struct {
 
 var ruleTempExts = []string{"download", "crdownload", "part", "tmp"}
 
+// ruleTempName reports whether name has the extension of a download in
+// progress or a temp file.
+func ruleTempName(name string) bool {
+	ext := extOf(name)
+	for _, t := range ruleTempExts {
+		if ext == t {
+			return true
+		}
+	}
+	return false
+}
+
 func compileRule(r Rule) (*compiledRule, error) {
 	cr := &compiledRule{Rule: r, tempOK: map[string]bool{}}
 	for _, c := range r.Conditions {

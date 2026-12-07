@@ -98,6 +98,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: a folder rule could take a paused Safari download apart.** A rule
+  that includes subfolders went into Safari's "….download" folder and could
+  move or extract the unfinished file inside it, which broke the download.
+  Rules now never look inside a download in progress.
 
 ## Unreleased — Documentation
 
