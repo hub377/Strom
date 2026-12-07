@@ -273,6 +273,8 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 - **Run Now** applies the rule to existing items too.
 - A rule handles an item once. It does not handle it again after Strom restarts, when you rename the rule or when
   you turn it off and on, only when the item changes or when you change the rule's folder, conditions or actions.
+  Rules don't feed each other either: what another rule makes of a rule's result is not handled by the first rule
+  again.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
 - A new rule starts disabled: turn it on after checking it.
 - Extract, Compress and Propose a place never download a file that is only in the cloud (iCloud or OneDrive

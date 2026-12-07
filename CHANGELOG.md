@@ -115,6 +115,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   file was never looked at again after it downloaded. The rule now skips such
   a file, says so in the Log, and proposes a place once it has been
   downloaded.
+* **Fixed: two folder rules could rename or move a file in an endless loop.**
+  Two rules whose actions matched each other's results, for example one
+  adding a prefix and one adding a suffix, or one moving files from folder A
+  to B and one from B to A, kept handling the same file, filling the undo
+  history. A rule now leaves alone what another rule made of its own result,
+  so each rule acts once.
 
 ## Unreleased — Documentation
 

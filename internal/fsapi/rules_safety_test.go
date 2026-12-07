@@ -166,3 +166,90 @@ func TestRulesCancelledItemMemo(t *testing.T) {
 		}
 	}
 }
+
+// Two rules whose actions match each other's results act once each instead
+// of feeding each other: the loop guard and the memo follow an item through
+// the other rule's changes.
+func TestRulesCrossRuleLoopStops(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	f.write("in/scan.pdf", "pdf")
+	e := f.api.rulesEngine()
+	r1 := Rule{ID: "r1", Name: "Prefix", Folder: in, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"ext", "is", "pdf"}},
+		Actions: []RuleAction{{Type: "rename", Mask: "a-[N]", Conflict: "keepboth"}}}
+	r2 := Rule{ID: "r2", Name: "Suffix", Folder: in, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"name", "contains", "scan"}},
+		Actions: []RuleAction{{Type: "rename", Mask: "[N]-b", Conflict: "keepboth"}}}
+	runs := func(n int) int {
+		done := 0
+		for i := 0; i < n; i++ {
+			done += e.runRule(r1, runAuto).processed
+			done += e.runRule(r2, runAuto).processed
+		}
+		return done
+	}
+	if n := runs(4); n != 2 {
+		t.Errorf("%d renames, want one per rule", n)
+	}
+	if got := f.listNames("in"); !reflect.DeepEqual(got, []string{"a-scan-b.pdf"}) {
+		t.Fatalf("names grew: %v", got)
+	}
+	// still after the 60 s guard has run out (the 5-minute scan)
+	e.mu.Lock()
+	e.guard = map[string]time.Time{}
+	e.mu.Unlock()
+	if n := runs(2); n != 0 {
+		t.Errorf("%d renames after the guard ran out", n)
+	}
+
+	// moves back and forth between two rule folders stop as well
+	a, b := f.mkdirB("a"), f.mkdirB("b")
+	f.write("a/x.txt", "x")
+	ra := Rule{ID: "ra", Name: "A to B", Folder: a, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"ext", "is", "txt"}},
+		Actions: []RuleAction{{Type: "move", To: b, Conflict: "keepboth"}}}
+	rb := Rule{ID: "rb", Name: "B to A", Folder: b, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"ext", "is", "txt"}},
+		Actions: []RuleAction{{Type: "move", To: a, Conflict: "keepboth"}}}
+	moves := 0
+	for i := 0; i < 3; i++ {
+		moves += e.runRule(ra, runAuto).processed
+		moves += e.runRule(rb, runAuto).processed
+	}
+	e.mu.Lock()
+	e.guard = map[string]time.Time{}
+	e.mu.Unlock()
+	moves += e.runRule(ra, runAuto).processed
+	moves += e.runRule(rb, runAuto).processed
+	if moves != 2 || !f.exists("a/x.txt") {
+		t.Fatalf("%d moves, want 2 (there and back once)", moves)
+	}
+
+	// a chain that is not a loop still runs at once: the second rule handles
+	// what the first one delivered
+	c, d := f.mkdirB("c"), f.mkdirB("d")
+	f.write("c/y.md", "y")
+	rc := Rule{ID: "rc", Name: "C to D", Folder: c, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"ext", "is", "md"}},
+		Actions: []RuleAction{{Type: "move", To: d, Conflict: "keepboth"}}}
+	rd := Rule{ID: "rd", Name: "Mark", Folder: d, Match: "all", ApplyTo: "all", Conditions: []RuleCondition{{"ext", "is", "md"}},
+		Actions: []RuleAction{{Type: "rename", Mask: "[N]-done", Conflict: "keepboth"}}}
+	if e.runRule(rc, runAuto).processed != 1 || e.runRule(rd, runAuto).processed != 1 || !f.exists("d/y-done.md") {
+		t.Fatalf("chain: %v", f.listNames("d"))
+	}
+}
+
+// The engine itself (watcher-driven runs) stops the same loop.
+func TestRulesCrossRuleLoopEngine(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	f.saveRules(
+		map[string]any{"id": "r1", "name": "Prefix", "enabled": true, "folder": in, "applyTo": "all",
+			"conditions": []any{cond("ext", "is", "pdf")},
+			"actions":    []any{map[string]any{"type": "rename", "mask": "a-[N]"}}},
+		map[string]any{"id": "r2", "name": "Suffix", "enabled": true, "folder": in, "applyTo": "all",
+			"conditions": []any{cond("name", "contains", "scan")},
+			"actions":    []any{map[string]any{"type": "rename", "mask": "[N]-b"}}})
+	f.write("in/scan.pdf", "pdf")
+	waitFor(t, 3*time.Second, "both rules ran", func() bool { return f.exists("in/a-scan-b.pdf") })
+	time.Sleep(time.Second)
+	if got := f.listNames("in"); !reflect.DeepEqual(got, []string{"a-scan-b.pdf"}) {
+		t.Fatalf("names grew: %v", got)
+	}
+}

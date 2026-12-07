@@ -15,7 +15,8 @@ package fsapi
 // condition names them, apply applyTo "new" (see below), the loop guard
 // (an item the rule produced isn't touched by the same rule for
 // rulesLoopGuard) and the per-rule memo (an item the rule already handled
-// is skipped while its size and mtime are unchanged), evaluate the
+// is skipped while its size and mtime are unchanged), both of which follow
+// an item through other rules (followLocked), evaluate the
 // conditions, take at most rulesMaxFiles items, wait rulesStableWait and
 // drop items whose size or mtime changed (they are retried later), then
 // apply the actions. One undo entry per run covers every step; changed
@@ -706,10 +707,12 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	}
 	x := &ruleExec{a: e.a, e: e, ctx: ctx, rule: cr, planned: map[string]bool{}}
 	var finals []string
+	var changes []ruleChange
 	for _, it := range stable {
 		if ctx.Err() != nil {
 			break
 		}
+		nProduced := len(x.produced)
 		results, changed := x.apply(it.path)
 		final := it.path
 		for _, res := range results {
@@ -730,6 +733,9 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 			break
 		}
 		finals = append(finals, final)
+		if changed || len(x.produced) > nProduced {
+			changes = append(changes, ruleChange{src: it.path, final: final, produced: append([]string(nil), x.produced[nProduced:]...)})
+		}
 	}
 	label := "Rule “" + r.Name + "”"
 	if out.processed == 1 && len(stable) > 0 {
@@ -750,28 +756,87 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	total := e.memoTotalLocked()
 	for _, p := range append(append([]string(nil), x.produced...), finals...) {
 		e.guard[e.guardKey(r.ID, p)] = now.Add(e.loopGuard)
-		fi, err := os.Lstat(p)
-		if err != nil {
-			continue
-		}
-		sig := ruleSigOf(fi)
-		sig.cloudSkip = x.cloudSkipped[p]
-		if old, ok := memo[p]; ok {
-			if old != sig {
-				memo[p] = sig
-				e.memoDirty = true
-			}
-		} else if len(memo) < rulesMemoMax && total < rulesMemoTotalMax {
-			memo[p] = sig
-			total++
-			e.memoDirty = true
-		}
+		e.memoNoteLocked(memo, p, x.cloudSkipped[p], &total)
 	}
+	e.followLocked(r.ID, changes, now, &total)
 	e.mu.Unlock()
 	if out.processed > 0 {
 		e.a.eventHub().Broadcast(map[string]any{"type": "rule", "id": r.ID, "rule": r.Name, "count": out.processed})
 	}
 	return out
+}
+
+// ruleChange is what a run did to one item: src became final, and produced
+// lists the items the run created from it (copies, archives, folders).
+type ruleChange struct {
+	src, final string
+	produced   []string
+}
+
+// memoNoteLocked stores p's current size and date in memo. Caller holds mu;
+// total counts the entries of all rules.
+func (e *rulesEngine) memoNoteLocked(memo map[string]ruleSig, p string, cloudSkip bool, total *int) {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return
+	}
+	sig := ruleSigOf(fi)
+	sig.cloudSkip = cloudSkip
+	if old, ok := memo[p]; ok {
+		if old != sig {
+			memo[p] = sig
+			e.memoDirty = true
+		}
+	} else if len(memo) < rulesMemoMax && *total < rulesMemoTotalMax {
+		memo[p] = sig
+		*total++
+		e.memoDirty = true
+	}
+}
+
+// followLocked carries the loop guard and the memo of other rules along with
+// the items rule id just changed. An item another rule produced or handled
+// within the loop guard, and that this run renamed, moved, changed or made
+// something from, still counts as that rule's product: the rule leaves the
+// result alone until it changes. Without this, two rules whose actions match
+// each other's results (a prefix and a suffix rename, moves back and forth
+// between two rule folders, compress and extract) feed each other through
+// the watcher until a file system limit stops them, each round adding an
+// undo entry. Caller holds mu.
+func (e *rulesEngine) followLocked(id string, changes []ruleChange, now time.Time, total *int) {
+	if len(changes) == 0 {
+		return
+	}
+	srcs := make(map[string]bool, len(changes))
+	for _, c := range changes {
+		srcs[c.src] = true
+	}
+	owners := map[string][]string{} // src → other rules whose guard covers it
+	for k, until := range e.guard {
+		rid, p, _ := strings.Cut(k, "\x00")
+		if rid != id && srcs[p] && now.Before(until) {
+			owners[p] = append(owners[p], rid)
+		}
+	}
+	for _, c := range changes {
+		for _, rid := range owners[c.src] {
+			memo := e.memo[rid]
+			if memo == nil {
+				memo = map[string]ruleSig{}
+				e.memo[rid] = memo
+			}
+			// a file the owner skipped because it was cloud-only stays due
+			// for it once downloaded, wherever this run put it
+			old, ok := memo[c.src]
+			cloud := ok && old.cloudSkip
+			e.guard[e.guardKey(rid, c.final)] = now.Add(e.loopGuard)
+			e.memoNoteLocked(memo, c.final, cloud, total)
+			for _, p := range c.produced {
+				e.guard[e.guardKey(rid, p)] = now.Add(e.loopGuard)
+				e.memoNoteLocked(memo, p, false, total)
+			}
+		}
+	}
 }
 
 // RuleMatch is one item of a dry run.
