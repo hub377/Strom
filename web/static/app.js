@@ -4501,22 +4501,22 @@
     if (t) t.classList.add('drop-target');
     if (!t || t !== hoverExpandNode) { clearTimeout(hoverExpandTimer); hoverExpandNode = null; }
   }
+  // Only a drag that started in this page's list is dropped, and its items are always dragPaths. The drag
+  // data is never trusted for paths: another page or app can put any type (application/x-strom-paths
+  // too) and any paths into a drag, and a drop moves files without asking.
   function onDragOver(e) {
-    if (!dragPaths) {
-      const types = e.dataTransfer && e.dataTransfer.types;
-      if (!types || !Array.from(types).includes('application/x-strom-paths')) return;
-    }
+    if (!dragPaths) return;
     const t = dropTargetFrom(e.target);
     if (t && t.pin) {
-      if (dragPaths && !dragFolders(dragPaths).length) { setDropTarget(null); return; }
+      if (!dragFolders(dragPaths).length) { setDropTarget(null); return; }
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';   // effectAllowed is copyMove, so 'link' would cancel the drop
       setDropTarget(t.el);
       return;
     }
-    if (!t || (dragPaths && !canDropInto(t.path, dragPaths))) { setDropTarget(null); return; }
+    if (!t || !canDropInto(t.path, dragPaths)) { setDropTarget(null); return; }
     e.preventDefault();
-    e.dataTransfer.dropEffect = e.altKey || (dragPaths && dragPaths.some(isArchivePath)) ? 'copy' : 'move';
+    e.dataTransfer.dropEffect = e.altKey || dragPaths.some(isArchivePath) ? 'copy' : 'move';
     setDropTarget(t.el);
     hoverExpand(t.el);
   }
@@ -4525,10 +4525,7 @@
   }
   async function onDrop(e) {
     const t = dropTargetFrom(e.target);
-    let sources = dragPaths;
-    if (!sources) {
-      try { sources = JSON.parse(e.dataTransfer.getData('application/x-strom-paths') || 'null'); } catch (err) { sources = null; }
-    }
+    const sources = dragPaths;
     setDropTarget(null);
     if (t && t.pin && sources) {
       e.preventDefault();
@@ -6267,6 +6264,7 @@
     // v0.6 (§15)
     transfer: (paths, dest, o) => transfer(o && o.move ? 'move' : 'copy', (paths || []).slice(), dest, {}),
     nativeDrag,                                                 // used by native.js (Swift drag & drop)
+    draggedPaths: () => (dragPaths ? dragPaths.slice() : null), // rows being dragged from this page's list (chat.js drops); null for any other drag
     connect: () => openTool('connect'),
     eject: (p) => ejectVolume(p ? ejectableVolume(p) : ejectTarget()),
     reloadPlaces: () => reloadPlaces(true),

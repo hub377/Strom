@@ -6,6 +6,8 @@
 On a private temporary home and config, through the real page:
   * a held Delete key trashes one item, not one after another (auto-repeat)
   * a held Return that pressed the button asking a question doesn't answer it; a new press does
+  * a drop whose drag data names files (application/x-strom-paths) but didn't start in Strom's list moves nothing
+    and attaches nothing to Chat; a real drag of a row still moves it
 
 Without --binary it builds the experimental engine (Chat is part of it). Exit status 0 = all passed.
 """
@@ -155,6 +157,41 @@ def main():
                 assert api("GET", "/api/rules")["rules"] == [], "a new Return didn't confirm"
                 close_tools()
             check("a held Return doesn't answer the question its press opened; a new press does", t_held_return)
+
+            # a drag another page could start: Strom's own type, any paths, dropped on `sel`
+            forged = """([src, sel]) => {
+              const dt = new DataTransfer();
+              dt.setData('application/x-strom-paths', JSON.stringify([src]));
+              dt.setData('text/plain', src);
+              const t = document.querySelector(sel);
+              const r = t.getBoundingClientRect();
+              const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 20, clientY: r.top + 5 };
+              for (const type of ['dragenter', 'dragover', 'drop']) t.dispatchEvent(new DragEvent(type, o));
+            }"""
+
+            def t_forged_drop():
+                page.evaluate(forged, [str(other / "contract.txt"), f'.row[data-path="{docs}/Target"]'])
+                page.wait_for_timeout(1200)
+                assert (other / "contract.txt").exists() and not (docs / "Target" / "contract.txt").exists(), "a forged drop moved the file"
+                row(f"{docs}/drag-me.txt").drag_to(row(f"{docs}/Target"))   # a real drag of a row still moves it
+                end = time.time() + 5
+                while time.time() < end and not (docs / "Target" / "drag-me.txt").exists():
+                    time.sleep(0.1)
+                assert (docs / "Target" / "drag-me.txt").exists(), "a real drag of a row didn't move it"
+            check("a drop that didn't start in Strom's list moves nothing; a dragged row still moves", t_forged_drop)
+
+            def t_forged_chat_drop():
+                # Chat shown as if a model were set up: the drop is checked here, not the model
+                page.evaluate("StromChat._state.avail = true; StromChat.toggle(true, { focus: false, quiet: true })")
+                page.wait_for_selector("#chat-log", timeout=5000)
+                page.evaluate(forged, [str(other / "contract.txt"), "#chat"])
+                page.wait_for_timeout(300)
+                att = page.evaluate("StromChat._state.attachments.map((x) => x.path)")
+                assert att == [], f"a forged drop attached {att} to Chat"
+                row(f"{docs}/Target").drag_to(page.locator("#chat-log"))   # Strom's own row still attaches
+                wait_for("StromChat._state.attachments.length === 1")
+                page.evaluate("StromChat.clearAttachments(true)")
+            check("a drop that didn't start in Strom's list attaches nothing to Chat; a dragged row does", t_forged_chat_drop)
 
             def t_no_errors():
                 assert not errors, "; ".join(errors[:3])

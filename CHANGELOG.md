@@ -106,6 +106,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Return pressed a button that asks first (Move to Trash in Find Duplicates, a
   sync that deletes, Delete in Folder Rules), the key's repeat confirmed the
   question at once. The dialog now answers only a new press of Return.
+* **Fixed: a drag from another web page could move files.** In a browser
+  window, a drag that carried Strom's own drag type with any file paths was
+  accepted: dropped on a folder it moved those files there, dropped on Chat it
+  attached them. Only rows dragged from Strom's own list are dropped now.
 
 ## Unreleased — Documentation
 
