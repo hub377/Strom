@@ -156,7 +156,8 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 	if err := validScope(req.Scope); err != nil {
 		return ChatDone{}, err
 	}
-	req.Scope, req.Folder = m.respellScope(req.Scope), m.respellPath(req.Folder)
+	cache := dirNames{} // one listing per folder for all paths of the request
+	req.Scope, req.Folder = m.respellScope(req.Scope, cache), m.respellPath(req.Folder, cache)
 	var conv *Conversation
 	var since uint64
 	if !req.Ephemeral {
@@ -516,15 +517,15 @@ func saysNotFound(answer string) bool {
 // case or Unicode form is read, indexed and looked up under its listed
 // spelling, not stored a second time where Forget of the listed folder would
 // miss it (path-identity#1).
-func (m *Mind) respellScope(sc ChatScope) ChatScope {
+func (m *Mind) respellScope(sc ChatScope, cache dirNames) ChatScope {
 	if sc.Kind != "folder" && sc.Kind != "selection" {
 		return sc
 	}
-	sc.Value = m.respellPath(sc.Value)
+	sc.Value = m.respellPath(sc.Value, cache)
 	if len(sc.Paths) > 0 {
 		ps := make([]string, len(sc.Paths))
 		for i, p := range sc.Paths {
-			ps[i] = m.respellPath(p)
+			ps[i] = m.respellPath(p, cache)
 		}
 		sc.Paths = ps
 	}
@@ -532,11 +533,11 @@ func (m *Mind) respellScope(sc ChatScope) ChatScope {
 }
 
 // respellPath is scopeSpelling for an absolute path; others are kept.
-func (m *Mind) respellPath(p string) string {
+func (m *Mind) respellPath(p string, cache dirNames) string {
 	if p == "" || !filepath.IsAbs(p) {
 		return p
 	}
-	return m.scopeSpelling(p)
+	return m.scopeSpelling(p, cache)
 }
 
 // validScope rejects malformed scopes before anything is indexed.

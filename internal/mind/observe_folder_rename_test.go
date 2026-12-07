@@ -124,3 +124,25 @@ func TestFolderReplacedByRenameMarksOnlyDeletedGone(t *testing.T) {
 		t.Fatalf("after the parent rescan: %v", bad)
 	}
 }
+
+// A deleted folder that holds a nested watched folder marks that folder's
+// files gone too: the nested root's node has no "in" edge, and the files
+// below it are reached through it.
+func TestDeletedFolderMarksNestedRootFilesGone(t *testing.T) {
+	f := newFix(t)
+	in := f.write("Documents/Proj/Inner/in.txt", "inner notes", 0)
+	f.write("Documents/Proj/Inner/Deeper/deep.txt", "deeper notes", 0)
+	inner := filepath.Join(f.docs, "Proj", "Inner")
+	if _, err := f.m.UpdateSettings(SettingsPatch{Roots: append(f.m.Roots(), inner)}); err != nil {
+		t.Fatal(err)
+	}
+	f.index()
+	if !f.known(in) {
+		t.Fatal("setup: in.txt not known")
+	}
+	os.RemoveAll(filepath.Join(f.docs, "Proj"))
+	f.m.ObserveDirs([]string{f.docs})
+	if bad := f.wrongNodes(); len(bad) > 0 {
+		t.Fatalf("after the folder was deleted: %v", bad)
+	}
+}
