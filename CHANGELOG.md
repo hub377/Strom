@@ -103,6 +103,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   file started Strom in the home folder or the saved tabs, with nothing
   selected. It now opens the file's folder with the file selected, as when
   Strom is already running, and a folder opened this way gets its own tab.
+* **Fixed: the camera stayed on after the window reloaded (experimental
+  builds).** When the window reloaded while Pilot ran (after the page crashed
+  or the engine restarted), the camera light stayed on while the window showed
+  Pilot as off. The camera now goes off with the page that started it.
 
 ## Unreleased — Documentation
 

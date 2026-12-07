@@ -882,6 +882,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         pageReady = false  // new document: wait for native.js to say "ready" again
         quickLook.close()
+        #if STROM_EXPERIMENTAL
+        // A new page starts with Pilot off and offers no way to stop a camera it did not start (a reload after a
+        // WebContent crash, the page of a restarted engine, WebKit's Reload): the camera goes off with the old page.
+        pilot?.stop()
+        #endif
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -895,6 +900,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        #if STROM_EXPERIMENTAL
+        pilot?.stop()   // the page that started it is gone; the camera does not wait for the reload
+        #endif
         if let url = launchURL { webView.load(URLRequest(url: url)) }   // the launch key stays valid for the run
     }
 
