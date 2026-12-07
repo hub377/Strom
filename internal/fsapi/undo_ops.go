@@ -77,6 +77,39 @@ func errOccupied(p string) error {
 
 func pathExists(p string) bool { _, err := os.Lstat(p); return err == nil }
 
+// itemID captures what identifies the item at p for a later sameItem check
+// (nil when p can't be stat'ed).
+func itemID(p string) os.FileInfo {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return nil
+	}
+	return fi
+}
+
+// sameItem reports whether p is still the item that was described by was:
+// the same file system object (device and inode) of the same kind, and for
+// a file also the same size and modification time, so a recycled inode
+// number can't pass for it. A folder compares by identity only, as Finder
+// may write a .DS_Store into a folder shown in the Trash. Undo uses it for
+// items in the Trash: after Empty Trash, Finder gives the freed name to the
+// next item trashed with the same name.
+func sameItem(p string, was os.FileInfo) bool {
+	if was == nil {
+		return false
+	}
+	cur, err := os.Lstat(p)
+	if err != nil || !os.SameFile(was, cur) || was.Mode().Type() != cur.Mode().Type() {
+		return false
+	}
+	return was.IsDir() || (was.Size() == cur.Size() && was.ModTime().Equal(cur.ModTime()))
+}
+
+// errNotInTrash: the Trash no longer holds the item moved there from orig.
+func errNotInTrash(orig string) error {
+	return conflict("“%s” is no longer in the Trash", filepath.Base(orig))
+}
+
 // checkUnchanged verifies p still matches sig.
 func checkUnchanged(p string, sig treeSig) error {
 	cur, err := signature(p)
@@ -247,8 +280,18 @@ func (a *API) recordMoveUndo(pairs []movePair) {
 }
 
 // recordTrashUndo: put back items whose trash location is known and
-// restorable.
+// restorable. It is called right after the items went to the Trash and
+// records what each one is there, so undo never puts back another item that
+// took the same name in the Trash later.
 func (a *API) recordTrashUndo(pairs []movePair) {
+	ids := make([]os.FileInfo, len(pairs))
+	for i, p := range pairs {
+		ids[i] = itemID(p.target)
+	}
+	a.recordTrashUndoIDs(pairs, ids)
+}
+
+func (a *API) recordTrashUndoIDs(pairs []movePair, ids []os.FileInfo) {
 	if len(pairs) == 0 {
 		return
 	}
@@ -261,9 +304,9 @@ func (a *API) recordTrashUndo(pairs []movePair) {
 		origs = append(origs, p.src)
 	}
 	a.RecordUndoEx(label, UndoSourceUser, origs, func() error {
-		for _, p := range pairs {
-			if !pathExists(p.target) {
-				return conflict("“%s” is no longer in the Trash", filepath.Base(p.src))
+		for i, p := range pairs {
+			if !sameItem(p.target, ids[i]) {
+				return errNotInTrash(p.src)
 			}
 			if pathExists(p.src) {
 				return errOccupied(p.src)
@@ -276,7 +319,7 @@ func (a *API) recordTrashUndo(pairs []movePair) {
 		defer func() { a.NotifyChanged(dirs...) }()
 		for i, p := range pairs {
 			if err := platform.RestoreFromTrash(p.target, p.src); err != nil {
-				a.recordTrashUndo(pairs[i:]) // QA2-13
+				a.recordTrashUndoIDs(pairs[i:], ids[i:]) // QA2-13
 				return fmt.Errorf("%s", errMessage(err))
 			}
 			dirs = append(dirs, filepath.Dir(p.src))

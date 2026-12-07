@@ -108,6 +108,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   so an item another program put there in between was replaced without a
   trace. They now never replace anything: Extract Here takes the next free
   name, the others stop with "already exists".
+* **Fixed: Undo could put back the wrong item from the Trash.** After the
+  Trash was emptied and another item with the same name was trashed, undoing
+  an older "Move to Trash" (or a copy, sync or rule that replaced an item)
+  moved that other item into the old folder. Undo now checks that the Trash
+  still holds the very item Strom moved there and otherwise says it is no
+  longer in the Trash.
 
 ## Unreleased — Documentation
 

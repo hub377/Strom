@@ -474,7 +474,7 @@ func (j *job) runSync() error {
 			tr, res.Warning, err = j.a.trashItem(dst)
 			if err == nil {
 				res.Target = tr.Target
-				u.replaced = append(u.replaced, replacedItem{dst, tr.Target, tr.Restorable && tr.Target != ""})
+				u.replaced = append(u.replaced, replacedOf(dst, tr))
 				u.changed = append(u.changed, filepath.Dir(dst))
 			}
 		}
@@ -526,7 +526,7 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) 
 			if rr.warn != "" {
 				warns = append(warns, rr.warn)
 			}
-			u.replaced = append(u.replaced, replacedItem{dst, rr.trash.Target, rr.trash.Restorable && rr.trash.Target != ""})
+			u.replaced = append(u.replaced, replacedOf(dst, rr.trash))
 		}
 	} else {
 		rep, err = platform.CopyTreeCtl(src, dst, j.ctl())

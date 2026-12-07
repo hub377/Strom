@@ -186,6 +186,17 @@ func addCounts(a, b JobCounts) JobCounts {
 type replacedItem struct {
 	orig, trash string
 	restorable  bool
+	id          os.FileInfo // what was at trash right after the move (sameItem)
+}
+
+// replacedOf records orig, which tr moved to the Trash to make room, with
+// what it is in the Trash, so undo puts back only that item.
+func replacedOf(orig string, tr platform.TrashResult) replacedItem {
+	r := replacedItem{orig: orig, trash: tr.Target, restorable: tr.Restorable && tr.Target != ""}
+	if r.restorable {
+		r.id = itemID(tr.Target)
+	}
+	return r
 }
 
 // jobUndo collects what a job changed; one undo entry per job.
@@ -335,7 +346,7 @@ func (j *job) placeReplacing(src, target string, pc placeCtx, u *jobUndo) (place
 	if rr.warn != "" {
 		res.warns = append(res.warns, rr.warn)
 	}
-	u.replaced = append(u.replaced, replacedItem{target, rr.trash.Target, rr.trash.Restorable && rr.trash.Target != ""})
+	u.replaced = append(u.replaced, replacedOf(target, rr.trash))
 	res.target = target
 	switch {
 	case pc.fromTemp:
@@ -863,8 +874,8 @@ func (a *API) undoJob(label string, created []string, sigs []treeSig, moves []mo
 		}
 	}
 	for _, r := range replaced {
-		if r.restorable && !pathExists(r.trash) {
-			return conflict("“%s” is no longer in the Trash", filepath.Base(r.orig))
+		if r.restorable && !sameItem(r.trash, r.id) {
+			return errNotInTrash(r.orig)
 		}
 	}
 	var dirs []string

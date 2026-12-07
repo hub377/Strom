@@ -529,8 +529,19 @@ type ruleUndoStep struct {
 	kind       string // move | created | trash | tags | mkdir
 	from, to   string // move: from → to; trash: orig → trash location
 	sig        treeSig
+	id         os.FileInfo // trash: what was at to right after the move (sameItem)
 	restorable bool
 	tags       []finder.Tag
+}
+
+// ruleTrashStep records that orig went to the Trash (tr), with what it is
+// there, so undo puts back only that item.
+func ruleTrashStep(orig string, tr platform.TrashResult) ruleUndoStep {
+	s := ruleUndoStep{kind: "trash", from: orig, to: tr.Target, restorable: tr.Restorable && tr.Target != ""}
+	if s.restorable {
+		s.id = itemID(tr.Target)
+	}
+	return s
 }
 
 func (a *API) undoRuleStep(s ruleUndoStep) error {
@@ -564,8 +575,8 @@ func (a *API) undoRuleStep(s ruleUndoStep) error {
 		if !s.restorable {
 			return nil // Finder owns Put Back for it
 		}
-		if !pathExists(s.to) {
-			return conflict("“%s” is no longer in the Trash", filepath.Base(s.from))
+		if !sameItem(s.to, s.id) {
+			return errNotInTrash(s.from)
 		}
 		if pathExists(s.from) {
 			return errOccupied(s.from)
@@ -725,7 +736,7 @@ func (x *ruleExec) replaceOld(cur, target, old string, move bool) error {
 	if err != nil {
 		return err
 	}
-	x.steps = append(x.steps, ruleUndoStep{kind: "trash", from: old, to: rr.trash.Target, restorable: rr.trash.Restorable && rr.trash.Target != ""})
+	x.steps = append(x.steps, ruleTrashStep(old, rr.trash))
 	x.dirs = append(x.dirs, filepath.Dir(old))
 	return nil
 }
@@ -937,7 +948,7 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		if warn != "" {
 			res.Error = warn
 		}
-		x.steps = append(x.steps, ruleUndoStep{kind: "trash", from: cur, to: tr.Target, restorable: tr.Restorable && tr.Target != ""})
+		x.steps = append(x.steps, ruleTrashStep(cur, tr))
 		x.dirs = append(x.dirs, filepath.Dir(cur))
 		return cur, true, true, nil
 
