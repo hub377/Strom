@@ -110,13 +110,14 @@ func (m *Mind) dropOldCopies(what string) {
 // With onlyOff false it selects everything inside root ("Forget this
 // folder").
 type purgeSel struct {
-	forms   []string
-	onlyOff bool
-	m       *Mind
-	models  Models
-	aliases func() [][2]string
-	off     map[string]bool // memo of the level check
-	listed  dirNames        // folder listings read by inside (listedPath)
+	forms     []string
+	onlyOff   bool
+	m         *Mind
+	models    Models
+	aliases   func() [][2]string
+	off       map[string]bool   // memo of the level check
+	listed    dirNames          // folder listings read by inside (listedPath)
+	listedPre map[string]string // prefix of a stored path -> its listed spelling (inside)
 }
 
 func (m *Mind) newPurgeSel(root string, onlyOff bool) *purgeSel {
@@ -145,28 +146,38 @@ func (m *Mind) newPurgeSel(root string, onlyOff bool) *purgeSel {
 // inside reports whether p lies in root under one of its spellings. A
 // stored path that only differs from them in case or Unicode form (a file
 // or folder renamed that way after it was stored, or a folder opened as
-// typed) is compared by its listed spelling on disk (listedPath), so a
-// purge of the folder's current spelling also takes what was stored under
-// an earlier one (path-identity#1). Only such paths (foldKey) are looked up
-// on disk.
+// typed) is compared by its listed spelling on disk, so a purge of the
+// folder's current spelling also takes what was stored under an earlier one
+// (path-identity#1). Only the part of p that stands for the folder is
+// looked up (listedPath of that prefix), only when it could be a spelling of
+// it (foldEqual), and once per prefix: a purge reads the folders above root
+// a few times at most, whatever the number of stored paths, so a caller
+// may hold the graph lock.
 func (s *purgeSel) inside(p string) bool {
-	maybe := false
 	for _, f := range s.forms {
 		if within(p, f) {
 			return true
 		}
-		maybe = maybe || mayBeWithin(p, f)
 	}
-	if !maybe {
-		return false
-	}
-	if s.listed == nil {
-		s.listed = dirNames{}
-	}
-	lp := listedPath(p, s.listed)
 	for _, f := range s.forms {
-		if within(lp, f) {
-			return true
+		if !mayBeWithin(p, f) {
+			continue
+		}
+		n := len(strings.FieldsFunc(f, func(c rune) bool { return c == '/' }))
+		pc := strings.FieldsFunc(p, func(c rune) bool { return c == '/' })
+		pre := "/" + strings.Join(pc[:n], "/")
+		lp, ok := s.listedPre[pre]
+		if !ok {
+			if s.listed == nil {
+				s.listed, s.listedPre = dirNames{}, map[string]string{}
+			}
+			lp = listedPath(pre, s.listed)
+			s.listedPre[pre] = lp
+		}
+		for _, g := range s.forms {
+			if within(lp, g) {
+				return true
+			}
 		}
 	}
 	return false
