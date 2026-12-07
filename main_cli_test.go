@@ -79,6 +79,9 @@ func TestStromCommandOpensCurrentFolder(t *testing.T) {
 	run := func(t *testing.T, pathDir string, args ...string) string {
 		t.Helper()
 		cfg := t.TempDir()
+		// New windows open the home folder: the default, Finder's choice,
+		// reads the Finder preferences of the person running the tests
+		os.WriteFile(filepath.Join(cfg, "settings.json"), []byte(`{"newWindow":"home"}`), 0o600)
 		got := fakeInstance(t, cfg)
 		cmd := runMainCmd(cfg, args...)
 		cmd.Dir = work

@@ -107,7 +107,7 @@ func DefaultSettings() Settings {
 	fb := []string{ProvApple, ProvLexical}
 	return Settings{
 		Providers: map[string]ProviderConfig{
-			ProvOllama:       {Enabled: true, BaseURL: DefaultOllamaURL},
+			ProvOllama:       {Enabled: true, BaseURL: defaultOllamaURL()},
 			ProvApple:        {Enabled: true},
 			ProvOpenAICompat: {Enabled: false, BaseURL: DefaultOpenAICompatURL},
 			ProvAnthropic:    {Enabled: false, BaseURL: DefaultAnthropicURL, ChatModel: "claude-haiku-5-5", SmartModel: "claude-sonnet-5-5"},
