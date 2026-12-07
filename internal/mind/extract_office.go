@@ -262,15 +262,23 @@ func attr(t xml.StartElement, local string) string {
 func extractXlsx(ctx context.Context, files map[string]*zip.File, tb *textBudget) ([]Segment, error) {
 	var shared []string
 	if rc, err := openPart(files, "xl/sharedStrings.xml"); err == nil {
-		shared = xlsxShared(rc)
+		shared = xlsxShared(ctx, rc)
 		rc.Close()
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	type sheet struct{ name, part string }
 	var sheets []sheet
 	rels := relsTargets(files, "xl/_rels/workbook.xml.rels", "xl")
 	if rc, err := openPart(files, "xl/workbook.xml"); err == nil {
 		d := newDecoder(rc)
-		for {
+		listed := map[string]bool{} // a sheet part listed again is read once
+		for n := 1; ; n++ {
+			if n%4096 == 0 && ctx.Err() != nil {
+				rc.Close()
+				return nil, ctx.Err()
+			}
 			tok, err := d.Token()
 			if err != nil {
 				break
@@ -282,7 +290,8 @@ func extractXlsx(ctx context.Context, files map[string]*zip.File, tb *textBudget
 						rid = a.Value
 					}
 				}
-				if part := rels[rid]; part != "" {
+				if part := rels[rid]; part != "" && !listed[part] {
+					listed[part] = true
 					sheets = append(sheets, sheet{attr(se, "name"), part})
 				}
 			}
@@ -299,6 +308,9 @@ func extractXlsx(ctx context.Context, files map[string]*zip.File, tb *textBudget
 	}
 	var segs []Segment
 	for _, sh := range sheets {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if tb.full() {
 			break
 		}
@@ -350,12 +362,18 @@ func relsTargets(files map[string]*zip.File, relsPath, dir string) map[string]st
 	return out
 }
 
-func xlsxShared(r io.Reader) []string {
+// xlsxShared reads the shared strings. At most maxSharedStrings are kept,
+// each cut to what one extraction may gather (no cell can use more).
+func xlsxShared(ctx context.Context, r io.Reader) []string {
 	d := newDecoder(r)
 	var out []string
 	var cur strings.Builder
 	in, inT, inRPh := false, false, false
-	for {
+	most := extractTextFactor * MaxExtractText
+	for n := 1; len(out) < maxSharedStrings; n++ {
+		if n%4096 == 0 && ctx.Err() != nil {
+			break
+		}
 		tok, err := d.Token()
 		if err != nil {
 			break
@@ -383,7 +401,7 @@ func xlsxShared(r io.Reader) []string {
 			}
 		case xml.CharData:
 			if in && inT && !inRPh {
-				cur.Write(t)
+				cur.Write(t[:max(min(len(t), most-cur.Len()), 0)])
 			}
 		}
 	}
@@ -498,8 +516,10 @@ func extractPptx(ctx context.Context, files map[string]*zip.File, tb *textBudget
 		// notes via the slide's relationships
 		rels := relsTargets(files, path.Join(path.Dir(sp), "_rels", path.Base(sp)+".rels"), path.Dir(sp))
 		var notes []string
+		read := map[string]bool{} // a notes part listed again is read once
 		for _, id := range sortedKeys(rels) {
-			if tgt := rels[id]; strings.Contains(tgt, "notesSlide") {
+			if tgt := rels[id]; strings.Contains(tgt, "notesSlide") && !read[tgt] {
+				read[tgt] = true
 				if rc, err := openPart(files, tgt); err == nil {
 					if nt := strings.TrimSpace(drawingText(rc, tb)); nt != "" {
 						notes = append(notes, nt)
@@ -521,6 +541,7 @@ func extractPptx(ctx context.Context, files map[string]*zip.File, tb *textBudget
 func pptxSlideOrder(files map[string]*zip.File) []string {
 	rels := relsTargets(files, "ppt/_rels/presentation.xml.rels", "ppt")
 	var out []string
+	listed := map[string]bool{}
 	if rc, err := openPart(files, "ppt/presentation.xml"); err == nil {
 		d := newDecoder(rc)
 		for {
@@ -531,7 +552,9 @@ func pptxSlideOrder(files map[string]*zip.File) []string {
 			if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "sldId" {
 				for _, a := range se.Attr {
 					if a.Name.Local == "id" && a.Name.Space != "" {
-						if p := rels[a.Value]; p != "" && files[p] != nil {
+						// a slide listed again is read once
+						if p := rels[a.Value]; p != "" && files[p] != nil && !listed[p] {
+							listed[p] = true
 							out = append(out, p)
 						}
 					}

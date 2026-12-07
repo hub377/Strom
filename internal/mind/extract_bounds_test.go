@@ -371,6 +371,67 @@ func TestPDFUnbalancedFontDictHonoursTheDeadline(t *testing.T) {
 	}
 }
 
+func TestOfficePartsListedAgainAreReadOnce(t *testing.T) {
+	dir := t.TempDir()
+	// a workbook that lists one sheet 1000 times
+	xlsx := filepath.Join(dir, "a.xlsx")
+	writeZip(t, xlsx, map[string]string{
+		"xl/workbook.xml":            `<workbook><sheets>` + strings.Repeat(`<sheet name="S" r:id="rId1"/>`, 1000) + `</sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`,
+		"xl/worksheets/sheet1.xml":   `<worksheet><sheetData><row><c t="inlineStr"><is><t>cell</t></is></c></row></sheetData></worksheet>`,
+	})
+	segs, err := extractOffice(context.Background(), xlsx, "xlsx")
+	if err != nil || len(segs) != 1 {
+		t.Errorf("xlsx: %d segments (%v), want the sheet once", len(segs), err)
+	}
+	// the sheet loop honours the deadline
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := extractOffice(ctx, xlsx, "xlsx"); err == nil {
+		t.Error("xlsx: a cancelled extraction went on")
+	}
+	// a presentation that lists one slide 1000 times, and the slide's
+	// notes 1000 times
+	a := `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"`
+	var ids, notes strings.Builder
+	for i := 0; i < 1000; i++ {
+		fmt.Fprintf(&ids, `<p:sldId id="%d" r:id="rId1"/>`, 256+i)
+		fmt.Fprintf(&notes, `<Relationship Id="rId%d" Target="../notesSlides/notesSlide1.xml"/>`, i)
+	}
+	pptx := filepath.Join(dir, "a.pptx")
+	writeZip(t, pptx, map[string]string{
+		"ppt/presentation.xml": `<p:presentation ` + a + ` xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst>` +
+			ids.String() + `</p:sldIdLst></p:presentation>`,
+		"ppt/_rels/presentation.xml.rels":  `<Relationships><Relationship Id="rId1" Target="slides/slide1.xml"/></Relationships>`,
+		"ppt/slides/slide1.xml":            `<p:sld ` + a + `><a:p><a:r><a:t>slide text</a:t></a:r></a:p></p:sld>`,
+		"ppt/slides/_rels/slide1.xml.rels": `<Relationships>` + notes.String() + `</Relationships>`,
+		"ppt/notesSlides/notesSlide1.xml":  `<p:notes ` + a + `><a:p><a:r><a:t>speaker note</a:t></a:r></a:p></p:notes>`,
+	})
+	segs, err = extractOffice(context.Background(), pptx, "pptx")
+	if err != nil || len(segs) != 1 || strings.Count(segs[0].Text, "speaker note") != 1 {
+		t.Errorf("pptx: %d segments (%v), want the slide and its notes once: %.200q", len(segs), err, segs)
+	}
+}
+
+func TestXlsxSharedStringsAreCapped(t *testing.T) {
+	// 2.2 million empty shared strings (an 11 MB part that compresses to a
+	// few KB) used to be kept in full; at most 1<<21 are kept now, so a
+	// cell that refers past them is empty
+	dir := t.TempDir()
+	xlsx := filepath.Join(dir, "a.xlsx")
+	writeZip(t, xlsx, map[string]string{
+		"xl/sharedStrings.xml":     `<sst>` + strings.Repeat(`<si/>`, 2200000) + `<si><t>late</t></si></sst>`,
+		"xl/worksheets/sheet1.xml": `<worksheet><sheetData><row><c t="s"><v>2200000</v></c><c t="inlineStr"><is><t>inline</t></is></c></row></sheetData></worksheet>`,
+	})
+	segs, err := extractOffice(context.Background(), xlsx, "xlsx")
+	if err != nil || len(segs) != 1 {
+		t.Fatalf("segs = %v, err = %v", segs, err)
+	}
+	if strings.Contains(segs[0].Text, "late") || !strings.Contains(segs[0].Text, "inline") {
+		t.Errorf("text = %q", segs[0].Text)
+	}
+}
+
 func TestPDFLongCMapValueIsBounded(t *testing.T) {
 	lowerTextLimit(t, 4<<10)
 	// one code maps to 2 KB of text; one string shows it 50 000 times

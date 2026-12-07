@@ -116,7 +116,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   memory.** An .xlsx whose cells all repeat one long shared string, an .ods
   cell repeated 50 times, or a slide listed thousands of times no longer
   builds all of that text: reading stops once 4 times the 2 MB text limit is
-  gathered. What is indexed is unchanged.
+  gathered. A sheet, slide or notes page listed again is read once, a
+  workbook keeps at most about 2 million shared strings, and reading a
+  workbook stops at its time limit. What is indexed is unchanged.
 
 ## Unreleased — Documentation
 

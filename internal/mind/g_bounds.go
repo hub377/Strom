@@ -12,13 +12,14 @@ package mind
 // What an extractor builds from that input is bounded too, because a small
 // file can multiply its text or its bookkeeping without expanding much: one
 // shared string in thousands of spreadsheet cells, a cell repeated 50 times,
-// a slide or PDF content stream listed thousands of times, one array shared
-// by thousands of PDF pages, a CMap line that stands for 65 536 entries, an
-// object stream header that claims millions of objects. Every extraction
-// gathers at most extractTextFactor times MaxExtractText bytes of text
-// (textBudget) and then stops reading; the limits below cap what is kept
-// per PDF page, object stream and CMap; and long lists in the input are
-// read one entry at a time, never collected in full first.
+// a sheet, slide or PDF content stream listed thousands of times, one array
+// shared by thousands of PDF pages, a CMap line that stands for 65 536
+// entries, an object stream header that claims millions of objects. Every
+// extraction gathers at most extractTextFactor times MaxExtractText bytes of
+// text (textBudget) and then stops reading; parts listed again are read
+// once; the limits below cap what is kept per page, object stream, CMap and
+// workbook; and long lists in the input are read one entry at a time, never
+// collected in full first.
 
 import (
 	"archive/zip"
@@ -44,6 +45,7 @@ var (
 	maxPageContents        = 4096     // content streams of one PDF page
 	maxPageFonts           = 4096     // font entries read from one page's resources
 	maxPageKids            = 1 << 16  // entries read from one /Kids array of the page tree
+	maxSharedStrings       = 1 << 21  // shared strings kept from one workbook
 )
 
 // cmapEntryCost is roughly what one map entry costs beyond its key and value
