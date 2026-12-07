@@ -141,6 +141,15 @@ func (a *API) resetMind() error {
 // favorites, files opened together, corrections). The places of branches
 // stay: they name no file.
 func (a *API) treeForget(dir string) {
+	a.treeDrop(func(x string) bool { return x == dir || strings.HasPrefix(x, dir+"/") }, "forget a folder")
+}
+
+// treeDrop removes from tree-learned.json what was learned about the paths
+// gone selects (treeLearned.drop); what is left stays as it was.
+func (a *API) treeDrop(gone func(string) bool, why string) {
+	mu := a.treeLearnedMu()
+	mu.Lock()
+	defer mu.Unlock()
 	p := a.treeLearnedPath()
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -150,49 +159,7 @@ func (a *API) treeForget(dir string) {
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
-	in := func(x string) bool { return x == dir || strings.HasPrefix(x, dir+"/") }
-	pair := func(k string) bool {
-		a, b, _ := strings.Cut(k, "\n")
-		return in(a) || in(b)
-	}
-	changed := false
-	for k := range l.Uses {
-		if in(k) {
-			delete(l.Uses, k)
-			changed = true
-		}
-	}
-	for k := range l.Fav {
-		if in(k) {
-			delete(l.Fav, k)
-			changed = true
-		}
-	}
-	for k := range l.Wiped {
-		if in(k) {
-			delete(l.Wiped, k)
-			changed = true
-		}
-	}
-	for k := range l.Times {
-		if in(k) {
-			delete(l.Times, k)
-			changed = true
-		}
-	}
-	for k := range l.Links {
-		if pair(k) {
-			delete(l.Links, k)
-			changed = true
-		}
-	}
-	for k := range l.Unlink {
-		if pair(k) {
-			delete(l.Unlink, k)
-			changed = true
-		}
-	}
-	if !changed {
+	if !l.drop(gone) {
 		return
 	}
 	if l.empty() {
@@ -204,7 +171,7 @@ func (a *API) treeForget(dir string) {
 		err = appdirs.WriteFileAtomic(p, data)
 	}
 	if err != nil {
-		appLog("tree: forget a folder: %v", err)
+		appLog("tree: %s: %v", why, err)
 		return
 	}
 	os.Chmod(p, 0o600)

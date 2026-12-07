@@ -9,9 +9,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"strom/internal/ai"
+	"sync"
 	"time"
 
+	"strom/internal/ai"
 	"strom/internal/appdirs"
 	"strom/internal/finder"
 )
@@ -22,7 +23,8 @@ import (
 // It needs no model. The files are the most recently changed ones in the
 // folders Strom Mind watches (or Documents, Desktop and Downloads). A branch is
 // the first folder below such a place, labels are Finder tags, and "used" is
-// what the system recorded as the last use. Folders set to Off are never read.
+// what the system recorded as the last use. Nothing set to Off is read, and
+// nothing learned about it is kept or sent (see treeOff).
 // What the tree learns (opens, favorites, files opened together) is kept in
 // the app's data folder as tree-learned.json (0600), keyed by path, and
 // nowhere else.
@@ -100,7 +102,22 @@ func (a *API) treeLearnedPath() string {
 	return filepath.Join(a.Dirs().AppSupport, "tree-learned.json")
 }
 
-func (a *API) treeRoots() []string {
+// treeOff reports whether p is Off: a folder set to Off, anything inside
+// one, or a file set to Off by itself. The tree reads nothing that is Off and
+// keeps nothing it learned about it (PRIVACY.md › Tree). It asks the privacy
+// settings, not Strom Mind, so that this holds while Strom Mind is not
+// running too; settings that can't be read make every path Off.
+func (a *API) treeOff() func(string) bool {
+	pv := a.aiService().Privacy
+	return func(p string) bool { return pv.Level(p) == ai.LevelOff }
+}
+
+// treeRoots returns the places the tree reads: the folders Strom Mind
+// watches (or, outside the app, Documents, Desktop and Downloads) that exist
+// and are not Off. A place inside an Off folder is Off too. chosen reports
+// whether there is any such folder, Off or not (none: the tree offers the
+// chooser).
+func (a *API) treeRoots(off func(string) bool) (out []string, chosen bool) {
 	home := a.diagHome()
 	var roots []string
 	if m := a.Mind(); m != nil {
@@ -111,19 +128,22 @@ func (a *API) treeRoots() []string {
 			roots = append(roots, filepath.Join(home, n))
 		}
 	}
-	var out []string
 	for _, r := range roots {
-		if fi, err := os.Stat(r); err == nil && fi.IsDir() && len(out) < treeMaxPlaces {
-			out = append(out, filepath.Clean(r))
+		if fi, err := os.Stat(r); err == nil && fi.IsDir() {
+			chosen = true
+			if r = filepath.Clean(r); len(out) < treeMaxPlaces && !off(r) {
+				out = append(out, r)
+			}
 		}
 	}
-	return out
+	return out, chosen
 }
 
 func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 	home := a.diagHome()
 	m := a.Mind()
-	roots := a.treeRoots()
+	off := a.treeOff()
+	roots, chosen := a.treeRoots(off)
 	type found struct {
 		path, top string
 		place     int
@@ -152,12 +172,12 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 			rel, _ := filepath.Rel(root, p)
 			parts := strings.Split(rel, string(filepath.Separator))
 			if de.IsDir() {
-				if strings.HasPrefix(name, ".") || treeSkipName[name] || treeSkipExt[strings.ToLower(filepath.Ext(name))] || len(parts) >= treeMaxDepth || (m != nil && m.IsOff(p)) {
+				if strings.HasPrefix(name, ".") || treeSkipName[name] || treeSkipExt[strings.ToLower(filepath.Ext(name))] || len(parts) >= treeMaxDepth || off(p) {
 					return filepath.SkipDir
 				}
 				return nil
 			}
-			if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "~$") || !de.Type().IsRegular() {
+			if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "~$") || !de.Type().IsRegular() || off(p) {
 				return nil
 			}
 			fi, err := de.Info()
@@ -280,14 +300,21 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 		files = append(files, treeFile{ID: i, Name: name, Ext: ext, Kind: kind, Size: f.size, Changed: f.mod, Rel: float64(int(rel*100)) / 100,
 			Topic: ti, Place: f.place, Path: diagClean(home, filepath.Dir(f.path)), Full: f.path, Labels: labels, People: []string{}, Uses: uses})
 	}
+	// what was learned about files that are Off now is never sent (it is
+	// dropped from the file when a folder is set to Off, but a folder can
+	// also become Off by being moved into one)
 	var learned json.RawMessage
-	if data, err := os.ReadFile(a.treeLearnedPath()); err == nil && json.Valid(data) {
-		learned = data
+	if data, err := os.ReadFile(a.treeLearnedPath()); err == nil {
+		var l treeLearned
+		if json.Unmarshal(data, &l) == nil {
+			l.drop(off)
+			learned, _ = json.Marshal(l)
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"today": time.Now().UnixMilli(), "places": places, "topics": topics, "files": files,
 		"total": total, "partial": partial, "learned": learned,
 		// choose: no folder has been chosen yet, so nothing was read (the tree offers the chooser)
-		"choose": a.opts.PickFolders && len(roots) == 0})
+		"choose": a.opts.PickFolders && !chosen})
 }
 
 // treeSlot is the place a branch keeps on the map: which lane, where on the
@@ -315,6 +342,54 @@ type treeLearned struct {
 
 func (l *treeLearned) empty() bool {
 	return len(l.Uses) == 0 && len(l.Fav) == 0 && len(l.Links) == 0 && len(l.Unlink) == 0 && len(l.Wiped) == 0 && len(l.Times) == 0 && len(l.Slots) == 0
+}
+
+// drop removes what was learned about the paths gone selects (opens,
+// favorites, files opened together, corrections) and reports whether
+// anything went. The places of branches stay: they name no file.
+func (l *treeLearned) drop(gone func(string) bool) bool {
+	pair := func(k string) bool {
+		a, b, _ := strings.Cut(k, "\n")
+		return gone(a) || gone(b)
+	}
+	changed := false
+	for k := range l.Uses {
+		if gone(k) {
+			delete(l.Uses, k)
+			changed = true
+		}
+	}
+	for k := range l.Fav {
+		if gone(k) {
+			delete(l.Fav, k)
+			changed = true
+		}
+	}
+	for k := range l.Wiped {
+		if gone(k) {
+			delete(l.Wiped, k)
+			changed = true
+		}
+	}
+	for k := range l.Times {
+		if gone(k) {
+			delete(l.Times, k)
+			changed = true
+		}
+	}
+	for k := range l.Links {
+		if pair(k) {
+			delete(l.Links, k)
+			changed = true
+		}
+	}
+	for k := range l.Unlink {
+		if pair(k) {
+			delete(l.Unlink, k)
+			changed = true
+		}
+	}
+	return changed
 }
 
 // clean drops what cannot be meant: times in the future or before 2000, more
@@ -350,8 +425,17 @@ func (l *treeLearned) clean(now time.Time) {
 	}
 }
 
+// treeLearnedMu serialises the writers of tree-learned.json (a save from
+// the tree, "Forget this folder", a folder set to Off), so that none of them
+// writes back what another has just removed.
+func (a *API) treeLearnedMu() *sync.Mutex {
+	return a.State("tree-learned", func() any { return &sync.Mutex{} }).(*sync.Mutex)
+}
+
 // treeLearnedSave keeps what the tree learned (see treeLearned). Sending
-// nothing forgets everything and removes the file.
+// nothing forgets everything and removes the file. Nothing is kept about
+// files that are Off: a tree window opened before a folder was set to Off
+// still holds what it learned there and sends it back with its next save.
 func (a *API) treeLearnedSave(w http.ResponseWriter, r *http.Request) {
 	var req treeLearned
 	if err := decodeLimit(w, r, &req, treeLearnedMax); err != nil {
@@ -359,7 +443,17 @@ func (a *API) treeLearnedSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.clean(time.Now())
+	mu := a.treeLearnedMu()
+	mu.Lock()
+	defer mu.Unlock()
 	p := a.treeLearnedPath()
+	if !req.empty() && a.aiService().Privacy.FailClosed() {
+		// every path counts as Off until the privacy settings are restored:
+		// keeping only what is left would delete everything the tree learned
+		writeErrCode(w, http.StatusServiceUnavailable, CodeUnavailable, "The tree can't keep what it learned while the privacy settings can't be read.")
+		return
+	}
+	req.drop(a.treeOff())
 	if req.empty() {
 		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
 			writeErr(w, http.StatusInternalServerError, errMessage(err))

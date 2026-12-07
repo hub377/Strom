@@ -98,6 +98,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: the tree showed files of folders set to Off.** A chosen folder set
+  to Off, or lying inside an Off folder, still gave Tree and Net the files
+  directly in it, and what the tree had learned about a folder's files
+  (opens, favorites, files opened together) stayed after the folder was set
+  to Off. Now nothing set to Off reaches the tree, and setting a folder to Off
+  deletes at once what the tree learned about its files.
 
 ## Unreleased — Documentation
 

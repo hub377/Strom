@@ -308,6 +308,11 @@ func (a *API) aiPrivacy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if pv.Level(p) == ai.LevelOff {
+		// AD-5: what the tree learned about files that are Off now goes at
+		// once too, like everything Strom Mind derived from them
+		a.treeDrop(a.treeOff(), "a folder set to Off")
+	}
 	a.eventHub().Broadcast(map[string]any{"type": "mind", "what": "privacy", "path": p})
 	writeJSON(w, http.StatusOK, pv.Effective(p))
 }
