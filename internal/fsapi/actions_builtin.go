@@ -70,7 +70,7 @@ func (a *API) builtinActions() []Action {
 		},
 		{
 			ID: "builtin:vscode", Name: "Open in VS Code", Icon: "code", Applies: "any", Ext: []string{},
-			Available: darwin && has("open"),
+			Available: darwin && has("open"), example: true,
 			run: func(ctx context.Context, paths []string, cwd string) actRun {
 				if len(paths) == 0 {
 					paths = []string{cwd}
@@ -80,7 +80,7 @@ func (a *API) builtinActions() []Action {
 		},
 		{
 			ID: "builtin:gitstatus", Name: "Git status", Icon: "git", Applies: "none", Ext: []string{},
-			Available: has("git"),
+			Available: has("git"), example: true,
 			run: func(ctx context.Context, paths []string, cwd string) actRun {
 				dir := cwd
 				if len(paths) == 1 {
@@ -88,7 +88,7 @@ func (a *API) builtinActions() []Action {
 						dir = paths[0]
 					}
 				}
-				return actExec(ctx, []string{"git", "-C", dir, "status", "-sb"}, cwd, paths)
+				return actExec(ctx, actGitStatusArgv(dir), cwd, paths)
 			},
 		},
 		{
@@ -111,10 +111,37 @@ func (a *API) builtinActions() []Action {
 			},
 		},
 	}
-	for i := range list {
-		list[i].Source = "builtin"
+	// Open in VS Code and Git status are examples, off unless the user
+	// turns them on in Settings › Advanced (owner decision C-09/E-16).
+	// Leaving them out here keeps them out of the menu, the palette and
+	// the ⌃⌥ keys, and makes a run request for them fail as unknown.
+	examples := a.settingBool("exampleActions")
+	out := list[:0]
+	for _, ac := range list {
+		if ac.example && !examples {
+			continue
+		}
+		ac.Source = "builtin"
+		out = append(out, ac)
 	}
-	return list
+	return out
+}
+
+// actGitStatusArgv is the Git status command for dir. The repository's
+// own configuration travels with its .git folder (an archive, AirDrop, a
+// shared drive), so the commands it can name for `status` are turned off:
+// the file-system monitor (core.fsmonitor runs through the shell), hooks
+// (post-index-change runs when status rewrites the index), and the index
+// rewrite itself. Clean filters named in .gitattributes cannot be turned
+// off from the command line; that is one reason this action is an
+// example that is off by default.
+func actGitStatusArgv(dir string) []string {
+	return []string{"git",
+		"-c", "core.fsmonitor=false",
+		"-c", "core.hooksPath=/dev/null",
+		"-c", "core.untrackedCache=false",
+		"--no-optional-locks",
+		"-C", dir, "status", "-sb"}
 }
 
 // actRemoveQuarantine deletes com.apple.quarantine from exactly the

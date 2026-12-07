@@ -103,6 +103,8 @@ var settingSpecs = map[string]settingSpec{
 	"dateStyle":          {kind: kindEnum, enum: []string{"absolute", "relative"}, def: constDef("absolute")},
 	"iconSize":           {kind: kindInt, min: settingsMinIcon, max: settingsMaxIcon, def: constDef(int64(settingsIconDef))},
 	"shortcutsInActions": {kind: kindBool, def: constDef(true)},
+	// Open in VS Code and Git status in the Actions menu (examples, off by default)
+	"exampleActions": {kind: kindBool, def: constDef(false)},
 	// native app (§16.5): system-wide shortcut that brings Strom forward
 	"globalHotkey": {kind: kindEnum, enum: []string{"off", "ctrl-opt-cmd-s", "ctrl-opt-cmd-f", "ctrl-opt-cmd-o"}, def: constDef("off")},
 	// v0.8 (§17.4 / §17.5): json arrays, validated by their modules

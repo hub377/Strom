@@ -2109,7 +2109,7 @@
   const SET_DEFAULTS = {
     newWindow: 'finder', newWindowPath: '', view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false,
     appearance: 'system', look: 'mac', showFinderFavorites: true, showVolumes: true, showTags: true,
-    extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, globalHotkey: 'off'
+    extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, exampleActions: false, globalHotkey: 'off'
   };
   const FDA_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
   const AUTOMATION_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation';
@@ -2217,9 +2217,9 @@
     }
     function note(text) { return h('div', { class: 'set-note', text }); }
     function sep() { return h('div', { class: 'set-sep', role: 'separator' }); }
-    function checkbox(id, key, label) {
+    function checkbox(id, key, label, onChange) {
       const cb = h('input', { type: 'checkbox', id, checked: !!state[key] });
-      cb.addEventListener('change', () => save({ [key]: cb.checked }));
+      cb.addEventListener('change', () => { save({ [key]: cb.checked }).then(() => { if (onChange) onChange(cb.checked); }); });
       return h('label', { class: 'set-check', for: id }, cb, h('span', { text: label }));
     }
     function select(id, key, options, onChange) {
@@ -2412,6 +2412,9 @@
         row(labelFor('Icon size:', 'set-icon-size'), h('div', { class: 'set-range-wrap' }, h('span', { class: 'set-range-cap small', 'aria-hidden': 'true' }, icon('image')), size, h('span', { class: 'set-range-cap', 'aria-hidden': 'true' }, icon('image')), sizeVal)),
         sep(),
         row('Actions:', checkbox('set-shortcuts', 'shortcutsInActions', 'Show Shortcuts in the Actions menu')),
+        // examples, off by default (owner decision C-09/E-16)
+        row('', checkbox('set-example-actions', 'exampleActions', 'Show the example actions Open in VS Code and Git status', () => loadActions())),
+        row('', note('Git status runs git with the folder\'s own repository settings. Use it only in repositories you trust.')),
         row('', h('div', { class: 'set-inline' }, pushBtn('Reveal Actions Folder', { id: 'set-reveal-actions', onClick: revealActionsDir }), dirTxt)),
         sep(),
         document.documentElement.classList.contains('native-shell')

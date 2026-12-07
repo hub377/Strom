@@ -315,7 +315,10 @@ reason; fix it with `chmod go-w`. Strom never downloads or installs code. **Remo
 confirmation.
 
 Built-in actions: Remove quarantine, Convert to JPEG and Resize images to 1600 px. Open in VS Code and Git status
-are included as examples, off by default.
+are included as examples, off by default; turn them on in Settings › Advanced (**Show the example actions**). Git
+status runs git with the folder's own repository settings, as typing `git status` in Terminal would (Strom turns off
+the file-system monitor and hooks such a folder can name, but not every helper), so use it only in repositories you
+trust.
 
 ### Apple Shortcuts
 

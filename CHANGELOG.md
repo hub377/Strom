@@ -98,6 +98,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: Open in VS Code and Git status were always on.** The user guide
+  called them examples that are off by default, but both were in the Actions
+  menu and on the ⌃⌥ keys. They are now off until you turn them on in
+  Settings › Advanced. Git status no longer runs the file-system monitor or
+  hooks that a folder's own `.git` settings name, so a downloaded project can
+  no longer start a command of its choosing that way.
 
 ## Unreleased — Documentation
 
