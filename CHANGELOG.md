@@ -373,6 +373,21 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   or find and replace text (for example in an imported shortcut) made the
   engine build names of hundreds of megabytes. It now stops at 1 KB and marks
   the name as too long, and refuses mask, find and replace texts over 4 KB.
+* **Fixed: `strom` without a folder did not open the current folder.** The
+  `strom` command that install-cli.sh and Homebrew install opened the New
+  windows folder (or a browser window) instead of the folder you were in. It
+  now opens the current folder, as `strom .` does; `--start` still wins.
+* **Fixed: build log in the shared /tmp.** `build-strom.sh` wrote its log to
+  `/tmp/strom-build.log`, a fixed name that another account on the same Mac
+  could point elsewhere. The log is now `dist/build.log` in the source
+  folder, and the build shows when the updater was left out.
+* **Fixed: a release could leave Intel Macs out, or be an experimental
+  build.** The release script published whatever the release Mac built: with
+  only the Command Line Tools an app window for Apple silicon only and without
+  the Shortcuts actions, and with `STROM_EXPERIMENTAL=1` set the build with
+  language models, agents and the camera. It now refuses both: a release is
+  built with full Xcode, runs on Apple silicon and Intel (macOS 13 or later)
+  and has the Shortcuts actions, and it is always the normal build.
 
 ## Unreleased — Documentation
 
