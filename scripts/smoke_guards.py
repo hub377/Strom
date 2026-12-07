@@ -5,6 +5,7 @@
 
 On a private temporary home and config, through the real page:
   * a held Delete key trashes one item, not one after another (auto-repeat)
+  * a held Return that pressed the button asking a question doesn't answer it; a new press does
 
 Without --binary it builds the experimental engine (Chat is part of it). Exit status 0 = all passed.
 """
@@ -131,6 +132,29 @@ def main():
                 wait_for(f"!document.querySelector('.row[data-path=\"{docs}/note-2.txt\"]')")
                 assert not (docs / "note-2.txt").exists() and (docs / "note-3.txt").exists()
             check("a held Delete key trashes one item; a new press trashes the next", t_held_delete)
+
+            def t_held_return():
+                api("POST", "/api/rules", {"rules": [{"name": "Rule A", "enabled": False, "folder": str(other), "recursive": False, "match": "all", "applyTo": "new",
+                                                      "conditions": [{"field": "name", "op": "contains", "value": "zzz"}], "actions": [{"type": "trash"}]}]})
+                page.evaluate("StromTools.open('rules')")
+                page.wait_for_selector("#rule-delete:not([disabled])", timeout=5000)
+                page.wait_for_timeout(300)
+                page.locator("#rule-delete").focus()
+                page.keyboard.down("Enter")             # presses Delete: "Delete “Rule A”?"
+                wait_for("!document.getElementById('confirm').hidden")
+                for _ in range(3):                      # Return still held: auto-repeat
+                    page.keyboard.down("Enter")
+                    page.wait_for_timeout(150)
+                page.keyboard.up("Enter")
+                page.wait_for_timeout(200)
+                assert dialog_open(), "the auto-repeat of Return answered the question"
+                assert len(api("GET", "/api/rules")["rules"]) == 1, "the rule was deleted"
+                page.keyboard.press("Enter")            # a new press answers it
+                wait_for("document.getElementById('confirm').hidden")
+                page.wait_for_timeout(300)
+                assert api("GET", "/api/rules")["rules"] == [], "a new Return didn't confirm"
+                close_tools()
+            check("a held Return doesn't answer the question its press opened; a new press does", t_held_return)
 
             def t_no_errors():
                 assert not errors, "; ".join(errors[:3])

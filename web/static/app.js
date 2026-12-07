@@ -5811,11 +5811,18 @@
   // ------------------------------------------------------------------ confirm dialog (#confirm)
   let confirmState = null;
   const confirmOpen = () => !!confirmState;
+  // Return answers the dialog only with a new press. A Return that was already down when the dialog
+  // opened (it pressed the button that asks) and its auto-repeat would otherwise confirm at once,
+  // before the question could be read.
+  let enterDown = false;
+  window.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterDown = true; }, true);
+  window.addEventListener('keyup', (e) => { if (e.key === 'Enter') { enterDown = false; if (confirmState) confirmState.enterHeld = false; } }, true);
+  window.addEventListener('blur', () => { enterDown = false; if (confirmState) confirmState.enterHeld = false; });   // its keyup goes elsewhere
   function strConfirm(o = {}) {
     if (confirmState) confirmState.resolve(false);
     return new Promise((resolve) => {
       const prevFocus = document.activeElement;
-      confirmState = { resolve: (v) => { finish(v); }, prevFocus };
+      confirmState = { resolve: (v) => { finish(v); }, prevFocus, enterHeld: enterDown };
       function finish(v) {
         if (!confirmState) return;
         confirmState = null;
@@ -5863,6 +5870,7 @@
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); confirmState.resolve(false); }
     else if (e.key === 'Enter') {
       e.preventDefault(); e.stopPropagation();
+      if (e.repeat || confirmState.enterHeld) return;
       confirmState.resolve(document.activeElement !== el.confirmCancel);
     } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();

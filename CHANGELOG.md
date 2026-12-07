@@ -102,6 +102,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   or ⌘⌫ a little too long moved the selected item to the Trash and then, as
   the key repeated, each item selected after it. A held key now trashes once;
   press it again for the next item.
+* **Fixed: a held Return could confirm a question before it was read.** When
+  Return pressed a button that asks first (Move to Trash in Find Duplicates, a
+  sync that deletes, Delete in Folder Rules), the key's repeat confirmed the
+  question at once. The dialog now answers only a new press of Return.
 
 ## Unreleased — Documentation
 
