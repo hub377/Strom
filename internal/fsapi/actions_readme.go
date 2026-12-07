@@ -51,11 +51,18 @@ const actReadme = "# Strom actions\n" +
 	"* arguments = paths of the selected items,\n" +
 	"* working directory = the current folder in Strom,\n" +
 	"* environment variables `STROM_DIR` (current folder) and `STROM_SELECTION`\n" +
-	"  (selected paths, one per line),\n" +
+	"  (selected paths, one per line); when the paths add up to more than\n" +
+	"  256 KiB, `STROM_SELECTION` is not set and `STROM_SELECTION_FILE` names a\n" +
+	"  file with one path per line instead (removed when the action ends); the\n" +
+	"  arguments always hold every path,\n" +
 	"* `PATH` is extended with `/opt/homebrew/bin:/usr/local/bin`, so Homebrew\n" +
 	"  tools work,\n" +
 	"* time limit 120 s; output (stdout/stderr, max. 64 KiB each) is shown in a\n" +
-	"  window, otherwise just a short notification.\n" +
+	"  window, otherwise just a short notification. Output beyond that is\n" +
+	"  discarded, and so is what a program the script starts in the background\n" +
+	"  (`cmd &`) prints; once Strom quits, its next attempt to print fails,\n" +
+	"  which stops most programs. Redirect its output (`cmd >log.txt 2>&1 &`)\n" +
+	"  to keep it.\n" +
 	"\n" +
 	"Files without the executable bit run by extension (`.sh` → `/bin/sh`,\n" +
 	"`.zsh` → `/bin/zsh`, `.py` → `python3`) or by their `#!` line.\n" +

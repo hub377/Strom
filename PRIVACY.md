@@ -227,6 +227,7 @@ time in System Settings › Privacy & Security.
 | While a Multi-Rename runs, the old and new names of its items and their file IDs, so that Strom can give them their old names back if it stops in the middle (removed when the rename ends; if a disk was not connected, once Strom has given the names back) | `~/Library/Application Support/Strom/rename-journal/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
+| A copy of a file inside an archive that you open in an app or show in Quick Look (removed when the Quick Look window closes or Strom quits; after a crash, at the next start once it is a day old) | the system's temporary folder (`$TMPDIR/strom-open-*`, `$TMPDIR/strom-ql-*`) |
 | Log (at most 3 files of 1 MB: operations and errors with file paths, never file contents or tokens) | `~/Library/Logs/Strom/` |
 | The paths of copies, moves, archives and extractions still being written (`staging.jsonl`, so that the next start can clean up after a crash: it exists while one runs, after a crash until the next start, and for one on a disk that is not connected until that disk is back, at most 30 days) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Window preferences (sidebar state, column widths) | the app's web view storage: `~/Library/WebKit/cz.strom.app/`, `~/Library/HTTPStorages/cz.strom.app/` |

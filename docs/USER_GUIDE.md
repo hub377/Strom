@@ -328,9 +328,14 @@ for f in "$@"; do sips -Z 1600 "$f" --out "${f%.*}-1600.${f##*.}"; done
 | Arguments | the selected paths |
 | Working directory | the current folder |
 | Environment | `STROM_DIR`, `STROM_SELECTION` (newline-separated); `PATH` includes `/opt/homebrew/bin:/usr/local/bin` |
-| Limits | 120 s, output capped at 64 KiB |
+| Large selections | over 256 KiB of paths, `STROM_SELECTION` is not set; `STROM_SELECTION_FILE` names a file with one path per line instead (removed when the action ends). The arguments always hold every path |
+| Limits | 120 s; the first 64 KiB of the output and of the errors are shown, the rest is discarded |
 | Keys | ⌃⌥1 … ⌃⌥9 run the first nine actions |
 | Result | paths the script prints (one per line) are selected when it finishes |
+
+A program the script starts in the background (`cmd &`) keeps running when the script ends, but what it prints is
+discarded; once you quit Strom, its next attempt to print fails, which stops most programs. Send its output to a
+file (`cmd >log.txt 2>&1 &`) if you need it or the program should outlive Strom.
 
 **Safety rules.** A script runs only if the script and the actions folder are owned by you and not writable by
 group or others (symlinks are checked at their target). Otherwise the action is listed as blocked, with the

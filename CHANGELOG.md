@@ -409,6 +409,34 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   gathered. A sheet, slide or notes page listed again is read once, a
   workbook keeps at most about 2 million shared strings, and reading a
   workbook stops at its time limit. What is indexed is unchanged.
+* **Fixed: action output could fill the disk.** What an action script
+  printed went to a hidden temporary file that grew without limit (only the
+  first 64 KiB were shown), and a program the script left running in the
+  background kept writing into it. Output past 64 KiB is now discarded as it
+  arrives and nothing is stored. A background program's output also no longer
+  overwrites the script's own output in the result window. What such a
+  program prints is discarded too, and once Strom quits its next attempt to
+  print fails, which stops most programs: send its output to a file
+  (`cmd >log.txt 2>&1 &`) if it should keep running.
+* **Fixed: Quick Look copies of archive items stayed behind.** Showing a
+  file from inside an archive in Quick Look left a copy in the temporary
+  folder for a day, or until macOS cleaned it up if Strom quit first, and
+  every new Quick Look of it made another copy. The copy is now removed when
+  the Quick Look window closes, when Strom quits, and after a crash at the
+  next start.
+* **Fixed: thumbnails could download iCloud documents.** In the icons view
+  with Quick Look thumbnails, a Keynote, Pages or Numbers document (or another
+  package) that "Optimize Mac Storage" had moved to iCloud was handed to Quick
+  Look for its thumbnail, which could start downloading it. Such items now
+  show their type icon and the cloud badge, like other files that are only in
+  the cloud.
+* **Fixed: large selections were missing from the action docs.** For a
+  selection whose paths add up to more than 256 KiB, an action gets
+  `STROM_SELECTION_FILE` (a file with one path per line) instead of
+  `STROM_SELECTION`. No document said so, and a script that read only
+  `STROM_SELECTION` saw nothing selected. The help in the Actions window,
+  the user guide, DESIGN and the README written into a new actions folder
+  now describe it.
 
 ## Unreleased — Documentation
 
