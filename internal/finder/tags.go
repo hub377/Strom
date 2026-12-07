@@ -14,11 +14,13 @@ package finder
 import (
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -144,6 +146,18 @@ func EncodeTags(tags []Tag) ([]byte, error) {
 	return MarshalBplist(arr)
 }
 
+// tagLocks serialise the read-modify-write of an item's tags inside Strom:
+// the API, folder rules and Shortcuts would otherwise interleave and the
+// last writer would drop the other's tags. Striped by path; two paths that
+// share a stripe only wait for each other a little.
+var tagLocks [64]sync.Mutex
+
+func tagLock(path string) *sync.Mutex {
+	h := fnv.New32a()
+	h.Write([]byte(filepath.Clean(path)))
+	return &tagLocks[h.Sum32()%uint32(len(tagLocks))]
+}
+
 // ReadTags returns the Finder tags of path (empty slice when none).
 func ReadTags(path string) ([]Tag, error) {
 	data, err := getxattr(path, TagAttrName(), tagMaxXattr)
@@ -162,6 +176,13 @@ func ReadTags(path string) ([]Tag, error) {
 // WriteTags replaces the Finder tags of path. An empty list removes the
 // attribute. Duplicate names (case-insensitive, like Finder) keep the first.
 func WriteTags(path string, tags []Tag) error {
+	mu := tagLock(path)
+	mu.Lock()
+	defer mu.Unlock()
+	return writeTags(path, tags)
+}
+
+func writeTags(path string, tags []Tag) error {
 	seen := map[string]bool{}
 	clean := make([]Tag, 0, len(tags))
 	for _, t := range tags {
@@ -196,15 +217,26 @@ func WriteTags(path string, tags []Tag) error {
 // ChangeTags adds (or recolours) and removes tags on path and returns the
 // resulting list. Removal matches names case-insensitively.
 func ChangeTags(path string, add []Tag, remove []string) ([]Tag, error) {
+	_, after, err := UpdateTags(path, add, remove)
+	return after, err
+}
+
+// UpdateTags is ChangeTags that also returns the list before the change,
+// read under the same lock (for undo). When nothing changes, nothing is
+// written.
+func UpdateTags(path string, add []Tag, remove []string) (before, after []Tag, err error) {
+	mu := tagLock(path)
+	mu.Lock()
+	defer mu.Unlock()
 	cur, err := ReadTags(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rm := map[string]bool{}
 	for _, n := range remove {
 		rm[strings.ToLower(strings.TrimSpace(n))] = true
 	}
-	var next []Tag
+	next := []Tag{}
 	for _, t := range cur {
 		if !rm[strings.ToLower(t.Name)] {
 			next = append(next, t)
@@ -225,13 +257,25 @@ func ChangeTags(path string, add []Tag, remove []string) ([]Tag, error) {
 			next = append(next, a)
 		}
 	}
-	if err := WriteTags(path, next); err != nil {
-		return nil, err
+	if !TagsEqual(cur, next) {
+		if err := writeTags(path, next); err != nil {
+			return nil, nil, err
+		}
 	}
-	if next == nil {
-		next = []Tag{}
+	return cur, next, nil
+}
+
+// TagsEqual reports whether a and b hold the same tags in the same order.
+func TagsEqual(a, b []Tag) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	return next, nil
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // KnownTags returns the user's tag list from

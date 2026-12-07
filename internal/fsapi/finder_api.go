@@ -281,6 +281,9 @@ func (a *API) tagsSet(w http.ResponseWriter, r *http.Request) {
 	errs := map[string]string{}
 	var dirs []string
 	for _, raw := range req.Paths {
+		if r.Context().Err() != nil {
+			break // the client has gone
+		}
 		p, err := a.cleanPath(raw)
 		if err != nil {
 			errs[raw] = errMessage(err)

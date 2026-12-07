@@ -108,6 +108,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   or untagging a link, from the menu or a folder rule, changed the file the
   link points to, which could be in another folder or on another volume, and
   the link showed that file's tags. Tags now apply to the link itself.
+* **Fixed: overlapping tag changes could lose a tag.** Two tag changes on
+  the same files at the same time (two menu clicks on a large selection, a
+  Shortcut, a folder rule) could each keep only their own tag, while both
+  reported success. Tag changes on an item now wait for each other, and a
+  change stops when the window that asked for it has gone.
 
 ## Unreleased — Documentation
 
