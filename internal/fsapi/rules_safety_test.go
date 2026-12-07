@@ -2,6 +2,7 @@ package fsapi
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -300,5 +301,35 @@ func TestRulesFailedItemRetriedAfterRestart(t *testing.T) {
 	ge.mu.Unlock()
 	if kept {
 		t.Fatal("the failed item is still marked as handled after a restart")
+	}
+}
+
+// Only saved rules are written to rules-memo.json: a run of a rule that is
+// not saved (a manual run from the editor) leaves nothing behind on disk.
+func TestRulesMemoFileHoldsSavedRulesOnly(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	f.write("in/a.txt", "a")
+	e := f.api.rulesEngine()
+	saved := f.saveRules(map[string]any{"id": "kept", "name": "Tag", "enabled": false, "folder": in, "applyTo": "all",
+		"conditions": []any{cond("ext", "is", "txt")},
+		"actions":    []any{map[string]any{"type": "tag", "tags": []string{"Red"}}}})[0]
+	draft := saved
+	draft.ID = "draft"
+	e.runRule(saved, runManual)
+	e.runRule(draft, runManual)
+	var doc rulesMemoDoc
+	data, err := os.ReadFile(filepath.Join(f.cfg, rulesMemoFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := doc.Rules["kept"]; !ok {
+		t.Fatalf("saved rule missing from the memo file: %s", data)
+	}
+	if _, ok := doc.Rules["draft"]; ok {
+		t.Fatalf("unsaved rule written to the memo file: %s", data)
 	}
 }

@@ -173,6 +173,8 @@ type rulesEngine struct {
 
 	runMu sync.Mutex // one rule run at a time
 	wg    sync.WaitGroup
+
+	armed chan struct{} // closed when the first arm (start) has finished
 }
 
 func (a *API) rulesEngine() *rulesEngine {
@@ -182,7 +184,8 @@ func (a *API) rulesEngine() *rulesEngine {
 		e := &rulesEngine{a: a, debounce: rulesDebounce, scanEvery: rulesScanInterval,
 			stableWait: rulesStableWait, loopGuard: rulesLoopGuard, ctx: ctx, cancel: cancel,
 			base: map[string]*ruleBaseline{}, timers: map[string]*time.Timer{},
-			guard: map[string]time.Time{}, memo: map[string]map[string]ruleSig{}}
+			guard: map[string]time.Time{}, memo: map[string]map[string]ruleSig{},
+			armed: make(chan struct{})}
 		e.shortcut = a.runShortcut
 		if rulesShortcutHook != nil {
 			e.shortcut = rulesShortcutHook
@@ -205,6 +208,7 @@ func (e *rulesEngine) start() {
 	e.mu.Unlock()
 	e.loadMemo(rules)
 	safego.Detached("rules.arm", func() {
+		defer close(e.armed)
 		e.saveMu.Lock()
 		defer e.saveMu.Unlock()
 		e.arm()
@@ -256,9 +260,16 @@ func (e *rulesEngine) flushMemo() {
 		return
 	}
 	e.memoDirty = false
+	// only saved rules: a manual run of a rule not saved yet, or a deleted
+	// rule's loop guard followed by another rule (followLocked), leaves a
+	// memo in memory that the next arm drops
+	exists := make(map[string]bool, len(e.rules))
+	for _, r := range e.rules {
+		exists[r.ID] = true
+	}
 	doc := rulesMemoDoc{Rules: make(map[string]map[string][3]int64, len(e.memo))}
 	for id, memo := range e.memo {
-		if len(memo) == 0 {
+		if len(memo) == 0 || !exists[id] {
 			continue
 		}
 		m := make(map[string][3]int64, len(memo))
