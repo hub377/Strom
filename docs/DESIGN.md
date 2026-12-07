@@ -766,7 +766,7 @@ App Shortcuts (pre-built phrases) aren't supported on macOS; the actions are use
 * Go › **Open Finder's Folder** (⇧⌘F): asks Finder (Apple Events, `NSAppleEventsUsageDescription` already present) for the front window's folder and opens it in a new tab.
 
 ### 16.6 Actions improvements + server-side rename mask
-* `POST /api/rename/mask {"paths","mask","ext","find","replace","regex","matchCase","case","start","step","digits"}` → `{"items":[{"path","newName","conflict"?}]}` (preview) and with `"apply":true` → batchrename (one undo). Same syntax/semantics as tools.js multi-rename (tools.js switches to this endpoint so UI, rules and Shortcuts share one engine; keep a JS fallback only if the endpoint is missing).
+* `POST /api/rename/mask {"paths","mask","ext","find","replace","regex","matchCase","case","start","step","digits"}` → `{"items":[{"path","newName","conflict"?}]}` (preview) and with `"apply":true` → batchrename (one undo). A mask, extension mask, find or replace text longer than 4096 bytes → 400; the engine stops building a name at 1 KB (`maskNameMax`; the row says "Name is too long"), so no request can make it build names of megabytes. Same syntax/semantics as tools.js multi-rename (tools.js switches to this endpoint so UI, rules and Shortcuts share one engine; keep a JS fallback only if the endpoint is missing).
 * Shortcuts run from the Actions menu get the selection as input (`-i` per file) **and** `STROM_DIR`; if a shortcut/script prints file paths (one per line) on stdout or a shortcut outputs files (`shortcuts run -o <tmp>`), Strom selects the resulting files that exist.
 * Keyboard shortcuts for actions: assign ⌃⌥1…⌃⌥9 to up to 9 actions in the Actions window (setting `actionKeys`).
 

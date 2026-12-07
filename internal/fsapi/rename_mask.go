@@ -54,6 +54,10 @@ package fsapi
 // tested against (rename_mask_vectors_test.go, web/jstest/mask.test.js).
 //   * Conflicts compare names case-insensitively on macOS (like
 //     /api/batchrename); on other systems exactly. tools.js always folds.
+//   * A name is never built beyond maskNameMax bytes (file names have at
+//     most 255): the mask, find/replace and the stored name stop there, and
+//     the row reports "Name is too long". /api/rename/mask refuses a mask,
+//     extension, find or replace text longer than maskFieldMax bytes.
 
 import (
 	"encoding/json"
@@ -67,6 +71,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 func init() {
@@ -77,6 +82,29 @@ func init() {
 
 // maskFoldCase: conflict detection folds case (tests may toggle it).
 var maskFoldCase = brFoldCase
+
+// maskNameMax bounds every name the engine builds. Without it a short
+// request could make it build names of hundreds of megabytes (each "[N]"
+// repeats the whole name; a regex that matches the empty string inserts the
+// replacement between every two characters) and run Strom out of memory.
+// Any name this long is "Name is too long" anyway.
+const maskNameMax = 1024
+
+// maskFieldMax is the longest mask, extension mask, find or replace text
+// /api/rename/mask accepts.
+const maskFieldMax = 4096
+
+// maskClip cuts s to at most maskNameMax bytes, at a character boundary.
+func maskClip(s string) string {
+	if len(s) <= maskNameMax {
+		return s
+	}
+	i := maskNameMax
+	for i > 0 && !utf8.RuneStart(s[i]) {
+		i--
+	}
+	return s[:i]
+}
 
 // jsNum carries a JSON number or string the way the JS form fields do
 // (their raw text); null/absent = "".
@@ -426,8 +454,8 @@ func maskToken(t string, c *maskCtx) (string, bool) {
 // applyMask mirrors mask.replace(/\[([^\[\]]*)\]|\[(\[)\]|\[(\])\]/g, …).
 func applyMask(mask string, c *maskCtx) string {
 	var b strings.Builder
-	b.Grow(len(mask))
-	for i := 0; i < len(mask); {
+	b.Grow(min(len(mask), maskNameMax))
+	for i := 0; i < len(mask) && b.Len() <= maskNameMax; {
 		if mask[i] != '[' {
 			b.WriteByte(mask[i])
 			i++
@@ -584,7 +612,7 @@ func jsExpand(b *strings.Builder, repl, s string, m []int, re *regexp.Regexp) {
 			break
 		}
 	}
-	for i := 0; i < len(repl); i++ {
+	for i := 0; i < len(repl) && b.Len() <= maskNameMax; i++ {
 		c := repl[i]
 		if c != '$' || i+1 >= len(repl) {
 			b.WriteByte(c)
@@ -645,6 +673,9 @@ func replaceAll(re *regexp.Regexp, s, repl string, patterns bool) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range ms {
+		if b.Len() > maskNameMax {
+			return b.String() // too long already: the rest can't make it a valid name
+		}
 		b.WriteString(s[last:m[0]])
 		if patterns {
 			jsExpand(&b, repl, s, m, re)
@@ -780,6 +811,7 @@ func computeMask(list []maskEntry, o *MaskOptions, others []maskEntry) maskResul
 		case "title":
 			name = titleCase(name)
 		}
+		name = maskClip(name)
 		res.Rows[i] = MaskRow{Path: e.Path, Name: e.Name, NewName: name, Changed: name != e.Name}
 	}
 	counts := map[string]int{}
@@ -899,6 +931,15 @@ func (a *API) renameMaskHandler(w http.ResponseWriter, r *http.Request) {
 	if err := decodeBulk(w, r, &req); err != nil {
 		fail(w, err)
 		return
+	}
+	for _, f := range []struct {
+		label string
+		text  *string
+	}{{"mask", req.Mask}, {"extension mask", req.Ext}, {"find text", &req.Find}, {"find text", &req.Search}, {"replace text", &req.Replace}} {
+		if f.text != nil && len(*f.text) > maskFieldMax {
+			fail(w, badRequest("The %s is too long (at most %d bytes)", f.label, maskFieldMax))
+			return
+		}
 	}
 	if len(req.Paths) == 0 {
 		fail(w, badRequest("No items to rename"))

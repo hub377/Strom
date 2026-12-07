@@ -124,6 +124,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   move, Test looked for the date taken, picture size or camera at the path the
   file would get, found nothing and used the modification date, while Run Now
   used the photo's date taken. Test now reads them from the file itself.
+* **Fixed: Rename Files with Mask could run Strom out of memory.** A long mask
+  or find and replace text (for example in an imported shortcut) made the
+  engine build names of hundreds of megabytes. It now stops at 1 KB and marks
+  the name as too long, and refuses mask, find and replace texts over 4 KB.
 
 ## Unreleased — Documentation
 
