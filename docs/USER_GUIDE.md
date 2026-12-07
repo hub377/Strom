@@ -102,7 +102,7 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 
 - **Duplicates** (⋯ › Tools) finds identical files by content. **Checksums** computes MD5, SHA-1 and SHA-256.
 - **Tags and favorites.** Finder tags and Finder's favorites work both ways: what you set in Strom appears in
-  Finder, and the other way round.
+  Finder, and the other way round. ⌘Z takes back a tag change; tags set since, in Strom or Finder, stay.
 - **Command palette** (⌘⇧P) runs any command by name.
 
 ![The command palette filtered to commands about folders](images/command-palette.png)

@@ -7,8 +7,11 @@ package fsapi
 //	GET  /api/finder            → finder.Snapshot
 //	POST /api/finder/favorites  {"add":path} | {"remove":path} → {"ok":true,"favorites":[...]}
 //	                            501 {"error":"Writing Finder favorites isn't supported on this Mac","canWrite":false}
+//	                            404 when "remove" names an item the sidebar does not hold;
+//	                            "add" of a path already there changes nothing
 //	POST /api/tags              {"paths":[...]} → {"tags":{path:[{"name","color"}]},"errors"?:{path:msg}}
-//	POST /api/tags/set          {"paths":[...],"add":[{"name","color"}],"remove":["name"]} → same shape
+//	POST /api/tags/set          {"paths":[...],"add":[{"name","color"}],"remove":["name"]} → same shape;
+//	                            one undo entry for the items it changed
 //
 // Events: {"type":"finder"} is broadcast when the favorites file changes
 // (5 s mtime poller, started lazily by the first GET /api/finder) and after
@@ -190,6 +193,10 @@ func (a *API) finderFavorites(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotImplemented, resp)
 		return
 	}
+	if errors.Is(err, finder.ErrFavoriteNotFound) {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -234,6 +241,12 @@ func tagErr(err error) string {
 	if errors.Is(err, finder.ErrXattrUnsupported) {
 		return "Tags aren't supported on this volume"
 	}
+	if errors.Is(err, finder.ErrTagsOnSymlink) {
+		return "Tags can't be set on a symbolic link on this system"
+	}
+	if errors.Is(err, finder.ErrTagsTooLarge) {
+		return "This item's tags are too large to read, so Strom leaves them alone"
+	}
 	return errMessage(err)
 }
 
@@ -274,19 +287,29 @@ func (a *API) tagsSet(w http.ResponseWriter, r *http.Request) {
 	tags := map[string][]finder.Tag{}
 	errs := map[string]string{}
 	var dirs []string
+	var edits []tagEdit
 	for _, raw := range req.Paths {
+		if r.Context().Err() != nil {
+			break // the client has gone; what was changed stays undoable
+		}
 		p, err := a.cleanPath(raw)
 		if err != nil {
 			errs[raw] = errMessage(err)
 			continue
 		}
-		t, err := finder.ChangeTags(p, req.Add, req.Remove)
+		before, after, err := finder.UpdateTags(p, req.Add, req.Remove)
 		if err != nil {
 			errs[raw] = tagErr(err)
 			continue
 		}
-		tags[raw] = t
-		dirs = append(dirs, filepath.Dir(p))
+		tags[raw] = after
+		if !finder.TagsEqual(before, after) {
+			edits = append(edits, newTagEdit(p, before, after))
+			dirs = append(dirs, filepath.Dir(p))
+		}
+	}
+	if len(edits) > 0 {
+		a.recordTagUndo(tagEditLabel(req.Add, req.Remove, edits), edits)
 	}
 	a.NotifyChanged(dirs...)
 	tagsResponse(w, tags, errs)

@@ -3,7 +3,8 @@ package finder
 // Finder tags: the extended attribute com.apple.metadata:_kMDItemUserTags
 // holds a binary plist array of strings "Name\nColorIndex" (index 0–7, the
 // "\n<index>" suffix is omitted for colourless tags). The attribute is read
-// and written with getxattr/setxattr (no xattr CLI).
+// and written with getxattr/setxattr (no xattr CLI), on the item itself: a
+// symbolic link is never followed.
 //
 // On non-darwin systems, and in --test mode (SetTagTestMode), the attribute
 // is stored as "user.com.apple.metadata:_kMDItemUserTags" because Linux only
@@ -11,13 +12,16 @@ package finder
 // touch real Finder tags.
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
@@ -56,6 +60,20 @@ func TagAttrName() string {
 // extended attribute support.
 var ErrXattrUnsupported = errors.New("extended attributes are not supported here")
 
+// ErrTagsOnSymlink is returned where the system keeps no tags on a symbolic
+// link itself (Linux). Tags are never written to a link's target instead.
+var ErrTagsOnSymlink = errors.New("tags can't be set on a symbolic link here")
+
+// ErrTagsTooLarge is returned for a tag attribute above tagMaxXattr, and
+// for one whose names add up to more than it can hold (see DecodeTags).
+var ErrTagsTooLarge = errors.New("the tags attribute is too large")
+
+// tagMaxXattr caps the tag attribute ReadTags accepts. Finder writes well
+// under 1 KB even for many tags; the value travels with files from outside
+// (archives with AppleDouble data, external disks, shares), so a crafted
+// one must not cost more than a small, fixed amount to look at.
+var tagMaxXattr = 64 << 10
+
 func colorIndex(c string) int {
 	c = strings.ToLower(strings.TrimSpace(c))
 	if c == "grey" {
@@ -81,7 +99,19 @@ func NormalizeTag(t Tag) Tag {
 	return Tag{Name: strings.TrimSpace(strings.ReplaceAll(t.Name, "\n", " ")), Color: colorName(colorIndex(t.Color))}
 }
 
-// DecodeTags parses the attribute value.
+// tagNameBytesPerByte bounds the names DecodeTags returns by the size of
+// the attribute. Writers share equal strings, so the top array may refer
+// to one string object many times: 16,000 refs to one 32 KB string fit in
+// 64 KB and would come out as 16,000 tags of 32 KB, written out again on
+// every listing. A name stored once gives at most 1.5 output bytes per
+// stored byte (ASCII one, UTF-16 two stored bytes for at most three UTF-8
+// bytes), so twice the attribute size never refuses a value Finder writes.
+const tagNameBytesPerByte = 2
+
+// DecodeTags parses the attribute value. Names are unique, compared
+// case-insensitively like Finder (the first one wins), and their bytes,
+// duplicates included, add up to at most twice the size of data; a value
+// past that is refused with ErrTagsTooLarge.
 func DecodeTags(data []byte) ([]Tag, error) {
 	if len(data) == 0 {
 		return []Tag{}, nil
@@ -94,20 +124,29 @@ func DecodeTags(data []byte) ([]Tag, error) {
 	if !ok {
 		return nil, fmt.Errorf("tags: expected an array, got %T", pl)
 	}
-	out := make([]Tag, 0, len(arr))
+	budget := tagNameBytesPerByte * len(data)
+	seen := map[string]bool{}
+	out := make([]Tag, 0, min(len(arr), 64))
 	for _, e := range arr {
 		s, ok := e.(string)
 		if !ok {
 			continue
+		}
+		// Charged before anything else is done with the name, so a
+		// repeated long name costs no more than its share of the budget.
+		if budget -= len(s); budget < 0 {
+			return nil, fmt.Errorf("%w: the names add up to more than the attribute holds", ErrTagsTooLarge)
 		}
 		name, idx := s, 0
 		if i := strings.LastIndexByte(s, '\n'); i >= 0 {
 			name = s[:i]
 			idx, _ = strconv.Atoi(s[i+1:])
 		}
-		if name == "" {
+		k := strings.ToLower(name)
+		if name == "" || seen[k] {
 			continue
 		}
+		seen[k] = true
 		out = append(out, Tag{Name: name, Color: colorName(idx)})
 	}
 	return out, nil
@@ -130,9 +169,32 @@ func EncodeTags(tags []Tag) ([]byte, error) {
 	return MarshalBplist(arr)
 }
 
+// tagLocks serialise the read-modify-write of an item's tags inside Strom:
+// the API, folder rules and Shortcuts would otherwise interleave and the
+// last writer would drop the other's tags. Striped by the item's device
+// and inode, so that every spelling of its path takes the same stripe (a
+// rule on a folder the user browses through a symlink, another case on a
+// case-insensitive volume, a hard link); by the cleaned path when the item
+// cannot be looked up, in which case reading its tags fails anyway. Two
+// items that share a stripe only wait for each other a little.
+var tagLocks [64]sync.Mutex
+
+func tagLock(path string) *sync.Mutex {
+	h := fnv.New64a()
+	if dev, ino, ok := itemID(path); ok {
+		var b [16]byte
+		binary.LittleEndian.PutUint64(b[:8], dev)
+		binary.LittleEndian.PutUint64(b[8:], ino)
+		h.Write(b[:])
+	} else {
+		h.Write([]byte(filepath.Clean(path)))
+	}
+	return &tagLocks[h.Sum64()%uint64(len(tagLocks))]
+}
+
 // ReadTags returns the Finder tags of path (empty slice when none).
 func ReadTags(path string) ([]Tag, error) {
-	data, err := getxattr(path, TagAttrName())
+	data, err := getxattr(path, TagAttrName(), tagMaxXattr)
 	if err != nil {
 		if errors.Is(err, errNoAttr) {
 			if _, serr := os.Lstat(path); serr != nil {
@@ -148,6 +210,16 @@ func ReadTags(path string) ([]Tag, error) {
 // WriteTags replaces the Finder tags of path. An empty list removes the
 // attribute. Duplicate names (case-insensitive, like Finder) keep the first.
 func WriteTags(path string, tags []Tag) error {
+	mu := tagLock(path)
+	mu.Lock()
+	defer mu.Unlock()
+	return writeTags(path, tags)
+}
+
+// cleanTags is the list writeTags stores: names normalised, empty and
+// duplicate names (case-insensitive, like Finder) dropped, the first one
+// winning.
+func cleanTags(tags []Tag) []Tag {
 	seen := map[string]bool{}
 	clean := make([]Tag, 0, len(tags))
 	for _, t := range tags {
@@ -159,6 +231,11 @@ func WriteTags(path string, tags []Tag) error {
 		seen[k] = true
 		clean = append(clean, t)
 	}
+	return clean
+}
+
+func writeTags(path string, tags []Tag) error {
+	clean := cleanTags(tags)
 	if _, err := os.Lstat(path); err != nil {
 		return err
 	}
@@ -182,15 +259,26 @@ func WriteTags(path string, tags []Tag) error {
 // ChangeTags adds (or recolours) and removes tags on path and returns the
 // resulting list. Removal matches names case-insensitively.
 func ChangeTags(path string, add []Tag, remove []string) ([]Tag, error) {
+	_, after, err := UpdateTags(path, add, remove)
+	return after, err
+}
+
+// UpdateTags is ChangeTags that also returns the list before the change,
+// read under the same lock (for undo). after is the list as stored. When
+// nothing changes, nothing is written and after equals before.
+func UpdateTags(path string, add []Tag, remove []string) (before, after []Tag, err error) {
+	mu := tagLock(path)
+	mu.Lock()
+	defer mu.Unlock()
 	cur, err := ReadTags(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	rm := map[string]bool{}
 	for _, n := range remove {
 		rm[strings.ToLower(strings.TrimSpace(n))] = true
 	}
-	var next []Tag
+	next := []Tag{}
 	for _, t := range cur {
 		if !rm[strings.ToLower(t.Name)] {
 			next = append(next, t)
@@ -211,13 +299,75 @@ func ChangeTags(path string, add []Tag, remove []string) ([]Tag, error) {
 			next = append(next, a)
 		}
 	}
-	if err := WriteTags(path, next); err != nil {
-		return nil, err
+	if TagsEqual(cur, next) {
+		return cur, cur, nil
 	}
-	if next == nil {
-		next = []Tag{}
+	next = cleanTags(next)
+	if err := writeTags(path, next); err != nil {
+		return nil, nil, err
 	}
-	return next, nil
+	return cur, next, nil
+}
+
+// TagsEqual reports whether a and b hold the same tags in the same order.
+func TagsEqual(a, b []Tag) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func findTag(list []Tag, name string) (Tag, bool) {
+	for _, t := range list {
+		if strings.EqualFold(t.Name, name) {
+			return t, true
+		}
+	}
+	return Tag{}, false
+}
+
+// RevertTags undoes the change from before to after on path and keeps what
+// changed since: a tag the change added is removed if it is still there, a
+// tag it removed is put back if it is missing, and a tag it recoloured gets
+// its old colour back if it still has the new one. Writing the whole old
+// list instead would drop tags set in the meantime.
+func RevertTags(path string, before, after []Tag) error {
+	mu := tagLock(path)
+	mu.Lock()
+	defer mu.Unlock()
+	cur, err := ReadTags(path)
+	if err != nil {
+		return err
+	}
+	next := make([]Tag, 0, len(cur)+len(before))
+	for _, t := range cur {
+		b, inBefore := findTag(before, t.Name)
+		a, inAfter := findTag(after, t.Name)
+		switch {
+		case inAfter && !inBefore:
+			continue // added by the change
+		case inAfter && inBefore && a.Color != b.Color && t.Color == a.Color:
+			t.Color = b.Color // recoloured by the change, not since
+		}
+		next = append(next, t)
+	}
+	for _, b := range before {
+		if _, inAfter := findTag(after, b.Name); inAfter {
+			continue
+		}
+		if _, there := findTag(next, b.Name); !there {
+			next = append(next, b) // removed by the change
+		}
+	}
+	if TagsEqual(cur, next) {
+		return nil
+	}
+	return writeTags(path, next)
 }
 
 // KnownTags returns the user's tag list from

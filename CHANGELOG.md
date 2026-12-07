@@ -310,6 +310,37 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   replaced could not go to the Trash, Strom deleted the moved copy, and the
   files already gone from the original were lost. Now the moved copy is kept
   next to the old item (for example as "Photos 2") and the message says so.
+* **Fixed: a crafted tag attribute could exhaust memory.** A file whose
+  Finder tags had been crafted to point many entries at the same data (it can
+  arrive in an archive, on a disk or a share) made Strom use gigabytes of
+  memory each time its folder was shown. Tag values above 64 KB are no longer
+  read, Strom stops decoding any property list that asks for far more work
+  than its size allows, and a tag value that names one long tag over and over
+  is refused instead of being listed once per mention.
+* **Fixed: tagging a symbolic link tagged the file it points to.** Tagging
+  or untagging a link, from the menu or a folder rule, changed the file the
+  link points to, which could be in another folder or on another volume, and
+  the link showed that file's tags. Tags now apply to the link itself.
+* **Fixed: overlapping tag changes could lose a tag.** Two tag changes on
+  the same files at the same time (two menu clicks on a large selection, a
+  Shortcut, a folder rule) could each keep only their own tag, while both
+  reported success. Tag changes on an item now wait for each other, and a
+  change stops when the window that asked for it has gone.
+* **Fixed: tag changes could not be undone.** Adding or removing a tag from
+  the context menu or with the Add Tags and Remove Tags shortcuts left
+  nothing in the undo history, so ⌘Z undid an older, unrelated operation
+  instead. Each tag change is now one undo step.
+* **Fixed: undoing a rule's tags removed tags set since.** Undoing a folder
+  rule that had added or removed tags wrote back the whole old tag list, so
+  tags added afterwards, in Strom or Finder, were lost, also on another file
+  that had taken the name. Undo now takes back only what the rule changed,
+  and refuses when the file was replaced.
+* **Fixed: pinning a Finder favorite moved it in Finder's sidebar.** With
+  "Show Finder favorites" off, pinning a folder that was already a Finder
+  favorite moved it to the bottom of Finder's sidebar; it now stays where it
+  is. Unpinning an item Finder could not find (iCloud Drive, a moved folder)
+  did nothing visible and stopped Strom from changing Finder's sidebar for 5
+  minutes. Strom now says why, and the next pin works.
 
 ## Unreleased — Documentation
 

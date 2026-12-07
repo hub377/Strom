@@ -531,7 +531,7 @@ type ruleUndoStep struct {
 	sig        treeSig
 	id         os.FileInfo // trash: what was at to right after the move (sameItem)
 	restorable bool
-	tags       []finder.Tag
+	tagEdit    tagEdit // tags: the change the step made
 }
 
 // ruleTrashStep records that orig went to the Trash (tr), with what it is
@@ -586,8 +586,8 @@ func (a *API) undoRuleStep(s ruleUndoStep) error {
 		}
 		a.NotifyChanged(filepath.Dir(s.from))
 	case "tags":
-		if err := finder.WriteTags(s.from, s.tags); err != nil {
-			return errors.New(tagErr(err))
+		if err := s.tagEdit.undo(); err != nil {
+			return err
 		}
 		a.NotifyChanged(filepath.Dir(s.from))
 	case "mkdir":
@@ -615,10 +615,22 @@ func (a *API) recordRuleUndo(label string, steps []ruleUndoStep) {
 		}
 	}
 	a.RecordUndoEx(label, UndoSourceRule, paths, func() error {
+		// put back by this undo: a later step of the same run moved or
+		// trashed the item and undoing that brought it back, possibly as a
+		// new file (a move across volumes), so a tag step on it skips the
+		// identity check
+		restored := map[string]bool{}
 		for i := len(steps) - 1; i >= 0; i-- {
-			if err := a.undoRuleStep(steps[i]); err != nil {
+			s := steps[i]
+			if s.kind == "tags" && restored[s.from] {
+				s.tagEdit.item = nil
+			}
+			if err := a.undoRuleStep(s); err != nil {
 				a.recordRuleUndo(label, steps[:i+1]) // QA2-13: the rest stays undoable
 				return err
+			}
+			if s.kind == "move" || (s.kind == "trash" && s.restorable) {
+				restored[s.from] = true
 			}
 		}
 		return nil
@@ -925,10 +937,14 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		if !tagsWouldChange(old, add, rm) {
 			return cur, false, false, nil
 		}
-		if _, err := finder.ChangeTags(cur, add, rm); err != nil {
+		before, after, err := finder.UpdateTags(cur, add, rm)
+		if err != nil {
 			return cur, false, true, errors.New(tagErr(err))
 		}
-		x.steps = append(x.steps, ruleUndoStep{kind: "tags", from: cur, tags: old})
+		if finder.TagsEqual(before, after) {
+			return cur, false, false, nil
+		}
+		x.steps = append(x.steps, ruleUndoStep{kind: "tags", from: cur, tagEdit: newTagEdit(cur, before, after)})
 		x.dirs = append(x.dirs, filepath.Dir(cur))
 		return cur, true, false, nil
 
