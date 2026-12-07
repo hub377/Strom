@@ -80,8 +80,8 @@ func TestForgetFolder(t *testing.T) {
 	f.m.learn.Folders[filepath.Join(vault, "Sub")] = &learnFolder{Events: []learnEvent{{T: f.m.nowMs(), Op: "visit"}}}
 	f.m.learn.Folders[filepath.Join(f.docs, "Other")] = &learnFolder{Events: []learnEvent{{T: f.m.nowMs(), Op: "visit"}}}
 	f.m.learnMu.Unlock()
-	if !f.known(a) || !f.known(b) || !f.hasEntity("Solo Quillworth Corp") || f.m.IndexStatus().Files != 4 {
-		t.Fatalf("setup: a=%v b=%v solo=%v passages=%+v", f.known(a), f.known(b), f.hasEntity("Solo Quillworth Corp"), f.m.IndexStatus())
+	if !f.known(a) || !f.known(b) || !f.hasEntity("Solo Canaryexample Corp") || f.m.IndexStatus().Files != 4 {
+		t.Fatalf("setup: a=%v b=%v solo=%v passages=%+v", f.known(a), f.known(b), f.hasEntity("Solo Canaryexample Corp"), f.m.IndexStatus())
 	}
 	files := userFiles(t, f.home)
 
@@ -106,10 +106,10 @@ func TestForgetFolder(t *testing.T) {
 				t.Errorf("%s: passages of %s remain", when, p)
 			}
 		}
-		if f.vecCount(vault) != 0 || f.hasEntity("Solo Quillworth Corp") {
+		if f.vecCount(vault) != 0 || f.hasEntity("Solo Canaryexample Corp") {
 			t.Errorf("%s: vectors or an entity of the folder remain", when)
 		}
-		if !f.known(c) || !f.known(d) || !f.hasEntity("Shared Quillworth Corp") {
+		if !f.known(c) || !f.known(d) || !f.hasEntity("Shared Canaryexample Corp") {
 			t.Errorf("%s: other folders were forgotten too", when)
 		}
 		if _, err := f.m.ChatGet(chatVault); err == nil {

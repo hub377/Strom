@@ -93,14 +93,14 @@ func TestPurgeLeavesNothingInSavedPassageIndex(t *testing.T) {
 			f.open()
 			f.m.SetModels(tm)
 			f.m.SetOSText(nil)
-			f.write("Documents/Vault/quillworth-report.txt", "Person A diagnosed with xenocarcinoma, report by Example Clinic.", 0)
+			f.write("Documents/Vault/canaryexample-report.txt", "Person A diagnosed with xenocarcinoma, report by Example Clinic.", 0)
 			for i := 0; i < 5; i++ {
 				f.write(filepath.Join("Documents/Other", string(rune('a'+i))+".txt"), "Plain harbour notes of the other folder.", 0)
 			}
 			f.index()
 			f.m.IndexPassagesNow(context.Background())
 			f.m.passages().save(true)
-			if !f.savedIndexHas("quillworth-report") || !f.savedIndexHas("xenocarcinoma") {
+			if !f.savedIndexHas("canaryexample-report") || !f.savedIndexHas("xenocarcinoma") {
 				t.Fatal("setup: the saved index does not hold the file")
 			}
 			if forget {
@@ -111,7 +111,7 @@ func TestPurgeLeavesNothingInSavedPassageIndex(t *testing.T) {
 				tm.off = []string{vault}
 				f.m.PurgeDerived(vault)
 			}
-			for _, s := range []string{"quillworth-report", "xenocarcinoma", "Vault"} {
+			for _, s := range []string{"canaryexample-report", "xenocarcinoma", "Vault"} {
 				if f.savedIndexHas(s) {
 					t.Errorf("the saved passage index still holds %q", s)
 				}

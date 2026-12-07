@@ -83,7 +83,7 @@ func TestPurgeRemovesConfirmedLeftovers(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			zeph, solo := f.entityByName("ZEPH-77"), f.entityByName("Solo Quillworth Corp")
+			zeph, solo := f.entityByName("ZEPH-77"), f.entityByName("Solo Canaryexample Corp")
 			if zeph == nil || solo == nil {
 				t.Fatalf("setup: zeph=%v solo=%v", zeph, solo)
 			}
@@ -110,7 +110,7 @@ func TestPurgeRemovesConfirmedLeftovers(t *testing.T) {
 			if f.entityByName("ZEPH-77") != nil {
 				t.Error("a confirmed entity found only in the purged folder remains")
 			}
-			if f.entityByName("Solo Quillworth Corp") != nil {
+			if f.entityByName("Solo Canaryexample Corp") != nil {
 				t.Error("a pinned entity found only in the purged folder remains")
 			}
 			if f.entityByName("Person B") != nil {

@@ -40,9 +40,9 @@ func TestChatSuggestionsGenericThenLearned(t *testing.T) {
 	a := f.write("Documents/Zephyrion/ZEPH-7 offer.txt", "Offer for Zephyrion.", time.Hour)
 	f.write("Documents/Zephyrion/ZEPH-7 invoice.txt", "Invoice for Zephyrion.", 2*time.Hour)
 	f.write("Documents/Zephyrion/ZEPH-7 minutes.txt", "Minutes with Zephyrion.", 3*time.Hour)
-	sec := f.write("Downloads/Secret/Quillworth/QUIL-9 salary.txt", "Quillworth salary.", time.Hour)
-	f.write("Downloads/Secret/Quillworth/QUIL-9 bonus.txt", "Quillworth bonus.", time.Hour)
-	f.write("Downloads/Secret/Quillworth/QUIL-9 review.txt", "Quillworth review.", time.Hour)
+	sec := f.write("Downloads/Secret/Canaryexample/QUIL-9 salary.txt", "Canaryexample salary.", time.Hour)
+	f.write("Downloads/Secret/Canaryexample/QUIL-9 bonus.txt", "Canaryexample bonus.", time.Hour)
+	f.write("Downloads/Secret/Canaryexample/QUIL-9 review.txt", "Canaryexample review.", time.Hour)
 	f.index()
 	f.m.ObserveOp("open", []string{sec}) // most recent use is in the off folder
 	f.clock.t = f.clock.t.Add(-time.Minute)
@@ -56,14 +56,14 @@ func TestChatSuggestionsGenericThenLearned(t *testing.T) {
 	all := f.m.ChatSuggestions("", nil, nil)
 	folder := filepath.Join(f.docs, "Zephyrion")
 	in := f.m.ChatSuggestions(folder, nil, nil)
-	offFolder := f.m.ChatSuggestions(filepath.Join(f.dl, "Secret", "Quillworth"), []string{sec}, nil)
+	offFolder := f.m.ChatSuggestions(filepath.Join(f.dl, "Secret", "Canaryexample"), []string{sec}, nil)
 	for _, list := range [][]ChatSuggestion{all, in, offFolder} {
 		if len(list) > 4 {
 			t.Errorf("more than 4: %+v", list)
 		}
 		gen := true
 		for _, s := range list {
-			if strings.Contains(s.Text, "Quillworth") || strings.Contains(s.Text, "QUIL") || strings.Contains(s.Text, "Secret") {
+			if strings.Contains(s.Text, "Canaryexample") || strings.Contains(s.Text, "QUIL") || strings.Contains(s.Text, "Secret") {
 				t.Errorf("off folder leaked into a suggestion: %+v", s)
 			}
 			for _, fixture := range []string{"Examplecorp", "Samplecorp", "payroll"} {
