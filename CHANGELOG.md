@@ -521,6 +521,27 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   the history, forgot or turned Off a folder it drew on, or deleted Strom
   Mind's data, the finished answer saved the conversation again, sources
   included. Such an answer is now shown but not saved.
+* **Fixed: an Off or forgotten folder could come back after a restart.** If
+  Strom Mind's periodic save was still writing when you set a folder to Off
+  or used Forget this folder, that older save could land last and put the
+  folder's names, summaries, vectors and passage text back on disk, where the
+  next start loaded them again. Saves of the index and of the passage index
+  now run one at a time, so the newest state is the one kept.
+* **Fixed: quitting while Strom Mind was busy lost recent changes.** If
+  Strom Mind was in the middle of a file (waiting for a model or reading a
+  long PDF) when you quit, it waited for that file before saving, the
+  3-second shutdown ran out and Strom exited without saving. What changed
+  since its last periodic save (up to half a minute: proposals you rejected,
+  entities you renamed, links you removed, recent indexing) was lost, and
+  temp copies of files opened from archives stayed behind. Strom Mind now
+  saves first and then stops, and the temp copies are removed first.
+* **Fixed: a file being read when its folder was set to Off or forgotten
+  was indexed anyway.** If Strom Mind was still reading a file (a large PDF
+  can take half a minute) when you set its folder to Off or used Forget this
+  folder, the file's text was stored for chat after the folder had been
+  cleared, and kept until the next check up to 10 minutes later; a forgotten
+  file could even be quoted in chat. Strom Mind now checks the folder again
+  after reading the file and before storing anything, and keeps nothing.
 
 ## Unreleased — Documentation
 

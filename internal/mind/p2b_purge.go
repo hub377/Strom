@@ -342,6 +342,7 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool, sel
 
 	ps := m.passages()
 	ps.mu.Lock()
+	ps.ensureLocked() // an index not used yet this run holds the files too
 	var paths []string
 	for p := range ps.files {
 		paths = append(paths, p)
@@ -390,6 +391,11 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool, sel
 		}
 		if need {
 			ps.bm.compact()
+		}
+	}
+	if ps.readOnly { // a newer Strom's index: Off and Forget still delete its data
+		for _, p := range ps.purgeNewerLocked(pass) {
+			touched[p] = true
 		}
 	}
 	ps.mu.Unlock()

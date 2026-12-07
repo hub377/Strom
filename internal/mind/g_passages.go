@@ -78,7 +78,7 @@ func (m *Mind) sweepOrphanPassages(force bool) int {
 		return 0
 	}
 	ps.mu.RLock()
-	if !ps.loaded {
+	if !ps.loaded || ps.readOnly { // a newer Strom's passage files are not orphans
 		ps.mu.RUnlock()
 		return 0
 	}
