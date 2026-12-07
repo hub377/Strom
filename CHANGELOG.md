@@ -102,8 +102,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   a Mac drive that ignores upper and lower case, an agent that asked for
   `…/Shared/finance` instead of `…/Shared/Finance` got the listing and the
   text of an Off folder (or of a Local one, or of the context pack folder)
-  inside a shared folder. Agents are now judged by the real folder, like
-  Strom Mind, whatever the spelling or accents.
+  inside a shared folder. The same happened when the Off level was set on a
+  link to the folder and the agent asked for the folder itself. Agents are
+  now judged by the real folder, by the same privacy check as Strom Mind,
+  whatever the spelling or accents. A hand edit of the privacy settings file
+  that opens a folder now reaches agents only after Strom starts again, as it
+  does for Strom Mind.
 * **Fixed: agents' questions failed after Strom restarted.** When the Strom
   app took over from an agent's engine, or Strom was quit or restarted,
   `strom_ask`, `strom_passages`, `strom_chat` and semantic search kept

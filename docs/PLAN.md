@@ -118,7 +118,8 @@ cancel → join ≤ 3 s → unlock. `safeGo` (recover + log + degrade) for every
 ancestors is the same file (device + inode, `os.SameFile`) as that folder — correct for case-insensitive and
 normalisation-insensitive APFS, symlinks and firmlinks; cached per parent directory; for vanished paths the
 deepest existing ancestor decides. Most specific folder wins; ties → most restrictive. No second implementation
-anywhere (`mcp_filter` only calls it). "Local" provider = loopback or Unix socket only; any other address is
+anywhere (`mcp_filter` only calls it: the engine's `ai.Privacy` and a read-only `ai.LoadPrivacyView` of the file;
+the stricter answer wins). "Local" provider = loopback or Unix socket only; any other address is
 "network" and needs level Cloud. Anything derived (entities, cluster labels, proposals, vocabulary, digests,
 chat history) carries the level of its sources and is cut to what the destination may see. Folder → Off purges
 its derived data at once.

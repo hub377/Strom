@@ -169,7 +169,15 @@ func TestMCPPolicyDefaultsFailClosed(t *testing.T) {
 func TestMCPPolicyRootsFileAndOverride(t *testing.T) {
 	f := newMCPFixture(t)
 	os.WriteFile(filepath.Join(f.cfg, "mind", "roots.json"), []byte(`{"roots":["~/Private"],"packDir":"`+f.p("Private/packs")+`"}`), 0o600)
-	f.writePrivacy(map[string]string{f.p("Private"): PrivacyCloud, f.p("Documents"): PrivacyCloud}, false)
+	// levels change through the engine, as in the app: Private and Documents
+	// cloud (a hand edit of privacy.json that opens a folder waits until the
+	// engine reads the file again)
+	pv := f.api.aiService().Privacy
+	for p, l := range map[string]string{f.p("Private"): PrivacyCloud, f.p("Documents/Off"): "inherit", f.p("Documents/Local"): "inherit"} {
+		if err := pv.Set(p, l); err != nil {
+			t.Fatal(err)
+		}
+	}
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set(MCPClientHeader, MCPClientValue)
 	if !f.api.MCPVisible(req, f.p("Private/diary.txt")) || f.api.MCPVisible(req, f.p("Documents/proj")) {

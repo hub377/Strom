@@ -2,6 +2,7 @@ package ai
 
 import (
 	"container/list"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -123,10 +124,7 @@ func NewPrivacy(path string) *Privacy { return newPrivacy(path, osFS()) }
 
 func newPrivacy(path string, ops fsOps) *Privacy {
 	p := &Privacy{path: path, fs: ops, cache: map[string]*list.Element{}, lru: list.New()}
-	folders := map[string]string{}
-	var f struct {
-		Folders map[string]string `json:"folders"`
-	}
+	var f privacyDoc
 	if _, err := store.LoadJSON(path, privacySpec, &f); err != nil {
 		// AD-3: privacy settings that can't be read (damaged with no usable
 		// previous copy, unreadable, or newer and unusable) must not fall
@@ -137,31 +135,46 @@ func newPrivacy(path string, ops fsOps) *Privacy {
 			Message: "Strom Mind is paused and agents see nothing: the privacy settings (privacy.json) could not be read. " +
 				"Restore the file from a backup, or start over with every folder at the default level (Local)."})
 	}
-	for k, v := range f.Folders {
+	p.snap = p.buildSnap(f.levels())
+	return p
+}
+
+// LoadPrivacyView reads the privacy settings at path for a second reader
+// (the agent gate): the same document and the same identity rules as
+// NewPrivacy (AD-5), but nothing on disk or in the issue list changes, and
+// Set and ResetFailClosed refuse. Settings that exist but can't be used (and
+// have no usable previous copy), or that their owner reported as failing
+// closed, make the view fail closed too: every path is Off (AD-3).
+func LoadPrivacyView(path string) *Privacy { return loadPrivacyView(path, osFS()) }
+
+func loadPrivacyView(path string, ops fsOps) *Privacy {
+	p := &Privacy{fs: ops, cache: map[string]*list.Element{}, lru: list.New()}
+	var f privacyDoc
+	exists, ok := store.Peek(path, privacySpec, func(b []byte) error {
+		f = privacyDoc{}
+		return json.Unmarshal(b, &f)
+	})
+	is, reported := store.IssueOf(path)
+	p.failClosed = exists && !ok || reported && is.Kind == store.KindFailClosed
+	p.snap = p.buildSnap(f.levels())
+	return p
+}
+
+// privacyDoc is privacy.json.
+type privacyDoc struct {
+	Folders map[string]string `json:"folders"`
+}
+
+// levels returns the usable folder settings of d: absolute paths (cleaned)
+// with a known level.
+func (d privacyDoc) levels() map[string]string {
+	folders := map[string]string{}
+	for k, v := range d.Folders {
 		if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
 			folders[filepath.Clean(k)] = v
 		}
 	}
-	p.snap = p.buildSnap(folders)
-	return p
-}
-
-// NewPrivacyView is an evaluator over folders (path → level) that no file
-// backs, so Set refuses. The agent gate builds one from privacy.json for each
-// request: agents are judged by the same identity rules as Strom Mind (AD-5),
-// not by how a path is spelled.
-func NewPrivacyView(folders map[string]string) *Privacy { return newPrivacyView(folders, osFS()) }
-
-func newPrivacyView(folders map[string]string, ops fsOps) *Privacy {
-	p := &Privacy{fs: ops, cache: map[string]*list.Element{}, lru: list.New()}
-	clean := map[string]string{}
-	for k, v := range folders {
-		if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
-			clean[filepath.Clean(k)] = v
-		}
-	}
-	p.snap = p.buildSnap(clean)
-	return p
+	return folders
 }
 
 func (p *Privacy) buildSnap(folders map[string]string) *privSnap {
@@ -608,6 +621,9 @@ func (p *Privacy) FailClosed() bool {
 // empty settings are written, so every folder is at the default level.
 // A no-op when they were readable.
 func (p *Privacy) ResetFailClosed() error {
+	if p.path == "" {
+		return fmt.Errorf("this view of the privacy settings cannot change them")
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.failClosed {
