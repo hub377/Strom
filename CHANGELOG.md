@@ -117,7 +117,8 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: Undo History could undo more steps than you confirmed.** A copy
   that finished or a folder rule that ran while "Undo 3 steps?" was open was
   undone as a fourth step. Undo now stops and asks you to check the list
-  again when a step was added after the list was shown.
+  again when a step was added after the list was shown. The context menu's
+  "Undo <step>" item likewise undoes only the step it names.
 * **Fixed: a job waiting for your decision vanished when the window
   reloaded.** A copy waiting on a name conflict, or a paused job, lost its
   dialog and its Cancel button after the page reloaded, kept one of the two
