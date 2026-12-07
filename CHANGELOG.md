@@ -103,6 +103,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   gave Strom Mind the file's name and location, which could then show in the
   Tree and in a proposal. Such a file now gets "No suggestion" and Strom Mind
   keeps nothing about it.
+* **Fixed: files you linked to a cluster could lose the link.** When the
+  hourly regrouping no longer found a cluster you had linked files to
+  (yourself or by accepting a suggestion), it removed the cluster together
+  with your links, and Undo of that accept then failed. Such a cluster now
+  stays, with your links.
 
 ## Unreleased — Documentation
 
