@@ -64,7 +64,7 @@ func TestRuleRenameDocumentedMaskKeepsOneExtension(t *testing.T) {
 		"x Scan.PNG",
 	}
 	sort.Strings(want)
-	got := dirNames(t, filepath.Join(f.root, "in"))
+	got := brDirNames(t, filepath.Join(f.root, "in"))
 	if len(got) != len(want) {
 		t.Fatalf("names %q, want %q", got, want)
 	}
@@ -109,7 +109,7 @@ func TestRuleRenameCounterIsTheNextFreeNumber(t *testing.T) {
 	if code := f.do("POST", "/api/rules/run", map[string]any{"id": rules[0].ID}, &out); code != 200 {
 		t.Fatalf("run %d %s", code, out.Error)
 	}
-	got := dirNames(t, filepath.Join(f.root, "in"))
+	got := brDirNames(t, filepath.Join(f.root, "in"))
 	want := []string{"Scan 1.pdf", "Scan 2.pdf", "Scan 3.pdf", "Scan 4.pdf"}
 	if len(got) != len(want) {
 		t.Fatalf("names %q", got)
@@ -129,7 +129,7 @@ func TestRuleRenameCounterIsTheNextFreeNumber(t *testing.T) {
 	if !contents["A"] || !contents["B"] || !contents["C"] {
 		t.Fatalf("an item was lost: %v", contents)
 	}
-	if left := dirNames(t, f.trash); len(left) != 0 {
+	if left := brDirNames(t, f.trash); len(left) != 0 {
 		t.Fatalf("items went to the Trash: %q", left)
 	}
 }

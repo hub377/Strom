@@ -88,8 +88,8 @@ func brHidden(t *testing.T, dir string) []string {
 	return out
 }
 
-// dirNames lists the names in dir, sorted.
-func dirNames(t *testing.T, dir string) []string {
+// brDirNames lists the names in dir, sorted.
+func brDirNames(t *testing.T, dir string) []string {
 	t.Helper()
 	des, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
@@ -200,14 +200,14 @@ func TestBatchRenameVolumeLostMidBatch(t *testing.T) {
 		t.Fatalf("a.txt was not rolled back but its result says so: %+v", res)
 	}
 	if !f.exists("vol/trip a.txt") || !f.exists("vol/b.txt") || !f.exists("vol/c.txt") {
-		t.Fatalf("names: %v", dirNames(t, vol))
+		t.Fatalf("names: %v", brDirNames(t, vol))
 	}
 	if !strings.Contains(errMessage(err), "Strom tries again when it next starts") {
 		t.Fatalf("error does not say what happens next: %q", errMessage(err))
 	}
 	// the next start gives a.txt its old name back
 	brRestart(t, f)
-	if got := strings.Join(dirNames(t, vol), ","); got != "a.txt,b.txt,c.txt" || f.read("vol/a.txt") != "a" {
+	if got := strings.Join(brDirNames(t, vol), ","); got != "a.txt,b.txt,c.txt" || f.read("vol/a.txt") != "a" {
 		t.Fatalf("names after the restart: %v", got)
 	}
 	if j := brJournals(t, f.cfg); len(j) != 0 {
@@ -246,7 +246,7 @@ func TestBatchRenameHiddenItemGetsItsNameBackAtNextStart(t *testing.T) {
 	}
 	brRestart(t, f)
 	if f.read("vol/a.txt") != "A" || f.read("vol/b.txt") != "B" {
-		t.Fatalf("names after the restart: %v", dirNames(t, vol))
+		t.Fatalf("names after the restart: %v", brDirNames(t, vol))
 	}
 	if h := brHidden(t, vol); len(h) != 0 {
 		t.Fatalf("hidden items left: %v", h)
@@ -319,7 +319,7 @@ func TestBatchRenameStepsUseTempNamesOnlyForCycles(t *testing.T) {
 	if len(tos) != 5 || temps != 1 {
 		t.Fatalf("renames %v", tos)
 	}
-	got := dirNames(t, f.root)
+	got := brDirNames(t, f.root)
 	sort.Strings(got)
 	if strings.Join(got, ",") != "1.txt,2.txt,3.txt,5.txt" || f.read("2.txt") != "1" || f.read("3.txt") != "2" || f.read("1.txt") != "3" {
 		t.Fatalf("names %v", got)
@@ -383,7 +383,7 @@ func TestBatchRenameRecoveryFinishesARollback(t *testing.T) {
 			brPlant(t, f.cfg, steps, tc.marks)
 			brRestart(t, f)
 			if f.read("a.txt") != "A" || f.read("b.txt") != "B" || len(brHidden(t, f.root)) != 0 || len(brJournals(t, f.cfg)) != 0 {
-				t.Fatalf("names %v, journals %v", dirNames(t, f.root), brJournals(t, f.cfg))
+				t.Fatalf("names %v, journals %v", brDirNames(t, f.root), brJournals(t, f.cfg))
 			}
 		})
 	}
@@ -398,7 +398,7 @@ func TestBatchRenameRecoveryNeverReplaces(t *testing.T) {
 	brPlant(t, f.cfg, []brStep{{From: a, To: tmp, Item: 0, Temp: true}, {From: tmp, To: filepath.Join(f.root, "b.txt"), Item: 0}}, "+0\n")
 	brRestart(t, f)
 	if f.read("a.txt") != "OTHER" || f.read("a 2.txt") != "MINE" || len(brHidden(t, f.root)) != 0 {
-		t.Fatalf("names %v", dirNames(t, f.root))
+		t.Fatalf("names %v", brDirNames(t, f.root))
 	}
 }
 
@@ -412,7 +412,7 @@ func TestBatchRenameRecoveryIgnoresFinishedAndForeignJournals(t *testing.T) {
 	brPlant(t, f.cfg, []brStep{{From: a, To: x, Item: 0}}, "+0\nok\n")
 	brRestart(t, f)
 	if !f.exists("x.txt") || f.exists("a.txt") || len(brJournals(t, f.cfg)) != 0 {
-		t.Fatalf("finished batch: names %v, journals %v", dirNames(t, f.root), brJournals(t, f.cfg))
+		t.Fatalf("finished batch: names %v, journals %v", brDirNames(t, f.root), brJournals(t, f.cfg))
 	}
 	other := t.TempDir()
 	o := filepath.Join(other, "o.txt")
@@ -454,7 +454,7 @@ func brWant(t *testing.T, f *bxFix, dir string, want map[string]string) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	if got := dirNames(t, filepath.Join(f.root, dir)); strings.Join(got, "|") != strings.Join(names, "|") {
+	if got := brDirNames(t, filepath.Join(f.root, dir)); strings.Join(got, "|") != strings.Join(names, "|") {
 		t.Fatalf("names %v, want %v", got, names)
 	}
 	for n, c := range want {
@@ -723,7 +723,7 @@ func TestBatchRenameLeftMessageIsShort(t *testing.T) {
 		t.Fatalf("result 19: %+v", res[19])
 	}
 	brRestart(t, f)
-	if got := dirNames(t, vol); len(got) != 20 || got[0] != "f00.txt" || got[19] != "f19.txt" {
+	if got := brDirNames(t, vol); len(got) != 20 || got[0] != "f00.txt" || got[19] != "f19.txt" {
 		t.Fatalf("names after the restart: %v", got)
 	}
 }
