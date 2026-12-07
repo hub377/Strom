@@ -123,8 +123,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   selection whose paths add up to more than 256 KiB, an action gets
   `STROM_SELECTION_FILE` (a file with one path per line) instead of
   `STROM_SELECTION`. No document said so, and a script that read only
-  `STROM_SELECTION` saw nothing selected. The user guide, DESIGN and the
-  README written into a new actions folder now describe it.
+  `STROM_SELECTION` saw nothing selected. The help in the Actions window,
+  the user guide, DESIGN and the README written into a new actions folder
+  now describe it.
 
 ## Unreleased — Documentation
 

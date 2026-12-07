@@ -626,11 +626,25 @@ func TestActionsVariablesDocumented(t *testing.T) {
 	if j := strings.Index(design, "\n### "); j > 0 {
 		design = design[:j]
 	}
+	// The in-app help of the Actions window (tools.js) writes each name as
+	// h('code', { text: 'NAME' }).
+	tools := read("web/static/tools.js")
+	if i := strings.Index(tools, "How to add your own action"); i >= 0 {
+		tools = tools[i:]
+		if j := strings.Index(tools, "ctx.body.append("); j > 0 {
+			tools = tools[:j]
+		}
+	} else {
+		t.Error("tools.js has no 'How to add your own action' help")
+	}
 	for n := range names {
 		for doc, text := range map[string]string{"actions README": actReadme, "USER_GUIDE.md": guide, "DESIGN.md §9.4": design} {
 			if !strings.Contains(text, "`"+n+"`") {
 				t.Errorf("%s does not name %s", doc, n)
 			}
+		}
+		if !strings.Contains(tools, "{ text: '"+n+"' }") {
+			t.Errorf("the Actions window help in tools.js does not name %s", n)
 		}
 	}
 }
