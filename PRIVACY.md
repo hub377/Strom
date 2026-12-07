@@ -200,7 +200,7 @@ time in System Settings › Privacy & Security.
 |---|---|
 | Settings, including the update settings (`SU…` keys: automatic checks, last check) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
 | A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
-| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
+| Pinned folders, your actions, folder rules and the names of the items each rule has handled, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
@@ -216,9 +216,10 @@ settings in the same folder (privacy levels, the folder choice, model settings) 
 
 Next to some of these files Strom keeps its own safety copies, in the same
 folders and readable only by you: `<name>.bak`, the version before the last
-change (pinned folders, rules, settings files, privacy levels, watched folders,
-model settings), and `<name>.corrupt-<date>`, a damaged file Strom moved aside
-(at most three per file). Strom Mind's learning file and your API key file keep
+change (pinned folders, rules and their record of handled items, settings
+files, privacy levels, watched folders, model settings), and
+`<name>.corrupt-<date>`, a damaged file Strom moved aside (at most three per
+file). Strom Mind's learning file and your API key file keep
 no `.bak`, so nothing learned from a folder outlives setting it to Off. Only
 one copy of Strom works on these folders at a time (`strom.lock`; the file
 holds the process number of the copy that has it).

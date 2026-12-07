@@ -30,6 +30,14 @@ package fsapi
 // Manual runs (/api/rules/run) and dry runs ignore applyTo, the memo and
 // the loop guard.
 //
+// The memo is kept in <ConfigDir>/rules-memo.json and loaded at start-up:
+// many actions are not idempotent (a rename that adds a prefix, a copy that
+// keeps both), and items a rule handled while Strom ran are not in its
+// baseline, so without it every launch would handle them again. It is reset
+// for a rule when its definition changes (folder, conditions, actions,
+// applyTo), never for a new title or for turning the rule off and on, and
+// dropped when the rule is deleted.
+//
 // The log (last rulesLogMax entries) is kept in memory only.
 
 import (
@@ -43,6 +51,7 @@ import (
 	"time"
 
 	"strom/internal/platform"
+	"strom/internal/store"
 )
 
 // Tunables (tests shorten them before creating the API).
@@ -62,7 +71,23 @@ const (
 	rulesWalkDepth       = 8
 	rulesMaxWatchPerRule = 32
 	rulesMemoMax         = 20000
+	rulesMemoTotalMax    = 200000 // all rules together (bounds rules-memo.json)
 	rulesWatchID         = "rules"
+	rulesMemoFile        = "rules-memo.json"
+)
+
+// rulesMemoSpec is the store of the per-rule memo.
+var rulesMemoSpec = store.Spec{Name: "Folder rules memo", Version: 1}
+
+// rulesMemoDoc is rules-memo.json: rule id → path → [size, mtime (Unix
+// ns), flags (memoDir | memoCloud)].
+type rulesMemoDoc struct {
+	Rules map[string]map[string][3]int64 `json:"rules"`
+}
+
+const (
+	memoDir   = 1
+	memoCloud = 2
 )
 
 type runMode int
@@ -123,18 +148,21 @@ type rulesEngine struct {
 	cancel                                     context.CancelFunc
 
 	saveMu sync.Mutex // serialises save+arm
+	// memoSaveMu serialises writes of rules-memo.json (taken before mu).
+	memoSaveMu sync.Mutex
 
-	mu       sync.Mutex
-	rules    []Rule
-	base     map[string]*ruleBaseline
-	timers   map[string]*time.Timer
-	guard    map[string]time.Time
-	memo     map[string]map[string]ruleSig
-	log      []RuleLogEntry
-	closed   bool
-	ticking  bool
-	stopTick chan struct{}
-	watching bool
+	mu        sync.Mutex
+	rules     []Rule
+	base      map[string]*ruleBaseline
+	timers    map[string]*time.Timer
+	guard     map[string]time.Time
+	memo      map[string]map[string]ruleSig
+	memoDirty bool // memo changed since rules-memo.json was written
+	log       []RuleLogEntry
+	closed    bool
+	ticking   bool
+	stopTick  chan struct{}
+	watching  bool
 
 	runMu sync.Mutex // one rule run at a time
 	wg    sync.WaitGroup
@@ -156,7 +184,7 @@ func (a *API) rulesEngine() *rulesEngine {
 	}).(*rulesEngine)
 }
 
-// start loads rules.json and arms the enabled rules.
+// start loads rules.json and the memo and arms the enabled rules.
 func (e *rulesEngine) start() {
 	rules := e.a.loadRules()
 	e.saveMu.Lock()
@@ -164,7 +192,95 @@ func (e *rulesEngine) start() {
 	e.mu.Lock()
 	e.rules = rules
 	e.mu.Unlock()
+	e.loadMemo(rules)
 	e.arm()
+	e.flushMemo()
+}
+
+func (e *rulesEngine) memoPath() string { return filepath.Join(e.a.opts.ConfigDir, rulesMemoFile) }
+
+// loadMemo reads rules-memo.json; entries of rules that no longer exist are
+// dropped. A missing or damaged file (with no usable previous copy) leaves
+// the memo empty.
+func (e *rulesEngine) loadMemo(rules []Rule) {
+	var doc rulesMemoDoc
+	if _, err := store.LoadJSON(e.memoPath(), rulesMemoSpec, &doc); err != nil {
+		appLog("rules: %v", err)
+	}
+	ids := map[string]bool{}
+	for _, r := range rules {
+		ids[r.ID] = true
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	total := 0
+	for id, m := range doc.Rules {
+		if !ids[id] {
+			e.memoDirty = true
+			continue
+		}
+		memo := make(map[string]ruleSig, len(m))
+		for p, v := range m {
+			if len(memo) >= rulesMemoMax || total >= rulesMemoTotalMax {
+				break
+			}
+			memo[p] = ruleSig{size: v[0], mtime: v[1], dir: v[2]&memoDir != 0, cloudSkip: v[2]&memoCloud != 0}
+			total++
+		}
+		e.memo[id] = memo
+	}
+}
+
+// flushMemo writes rules-memo.json if the memo changed since the last write.
+func (e *rulesEngine) flushMemo() {
+	e.memoSaveMu.Lock()
+	defer e.memoSaveMu.Unlock()
+	e.mu.Lock()
+	if !e.memoDirty {
+		e.mu.Unlock()
+		return
+	}
+	e.memoDirty = false
+	doc := rulesMemoDoc{Rules: make(map[string]map[string][3]int64, len(e.memo))}
+	for id, memo := range e.memo {
+		if len(memo) == 0 {
+			continue
+		}
+		m := make(map[string][3]int64, len(memo))
+		for p, s := range memo {
+			var fl int64
+			if s.dir {
+				fl |= memoDir
+			}
+			if s.cloudSkip {
+				fl |= memoCloud
+			}
+			m[p] = [3]int64{s.size, s.mtime, fl}
+		}
+		doc.Rules[id] = m
+	}
+	e.mu.Unlock()
+	if err := store.SaveJSON(e.memoPath(), rulesMemoSpec, doc); err != nil {
+		appLog("rules: memo: %v", err)
+	}
+}
+
+// memoTotalLocked counts the memo entries of all rules. Caller holds mu.
+func (e *rulesEngine) memoTotalLocked() int {
+	n := 0
+	for _, m := range e.memo {
+		n += len(m)
+	}
+	return n
+}
+
+// sameDefinition reports whether a and b handle the same items in the same
+// way: the title and the on/off state don't count.
+func sameDefinition(a, b Rule) bool {
+	a.Name, b.Name = "", ""
+	a.Enabled, b.Enabled = false, false
+	a.EnabledAt, b.EnabledAt = 0, 0
+	return reflect.DeepEqual(a, b)
 }
 
 func (e *rulesEngine) snapshot() []Rule {
@@ -205,14 +321,16 @@ func (e *rulesEngine) save(in []Rule) ([]Rule, error) {
 	e.mu.Lock()
 	e.rules = rules
 	for _, r := range rules {
-		o, ok := old[r.ID]
-		o.EnabledAt, r.EnabledAt = 0, 0
-		if !ok || !reflect.DeepEqual(o, r) {
-			delete(e.memo, r.ID) // definition changed: handle everything again
+		if o, ok := old[r.ID]; !ok || !sameDefinition(o, r) {
+			if _, had := e.memo[r.ID]; had {
+				delete(e.memo, r.ID) // definition changed: handle everything again
+				e.memoDirty = true
+			}
 		}
 	}
 	e.mu.Unlock()
 	e.arm()
+	e.flushMemo()
 	return rules, nil
 }
 
@@ -225,7 +343,9 @@ func (e *rulesEngine) arm() {
 		return
 	}
 	var enabled []Rule
+	exists := map[string]bool{}
 	for _, r := range e.rules {
+		exists[r.ID] = true
 		if r.Enabled {
 			enabled = append(enabled, r)
 		}
@@ -239,9 +359,12 @@ func (e *rulesEngine) arm() {
 			delete(e.base, id)
 		}
 	}
+	// a disabled rule keeps its memo: turned on again, it still knows what
+	// it has handled
 	for id := range e.memo {
-		if !keep[id] {
+		if !exists[id] {
 			delete(e.memo, id)
+			e.memoDirty = true
 		}
 	}
 	type need struct {
@@ -506,6 +629,7 @@ func (e *rulesEngine) candidates(ctx context.Context, cr *compiledRule, mode run
 		for p := range memo {
 			if !present[p] {
 				delete(memo, p)
+				e.memoDirty = true
 			}
 		}
 	}
@@ -547,6 +671,7 @@ func (e *rulesEngine) candidates(ctx context.Context, cr *compiledRule, mode run
 
 func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	var out ruleRunOut
+	defer e.flushMemo()
 	cr, err := compileRule(r)
 	if err != nil {
 		e.addLog(RuleLogEntry{RuleID: r.ID, Rule: r.Name, Path: r.Folder, Action: "run", Error: errMessage(err)})
@@ -592,7 +717,6 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 				final = res.Target
 			}
 		}
-		finals = append(finals, final)
 		if changed {
 			out.processed++
 		}
@@ -600,6 +724,12 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 		for _, res := range results {
 			e.addLog(RuleLogEntry{RuleID: r.ID, Rule: r.Name, Path: res.Path, Action: res.Action, Target: res.Target, Error: res.Error})
 		}
+		if x.cut && !changed {
+			// stopped (shutdown) before anything happened to the item: not
+			// marked as handled, so the next start handles it
+			break
+		}
+		finals = append(finals, final)
 	}
 	label := "Rule “" + r.Name + "”"
 	if out.processed == 1 && len(stable) > 0 {
@@ -617,12 +747,24 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 		memo = map[string]ruleSig{}
 		e.memo[r.ID] = memo
 	}
+	total := e.memoTotalLocked()
 	for _, p := range append(append([]string(nil), x.produced...), finals...) {
 		e.guard[e.guardKey(r.ID, p)] = now.Add(e.loopGuard)
-		if fi, err := os.Lstat(p); err == nil && len(memo) < rulesMemoMax {
-			sig := ruleSigOf(fi)
-			sig.cloudSkip = x.cloudSkipped[p]
+		fi, err := os.Lstat(p)
+		if err != nil {
+			continue
+		}
+		sig := ruleSigOf(fi)
+		sig.cloudSkip = x.cloudSkipped[p]
+		if old, ok := memo[p]; ok {
+			if old != sig {
+				memo[p] = sig
+				e.memoDirty = true
+			}
+		} else if len(memo) < rulesMemoMax && total < rulesMemoTotalMax {
 			memo[p] = sig
+			total++
+			e.memoDirty = true
 		}
 	}
 	e.mu.Unlock()

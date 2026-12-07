@@ -271,6 +271,8 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.
+- A rule handles an item once. It does not handle it again after Strom restarts, when you rename the rule or when
+  you turn it off and on, only when the item changes or when you change the rule's folder, conditions or actions.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.
 - A new rule starts disabled: turn it on after checking it.
 - Extract and Compress never download a file that is only in the cloud (iCloud or OneDrive placeholder). Such an
@@ -282,7 +284,8 @@ you save the rule (iCloud Drive must be turned on). On your iPhone or iPad, tap 
 Drive › Strom Inbox**. When a file arrives on the Mac, Strom Mind proposes the folder it belongs in (Proposals Inbox); nothing moves
 until you accept, unless you turn on auto-file.
 
-Rules are stored in `~/Library/Application Support/Strom/rules.json`.
+Rules are stored in `~/Library/Application Support/Strom/rules.json`, the items each rule has handled in
+`rules-memo.json` next to it.
 
 ### Actions
 

@@ -102,6 +102,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   that includes subfolders went into Safari's "….download" folder and could
   move or extract the unfinished file inside it, which broke the download.
   Rules now never look inside a download in progress.
+* **Fixed: folder rules repeated their actions after a restart.** A rule
+  handled again, at every launch, the items it had already handled since it
+  was turned on: a rename that adds a prefix added it once more and a copy
+  made another copy. Renaming a rule, or turning it off and on, did the same.
+  Strom now remembers what each rule has handled (`rules-memo.json`) and only
+  handles an item again when it changes or when the rule's folder,
+  conditions or actions change.
 
 ## Unreleased — Documentation
 

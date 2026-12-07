@@ -649,6 +649,8 @@ type ruleExec struct {
 	dry      bool
 	// cloudSkipped: items skipped because they are cloud-only (AD-6).
 	cloudSkipped map[string]bool
+	// cut: the last apply stopped because the run was cancelled.
+	cut bool
 }
 
 // mkdirAll creates dir (recording the folders it created for undo).
@@ -762,9 +764,11 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 	cur := p
 	changed := false
 	var dryFi os.FileInfo // dry runs: the item's info at its planned path
+	x.cut = false
 	for _, ac := range x.rule.Actions {
 		if x.ctx.Err() != nil {
 			out = append(out, RuleResult{Path: cur, Action: ac.Type, Error: "Cancelled"})
+			x.cut = true
 			break
 		}
 		fi, err := os.Lstat(cur)
@@ -783,6 +787,7 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 		if err != nil {
 			res.Error = errMessage(err)
 			out = append(out, res)
+			x.cut = x.ctx.Err() != nil
 			break
 		}
 		if did || x.dry || res.Error != "" {
