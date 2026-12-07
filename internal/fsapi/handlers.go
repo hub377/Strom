@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"strom/internal/platform"
@@ -338,6 +339,11 @@ func (a *API) tree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	showHidden := queryBool(r, "hidden")
+	// Only the listing itself counts against the volume timeout: a call that
+	// does not return in that time means the volume hangs. Finding out which
+	// children have subfolders takes a few calls per child, which on a slow
+	// but working share adds up past that timeout; it has a budget of its own
+	// (markLeaves).
 	children, terr := boundedFor(a, r.Context(), p, func() ([]treeNode, error) {
 		if err := requireDir(p); err != nil {
 			return nil, err
@@ -354,8 +360,7 @@ func (a *API) tree(w http.ResponseWriter, r *http.Request) {
 			if !isNavigableDir(p, de) {
 				continue
 			}
-			cp := filepath.Join(p, de.Name())
-			children = append(children, treeNode{de.Name(), cp, hasSubdirs(cp, showHidden)})
+			children = append(children, treeNode{de.Name(), filepath.Join(p, de.Name()), true})
 		}
 		return children, nil
 	})
@@ -363,8 +368,58 @@ func (a *API) tree(w http.ResponseWriter, r *http.Request) {
 		fail(w, terr)
 		return
 	}
+	markLeaves(r.Context(), children, showHidden)
 	sort.SliceStable(children, func(i, j int) bool { return lessName(children[i].Name, children[j].Name) })
 	writeJSON(w, http.StatusOK, map[string]any{"path": p, "children": children})
+}
+
+// treeChildBudget is how long /api/tree spends finding out which children
+// have subfolders (a variable so that tests can shorten it).
+var treeChildBudget = 2 * time.Second
+
+// treeSubdirs is hasSubdirs (tests replace it to act as a slow volume).
+var treeSubdirs = hasSubdirs
+
+// markLeaves sets HasChildren (true until then) of as many children as it
+// gets to within treeChildBudget. It works in a goroutine of its own, so a
+// volume that stops answering midway does not hold the request. The children
+// it does not reach keep true, as a folder too big to scan does: the tree
+// finds out when one is expanded.
+func markLeaves(ctx context.Context, children []treeNode, showHidden bool) {
+	if len(children) == 0 {
+		return
+	}
+	subdirs := treeSubdirs
+	paths := make([]string, len(children))
+	for i, c := range children {
+		paths[i] = c.Path
+	}
+	has := make([]bool, len(paths))
+	var reached atomic.Int64 // has[:reached] is final
+	var stop atomic.Bool
+	done := make(chan struct{})
+	safego.Detached("tree.subdirs", func() {
+		defer close(done)
+		for i, p := range paths {
+			if stop.Load() {
+				return
+			}
+			has[i] = subdirs(p, showHidden)
+			reached.Store(int64(i + 1))
+		}
+	})
+	t := time.NewTimer(treeChildBudget)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	stop.Store(true)
+	n := int(reached.Load())
+	for i := 0; i < n; i++ {
+		children[i].HasChildren = has[i]
+	}
 }
 
 // hasSubdirs reports whether dir contains at least one non-package

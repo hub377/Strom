@@ -27,6 +27,10 @@ var errVolumeStalled = &httpError{http.StatusGatewayTimeout,
 // volumeStallMemory is how long a stalled volume fails fast.
 var volumeStallMemory = 30 * time.Second
 
+// volumeListTimeout is how long a listing may take before its volume counts
+// as hung (from platform.ExecTimeouts; a variable so that tests can lower it).
+var volumeListTimeout = platform.ExecTimeout("volume-list")
+
 // runBounded runs fn and waits at most d (or until ctx ends). On timeout it
 // returns errVolumeStalled; fn keeps running in its goroutine and its result
 // is dropped.
@@ -113,7 +117,7 @@ func boundedFor[T any](a *API, ctx context.Context, p string, fn func() (T, erro
 		var zero T
 		return zero, errVolumeStalled
 	}
-	v, err := runBounded(ctx, platform.ExecTimeout("volume-list"), fn)
+	v, err := runBounded(ctx, volumeListTimeout, fn)
 	if err == errVolumeStalled {
 		a.markStalled(p)
 	}
