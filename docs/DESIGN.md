@@ -281,6 +281,9 @@ Yellow folder glyph like Windows. Inline SVG icons only — no external assets.
 * **New folder/file**: created via API, list refreshes, new item selected and
   immediately enters rename mode.
 * **Trash**: Delete / ⌘⌫ / Ctrl+D → `/api/trash` (no confirm, like Windows Recycle Bin), toast "Přesunuto do koše (n)".
+  A held key trashes once: its auto-repeat is swallowed (also for the native menu's ⌘⌫, `isARepeat`), and a trash
+  in progress drops further requests until the list shows the result (or its background job has started), since
+  it ends by selecting the row below.
 * **Search**: typing in `#search-input` (debounce 300 ms, ≥2 chars) shows
   results from `/api/search` in the list with an extra muted "Umístění" column
   (parent path); Esc / clearing returns to folder. Breadcrumb shows

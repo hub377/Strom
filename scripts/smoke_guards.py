@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Browser checks that a destructive action in the page needs a deliberate act of the user.
+
+    python3 scripts/smoke_guards.py [--binary PATH] [--browser chromium|webkit]
+
+On a private temporary home and config, through the real page:
+  * a held Delete key trashes one item, not one after another (auto-repeat)
+
+Without --binary it builds the experimental engine (Chat is part of it). Exit status 0 = all passed.
+"""
+import argparse, json, os, re, subprocess, sys, tempfile, threading, time, urllib.request
+from pathlib import Path
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    print("playwright is not installed (pip3 install playwright; python3 -m playwright install chromium)"); sys.exit(3)
+
+ROOT = Path(__file__).resolve().parent.parent
+results = []
+CLEANUP = []   # run before every check, so one failing check doesn't leave a dialog or window open for the next
+
+
+def check(name, fn):
+    for c in CLEANUP:
+        try:
+            c()
+        except Exception:  # noqa
+            pass
+    try:
+        fn(); results.append((name, True)); print(f"  PASS  {name}")
+    except Exception as e:  # noqa
+        results.append((name, False)); print(f"  FAIL  {name}: {(str(e).splitlines() or [repr(e)])[0][:300]}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--binary", default="")
+    ap.add_argument("--browser", default="chromium", choices=["chromium", "webkit"])
+    a = ap.parse_args()
+    base = Path(tempfile.mkdtemp(prefix="strom-guards-"))
+    home = base / "home"
+    docs, other, old = home / "Documents", home / "Elsewhere", home / "Old downloads"
+    for d in (docs / "Target", other, old):
+        d.mkdir(parents=True, exist_ok=True)
+    for i in range(1, 7):
+        (docs / f"note-{i}.txt").write_text(f"note {i}")
+    (docs / "drag-me.txt").write_text("x")
+    (other / "contract.txt").write_text("x")
+    (other / "plan.txt").write_text("x")
+    for i in range(3):
+        (old / f"old-{i}.txt").write_text("x")
+
+    binary = a.binary
+    if not binary:
+        binary = str(base / "strom")
+        b = subprocess.run(["go", "build", "-ldflags", "-X strom/internal/fsapi.ExperimentalBuild=1", "-o", binary, "."], cwd=ROOT, capture_output=True, text=True)
+        if b.returncode:
+            print(b.stderr); sys.exit(2)
+    config = base / "config"
+    env = dict(os.environ, HOME=str(home), STROM_CONFIG=str(config), STROM_TRASH=str(base / "trash"),
+               STROM_SETTINGS_FILE="1", STROM_AI_FILE_KEYS="1", STROM_OLLAMA_LAUNCH="off")
+    proc = subprocess.Popen([binary, "--no-browser", "--test", "--idle", "0", "--port", "0", "--start", str(docs)],
+                            env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    url = None
+    t0 = time.time()
+    while time.time() - t0 < 60 and not url:
+        line = proc.stdout.readline()
+        if not line and proc.poll() is not None:
+            break
+        m = re.search(r"STROM_URL=(\S+)", line or "")
+        if m:
+            url = m.group(1)
+    if not url:
+        print("server did not start"); proc.kill(); sys.exit(2)
+    threading.Thread(target=lambda: [None for _ in proc.stdout], daemon=True).start()   # drain the log
+    origin = re.match(r"(https?://[^/]+)", url).group(1)
+
+    def remote(cmd, path):
+        """What `strom --reveal` and an agent's strom_open send: POST /api/remote with the client token."""
+        token = json.loads((config / "instance.json").read_text())["token"]
+        req = urllib.request.Request(origin + "/api/remote", data=json.dumps({"cmd": cmd, "path": path}).encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "X-Strom-Token": token})
+        return json.loads(urllib.request.urlopen(req, timeout=10).read())
+
+    errors = []
+    try:
+        with sync_playwright() as p:
+            chrome = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None   # as scripts/smoke.py
+            browser = p.webkit.launch() if a.browser == "webkit" else (p.chromium.launch(executable_path=chrome, args=["--no-sandbox"]) if chrome else p.chromium.launch())
+            page = browser.new_page(viewport={"width": 1280, "height": 800})
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(url)
+            page.wait_for_selector(f'.row[data-path="{docs}/note-1.txt"]', timeout=15000)
+            row = lambda pth: page.locator(f'.row[data-path="{pth}"]')
+            api = lambda m, path, body=None: page.evaluate("([m, p, b]) => window.strom.api(m, p, b === null ? undefined : b)", [m, path, body])
+            dialog_open = lambda: page.evaluate("!document.getElementById('confirm').hidden")
+            status = lambda: page.evaluate("(document.querySelector('.modal[data-modal=\"rules\"] .tl-status') || {}).textContent || ''")
+
+            def wait_for(expr, timeout=5000):
+                end = time.time() + timeout / 1000
+                while time.time() < end:
+                    if page.evaluate(expr):
+                        return
+                    time.sleep(0.05)
+                raise AssertionError("timed out waiting for: " + expr)
+
+            def close_tools():   # and wait until the closing window is gone: the next one has the same element ids
+                page.evaluate("StromTools.close()")
+                wait_for("!document.querySelector('.modal[data-modal]')")
+
+            def reset():
+                if dialog_open():
+                    page.click("#confirm-cancel")
+                page.evaluate("window.StromChat && StromChat.isOpen && StromChat.isOpen() && StromChat.toggle(false)")
+                if page.evaluate("!!(window.StromTools && StromTools.isOpen && StromTools.isOpen())"):
+                    close_tools()
+            CLEANUP.append(reset)
+
+            def t_held_delete():
+                row(f"{docs}/note-1.txt").click()
+                page.keyboard.down("Delete")            # the press: note-1 goes, note-2 is selected
+                wait_for(f"!document.querySelector('.row[data-path=\"{docs}/note-1.txt\"]') && window.strom.selection().length === 1")
+                for _ in range(3):                      # the key is still held: auto-repeat
+                    page.keyboard.down("Delete")
+                    page.wait_for_timeout(400)
+                page.keyboard.up("Delete")
+                gone = [i for i in range(1, 7) if not (docs / f"note-{i}.txt").exists()]
+                assert gone == [1], f"a held Delete trashed note-{gone}"
+                page.keyboard.press("Delete")           # a new press trashes the selected item
+                wait_for(f"!document.querySelector('.row[data-path=\"{docs}/note-2.txt\"]')")
+                assert not (docs / "note-2.txt").exists() and (docs / "note-3.txt").exists()
+            check("a held Delete key trashes one item; a new press trashes the next", t_held_delete)
+
+            def t_no_errors():
+                assert not errors, "; ".join(errors[:3])
+            check("no errors in the page", t_no_errors)
+            browser.close()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(5)
+        except Exception:  # noqa
+            proc.kill()
+    failed = [n for n, ok in results if not ok]
+    print(f"{len(results) - len(failed)} passed, {len(failed)} failed")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

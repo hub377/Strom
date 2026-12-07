@@ -3578,10 +3578,19 @@
     await transfer(mode === 'cut' ? 'move' : 'copy', paths.slice(), dest, { pane: inS, clip: mode === 'cut' });
   }
 
+  // A trash in progress (until the list shows the result, or until its background job has started)
+  // drops further requests: it ends by selecting the row below, and a request that overlapped it
+  // (a repeat from the menu, a double click) would trash that row too.
+  let trashBusy = false;
   async function trashSelection() {
+    if (trashBusy) return;
     const sel = selectedEntries();
     if (!sel.length) return;
     if (readOnly() || sel.some((e) => isArchivePath(e.path))) { toast(ROERR, 'error'); return; }
+    trashBusy = true;
+    try { await trashEntries(sel); } finally { trashBusy = false; }
+  }
+  async function trashEntries(sel) {
     if (settingVal('confirmTrash')) {
       const ok = await strConfirm({
         title: 'Move to Trash?',
@@ -3630,7 +3639,7 @@
     try { r = await apiPost('/api/trash', { paths }); }
     catch (e) { setLoading(false); toastError(e); return; }
     setLoading(false);
-    done((r && r.results) || []);
+    await done((r && r.results) || []);
   }
 
   async function createNew(kind, name) {
@@ -4845,7 +4854,9 @@
 
     // commands
     if (k === 'F2') { e.preventDefault(); run('rename'); return; }
-    if (k === 'Delete' || k === 'F8' || (mod && k === 'Backspace')) { e.preventDefault(); run('trash'); return; }
+    // a held key trashes once: its auto-repeat would trash the row selected next, one after another
+    // (swallowed, not passed on, so the menu's ⌘⌫ doesn't act on it either)
+    if (k === 'Delete' || k === 'F8' || (mod && k === 'Backspace')) { e.preventDefault(); if (!e.repeat) run('trash'); return; }
     if (S.dual && (k === 'F5' || k === 'F6') && !mod) { e.preventDefault(); transferToOther(k === 'F5' ? 'copy' : 'move'); return; }
     if (mod && e.shiftKey && code === 'KeyN') { e.preventDefault(); run('new-folder'); return; }
     if (mod && e.shiftKey && (code === 'Period' || k === '.' || k === '>')) { e.preventDefault(); toggleHidden(); return; }

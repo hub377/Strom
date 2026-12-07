@@ -333,8 +333,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     @objc func menuCommand(_ sender: NSMenuItem) {
         guard let info = sender.representedObject as? MenuCommand else { return }
-        runCommand(info.id, arg: info.arg, nativeFallback: info.nativeFallback,
-                   viaKey: NSApp.currentEvent?.type == .keyDown)
+        let viaKey = NSApp.currentEvent?.type == .keyDown
+        // A held ⌘⌫ repeats its key equivalent; each repeat would trash the row selected after the
+        // previous one. Move to Trash acts once per press, like the page's own Delete key.
+        // (isARepeat is only valid for key events, hence the viaKey check first.)
+        if info.id == "trash", viaKey, NSApp.currentEvent?.isARepeat == true { return }
+        runCommand(info.id, arg: info.arg, nativeFallback: info.nativeFallback, viaKey: viaKey)
     }
 
     @objc func showAbout(_ sender: Any?) {

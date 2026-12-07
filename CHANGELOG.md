@@ -98,6 +98,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: holding Delete trashed one item after another.** Holding Delete, F8
+  or ⌘⌫ a little too long moved the selected item to the Trash and then, as
+  the key repeated, each item selected after it. A held key now trashes once;
+  press it again for the next item.
 
 ## Unreleased — Documentation
 
