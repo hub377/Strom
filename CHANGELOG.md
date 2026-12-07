@@ -98,6 +98,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: an Off or forgotten folder could come back after a restart.** If
+  Strom Mind's periodic save was still writing when you set a folder to Off
+  or used Forget this folder, that older save could land last and put the
+  folder's names, summaries, vectors and passage text back on disk, where the
+  next start loaded them again. Saves of the index and of the passage index
+  now run one at a time, so the newest state is the one kept.
 
 ## Unreleased — Documentation
 

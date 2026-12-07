@@ -147,6 +147,9 @@ type Mind struct {
 	emitMu   sync.Mutex
 	lastEmit map[string]time.Time
 	scanning sync.Mutex
+	// saveMu makes Save one at a time, from its snapshot to its last rename
+	// (store.go); taken before mu and learnMu.
+	saveMu sync.Mutex
 
 	// learned working folders (learn.go, §19.18); learnMu is a leaf lock
 	learnMu         sync.Mutex

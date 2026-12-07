@@ -116,6 +116,8 @@ type passageStore struct {
 
 	flightMu sync.Mutex
 	inflight map[string]chan struct{} // paths being indexed right now (one worker per path)
+
+	saveMu sync.Mutex // one save at a time, from the encoding to the rename (taken before mu)
 }
 
 func newPassageStore(dir string) *passageStore {
@@ -218,6 +220,10 @@ func passageTexts(ps []Passage) []string {
 }
 
 func (ps *passageStore) save(force bool) error {
+	// passageLoop, the maintenance loop, a purge and Close all save: an older
+	// encoding renamed over a purge's would put the purged text back on disk
+	ps.saveMu.Lock()
+	defer ps.saveMu.Unlock()
 	ps.mu.Lock()
 	if !ps.loaded || (!ps.dirty && !force) {
 		ps.mu.Unlock()
