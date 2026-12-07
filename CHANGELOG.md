@@ -98,6 +98,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: a folder name with a control character broke all settings.** On
+  macOS, opening a folder whose name holds a control character (for example
+  from a downloaded archive) saved it as the last folder, and from then on no
+  setting could be read or changed until Settings › Reset. Such a folder is
+  no longer remembered as the last folder, and settings that already hold
+  such a name are read again, with the character replaced.
 
 ## Unreleased — Documentation
 

@@ -195,6 +195,16 @@ func (s *defaultsStore) Load() (map[string]any, error) {
 	}
 	v, err := parsePlistXML(out)
 	if err != nil {
+		// A control character in one value (stored by an older Strom, or
+		// by hand) is exported as it is and would make every setting
+		// unreadable and unsaveable. Read the domain with U+FFFD in place
+		// of such characters instead.
+		if v2, err2 := parsePlistXML(plistSanitize(out)); err2 == nil {
+			settingsLog("defaults export: %v (read with U+FFFD in place of such characters)", err)
+			v, err = v2, nil
+		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	m, ok := v.(map[string]any)

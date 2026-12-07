@@ -21,9 +21,44 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const plistMaxDepth = 64
+
+// xmlChar reports whether an XML 1.0 document can hold r: tab, newline,
+// carriage return and everything from U+0020 up except surrogates, U+FFFE
+// and U+FFFF.
+func xmlChar(r rune) bool {
+	return r == '\t' || r == '\n' || r == '\r' ||
+		(r >= 0x20 && r <= 0xD7FF) || (r >= 0xE000 && r <= 0xFFFD) || (r >= 0x10000 && r <= utf8.MaxRune)
+}
+
+// plistTextOK reports whether s can go through the defaults domain and
+// come back: `defaults export` writes text as it is (it escapes only < > &),
+// and one character that XML can't hold makes the whole export unreadable.
+func plistTextOK(s string) bool {
+	if !utf8.ValidString(s) {
+		return false
+	}
+	for _, r := range s {
+		if !xmlChar(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// plistSanitize replaces every character that XML can't hold (and invalid
+// UTF-8) with U+FFFD.
+func plistSanitize(data []byte) []byte {
+	return bytes.Map(func(r rune) rune {
+		if xmlChar(r) {
+			return r
+		}
+		return utf8.RuneError
+	}, data)
+}
 
 // parsePlistXML parses an XML property list document.
 func parsePlistXML(data []byte) (any, error) {
