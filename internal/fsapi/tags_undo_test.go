@@ -180,8 +180,14 @@ func TestRuleTagUndoAfterMoveAcrossVolumes(t *testing.T) {
 			t.Fatalf("result %+v", r)
 		}
 	}
-	if pathExists(a) || !pathExists(filepath.Join(other, "a.pdf")) {
+	moved := filepath.Join(other, "a.pdf")
+	if pathExists(a) || !pathExists(moved) {
 		t.Fatal("not moved")
+	}
+	// A tag set on the moved item outside Strom's journal (as Finder would)
+	// travels back with it and must survive the undo of the rule's tag.
+	if _, err := finder.ChangeTags(moved, []finder.Tag{{Name: "Later", Color: "green"}}, nil); err != nil {
+		t.Fatal(err)
 	}
 	if code := f.do("POST", "/api/undo", nil, nil); code != 200 {
 		t.Fatalf("undo %d", code)
@@ -189,8 +195,8 @@ func TestRuleTagUndoAfterMoveAcrossVolumes(t *testing.T) {
 	if inodeOf(t, a) == origIno {
 		t.Fatal("the item came back with its old inode; the test proves nothing")
 	}
-	if got := mustTags(t, a); len(got) != 0 {
-		t.Fatalf("tags after undo: %v", got)
+	if got := mustTags(t, a); !reflect.DeepEqual(got, []finder.Tag{{Name: "Later", Color: "green"}}) {
+		t.Fatalf("tags after undo: %v, want only Later", got)
 	}
 }
 
