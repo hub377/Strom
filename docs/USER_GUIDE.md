@@ -271,8 +271,9 @@ or remove tags, extract, compress, run a shortcut or an action script, or move t
 
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.
-- A rule handles an item once. It does not handle it again after Strom restarts, when you rename the rule or when
-  you turn it off and on, only when the item changes or when you change the rule's folder, conditions or actions.
+- A rule handles an item once. It does not handle it again after Strom restarts, when you rename the rule, switch
+  **Apply to** or **Include subfolders**, or turn it off and on, only when the item changes or when you change the
+  rule's folder, conditions or actions.
   Rules don't feed each other either: what another rule makes of a rule's result is not handled by the first rule
   again. An item a rule could not handle (see the **Log**) is tried again after Strom restarts.
 - Every run can be undone with ⌘Z and is listed in the rule's **Log**.

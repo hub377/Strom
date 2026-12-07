@@ -35,9 +35,9 @@ package fsapi
 // many actions are not idempotent (a rename that adds a prefix, a copy that
 // keeps both), and items a rule handled while Strom ran are not in its
 // baseline, so without it every launch would handle them again. It is reset
-// for a rule when its definition changes (folder, conditions, actions,
-// applyTo), never for a new title or for turning the rule off and on, and
-// dropped when the rule is deleted. Items whose actions failed without
+// for a rule when its definition changes (folder, conditions, actions),
+// never for a new title, a change of applyTo or recursive, or for turning
+// the rule off and on, and dropped when the rule is deleted. Items whose actions failed without
 // changing anything are memoized in memory only (ruleSig.failed).
 //
 // The log (last rulesLogMax entries) is kept in memory only.
@@ -305,12 +305,17 @@ func (e *rulesEngine) memoTotalLocked() int {
 	return n
 }
 
-// sameDefinition reports whether a and b handle the same items in the same
-// way: the title and the on/off state don't count.
+// sameDefinition reports whether a and b do the same to an item: same
+// folder, conditions and actions. The title, the on/off state, "Apply to"
+// and "Include subfolders" don't count: they change which items are due, not
+// what happens to one the rule already handled (entries outside the walk are
+// pruned by the next complete run).
 func sameDefinition(a, b Rule) bool {
 	a.Name, b.Name = "", ""
 	a.Enabled, b.Enabled = false, false
 	a.EnabledAt, b.EnabledAt = 0, 0
+	a.ApplyTo, b.ApplyTo = "", ""
+	a.Recursive, b.Recursive = false, false
 	return reflect.DeepEqual(a, b)
 }
 

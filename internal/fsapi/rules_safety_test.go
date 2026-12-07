@@ -333,3 +333,30 @@ func TestRulesMemoFileHoldsSavedRulesOnly(t *testing.T) {
 		t.Fatalf("unsaved rule written to the memo file: %s", data)
 	}
 }
+
+// Switching "Apply to" or "Include subfolders" changes which items are due,
+// not what the rule does to an item: an item the rule already handled is
+// not handled again (a prefix rename would give a-a-scan.pdf).
+func TestRulesApplyToSwitchKeepsHandledItems(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	rule := map[string]any{"id": "ren", "name": "Prefix", "enabled": true, "folder": in, "applyTo": "new",
+		"conditions": []any{cond("ext", "is", "pdf")},
+		"actions":    []any{map[string]any{"type": "rename", "mask": "a-[N]"}}}
+	f.saveRules(rule)
+	f.write("in/scan.pdf", "pdf")
+	waitFor(t, 3*time.Second, "first run", func() bool { return f.exists("in/a-scan.pdf") })
+	time.Sleep(300 * time.Millisecond)
+	e := f.api.rulesEngine()
+	for _, change := range []struct{ key, val any }{{"applyTo", "all"}, {"recursive", true}, {"recursive", false}, {"applyTo", "new"}} {
+		e.mu.Lock()
+		e.guard = map[string]time.Time{} // as if the 60 s loop guard had run out
+		e.mu.Unlock()
+		rule[change.key.(string)] = change.val
+		f.saveRules(rule)
+		time.Sleep(300 * time.Millisecond)
+		if got := f.listNames("in"); !reflect.DeepEqual(got, []string{"a-scan.pdf"}) {
+			t.Fatalf("after %v=%v: %v", change.key, change.val, got)
+		}
+	}
+}
