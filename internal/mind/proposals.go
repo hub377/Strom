@@ -1685,7 +1685,8 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Propo
 
 // PlaceCandidate indexes the file at path now (also outside the watched
 // roots, e.g. an iPhone inbox folder) and returns the best "place"
-// proposal for it without adding it to the inbox. ok=false: no suggestion.
+// proposal for it without adding it to the inbox. ok=false: no suggestion,
+// always so for a file of a folder set to Off (nothing is indexed then).
 func (m *Mind) PlaceCandidate(path string) (Proposal, bool, error) {
 	p, err := m.placeFor(path)
 	if err != nil || p == nil {
@@ -1734,6 +1735,13 @@ func (m *Mind) placeFor(path string) (*Proposal, error) {
 	}
 	if fi.IsDir() {
 		return nil, errBad("Only files can be placed")
+	}
+	// A file of a folder set to Off gets no suggestion and no node: Strom
+	// Mind keeps not even the names there, inside the roots or outside
+	// (the scan skips such folders the same way). The link path and the
+	// real path both count, like everywhere a level decides.
+	if ai, _, _ := m.allowedReal(path); !ai {
+		return nil, nil
 	}
 	s := m.GetSettings()
 	m.mu.Lock()

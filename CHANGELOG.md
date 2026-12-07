@@ -98,6 +98,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: folder rules told Strom Mind about files of Off folders.** A
+  "Propose a place" rule on a folder set to Off, and its Test button too,
+  gave Strom Mind the file's name and location, which could then show in the
+  Tree and in a proposal. Such a file now gets "No suggestion" and Strom Mind
+  keeps nothing about it.
 
 ## Unreleased — Documentation
 
