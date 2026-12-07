@@ -435,13 +435,16 @@ func (j *job) runSync() error {
 			j.syncDone(cum)
 			continue
 		}
-		warn, err := j.syncCopy(src, dst, droot, s.Rel, u)
+		warn, placed, err := j.syncCopy(src, dst, droot, s.Rel, u)
 		res.Warning = warn
 		if err != nil {
 			res.Error = errMessage(err)
-			if !pathExists(dst) {
-				res.Target = ""
-			}
+		}
+		if !placed {
+			// an item at dst now is the old one (a failed replace) or
+			// another app's (it took the free name while the copy was
+			// staged): never listed as this copy's result
+			res.Target = ""
 		}
 		j.addResult(res)
 		if isCancel(err) {
@@ -489,14 +492,16 @@ func (j *job) runSync() error {
 }
 
 // syncCopy copies src to dst (replacing dst via the Trash). Missing parent
-// folders are created; the topmost one counts as created for undo.
-func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) {
+// folders are created; the topmost one counts as created for undo. placed
+// says whether dst now holds this copy (complete, or after a cancel the
+// completed items of a folder).
+func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (warn string, placed bool, err error) {
 	j.setCurrent(src)
 	if err := syncSafeParents(droot, rel); err != nil {
-		return "", err
+		return "", false, err
 	}
 	if _, err := os.Lstat(src); err != nil {
-		return "", err
+		return "", false, err
 	}
 	parent := filepath.Dir(dst)
 	var warns []string
@@ -506,17 +511,16 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) 
 			top = d
 		}
 		if err := os.MkdirAll(parent, 0o755); err != nil {
-			return "", err
+			return "", false, err
 		}
 		syncAddCreated(u, top)
 		u.changed = append(u.changed, filepath.Dir(top))
 	}
 	_, derr := os.Lstat(dst)
 	if derr != nil && !errors.Is(derr, fs.ErrNotExist) {
-		return "", derr
+		return "", false, derr
 	}
 	var rep platform.CopyReport
-	var err error
 	if derr == nil {
 		// A-02: the old item stays until the new content is complete
 		var rr replaceResult
@@ -536,20 +540,18 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo) (string, error) 
 	}
 	u.changed = append(u.changed, parent)
 	if err != nil {
-		if derr != nil {
-			if rep.Placed { // cancelled: dst holds the completed items
-				syncAddCreated(u, dst)
-				return joinWarnings(warns), err
-			}
+		if derr != nil && rep.Placed { // cancelled: dst holds the completed items
+			syncAddCreated(u, dst)
+			return joinWarnings(warns), true, err
 		}
-		return joinWarnings(warns), err
+		return joinWarnings(warns), false, err
 	}
 	// keep the source's modification time so the next plan sees "same"
 	if fi, err := os.Lstat(src); err == nil && fi.Mode()&os.ModeSymlink == 0 {
 		os.Chtimes(dst, time.Now(), fi.ModTime())
 	}
 	syncAddCreated(u, dst)
-	return joinWarnings(warns), nil
+	return joinWarnings(warns), true, nil
 }
 
 // syncAddCreated records p unless it lies inside an already created item.
