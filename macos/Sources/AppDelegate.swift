@@ -404,6 +404,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     /// A fresh engine with a fresh handshake; the window loads its page when it is ready.
     private func restartServer() {
+        #if STROM_EXPERIMENTAL
+        // While serverURL is nil the bridge drops the old page's pilot-stop, so the page could not turn the camera
+        // off until the restarted engine's page commits: stop it now, and show the old page that it is off.
+        if pilot?.running == true {
+            pilot?.stop()
+            webView?.evaluateJavaScript("window.stromPilot && window.stromPilot.status({stopped: true})", completionHandler: nil)
+        }
+        #endif
         StromServerInfo.shared.set(base: nil, token: nil)
         try? serverInput?.fileHandleForWriting.close()
         server = nil
