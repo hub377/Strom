@@ -1800,6 +1800,19 @@ func (m *Mind) placeFor(path string) (*Proposal, error) {
 		return nil, nil
 	}
 	s := m.GetSettings()
+	// Inside a root the node gets folder nodes up to the root, and the scan
+	// never walks into an Off folder: a file of an allowed folder below an
+	// Off one gets no suggestion either, so no node names the Off folder.
+	if root := m.rootOf(s, path); root != "" {
+		for d := filepath.Dir(path); within(d, root); d = filepath.Dir(d) {
+			if ai, _, _ := m.allowedReal(d); !ai {
+				return nil, nil
+			}
+			if d == root || d == filepath.Dir(d) {
+				break
+			}
+		}
+	}
 	m.mu.Lock()
 	n := m.upsertLocked(path, fi, &scanCtx{s: s, seen: map[string]bool{}})
 	id := n.ID

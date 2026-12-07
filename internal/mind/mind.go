@@ -238,6 +238,7 @@ func (m *Mind) Start() {
 		m.purgeOutOfScopeLocked() // folders watched by default before the owner had to choose: forget what was read
 	}
 	m.mu.Unlock()
+	m.sweepOffOutsideRoots() // what older versions read on demand in Off folders
 	m.sweepOffDerived()
 	if m.opts.NoWatch {
 		return
