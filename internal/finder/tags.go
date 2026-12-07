@@ -12,6 +12,7 @@ package finder
 // touch real Finder tags.
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -170,14 +171,25 @@ func EncodeTags(tags []Tag) ([]byte, error) {
 
 // tagLocks serialise the read-modify-write of an item's tags inside Strom:
 // the API, folder rules and Shortcuts would otherwise interleave and the
-// last writer would drop the other's tags. Striped by path; two paths that
-// share a stripe only wait for each other a little.
+// last writer would drop the other's tags. Striped by the item's device
+// and inode, so that every spelling of its path takes the same stripe (a
+// rule on a folder the user browses through a symlink, another case on a
+// case-insensitive volume, a hard link); by the cleaned path when the item
+// cannot be looked up, in which case reading its tags fails anyway. Two
+// items that share a stripe only wait for each other a little.
 var tagLocks [64]sync.Mutex
 
 func tagLock(path string) *sync.Mutex {
-	h := fnv.New32a()
-	h.Write([]byte(filepath.Clean(path)))
-	return &tagLocks[h.Sum32()%uint32(len(tagLocks))]
+	h := fnv.New64a()
+	if dev, ino, ok := itemID(path); ok {
+		var b [16]byte
+		binary.LittleEndian.PutUint64(b[:8], dev)
+		binary.LittleEndian.PutUint64(b[8:], ino)
+		h.Write(b[:])
+	} else {
+		h.Write([]byte(filepath.Clean(path)))
+	}
+	return &tagLocks[h.Sum64()%uint64(len(tagLocks))]
 }
 
 // ReadTags returns the Finder tags of path (empty slice when none).
