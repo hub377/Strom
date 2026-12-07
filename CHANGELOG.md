@@ -98,6 +98,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: an interrupted Multi-Rename could hide your files.** When Strom
+  quit, crashed or lost a network or USB disk in the middle of a Multi-Rename
+  (or Rename Files with Mask), the items were left under hidden names such as
+  `.strom-rename-9a03…`: the folder looked empty and nothing recorded the old
+  names, while the error said "Rolled back". Items whose new name is free are
+  now renamed directly, only swaps pass through a temporary name, and a record
+  of the rename in Strom's data folder gives every item its old name back, at
+  the latest when Strom next starts. An error now names every item that could
+  not get its old name back.
 
 ## Unreleased — Documentation
 

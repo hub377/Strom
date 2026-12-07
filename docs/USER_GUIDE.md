@@ -113,7 +113,9 @@ inside, copy them out, and use Quick Look, without extracting the archive first.
 
 Select files and press **⌃M** (or ⋯ › Multi-Rename). Build the new names from a mask with tokens, find and
 replace (with regular expressions), change case and set the counter. The preview shows every old and new name
-before anything changes, and the whole rename is one undo step.
+before anything changes, and the whole rename is one undo step. A rename is all or nothing: if it can't finish,
+for example because Strom quits or a network or USB disk goes away in the middle, Strom gives the items their old
+names back, at the latest when it next starts. An item it can't reach at that moment is named in the message.
 
 ![Renaming twelve photos to "Trip 2026 - 01.png" and so on](images/multi-rename.png)
 

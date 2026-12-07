@@ -156,14 +156,15 @@ func TestBatchRenameRollback(t *testing.T) {
 	f := bxNew(t)
 	paths := []string{f.write("1.txt", "1"), f.write("2.txt", "2"), f.write("3.txt", "3")}
 	n := 0
+	orig := brRename
 	brRename = func(from, to string) error {
 		n++
-		if n == 5 { // phase 2, second item
+		if n == 3 { // the cycle 1→2→3→1 takes 1→temp, 3→1, 2→3, temp→2: fail at 2→3
 			return errors.New("injected failure")
 		}
-		return os.Rename(from, to)
+		return orig(from, to)
 	}
-	defer func() { brRename = os.Rename }()
+	defer func() { brRename = orig }()
 	var res bxBR
 	code := f.do("POST", "/api/batchrename", map[string]any{"items": []map[string]string{
 		{"path": paths[0], "newName": "2.txt"},
