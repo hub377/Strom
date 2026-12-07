@@ -112,6 +112,11 @@ type passageStore struct {
 
 	extra map[string]int64 // on-demand roots outside the watched folders (ps.mu)
 
+	// saveMu serialises save; closed (set by close, under saveMu) makes it
+	// a no-op once the Mind closed.
+	saveMu sync.Mutex
+	closed bool
+
 	unread map[string]string // path -> reason the content was not read (cloud-only, not a regular file); memory only, rescanned (ps.mu)
 
 	flightMu sync.Mutex
@@ -217,7 +222,20 @@ func passageTexts(ps []Passage) []string {
 	return out
 }
 
+// close makes later saves no-ops: once it returns, no save writes the
+// index again (an on-demand chat request still in flight after Close).
+func (ps *passageStore) close() {
+	ps.saveMu.Lock()
+	ps.closed = true
+	ps.saveMu.Unlock()
+}
+
 func (ps *passageStore) save(force bool) error {
+	ps.saveMu.Lock()
+	defer ps.saveMu.Unlock()
+	if ps.closed {
+		return nil
+	}
 	ps.mu.Lock()
 	if !ps.loaded || (!ps.dirty && !force) {
 		ps.mu.Unlock()

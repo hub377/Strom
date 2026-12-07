@@ -71,6 +71,11 @@ func writeStreamAtomic(path string, perm os.FileMode, fn func(w io.Writer) error
 
 // Save writes the snapshot (and vectors when changed) if dirty.
 func (m *Mind) Save() error {
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
+	if m.storeClosed {
+		return nil
+	}
 	if err := m.saveLearn(); err != nil {
 		logf("mind: learn: %v", err)
 	}

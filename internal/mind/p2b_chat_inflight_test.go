@@ -195,3 +195,34 @@ func TestAnswerInFlightDoesNotRestoreDeletedChat(t *testing.T) {
 		})
 	}
 }
+
+// A request still in flight when Delete Strom Mind Data runs (Close, then
+// the folder is removed) cannot write the graph or the passage index again:
+// an on-demand chat answer saves the passages it read (mind#6).
+func TestNoStoreWriteAfterClose(t *testing.T) {
+	f := newFix(t)
+	f.write("Documents/a.txt", "The xenoquartzite report.", 0)
+	f.index()
+	f.m.IndexPassagesNow(context.Background())
+	m := f.m
+	m.Close()
+	if err := os.RemoveAll(f.dir); err != nil {
+		t.Fatal(err)
+	}
+	m.ps.mu.Lock()
+	m.ps.dirty = true
+	m.ps.mu.Unlock()
+	m.mu.Lock()
+	m.dirty = true
+	m.mu.Unlock()
+	m.ps.save(true) // what chat_ondemand does at the end of a request
+	m.Save()
+	if _, err := os.Stat(f.dir); err == nil {
+		ents, _ := os.ReadDir(f.dir)
+		var names []string
+		for _, e := range ents {
+			names = append(names, e.Name())
+		}
+		t.Errorf("the deleted store was written again after Close: %v", names)
+	}
+}
