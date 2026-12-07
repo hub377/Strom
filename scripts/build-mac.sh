@@ -415,7 +415,7 @@ cat > "$APP/Contents/Info.plist" <<EOF
 	<string>Strom shows and manages files on network shares when you open them.</string>
 ${EXP_PLIST}
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Strom asks Finder to move items to the Trash so that “Put Back” works, to read your Finder sidebar favorites, and to open the folder of the front Finder window when you ask for it.</string>
+	<string>Strom asks Finder to move items to the Trash so that “Put Back” works, and to tell it the folder of the front Finder window when you ask to open it in Strom.</string>
 ${ICON_KEYS}
 ${NATIVE_KEYS}
 ${UPDATE_KEYS}
@@ -424,6 +424,9 @@ ${UPDATE_KEYS}
 EOF
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
+# Required-reason APIs: file timestamps, user defaults and disk space are shown and used to manage files;
+# SystemBootTime (35F9.1) is the time since start-up, used only to measure time inside the app (the shell's
+# event timestamps, ProcessInfo.systemUptime, and the Go runtime's monotonic clock, mach_absolute_time).
 cat > "$APP/Contents/Resources/PrivacyInfo.xcprivacy" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -454,6 +457,12 @@ cat > "$APP/Contents/Resources/PrivacyInfo.xcprivacy" <<'EOF'
 			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array><string>85F4.1</string></array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array><string>35F9.1</string></array>
 		</dict>
 	</array>
 </dict>
@@ -486,7 +495,7 @@ if [[ $IS_MAC -eq 1 ]]; then
   if [[ -n "${STROM_SIGN_IDENTITY:-}" ]]; then
     echo "==> signing with \"$STROM_SIGN_IDENTITY\" (hardened runtime, timestamp)"
     # The hardened runtime blocks Apple Events unless entitled; Strom sends them
-    # to Finder (Trash with "Put Back", sidebar favorites).
+    # to Finder (Trash with "Put Back", Go › Open Finder's Folder).
     ENT="$DIST/.entitlements.plist"
     cat > "$ENT" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

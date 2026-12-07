@@ -641,6 +641,23 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   indexed a second time. Strom Mind now drops the old name's text within ten
   minutes, Forget and Off remove it at once, and a folder typed in another
   case is indexed under its real name.
+* **Fixed: the window's token could reach the browser.** Open Image in New
+  Window or Open Video in New Window on the preview handed its address, with
+  the window's token, to the default browser and its history; Copy Video
+  Address and Copy Image put it on the clipboard, and dragging the preview
+  picture into a browser, a text field or a folder carried it along. The
+  Strom app now opens no address on this Mac outside its window and no longer
+  offers those items (nor Download, or Share for a video), and the preview's
+  picture, video and the thumbnails can no longer be dragged out.
+* **Fixed: opening a file when Strom was not running.** `strom report.pdf`,
+  `strom --reveal invoice.pdf`, a Quick Action or a `strom://open` link for a
+  file started Strom in the home folder or the saved tabs, with nothing
+  selected. It now opens the file's folder with the file selected, as when
+  Strom is already running, and a folder opened this way gets its own tab.
+* **Fixed: the camera stayed on after the window reloaded (experimental
+  builds).** When the window reloaded while Pilot ran (after the page crashed
+  or the engine restarted), the camera light stayed on while the window showed
+  Pilot as off. The camera now goes off with the page that started it.
 
 ## Unreleased — Documentation
 
