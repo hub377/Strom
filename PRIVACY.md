@@ -89,6 +89,9 @@ Every folder has a privacy level; subfolders inherit it.
 * Setting a folder to **Off** deletes at once what Strom Mind derived from
   its files: text, summaries, names, fingerprints, chat passages and copies
   in context packs, proposals about them, and their names and locations.
+  Names of customers, projects, people and topics found only in those files
+  go too, even when you confirmed or pinned them; only names you typed in
+  yourself stay, and a name with no file behind it is never sent to a model.
   This holds whichever spelling or link you used to choose the folder. A
   folder inside it that keeps its own level (Local or Cloud) is not Off and
   keeps everything. Strom Mind then knows nothing about the Off files; the

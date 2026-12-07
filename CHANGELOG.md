@@ -105,6 +105,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   another case, deleted nothing at once. Now Off deletes exactly the files
   that are Off, whichever way the folder was named, and the check at start-up
   also removes their names, change-log lines and pack copies.
+* **Fixed: confirmed names outlived Off and Forget.** A customer, project or
+  person found only in a folder you then set to Off or forgot stayed in Strom
+  Mind once you had confirmed it, and could be sent to a cloud model as if
+  you had typed it in. Such names are now deleted with the folder's files,
+  and a name without any file behind it is never sent to a model.
 
 ## Unreleased — Documentation
 

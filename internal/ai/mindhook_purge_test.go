@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -188,5 +189,65 @@ func TestOffThroughAnotherSpellingPurges(t *testing.T) {
 				t.Error("a file outside the Off folder was purged")
 			}
 		})
+	}
+}
+
+// A name found in the files of a folder, confirmed by the owner, does not
+// outlive the folder being set to Off: it is not left behind as an entity
+// "typed in by the user" and never reaches a cloud model through the Ask
+// vocabulary or the gardener digest (privacy#5).
+func TestConfirmedEntityOfOffFolderNeverReachesCloud(t *testing.T) {
+	local, _ := capturingOllama(t, `{"text":"x"}`)
+	m, s, root := mindFixtureFiles(t, local.URL, map[string]string{
+		"Health/CLINIC-42 lab results.txt": "lab results",
+		"Health/CLINIC-42 referral.txt":    "referral",
+		"Health/visit notes.txt":           "visit notes",
+	})
+	health := filepath.Join(root, "Health")
+	cloud := newFake(t, func(w http.ResponseWriter, r *http.Request, _ map[string]any, _ int) {
+		writeJ(w, map[string]any{"content": []map[string]any{{"type": "tool_use", "input": map[string]any{"text": "x"}}}})
+	})
+	s.SetKey(ProvAnthropic, "k")
+	mustSettings(t, s, `{"providers":{"anthropic":{"enabled":true,"baseURL":"`+cloud.URL+`"},"ollama":{"baseURL":"`+local.URL+`"}},
+		"routing":{"ask":{"provider":"anthropic","fallback":["ollama"]}}}`)
+	if err := s.Privacy.Set(root, LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Privacy.Set(health, LevelLocal); err != nil {
+		t.Fatal(err)
+	}
+	ents := m.Entities("CLINIC-42", "", 10)
+	if len(ents) != 1 {
+		t.Fatalf("setup: entity not found: %+v", ents)
+	}
+	// the owner accepts a gardener suggestion: the entity is now confirmed
+	added, err := m.AddProposals([]mind.Proposal{{Kind: mind.PropLink, Targets: []string{filepath.Join(health, "visit notes.txt")},
+		To: ents[0].ID, Confidence: 0.9}}, "gardener")
+	if err != nil || len(added) != 1 {
+		t.Fatalf("setup: proposal: %v %+v", err, added)
+	}
+	if _, err := m.Accept(added[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if e := m.Entities("CLINIC-42", "", 10); len(e) != 1 || !e[0].Confirmed {
+		t.Fatalf("setup: not confirmed: %+v", e)
+	}
+
+	if err := s.Privacy.Set(health, LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	if e := m.Entities("CLINIC-42", "", 10); len(e) != 0 {
+		t.Errorf("a name found only in the Off folder is still an entity: %+v", e)
+	}
+	if _, err := MindAsk(context.Background(), s, m, "lab results"); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range cloud.requests() {
+		if strings.Contains(r.Raw, "CLINIC-42") {
+			t.Errorf("the cloud Ask request names an entity of the Off folder: %s", r.Raw)
+		}
+	}
+	if raw, _, _ := (&mindGarden{m: m, s: s}).Digest(50); strings.Contains(string(raw), "CLINIC-42") {
+		t.Errorf("the gardener digest names an entity of the Off folder: %s", raw)
 	}
 }

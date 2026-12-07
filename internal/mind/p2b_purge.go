@@ -176,7 +176,7 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool) int
 			touched[n.Path] = true
 		}
 		for _, e := range m.g.edgesOf(id) {
-			if o := m.g.Nodes[e.Other(id)]; o != nil && o.Kind == KindEntity {
+			if o := m.g.Nodes[e.Other(id)]; o != nil && (o.Kind == KindEntity || o.Kind == KindCluster) {
 				entities = append(entities, o.ID)
 			}
 		}
@@ -188,17 +188,21 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool) int
 		m.g.remove(id)
 		m.dirty = true
 	}
-	// entities that only those files kept alive disappear, whatever found them
+	// entities and clusters that only those files kept alive disappear,
+	// whatever found them and even when the owner confirmed or pinned them:
+	// their names and labels came from those files. Only a name the owner
+	// typed himself (an entity he created, a cluster he named) stays; it
+	// derives from no folder.
 	sort.Strings(entities)
 	for i, eid := range entities {
 		if i > 0 && entities[i-1] == eid {
 			continue
 		}
 		e := m.g.Nodes[eid]
-		if e == nil || e.Kind != KindEntity || e.Confirmed || e.Pinned {
+		if e == nil || len(m.g.edgesOf(eid)) > 0 {
 			continue
 		}
-		if len(m.g.edgesOf(eid)) == 0 {
+		if (e.Kind == KindEntity && e.Origin != "user") || (e.Kind == KindCluster && !e.UserLabel) {
 			m.g.remove(eid)
 			m.dirty = true
 		}
