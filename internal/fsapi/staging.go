@@ -16,8 +16,9 @@ import (
 	"strom/internal/platform"
 )
 
-// stagingJournalName is the journal file in the data folder. It exists only
-// while a copy, move, compression or extraction is writing.
+// stagingJournalName is the journal file in the data folder. It exists
+// while a copy, move, compression or extraction is writing, and after a
+// crash until the next start deals with what it lists.
 const stagingJournalName = "staging.jsonl"
 
 type stagingState struct {

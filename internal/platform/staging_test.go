@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -253,5 +254,80 @@ func TestRetargetErr(t *testing.T) {
 	}
 	if RetargetErr(nil, tmp, dst) != nil {
 		t.Error("nil")
+	}
+}
+
+// An entry that stays listed (here one on a volume that is not mounted)
+// keeps the journal file from being removed. Every later copy still adds
+// two lines, so the file is rewritten with only the listed names before it
+// grows large, and a restart still finds exactly what is listed.
+func TestStagingJournalStaysSmall(t *testing.T) {
+	dir, cfg := t.TempDir(), t.TempDir()
+	jp := filepath.Join(cfg, "staging.jsonl")
+	j, _, _ := OpenStagingJournal(jp)
+	defer SetStagingJournal(j)()
+	kept := "/nonexistent-volume-for-strom-test/.strom-tmp-eeeeeeeeeeee"
+	StageBegin(kept, "")
+	open := filepath.Join(dir, ".strom-tmp-000000000001")
+	StageBegin(open, "")
+	maxLines := 0
+	for i := 0; i < 5000; i++ {
+		p := filepath.Join(dir, ".strom-tmp-"+strconv.Itoa(100000+i))
+		StageBegin(p, "")
+		StageEnd(p)
+		if i%100 == 0 {
+			b, err := os.ReadFile(jp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := strings.Count(string(b), "\n"); n > maxLines {
+				maxLines = n
+			}
+		}
+	}
+	if maxLines > 2*2+stagingCompactSlack+2 {
+		t.Fatalf("the journal grew to %d lines for 2 listed names", maxLines)
+	}
+	j.Close()
+	_, left, err := OpenStagingJournal(jp)
+	if err != nil || len(left) != 2 {
+		t.Fatalf("after a restart: %+v %v", left, err)
+	}
+	got := map[string]bool{left[0].Path: true, left[1].Path: true}
+	if !got[kept] || !got[open] {
+		t.Fatalf("after a restart: %+v", left)
+	}
+}
+
+// adverse-storage#5: a move to another volume killed in the middle of its
+// copy leaves the partial copy under a hidden temp name on the destination
+// volume; the next start removes it, and the source is complete.
+func TestStagingJournalRemovesCrashedMoveLeftover(t *testing.T) {
+	dir, cfg := t.TempDir(), t.TempDir()
+	vol := otherVolumeDir(t, dir)
+	jp := filepath.Join(cfg, "staging.jsonl")
+	src := filepath.Join(dir, "Photos")
+	for _, n := range []string{"a.jpg", "b.jpg", "c.jpg"} {
+		writeSized(t, filepath.Join(src, n), 2<<20, time.Now().Add(-time.Hour))
+	}
+	dst := filepath.Join(vol, "Backup", "Photos")
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	runCrashHelper(t, "move", src, dst, "STROM_JOURNAL="+jp)
+	des, _ := os.ReadDir(filepath.Dir(dst))
+	if len(des) != 1 || !IsStagingName(des[0].Name()) {
+		t.Fatalf("expected one hidden temp on the other volume after the crash: %v", des)
+	}
+	j, left, err := OpenStagingJournal(jp)
+	if err != nil || len(left) != 1 || left[0].Origin != "" {
+		t.Fatalf("journal: %+v %v", left, err)
+	}
+	j.Recover(left)
+	if des, _ := os.ReadDir(filepath.Dir(dst)); len(des) != 0 {
+		t.Fatalf("leftover not removed: %v", des)
+	}
+	for _, n := range []string{"a.jpg", "b.jpg", "c.jpg"} {
+		if fi, err := os.Stat(filepath.Join(src, n)); err != nil || fi.Size() != 2<<20 {
+			t.Fatalf("source damaged: %s %v", n, err)
+		}
 	}
 }

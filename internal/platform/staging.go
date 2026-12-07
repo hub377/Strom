@@ -67,14 +67,23 @@ type stagingRecord struct {
 // appended without fsync: a process crash keeps them (they are in the
 // kernel's cache), only a power cut may lose the newest, which then leaks
 // as before. Syncing every line would make a sync of many small files
-// much slower. The file exists only while a temp name does.
+// much slower. The file exists only while a temp name is listed (after a
+// crash: until the next start; an entry on a volume that is not mounted:
+// up to stagingKeep), and is rewritten with only the listed names when
+// the appended lines far outnumber them, so it stays small however long
+// an entry stays listed.
 type StagingJournal struct {
 	mu     sync.Mutex
 	path   string
 	f      *os.File
 	live   map[string]StagingEntry
+	lines  int // lines in the file
 	closed bool
 }
+
+// stagingCompactSlack is how many lines beyond twice the listed names the
+// file may hold before it is rewritten.
+const stagingCompactSlack = 256
 
 // OpenStagingJournal opens the journal at path and returns the entries an
 // earlier run left (temp names it never finished). They stay listed until
@@ -116,6 +125,7 @@ func OpenStagingJournal(path string) (*StagingJournal, []StagingEntry, error) {
 	if err := j.rewrite(left); err != nil {
 		return nil, nil, err
 	}
+	j.lines = len(left)
 	return j, left, nil
 }
 
@@ -153,6 +163,27 @@ func (j *StagingJournal) writeLocked(r stagingRecord) {
 	}
 	line, _ := json.Marshal(r)
 	j.f.Write(append(line, '\n'))
+	j.lines++
+}
+
+// compactLocked rewrites the file with only the listed names once the
+// appended lines far outnumber them (an entry kept for an unmounted volume,
+// or a temp name a pulled drive would not let go, keeps the file from
+// being removed; every later copy still adds two lines).
+func (j *StagingJournal) compactLocked() {
+	if j.lines <= 2*len(j.live)+stagingCompactSlack {
+		return
+	}
+	if j.f != nil {
+		j.f.Close()
+		j.f = nil
+	}
+	left := make([]StagingEntry, 0, len(j.live))
+	for _, e := range j.live {
+		left = append(left, e)
+	}
+	j.rewrite(left) // on failure the old file stays valid and is appended to
+	j.lines = len(left)
 }
 
 func (j *StagingJournal) add(e StagingEntry) {
@@ -179,9 +210,11 @@ func (j *StagingJournal) done(p string) {
 			j.f = nil
 		}
 		os.Remove(j.path)
+		j.lines = 0
 		return
 	}
 	j.writeLocked(stagingRecord{Op: "done", Path: p})
+	j.compactLocked()
 }
 
 // Close stops recording. Entries still listed stay in the file for the
