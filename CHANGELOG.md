@@ -218,6 +218,27 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   servers are now kept and shown without the password, and passwords an
   earlier version saved are removed when Strom starts. macOS asks for the
   password the next time.
+* **Fixed: a folder name with a control character broke all settings.** On
+  macOS, opening a folder whose name holds a control character (for example
+  from a downloaded archive) saved it as the last folder, and from then on no
+  setting could be read or changed until Settings › Reset. Such a folder is
+  no longer remembered as the last folder, and settings that already hold
+  such a name are read again, with the character replaced.
+* **Fixed: undoing a large copy could trash your edits.** Undo of a copy
+  with more than 20,000 items checked only the first 20,000 for changes, so
+  it moved a copy you had edited since to the Trash. Undo now leaves such a
+  copy where it is and says it is too large to check. The same applies to
+  folders created by copy jobs, Sync and folder rules.
+* **Fixed: content search found nothing in a folder typed in another
+  case.** A folder opened as `~/documents` instead of `~/Documents` (typed in
+  the path bar, or as a smart folder's scope) dropped every Spotlight hit, so
+  content searches and smart folders that search contents stayed empty. Hits
+  are now matched to the folder itself, whatever its spelling.
+* **Fixed: renaming to another spelling of the same name.** On a disk that
+  treats two spellings as one name in more ways than upper and lower case
+  (for example two encodings of an accented letter), renaming an item to
+  the other spelling failed with “already exists”. The item is now renamed.
+  A second hard link of the same file still counts as taken.
 
 ## Unreleased — Documentation
 

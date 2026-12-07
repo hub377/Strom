@@ -119,6 +119,12 @@ func checkUnchanged(p string, sig treeSig) error {
 		}
 		return err
 	}
+	// A fingerprint that stopped early (too many items, or the walk took
+	// too long) covers only part of the tree: two of them match while a
+	// file further on was edited, so it can't show that p is unchanged.
+	if !sig.ok {
+		return conflict("“%s” is too large to check for changes; move it to the Trash yourself if you no longer need it", filepath.Base(p))
+	}
 	if cur != sig {
 		return errChanged(p)
 	}

@@ -621,8 +621,13 @@ func renameItem(p, newName string) (string, error) {
 		return p, nil
 	}
 	if ti, err := os.Lstat(target); err == nil {
-		// Allow case-only renames on case-insensitive file systems.
-		if !(os.SameFile(srcInfo, ti) && strings.EqualFold(filepath.Base(p), newName)) {
+		// The new name can find the item itself: on a case- or
+		// normalisation-insensitive volume (APFS, HFS+) "report.txt" finds
+		// "Report.txt", and "Café.txt" typed (NFC) finds the NFD "Café.txt"
+		// from an old disk. That is a respelling of the same item. A second
+		// hard link is the same file under another name, where a rename
+		// would do nothing, so with several links only a case change counts.
+		if !os.SameFile(srcInfo, ti) || !(singleName(srcInfo) || strings.EqualFold(filepath.Base(p), newName)) {
 			return "", errExists("An item named “%s” already exists", newName)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -632,6 +637,16 @@ func renameItem(p, newName string) (string, error) {
 		return "", err
 	}
 	return target, nil
+}
+
+// singleName reports whether the item fi describes (from Lstat) has only
+// one name: a folder, or anything with a single hard link.
+func singleName(fi os.FileInfo) bool {
+	if fi.IsDir() {
+		return true
+	}
+	_, _, _, nlink, ok := usageStat(fi)
+	return ok && nlink == 1
 }
 
 // ---------------------------------------------------------------- copy/move/trash

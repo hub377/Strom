@@ -19,7 +19,8 @@ package fsapi
 //
 // mdfind runs with a 10 s timeout; on timeout the lines read so far are used
 // and truncated=true. Results are filtered: strictly under P (also when
-// Spotlight reports the resolved path, e.g. /private/var for /var), the
+// Spotlight reports the resolved path, e.g. /private/var for /var, or P in
+// another letter case; hits are returned in P's spelling), the
 // hidden rule (no component starting with "." unless hidden=1), and nothing
 // inside packages (the search root itself may be inside one); then stat'ed
 // into Entries (vanished items are skipped), sorted shallow-first and cut at
@@ -124,10 +125,30 @@ func runMdfindArgs(ctx context.Context, bin string, args []string) (lines []stri
 
 // spotlightFilter maps mdfind output lines to paths under root that pass
 // the hidden and package rules, deduplicated and sorted shallow-first.
+// Paths are returned in root's spelling.
 func spotlightFilter(lines []string, root string, showHidden bool) []string {
 	roots := []string{root}
 	if real, err := filepath.EvalSymlinks(root); err == nil && real != root {
 		roots = append(roots, real)
+	}
+	// Spotlight reports a hit under the spelling it indexed, which can
+	// differ from root's: in letter case or Unicode normalisation on a
+	// case-insensitive volume (a folder opened as ~/documents), or by a link.
+	// So a hit also counts when the folder at root's depth in its path is
+	// root itself. Most hits share one such folder: each is looked up once.
+	rootInfo, _ := os.Stat(root)
+	isRoot := map[string]bool{}
+	sameAsRoot := func(dir string) bool {
+		if rootInfo == nil {
+			return false
+		}
+		same, ok := isRoot[dir]
+		if !ok {
+			fi, err := os.Stat(dir)
+			same = err == nil && os.SameFile(fi, rootInfo)
+			isRoot[dir] = same
+		}
+		return same
 	}
 	seen := map[string]bool{}
 	type cand struct {
@@ -149,6 +170,25 @@ func spotlightFilter(lines []string, root string, showHidden bool) []string {
 			}
 			if strings.HasPrefix(l, prefix) {
 				rel = l[len(prefix):]
+				break
+			}
+			if r == "/" {
+				continue
+			}
+			// r has n components; in l (clean, absolute) the slash after
+			// n components ends the folder at r's depth
+			n, cut := strings.Count(r, "/"), -1
+			for i := 0; i < len(l); i++ {
+				if l[i] == '/' {
+					if n == 0 {
+						cut = i
+						break
+					}
+					n--
+				}
+			}
+			if cut > 0 && sameAsRoot(l[:cut]) {
+				rel = l[cut+1:]
 				break
 			}
 		}

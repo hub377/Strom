@@ -12,6 +12,7 @@ package fsapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -176,6 +177,12 @@ func normalizeSetting(key string, spec settingSpec, v any) (any, error) {
 		if len(s) > settingsMaxPath || strings.ContainsRune(s, 0) {
 			return nil, fmt.Errorf("%s is not a valid path", key)
 		}
+		// The defaults domain can't give such a name back: a control
+		// character makes every setting unreadable, a carriage return
+		// comes back as a newline (another folder).
+		if !plistTextOK(s) || strings.ContainsRune(s, '\r') {
+			return nil, fmt.Errorf("%s can't be stored: the folder name contains a control character", key)
+		}
 		if !filepath.IsAbs(s) && s != "~" && !strings.HasPrefix(s, "~/") {
 			return nil, fmt.Errorf("%s must be an absolute path", key)
 		}
@@ -194,13 +201,19 @@ func normalizeSetting(key string, spec settingSpec, v any) (any, error) {
 }
 
 // checkUnknownValue makes sure an unknown key's value can be stored (as a
-// plist value: no nulls inside, no non-finite numbers).
+// plist value: no nulls inside, no non-finite numbers, no text that the
+// defaults domain can't give back, see plistTextOK).
 func checkUnknownValue(v any, depth int) error {
 	if depth > plistMaxDepth {
 		return fmt.Errorf("value nested too deeply")
 	}
 	switch x := v.(type) {
-	case bool, string, json.Number, int64, float64:
+	case string:
+		if !plistTextOK(x) {
+			return errPlistText
+		}
+		return nil
+	case bool, json.Number, int64, float64:
 		return nil
 	case []any:
 		for _, e := range x {
@@ -210,7 +223,10 @@ func checkUnknownValue(v any, depth int) error {
 		}
 		return nil
 	case map[string]any:
-		for _, e := range x {
+		for k, e := range x {
+			if !plistTextOK(k) {
+				return errPlistText
+			}
 			if err := checkUnknownValue(e, depth+1); err != nil {
 				return err
 			}
@@ -221,6 +237,8 @@ func checkUnknownValue(v any, depth int) error {
 	}
 	return fmt.Errorf("unsupported value type %T", v)
 }
+
+var errPlistText = errors.New("text with control characters can't be stored")
 
 // effectiveSettings applies defaults and drops invalid stored values of
 // known keys (e.g. after a manual `defaults write` of the wrong type).
