@@ -130,6 +130,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   sync app was still copying into, and the rest of the files went nowhere.
   Now a rule leaves a folder alone until nothing in it has changed for a
   moment, and handles it on its next run.
+* **Fixed: a failed replace by moving to another disk could lose files.**
+  If the original folder could only partly be removed and the item being
+  replaced could not go to the Trash, Strom deleted the moved copy, and the
+  files already gone from the original were lost. Now the moved copy is kept
+  next to the old item (for example as "Photos 2") and the message says so.
 
 ## Unreleased — Documentation
 

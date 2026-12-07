@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -180,10 +181,31 @@ func MovePathCtl(src, dst string, c *CopyControl) ([]string, error) {
 		return nil, RetargetErr(err, tmp, dst)
 	}
 	StageEnd(tmp)
-	if err := os.RemoveAll(src); err != nil {
+	rm := os.RemoveAll
+	if f := testRemoveMovedSource.Load(); f != nil {
+		rm = *f
+	}
+	if err := rm(src); err != nil {
 		return st.report.Special, &PartialMoveError{err}
 	}
 	return st.report.Special, nil
+}
+
+// testRemoveMovedSource replaces the removal of a cross-device move's
+// source (tests: a removal that fails half-way gives a PartialMoveError).
+var testRemoveMovedSource atomic.Pointer[func(path string) error]
+
+// SetTestRemoveMovedSource installs f as the removal of the source of a
+// move across volumes (tests). Pass nil to remove it. It returns a function
+// that restores the previous hook.
+func SetTestRemoveMovedSource(f func(path string) error) (restore func()) {
+	prev := testRemoveMovedSource.Load()
+	if f == nil {
+		testRemoveMovedSource.Store(nil)
+	} else {
+		testRemoveMovedSource.Store(&f)
+	}
+	return func() { testRemoveMovedSource.Store(prev) }
 }
 
 // mtimeSlack is the modification-time difference tolerated when verifying
