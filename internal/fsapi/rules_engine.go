@@ -37,7 +37,9 @@ package fsapi
 // baseline, so without it every launch would handle them again. It is reset
 // for a rule when its definition changes (folder, conditions, actions),
 // never for a new title, a change of applyTo or recursive, or for turning
-// the rule off and on, and dropped when the rule is deleted. Items whose actions failed without
+// the rule off and on, and dropped when the rule is deleted. An item an
+// undo of the rule's run put back (noteUndone) is noted as the undo left it,
+// so the rule does not take it for a new item. Items whose actions failed without
 // changing anything, and items propose-place found no suggestion for, are
 // memoized in memory only (ruleSig.failed).
 //
@@ -870,7 +872,7 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	} else if out.processed > 1 {
 		label += " (" + plural(out.processed, "item", "items") + ")"
 	}
-	e.a.recordRuleUndo(label, x.steps)
+	e.a.recordRuleUndo(r.ID, label, x.steps)
 	e.a.NotifyChanged(x.dirs...)
 
 	now := time.Now()
@@ -891,6 +893,40 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 		e.a.eventHub().Broadcast(map[string]any{"type": "rule", "id": r.ID, "rule": r.Name, "count": out.processed})
 	}
 	return out
+}
+
+// noteUndone records in rule id's memo the items paths, which an undo of one
+// of its runs put back (a move, rename or trash step undone), with their
+// size and date as they are now. Without it the restored item is new to the
+// rule (its old path left the memo and the baseline when the run moved it
+// away) and an automatic run would handle it again within seconds (move,
+// rename) or once the loop guard ran out (trash), so ⌘Z could not hold while
+// the rule is on. The rule leaves the item alone until it changes; a manual
+// run still handles it. Items of a rule that no longer exists are not noted.
+func (e *rulesEngine) noteUndone(id string, paths []string) {
+	e.mu.Lock()
+	exists := false
+	for _, r := range e.rules {
+		if r.ID == id {
+			exists = true
+			break
+		}
+	}
+	if !exists {
+		e.mu.Unlock()
+		return
+	}
+	memo := e.memo[id]
+	if memo == nil {
+		memo = map[string]ruleSig{}
+		e.memo[id] = memo
+	}
+	total := e.memoTotalLocked()
+	for _, p := range paths {
+		e.memoNoteLocked(memo, p, ruleSig{}, &total)
+	}
+	e.mu.Unlock()
+	e.flushMemo()
 }
 
 // ruleChange is what a run did to one item: src (srcFi: as the run found
