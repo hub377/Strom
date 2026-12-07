@@ -49,9 +49,11 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"strom/internal/platform"
+	"strom/internal/safego"
 	"strom/internal/store"
 )
 
@@ -185,17 +187,25 @@ func (a *API) rulesEngine() *rulesEngine {
 	}).(*rulesEngine)
 }
 
-// start loads rules.json and the memo and arms the enabled rules.
+// start loads rules.json and the memo (in the config folder), then arms the
+// enabled rules in the background. Arming lists and watches the rule
+// folders, and a folder on a network volume that stopped answering can
+// block that for minutes (a hard NFS mount: for ever); it must not hold up
+// the start of the app, which serves its window only once New has returned.
+// The goroutine is detached (DESIGN §12.4): a blocked file system call can't
+// be cancelled, and shutdown does not wait for it.
 func (e *rulesEngine) start() {
 	rules := e.a.loadRules()
-	e.saveMu.Lock()
-	defer e.saveMu.Unlock()
 	e.mu.Lock()
 	e.rules = rules
 	e.mu.Unlock()
 	e.loadMemo(rules)
-	e.arm()
-	e.flushMemo()
+	safego.Detached("rules.arm", func() {
+		e.saveMu.Lock()
+		defer e.saveMu.Unlock()
+		e.arm()
+		e.flushMemo()
+	})
 }
 
 func (e *rulesEngine) memoPath() string { return filepath.Join(e.a.opts.ConfigDir, rulesMemoFile) }
@@ -443,7 +453,16 @@ func (e *rulesEngine) arm() {
 	e.mu.Unlock()
 
 	if len(watch) > 0 {
-		e.a.watchHub().setInternal(rulesWatchID, watch, e.onChange)
+		h := e.a.watchHub()
+		h.setInternal(rulesWatchID, watch, e.onChange)
+		// close may have run since the check above (the first arm runs in
+		// the background) and found nothing to unsubscribe yet
+		e.mu.Lock()
+		closed := e.closed
+		e.mu.Unlock()
+		if closed {
+			h.setInternal(rulesWatchID, nil, nil)
+		}
 	} else if watching {
 		if v, ok := e.a.lookupState("watch"); ok {
 			v.(*watchHub).setInternal(rulesWatchID, nil, nil)
@@ -538,6 +557,17 @@ func (e *rulesEngine) runFolder(folder string) {
 	}
 }
 
+// ruleReadDirHook replaces os.ReadDir in ruleWalk (tests: a folder that
+// does not answer).
+var ruleReadDirHook atomic.Pointer[func(dir string) ([]os.DirEntry, error)]
+
+func ruleReadDir(dir string) ([]os.DirEntry, error) {
+	if h := ruleReadDirHook.Load(); h != nil {
+		return (*h)(dir)
+	}
+	return os.ReadDir(dir)
+}
+
 type ruleWalkItem struct {
 	path string
 	fi   os.FileInfo
@@ -565,7 +595,7 @@ func ruleWalk(ctx context.Context, root string, recursive bool, max int) (items 
 		if ctx.Err() != nil {
 			return items, dirs, false
 		}
-		des, err := os.ReadDir(cur.dir)
+		des, err := ruleReadDir(cur.dir)
 		if err != nil {
 			continue
 		}

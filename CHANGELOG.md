@@ -129,6 +129,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   counted as old. Age now counts from when the item arrived or last changed,
   whichever is later, and the editor says so ("Age (days since added or
   changed)").
+* **Fixed: a folder rule on a network share could keep Strom from opening.**
+  When the share had stopped answering (after sleep or a network change),
+  Strom waited for it before showing its window. Rules are now set up in
+  the background: the window opens at once, and the folder rules start
+  working once the share answers again.
 
 ## Unreleased — Documentation
 
