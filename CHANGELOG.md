@@ -32,12 +32,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: Strom Mind froze when a network share stopped answering.** With a
   privacy level set on a folder on a network share that dropped off without
   being ejected, every privacy check, and with it Strom Mind and chat,
-  waited for that share. Strom now waits at
-  most 2 seconds for such a folder, keeps its level, and leaves it alone for
-  30 seconds before asking again (and never asks again while the first
-  question has not been answered). This also holds for the folder check
-  behind Ask and the gardener, and for agents' requests, which no longer
-  wait 2 seconds each.
+  waited for that share. Strom now waits at most 2 seconds for such a
+  folder, keeps its level, and leaves it alone for 30 seconds before asking
+  again (and never asks again while the first question has not been
+  answered). This also holds for the folder check behind Ask and the
+  gardener, and for agents' requests, which no longer wait 2 seconds each.
 * **Fixed: a renamed or moved folder lost its privacy level.** Renaming an
   Off or Local folder (in Finder or in Strom), or moving it on the same
   drive, made it inherit the level of its new parent within seconds, so a
@@ -172,8 +171,9 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   just created.** Multi-Rename (and its rollback after an error), undoing a
   rename and Extract Here checked that the name was free and then renamed,
   so an item another program put there in between was replaced without a
-  trace. They now never replace anything: Extract Here takes the next free
-  name, the others stop and say that the name is already taken.
+  trace. They now never replace anything: Extract Here and the rollback of
+  Multi-Rename take the next free name (the rollback names it in the
+  error); Multi-Rename and Undo stop and say that the name is already taken.
 * **Fixed: Undo could put back the wrong item from the Trash.** After the
   Trash was emptied and another item with the same name was trashed, undoing
   an older "Move to Trash" (or a copy, sync or rule that replaced an item)
