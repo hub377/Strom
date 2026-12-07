@@ -111,6 +111,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   only the listing itself counts. After 2 seconds the tree stops checking
   which subfolders have folders of their own and shows the rest as
   expandable.
+* **Fixed: folder names ending in a space.** "Forget in Strom Mind…" on a
+  folder whose name ends with a space forgot the folder of the same name
+  without the space (or nothing), and kept reading the one you chose. A
+  watched folder, the last folder and the folder new windows open in lost
+  the space the same way. Such paths are now kept exactly as they are.
 
 ## Unreleased — Documentation
 

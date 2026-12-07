@@ -49,11 +49,12 @@ func (a *API) mindForget(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p := strings.TrimSpace(req.Path)
+	// never trimmed: "Project " and "Project" are different folders (QA2-01)
+	p := req.Path
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		p = filepath.Join(a.diagHome(), strings.TrimPrefix(p[1:], "/"))
 	}
-	if p == "" || !filepath.IsAbs(p) {
+	if !filepath.IsAbs(p) || strings.ContainsRune(p, 0) {
 		writeErr(w, http.StatusBadRequest, "Choose a folder (an absolute path)")
 		return
 	}

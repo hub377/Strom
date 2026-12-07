@@ -46,7 +46,7 @@ type ForgetResult struct {
 // The files themselves are not touched. Idempotent.
 func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	res := ForgetResult{Unwatched: []string{}}
-	x, err := m.expand(strings.TrimSpace(dir))
+	x, err := m.expand(dir) // never trimmed: "Project " and "Project" are different folders
 	if err != nil {
 		return res, errBad("%v", err)
 	}
