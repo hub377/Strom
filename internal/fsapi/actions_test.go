@@ -558,7 +558,9 @@ echo "size=$size" >&2
 	// the run returns at once, with the script's own output, and the
 	// background writer is neither blocked nor stopped by a closed pipe.
 	marker := filepath.Join(f.root, "bg-done.txt")
-	f.script("bgprint.sh", `(i=0; while [ $i -lt 200 ]; do echo "late line $i"; i=$((i+1)); done; sleep 1; echo end; touch "`+marker+`") &
+	// After the run has returned it prints 1 MiB, more than a pipe buffer
+	// holds, so a reader that stopped draining would block it.
+	f.script("bgprint.sh", `(i=0; while [ $i -lt 200 ]; do echo "late line $i"; i=$((i+1)); done; sleep 1; head -c 1048576 /dev/zero | tr '\0' y; echo end; touch "`+marker+`") &
 echo started
 `, 0o755)
 	start := time.Now()
