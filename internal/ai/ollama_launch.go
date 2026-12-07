@@ -755,15 +755,28 @@ func (m *ollamaManager) emit() {
 // this holds for every request, not only the one that starts Ollama.
 type autoOllama struct {
 	*Ollama
-	m *ollamaManager
+	m    *ollamaManager
+	gate int // how the privacy gate judged the step (stepProvider)
 }
+
+const (
+	gateUnknown = iota // not told: judged by what is known now
+	gateLocal          // let through as running on this Mac
+	gateCloud          // let through as leaving this Mac (a Cloud folder)
+)
 
 func (o *autoOllama) do(ctx context.Context, model string, f func() error) error {
 	s := o.m.s
 	o.m.waitIfStarting(ctx)
-	// what the privacy gate knew: a model not known as remote was let
-	// through as one on this Mac
-	gatedLocal := !isCloudModelName(model) && !s.isRemoteModel(model)
+	// what the privacy gate decided: a step it judged as on this Mac must
+	// not reach a model a listing has since reported as remote
+	gatedLocal := o.gate == gateLocal
+	if o.gate == gateUnknown {
+		gatedLocal = !isCloudModelName(model) && !s.isRemoteModel(model)
+	}
+	if gatedLocal && (isCloudModelName(model) || s.isRemoteModel(model)) {
+		return ErrOllamaRemote
+	}
 	started := false
 	if gatedLocal && !s.listedLocal(model) {
 		set := s.Settings()

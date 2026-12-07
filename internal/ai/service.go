@@ -330,6 +330,21 @@ func (s *Service) defaultModel(set Settings, provider, role string) string {
 	return pc.ChatModel
 }
 
+// stepProvider is provider for a step the privacy gate has let through:
+// the loopback Ollama provider learns whether the gate judged the step as
+// running on this Mac, so it can refuse when a listing made since then
+// reports the model as remote.
+func (s *Service) stepProvider(set Settings, st step) (Provider, error) {
+	p, err := s.provider(set, st.Provider)
+	if a, ok := p.(*autoOllama); ok {
+		a.gate = gateCloud
+		if st.Locality == LocThisMac || st.Locality == "" {
+			a.gate = gateLocal
+		}
+	}
+	return p, err
+}
+
 // provider builds a provider instance from the current settings.
 func (s *Service) provider(set Settings, name string) (Provider, error) {
 	if !ModelsAllowed() && name != ProvLexical {
@@ -649,7 +664,7 @@ func (s *Service) ChatJSON(ctx context.Context, rq ChatRequestSpec) (json.RawMes
 			cerr.Failed = true
 			continue
 		}
-		p, err := s.provider(set, st.Provider)
+		p, err := s.stepProvider(set, st)
 		if err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
 			continue
@@ -743,7 +758,7 @@ func (s *Service) Embed(ctx context.Context, paths []string, texts []string) ([]
 			cerr.Failed = true
 			continue
 		}
-		p, err := s.provider(set, st.Provider)
+		p, err := s.stepProvider(set, st)
 		if err != nil {
 			cerr.Steps = append(cerr.Steps, st.Provider+": "+err.Error())
 			continue

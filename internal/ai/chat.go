@@ -552,7 +552,7 @@ func (s *Service) ChatStream(ctx context.Context, st step, paths []string, req S
 	if err := s.budgetOK(set, st); err != nil {
 		return err
 	}
-	p, err := s.provider(set, st.Provider)
+	p, err := s.stepProvider(set, st)
 	if err != nil {
 		return err
 	}
