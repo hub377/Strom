@@ -1,0 +1,108 @@
+package fsapi
+
+// What Strom Mind proposals, packs and entities show to agents: the canary
+// fixture (p1_canary_test.go) driven through paths the route drivers do not
+// take on their own.
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"strom/internal/mind"
+)
+
+// agentProposals is the agent's GET /api/mind/proposals?status=all.
+func agentProposals(t *testing.T, a *p1Agent) []mind.Proposal {
+	t.Helper()
+	var out struct {
+		Proposals []mind.Proposal `json:"proposals"`
+	}
+	code, b := a.do("GET", "/api/mind/proposals", p1q("status", "all", "limit", "500"), nil)
+	if code != 200 || json.Unmarshal(b, &out) != nil {
+		t.Fatalf("agent proposal list: %d %s", code, b)
+	}
+	return out.Proposals
+}
+
+// A link to a cluster with visible and hidden members names the cluster by
+// the label the agent sees everywhere else, before and after the user
+// accepts it, and the undo snapshot of the accept stays with the user.
+func TestP1AgentProposalLinkToMixedCluster(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	var cls struct {
+		Clusters []mind.ClusterInfo `json:"clusters"`
+	}
+	a.do("GET", "/api/mind/clusters", nil, nil)
+	f.mcp("GET", "/api/mind/clusters", nil, &cls)
+	label := ""
+	for _, c := range cls.Clusters {
+		if c.ID == f.mixedCluster {
+			label = c.Label
+		}
+	}
+	if label == "" {
+		t.Fatalf("the agent does not see the mixed cluster %s: %+v", f.mixedCluster, cls)
+	}
+	code, b := a.do("POST", "/api/mind/proposals", nil, map[string]any{"createdBy": "agent:canary-client", "proposals": []any{
+		map[string]any{"kind": "link", "targets": []string{f.sh("Project Alpha/Budget PRJ-4711 alpha.txt")}, "to": f.mixedCluster},
+	}})
+	var added struct {
+		Added []struct{ ID, Title string } `json:"added"`
+	}
+	if code != 200 || json.Unmarshal(b, &added) != nil || len(added.Added) != 1 {
+		t.Fatalf("agent link proposal: %d %s", code, b)
+	}
+	id := added.Added[0].ID
+	if want := "Link “Budget PRJ-4711 alpha.txt” to " + label; added.Added[0].Title != want {
+		t.Errorf("title of the new proposal = %q, want %q", added.Added[0].Title, want)
+	}
+	// the gardener (a model that read Local folders) words its own proposals
+	var gp struct {
+		Added []mind.Proposal `json:"added"`
+	}
+	if c := f.do("POST", "/api/mind/proposals", map[string]any{"createdBy": "gardener", "proposals": []any{
+		map[string]any{"kind": "link", "targets": []string{f.sh("Project Alpha/Minutes PRJ-4711 alpha.txt")}, "to": f.mixedCluster,
+			"title": "Link to the " + canary + " work", "detail": "Like the " + canary + " invoices", "evidence": []string{canary + " report 1.txt is about it"}},
+		map[string]any{"kind": "cluster", "targets": []string{f.sh("Project Alpha/Scope PRJ-4711 alpha.txt"), f.visFile}, "label": canary + " scope",
+			"title": "Group as " + canary + " scope"},
+	}}, &gp); c != 200 || len(gp.Added) != 2 {
+		t.Fatalf("gardener proposals: %d %+v", c, gp)
+	}
+	if c := f.do("POST", "/api/mind/proposals/"+id+"/accept", map[string]any{}, nil); c != 200 {
+		t.Fatalf("accept: %d", c)
+	}
+	code, b = a.do("GET", "/api/mind/proposals/"+id, nil, nil)
+	var one mind.Proposal
+	if code != 200 || json.Unmarshal(b, &one) != nil {
+		t.Fatalf("agent GET proposal: %d %s", code, b)
+	}
+	if one.Undo != nil || one.Status != mind.StatusAccepted || !strings.HasSuffix(one.Result, " to "+label) || !strings.HasSuffix(one.Title, " to "+label) {
+		t.Errorf("accepted proposal as the agent sees it: %s", b)
+	}
+	seen := 0
+	for _, p := range agentProposals(t, a) {
+		if p.Undo != nil || p.Features != nil || p.Sig != "" {
+			t.Errorf("internal fields given to the agent: %+v", p)
+		}
+		switch p.ID {
+		case id:
+			seen++
+		case gp.Added[0].ID:
+			seen++
+			if p.Detail != "" || len(p.Evidence) != 0 || p.Title != "Link “Minutes PRJ-4711 alpha.txt” to "+label {
+				t.Errorf("gardener link as the agent sees it: %+v", p)
+			}
+		case gp.Added[1].ID:
+			seen++
+			if p.Label == "" || !strings.Contains(p.Title, p.Label) {
+				t.Errorf("gardener cluster as the agent sees it: %+v", p)
+			}
+		}
+	}
+	if seen != 3 {
+		t.Errorf("the agent sees %d of the 3 proposals about visible files", seen)
+	}
+	a.noLeaks()
+}

@@ -1,0 +1,111 @@
+package mind
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// sharedOnly is the agent's view in these tests: Documents/Shared and below.
+func (f *fix) sharedOnly() Visible {
+	shared := filepath.Join(f.docs, "Shared")
+	return func(p string) bool { return p == shared || strings.HasPrefix(p, shared+string(filepath.Separator)) }
+}
+
+// mixedCluster makes cluster c:900 with a machine label taken from a hidden
+// file and one visible and one hidden member.
+func (f *fix) mixedCluster(visible, hidden string) {
+	f.locked(func(g *Graph) {
+		g.put(&Node{ID: "c:900", Kind: KindCluster, Name: "Hiddenword group", Label: "Hiddenword group", Created: 1})
+		for _, p := range []string{visible, hidden} {
+			g.setEdge(EdgeBelongs, g.byPathNode(p).ID, "c:900", 1, SrcInferred, 1)
+		}
+	})
+}
+
+func TestAgentProposalNamesClustersByVisibleMembers(t *testing.T) {
+	f := newFix(t)
+	a := f.write("Documents/Shared/Alpha plan.txt", "plan", 0)
+	b := f.write("Documents/Shared/Alpha budget.txt", "budget", 0)
+	h := f.write("Documents/Hidden/Hiddenword memo.txt", "memo", 0)
+	f.index()
+	f.mixedCluster(a, h)
+	vis := f.sharedOnly()
+	added, err := f.m.AddProposals([]Proposal{{Kind: PropLink, Targets: []string{b}, To: "c:900"}}, "agent:test")
+	if err != nil || len(added) != 1 {
+		t.Fatalf("agent link: %v %+v", err, added)
+	}
+	ap, ok := f.m.AgentProposal(added[0], vis)
+	label, _ := f.m.AgentLabel("c:900", vis)
+	if !ok || label == "" || strings.Contains(label, "Hiddenword") || ap.Title != "Link “Alpha budget.txt” to "+label {
+		t.Fatalf("new proposal for the agent: %v %q (label %q)", ok, ap.Title, label)
+	}
+	f.accept(added[0].ID)
+	p, _ := f.m.GetProposal(added[0].ID)
+	if p.Undo == nil || !strings.Contains(p.Result, "Hiddenword") {
+		t.Fatalf("the user's view changed: %+v", p)
+	}
+	ap, ok = f.m.AgentProposal(p, vis)
+	label, _ = f.m.AgentLabel("c:900", vis)
+	if !ok || ap.Undo != nil || ap.Verify != nil || ap.Features != nil || ap.Sig != "" ||
+		ap.Result != "Linked 1 file(s) to "+label || strings.Contains(ap.Title+ap.Result, "Hiddenword") {
+		t.Fatalf("accepted proposal for the agent: %+v (label %q)", ap, label)
+	}
+	// a user label is not shown while a member is hidden, either
+	if _, err := f.m.Rename("c:900", "Hiddenword team"); err != nil {
+		t.Fatal(err)
+	}
+	ap, _ = f.m.AgentProposal(p, vis)
+	if strings.Contains(ap.Title+ap.Result, "Hiddenword") {
+		t.Fatalf("user label given to the agent: %+v", ap)
+	}
+	// with every member visible, the label is the cluster's own
+	ap, _ = f.m.AgentProposal(p, func(string) bool { return true })
+	if !strings.HasSuffix(ap.Title, " to Hiddenword team") {
+		t.Fatalf("title with every member visible: %q", ap.Title)
+	}
+}
+
+func TestAgentProposalLeavesOutTextOthersWrote(t *testing.T) {
+	f := newFix(t)
+	a := f.write("Documents/Shared/Alpha plan.txt", "plan", 0)
+	b := f.write("Documents/Shared/Alpha budget.txt", "budget", 0)
+	h := f.write("Documents/Hidden/Hiddenword memo.txt", "memo", 0)
+	f.index()
+	f.mixedCluster(a, h)
+	vis := f.sharedOnly()
+	words := Proposal{Title: "Hiddenword title", Detail: "Hiddenword detail", Evidence: []string{"Hiddenword evidence"}}
+	link, clus, name := words, words, words
+	link.Kind, link.Targets, link.To = PropLink, []string{b}, "c:900"
+	clus.Kind, clus.Targets, clus.Label = PropCluster, []string{a, b}, "Hiddenword set"
+	name.Kind, name.Targets, name.NewName = PropName, []string{b}, "2026-11-20 Alpha budget.txt"
+	for _, by := range []string{"gardener", "model:test", "user"} {
+		added, err := f.m.AddProposals([]Proposal{link, clus, name}, by)
+		if err != nil || len(added) != 3 {
+			t.Fatalf("%s: %v %+v", by, err, added)
+		}
+		for _, p := range added {
+			ap, ok := f.m.AgentProposal(p, vis)
+			if !ok || ap.Detail != "" || len(ap.Evidence) != 0 || ap.Title == "" ||
+				strings.Contains(ap.Title+ap.Label, "Hiddenword") || (p.Kind == PropCluster && ap.Label == "") {
+				t.Errorf("%s %s for the agent: %v %+v", by, p.Kind, ok, ap)
+			}
+		}
+		for _, p := range added {
+			f.m.Reject(p.ID, RejectOptions{})
+		}
+		f.m.mu.Lock()
+		f.m.rejected = map[string]int64{}
+		f.m.stats = map[string]*Stat{}
+		f.m.mu.Unlock()
+	}
+	// an agent's own words stay (they cannot come from hidden files)
+	link.Detail, link.Evidence = "visible detail", []string{"visible evidence"}
+	added, err := f.m.AddProposals([]Proposal{link}, "agent:test")
+	if err != nil || len(added) != 1 {
+		t.Fatalf("agent: %v %+v", err, added)
+	}
+	if ap, _ := f.m.AgentProposal(added[0], vis); ap.Detail != "visible detail" || len(ap.Evidence) != 1 {
+		t.Errorf("agent proposal for the agent: %+v", ap)
+	}
+}

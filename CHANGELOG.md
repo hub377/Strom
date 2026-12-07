@@ -98,6 +98,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: proposals showed agents the names of clusters made from hidden
+  files.** When an agent proposed a link to a cluster that also holds files it
+  may not see, the title, the result after you accepted it and the undo record
+  named the cluster by its full label or your own name for it, and proposals
+  from the gardener carried its wording to the agent. Agents now see the label
+  they see everywhere else, no undo record, and no detail, evidence or cluster
+  name that the gardener, a model or you wrote.
 
 ## Unreleased — Documentation
 

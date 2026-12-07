@@ -631,10 +631,16 @@ func (m *Mind) featuresLocked(p *Proposal) []string {
 }
 
 func (m *Mind) defaultTitleLocked(p *Proposal) string {
+	return m.titleLocked(p, (*Node).DisplayName)
+}
+
+// titleLocked words what p would do, naming nodes with name: the user's
+// names here, an agent's labels in AgentProposal.
+func (m *Mind) titleLocked(p *Proposal, name func(*Node) string) string {
 	first := ""
 	if len(p.Targets) > 0 {
 		if n := m.g.Nodes[p.Targets[0]]; n != nil {
-			first = n.DisplayName()
+			first = name(n)
 		}
 	}
 	more := ""
@@ -645,7 +651,7 @@ func (m *Mind) defaultTitleLocked(p *Proposal) string {
 	case PropLink:
 		to := ""
 		if n := m.g.Nodes[p.To]; n != nil {
-			to = n.DisplayName()
+			to = name(n)
 		} else if p.Entity != nil {
 			to = p.Entity.Name
 		}

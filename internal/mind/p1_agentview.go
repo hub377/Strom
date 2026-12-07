@@ -439,6 +439,156 @@ func (m *Mind) AgentProposalShown(p Proposal, vis Visible) bool {
 	return true
 }
 
+// AgentProposal is the copy of p an agent may read (false when it may not
+// see p, AgentProposalShown). The engine stores proposals as the user sees
+// them; for an agent every text is written again from what the agent sees,
+// or left out:
+//   - the title is the engine's, with clusters named by their agent label
+//     (a label made from hidden members, or the user's label of a cluster
+//     with hidden members, is never shown);
+//   - a result that names a label or an earlier name the agent may not read
+//     is written again (accepted link or cluster) or left out;
+//   - detail and evidence that the gardener, a model or the user wrote are
+//     left out, and so is a cluster label they chose: they may come from
+//     files the agent cannot see (the gardener reads Local folders). The
+//     rules and agents write only about what the proposal is about;
+//   - the undo snapshot (names, labels and aliases before and after an
+//     accept), file stamps, signature and features are internal.
+func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
+	if !m.AgentProposalShown(p, vis) {
+		return Proposal{}, false
+	}
+	if vis == nil {
+		return p, true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	c := cloneProposal(&p)
+	c.Features, c.Sig, c.Undo, c.Verify = nil, "", nil, nil
+	if c.Evidence == nil {
+		c.Evidence = []string{}
+	}
+	// a cluster's agent label reads every member: work it out once
+	labels := map[string]string{}
+	label := func(n *Node) string {
+		l, ok := labels[n.ID]
+		if !ok {
+			l = m.agentLabelLocked(n, vis)
+			labels[n.ID] = l
+		}
+		return l
+	}
+	hidden := m.agentHiddenNamesLocked(&p, label)
+	if !agentOwnWords(p.CreatedBy) {
+		c.Detail, c.Evidence = "", []string{}
+		if c.Entity != nil && c.Entity.ID != "" {
+			if n := m.g.Nodes[c.Entity.ID]; n != nil {
+				c.Entity.Name = label(n)
+			}
+		}
+		if c.Kind == PropCluster && c.Label != "" {
+			hidden = append(hidden, c.Label)
+			c.Label = m.agentClusterLabelLocked(&c, vis)
+		}
+	}
+	c.Title = m.titleLocked(&c, label)
+	if containsAnyFold(c.Result, hidden) {
+		c.Result = ""
+		if p.Status == StatusAccepted && (p.Undo == nil || p.Undo.Undone == 0) {
+			if n := m.g.Nodes[c.To]; n != nil && c.Kind == PropLink {
+				c.Result = sprintf("Linked %d file(s) to %s", len(c.Targets), label(n))
+			} else if c.Kind == PropCluster {
+				l := c.Label
+				if n := m.g.Nodes[c.To]; l == "" && n != nil {
+					l = label(n)
+				}
+				c.Result = sprintf("Confirmed “%s”", l)
+			}
+		}
+	}
+	return c, true
+}
+
+// agentOwnWords: the free texts of a proposal by createdBy describe only
+// what the proposal is about, or what the agent itself knows.
+func agentOwnWords(createdBy string) bool {
+	return createdBy == "rules" || createdBy == "rule" || IsAgentSource(createdBy)
+}
+
+// agentHiddenNamesLocked are the names of the entities and clusters p refers
+// to that an agent may not read (label gives the one it sees): a label it
+// sees in another form, earlier names and aliases, and those kept in the
+// undo snapshot.
+func (m *Mind) agentHiddenNamesLocked(p *Proposal, agentLabel func(*Node) string) []string {
+	var out []string
+	add := func(shown string, names ...string) {
+		for _, s := range names {
+			if s != "" && !strings.EqualFold(s, shown) {
+				out = append(out, s)
+			}
+		}
+	}
+	label := func(id string) string {
+		if n := m.g.Nodes[id]; n != nil && (n.Kind == KindEntity || n.Kind == KindCluster) {
+			return agentLabel(n)
+		}
+		return ""
+	}
+	ids := append([]string{p.To}, p.Targets...)
+	if p.Entity != nil {
+		ids = append(ids, p.Entity.ID)
+	}
+	for _, id := range ids {
+		if n := m.g.Nodes[id]; n != nil && (n.Kind == KindEntity || n.Kind == KindCluster) {
+			l := label(id)
+			add(l, n.DisplayName(), n.Name, n.Label)
+			add(l, n.Aliases...)
+		}
+	}
+	if u := p.Undo; u != nil {
+		l := label(u.Node)
+		for _, st := range []*NodeState{u.Before, u.After} {
+			if st != nil {
+				add(l, st.Name, st.Label)
+				add(l, st.Aliases...)
+			}
+		}
+		l = label(u.Keep)
+		add(l, u.KeepAliases...)
+		for _, me := range u.Merged {
+			add(l, me.Node.Name)
+			add(l, me.Node.Aliases...)
+		}
+	}
+	return out
+}
+
+// agentClusterLabelLocked names the cluster of a cluster proposal for an
+// agent: the agent label of the existing cluster, else a label made from
+// the visible files.
+func (m *Mind) agentClusterLabelLocked(p *Proposal, vis Visible) string {
+	if n := m.g.Nodes[p.To]; n != nil && n.Kind == KindCluster {
+		return m.agentLabelLocked(n, vis)
+	}
+	var fs []string
+	for _, t := range p.Targets {
+		if n := m.g.Nodes[t]; n != nil && n.Kind == KindFile && n.Gone == 0 && vis(n.Path) {
+			fs = append(fs, t)
+		}
+	}
+	return m.labelForFilesLocked(fs)
+}
+
+func containsAnyFold(s string, subs []string) bool {
+	ls := strings.ToLower(s)
+	for _, x := range subs {
+		if x != "" && strings.Contains(ls, strings.ToLower(x)) {
+			return true
+		}
+	}
+	return false
+}
+
 // ------------------------------------------------------------- packs
 
 // AgentPackNames lists the packs an agent may see: every file listed in the

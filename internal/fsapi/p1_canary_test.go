@@ -654,6 +654,8 @@ var p1RouteDrivers = map[string]func(f *canaryFix, a *p1Agent){
 			{"kind": "cluster", "targets": []string{f.visFile, hid}, "label": "x"},
 			{"kind": "watch-folder", "targets": []string{f.visFile}},
 			{"kind": "link", "targets": []string{f.visFile}, "to": "e:project:prj-4711", "title": "Agent link", "detail": "visible"},
+			// a cluster with hidden members: the title names it by its agent label
+			{"kind": "link", "targets": []string{f.sh("Project Alpha/Budget PRJ-4711 alpha.txt")}, "to": f.mixedCluster},
 		} {
 			a.do("POST", "/api/mind/proposals", nil, map[string]any{"createdBy": "agent:canary-client", "proposals": []any{p}})
 		}
