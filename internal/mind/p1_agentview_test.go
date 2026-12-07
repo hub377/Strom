@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -134,7 +135,9 @@ func TestAgentProposalLinkEvidenceNamesVisibleFiles(t *testing.T) {
 			link = p
 		}
 	}
-	if !strings.Contains(strings.Join(link.Evidence, " "), "Bonus user A") {
+	// it names 3 of the 4 related files, in no fixed order: one of the two
+	// hidden ones at least
+	if !strings.Contains(strings.Join(link.Evidence, " "), "Bonus user") {
 		t.Fatalf("the user's evidence does not name the hidden files, the test proves nothing: %+v", link)
 	}
 	ap, ok := f.m.AgentProposal(link, f.sharedOnly())
@@ -614,7 +617,14 @@ func TestAgentRulePlaceConfidenceFromVisibleFiles(t *testing.T) {
 		t.Fatalf("the hidden vote does not change the confidence (%v), the test proves nothing", p.Confidence)
 	}
 	ap, ok := f.m.AgentProposal(p, f.sharedOnly())
-	if !ok || ap.Confidence != alone.Confidence || strings.Join(ap.Evidence, "|") != strings.Join(alone.Evidence, "|") {
+	// the "… lives there" lines follow the order of the edges, which comes
+	// from node ids made from inode numbers: compare them as sets
+	sorted := func(ev []string) string {
+		ev = append([]string(nil), ev...)
+		sort.Strings(ev)
+		return strings.Join(ev, "|")
+	}
+	if !ok || ap.Confidence != alone.Confidence || sorted(ap.Evidence) != sorted(alone.Evidence) {
 		t.Errorf("place for the agent: shown %v, confidence %v evidence %q; want %v %q as without the hidden file (stored %v)",
 			ok, ap.Confidence, ap.Evidence, alone.Confidence, alone.Evidence, p.Confidence)
 	}
