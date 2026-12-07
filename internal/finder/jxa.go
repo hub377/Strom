@@ -53,6 +53,13 @@ function run(argv) {
 // success and "missing" when remove finds no matching item; throws
 // otherwise. The Go side never calls add for a path already in the list:
 // LSSharedFileListInsertItemURL would move that item to the end.
+//
+// The special-item match compares asURL with the URL the item resolves to.
+// LSSharedFileList offers no public call for an item's stored URL, and the
+// iCloud Drive bookmark holds only that URL, so resolving it is expected
+// to give it back unchanged. That is unverified: should it give nothing,
+// the item is skipped like any unresolvable one, remove answers "missing"
+// (404 in the API) and the writer stays on.
 const jxaWriteFavorites = `
 ObjC.import('Foundation');
 ObjC.import('CoreServices');
