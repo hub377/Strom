@@ -200,8 +200,12 @@ func TestSmokeBuildRequireWindow(t *testing.T) {
 	}
 	engine := filepath.Join(t.TempDir(), "strom-server")
 	writeExec(t, engine, "#!/bin/sh\nSTROM_RUN_MAIN=1 exec "+shQuote(self)+" -- \"$@\"\n")
+	base := []string{"-I", filepath.Join("scripts", "smoke_build.py"), "--binary", engine}
+	if fsapi.Experimental() { // the tests run with the experimental ldflags
+		base = append(base, "--experimental")
+	}
 	run := func(args ...string) (string, int) {
-		cmd := exec.Command(py, append([]string{"-I", filepath.Join("scripts", "smoke_build.py"), "--binary", engine}, args...)...)
+		cmd := exec.Command(py, append(base, args...)...)
 		cmd.Env = append(os.Environ(), "STROM_OLLAMA_LAUNCH=off")
 		out, err := cmd.CombinedOutput()
 		if ee, ok := err.(*exec.ExitError); ok {
