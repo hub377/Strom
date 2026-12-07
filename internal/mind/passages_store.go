@@ -343,13 +343,24 @@ func (ps *passageStore) save(force bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(ps.dir, 0o700); err != nil {
+	// a failed write leaves the store dirty (like Mind.Save), so the next
+	// periodic save or the one at quit tries again; lastSave stays set, so
+	// the retry waits for the next save interval instead of spinning
+	failed := func(err error) error {
+		ps.mu.Lock()
+		ps.dirty = true
+		ps.mu.Unlock()
+		reportWriteFailed(ps.indexPath(), "Strom Mind passage index", err)
 		return err
+	}
+	if err := os.MkdirAll(ps.dir, 0o700); err != nil {
+		return failed(err)
 	}
 	excludeFromBackup(ps.dir) // the folder and everything in it (o_backup.go)
 	if err := writeFileAtomic(ps.indexPath(), buf.Bytes(), 0o600); err != nil {
-		return err
+		return failed(err)
 	}
+	clearWriteFailed(ps.indexPath())
 	dropCopyIf(ps.indexPath(), func() bool {
 		var back passageIndexDisk
 		return readGobGz(ps.indexPath(), &back) == nil && back.Version == passageStoreVersion && len(back.Files) == len(d.Files)

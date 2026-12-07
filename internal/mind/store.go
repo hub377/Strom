@@ -155,6 +155,7 @@ func (m *Mind) Save() error {
 		err = writeVectors(filepath.Join(m.dir, "vectors.bin"), vecs)
 	}
 	m.excludeDerived() // the files were replaced: their Time Machine exclusion is set again
+	gpath := filepath.Join(m.dir, "graph.json.gz")
 	if err != nil {
 		m.mu.Lock()
 		m.dirty = true
@@ -162,8 +163,9 @@ func (m *Mind) Save() error {
 			m.vecDirty = true
 		}
 		m.mu.Unlock()
+		reportWriteFailed(gpath, "Strom Mind index", err)
 	} else {
-		gpath := filepath.Join(m.dir, "graph.json.gz")
+		clearWriteFailed(gpath)
 		dropCopyIf(gpath, func() bool {
 			f, e := os.Open(gpath)
 			if e != nil {

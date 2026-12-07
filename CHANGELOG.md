@@ -616,6 +616,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   together now keep at most 10 proposals open and are told when the inbox has
   no room; a "Propose a place" rule always gets its proposal in, as
   documented.
+* **Fixed: Strom Mind stopped saving after a full disk.** When the disk was
+  full or the data folder could not be written, one failed save of the
+  passage index made Strom Mind think it had nothing left to save, so
+  later saves and the save at quit wrote nothing, and the next start read
+  every file again. Strom Mind now tries again at the next save and at quit,
+  and a banner says when its index could not be saved.
 
 ## Unreleased — Documentation
 

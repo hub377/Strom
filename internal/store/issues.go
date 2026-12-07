@@ -21,6 +21,10 @@ const (
 	// KindFailClosed: the privacy settings could not be read; Strom Mind is
 	// paused and agents see nothing (set by the owner of privacy.json).
 	KindFailClosed = "failClosed"
+	// KindWriteFailed: the last save of the file failed (full disk, a
+	// read-only data folder); changes are kept in memory and saved again
+	// later. Set and cleared by the owner of the file (the Strom Mind index).
+	KindWriteFailed = "writeFailed"
 )
 
 // Issue is one problem with a store, for the banner and diagnostics.
