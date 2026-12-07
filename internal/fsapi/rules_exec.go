@@ -1143,8 +1143,9 @@ func (a *API) ruleTag(name string) finder.Tag {
 
 // skipCloudOnly reports whether a compress, extract or propose-place of cur
 // must be skipped because it would read cloud-only content (AD-6); the
-// reason goes into the rule log. The chain stops for the item, so a later action (for example
-// trashing the archive after extracting it) never runs on it.
+// reason goes into the rule log. The chain stops for the item, so a later
+// action (for example trashing the archive after extracting it) never runs
+// on it.
 func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (bool, error) {
 	n, err := ruleCloudOnly(x.ctx, cur, fi)
 	if err != nil {
