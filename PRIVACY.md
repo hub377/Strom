@@ -219,8 +219,10 @@ name or a new entity written by the gardener, a model or you are not listed to
 agents at all, and suggestions that Strom made from files an agent may not see
 are listed only when the files it can see support them, with evidence and
 confidence from those files alone. An agent finds an entity only by the name
-it sees; a renamed entity has an id made from its new name, so nothing an
-agent gets spells the old one. A context pack made
+it sees; a renamed entity has an id made from its new name, so nothing Strom
+tells an agent spells the old one, and what an agent wrote itself (a
+proposal's text, a pack's name) comes back to it exactly as written. A context
+pack made
 by an agent is a list of references; no copies are written. The chat tool
 answers only with "Agents may use Strom's model" turned on in Settings ›
 Intelligence › Agents.

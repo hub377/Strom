@@ -191,7 +191,7 @@ func (m *Mind) AgentLabel(id string, vis Visible) (string, bool) {
 }
 
 func (m *Mind) agentBriefLocked(n *Node, vis Visible) Brief {
-	b := Brief{ID: n.ID, Kind: n.Kind, Type: n.Type, Name: n.DisplayName(), Path: n.Path}
+	b := Brief{ID: m.idForLocked(n.ID, vis), Kind: n.Kind, Type: n.Type, Name: n.DisplayName(), Path: n.Path}
 	if n.Kind == KindEntity || n.Kind == KindCluster {
 		b.Name = m.agentLabelLocked(n, vis)
 		b.Count = len(m.filesV(n.ID, 0, vis))
@@ -202,6 +202,7 @@ func (m *Mind) agentBriefLocked(n *Node, vis Visible) Brief {
 func (m *Mind) agentNodeCopyLocked(n *Node, vis Visible) Node {
 	c := cloneNode(n)
 	c.Toks = nil
+	c.ID = m.idForLocked(n.ID, vis)
 	if n.Kind == KindEntity || n.Kind == KindCluster {
 		c.Aliases, c.Frozen = nil, nil
 		c.Name = m.agentLabelLocked(n, vis)
@@ -328,7 +329,7 @@ func (m *Mind) AgentNode(idOrPath string, vis Visible) (NodeView, error) {
 		if n.Kind == KindEntity || n.Kind == KindCluster {
 			persp = e.From // the member file's point of view
 		}
-		nv.Edges = append(nv.Edges, EdgeView{Kind: e.Kind, From: e.From, To: e.To, Other: m.agentBriefLocked(o, vis), Outgoing: e.From == n.ID,
+		nv.Edges = append(nv.Edges, EdgeView{Kind: e.Kind, From: m.idForLocked(e.From, vis), To: m.idForLocked(e.To, vis), Other: m.agentBriefLocked(o, vis), Outgoing: e.From == n.ID,
 			Weight: round3(e.Weight), Source: e.Source, Label: e.Label, Count: e.Count, Updated: e.Updated,
 			Why: m.agentWhyEdgeLocked(e, persp, vis), Evidence: cloneEvidence(e.Evidence)})
 	}
@@ -592,8 +593,12 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 //     with hidden members, is never shown);
 //   - a result that names a label or an earlier name the agent may not read
 //     is written again (accepted link or cluster) or left out, and so is a
-//     detail or an evidence line that names one (the rules write names as
-//     they are when the proposal is made);
+//     detail or an evidence line of the rules that names one (the rules
+//     write names as they are when the proposal is made); an agent's own
+//     detail and evidence are given back as written, never checked against
+//     names it may not read (what is left out would tell it which they are);
+//   - targets, destination and entity name entities by the ids agents know
+//     them by (agentIDLocked);
 //   - the evidence and the confidence of a rule-made link, topic or place
 //     (they name and count related files wherever these are) are computed
 //     again from the files the agent can see (agentRulesViewLocked);
@@ -649,20 +654,24 @@ func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
 			c.Label = m.agentClusterLabelLocked(&c, vis)
 		}
 	}
-	// the rules and agents write names as they are when the proposal is made
-	// (a merge's evidence names both entities): a text that names one the
-	// agent may not read any more, such as the earlier name of an entity the
-	// user renamed, is left out
-	if containsAnyFold(c.Detail, hidden) {
-		c.Detail = ""
-	}
-	ev := []string{}
-	for _, e := range c.Evidence {
-		if !containsAnyFold(e, hidden) {
-			ev = append(ev, e)
+	// the rules write names as they are when the proposal is made (a merge's
+	// evidence names both entities): a text that names one the agent may not
+	// read any more, such as the earlier name of an entity the user renamed,
+	// is left out. An agent's own texts are given back as written: it wrote
+	// them, and a text left out would tell it that a name it guessed is an
+	// earlier name or a label of what the proposal points at.
+	if !IsAgentSource(p.CreatedBy) {
+		if containsAnyFold(c.Detail, hidden) {
+			c.Detail = ""
 		}
+		ev := []string{}
+		for _, e := range c.Evidence {
+			if !containsAnyFold(e, hidden) {
+				ev = append(ev, e)
+			}
+		}
+		c.Evidence = ev
 	}
-	c.Evidence = ev
 	c.Title = m.titleLocked(&c, label)
 	if containsAnyFold(c.Result, hidden) {
 		c.Result = ""
@@ -677,6 +686,12 @@ func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
 				c.Result = sprintf("Confirmed “%s”", l)
 			}
 		}
+	}
+	// entities by the ids agents know them by (an engine id may spell an
+	// earlier name); the texts above are left as they were written
+	c.Targets, c.To = m.idsForLocked(c.Targets, vis), m.idForLocked(c.To, vis)
+	if c.Entity != nil && c.Entity.ID != "" {
+		c.Entity.ID = m.idForLocked(c.Entity.ID, vis)
 	}
 	return c, true
 }

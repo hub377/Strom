@@ -267,7 +267,7 @@ func (m *Mind) List(idOrName, doctype string, scope ...Visible) (VirtualList, er
 			files = append(files, f)
 		}
 	}
-	vl := VirtualList{ID: n.ID, Title: m.labelV(n, m.filesV(n.ID, 0, vis), vis), Kind: n.Kind, Type: n.Type, Paths: []string{}, Groups: monthGroups(files), Doctypes: []Count{}}
+	vl := VirtualList{ID: m.idForLocked(n.ID, vis), Title: m.labelV(n, m.filesV(n.ID, 0, vis), vis), Kind: n.Kind, Type: n.Type, Paths: []string{}, Groups: monthGroups(files), Doctypes: []Count{}}
 	if vl.Groups == nil {
 		vl.Groups = []Group{}
 	}
@@ -296,7 +296,9 @@ type EntityInfo struct {
 
 func (m *Mind) entityInfoLocked(n *Node, vis Visible) EntityInfo {
 	al := append([]string{}, n.Aliases...)
-	return EntityInfo{ID: n.ID, Name: n.Name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
+	// for an agent the id made from the current name: the engine id may
+	// spell an earlier name (p1_agentids.go)
+	return EntityInfo{ID: m.idForLocked(n.ID, vis), Name: n.Name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
 		Confirmed: n.Confirmed, Pinned: n.Pinned, Hidden: n.Hidden, Origin: n.Origin}
 }
 
@@ -370,6 +372,9 @@ func (m *Mind) Entity(nameOrID, doctype string, scope ...Visible) (EntityPage, e
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	n := m.g.Nodes[vl.ID]
+	if vis != nil {
+		n, _ = m.agentByIDLocked(vl.ID) // List gives agents their ids
+	}
 	if n == nil {
 		return EntityPage{}, ErrNotFound
 	}
@@ -935,7 +940,7 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 	m.cfgMu.RUnlock()
 	res := AskResult{Q: q, Converter: "keyword"}
 	if conv != nil {
-		if sq, err := conv(ctx, q); err == nil {
+		if sq, err := conv(ctx, q); err == nil && m.agentQueryEntities(&sq, firstVis(scope)) {
 			sq.Limit = limit
 			if rs, err := m.Query(sq, scope...); err == nil && len(rs) > 0 {
 				res.Query, res.Converter, res.Results = sq, "model", rs
@@ -951,6 +956,30 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 	}
 	res.Query, res.Results = sq, rs
 	return res, nil
+}
+
+// agentQueryEntities resolves the entities a model turned a scoped client's
+// question into like what the client sent itself (agentEntityLocked: an
+// agent id or a current name, never an alias or the engine id of a renamed
+// entity), as engine ids. It returns false when one is unknown: the query
+// would find nothing, like for an unknown entity. The user's (vis nil) are
+// left as they are.
+func (m *Mind) agentQueryEntities(sq *StructuredQuery, vis Visible) bool {
+	if vis == nil || len(sq.Entities) == 0 {
+		return true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	ids := make([]string, 0, len(sq.Entities))
+	for _, e := range sq.Entities {
+		n := m.agentEntityLocked(e, vis)
+		if n == nil {
+			return false
+		}
+		ids = append(ids, n.ID)
+	}
+	sq.Entities = ids
+	return true
 }
 
 // statOK reports whether p exists (used by packs).

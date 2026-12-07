@@ -13,21 +13,24 @@ package mind
 //     added when another node already has that id ("~" never occurs in an
 //     engine id).
 //
-// The agent gate (fsapi) writes these ids into every answer an agent gets
-// (AgentIDs.Out), and what an agent sends is resolved by agentRefLocked:
+// The agent views (every function that takes a Visible and answers an agent)
+// write these ids into the id fields they fill from the graph (agentIDLocked):
+// an entity's id, a listing's id, the ends of an edge, a proposal's targets,
+// destination and entity. What an agent sends is resolved by agentRefLocked:
 // an agent id resolves to its entity, and the engine id of a renamed entity
-// resolves to nothing, like an id that does not exist. The gate also masks
-// such an engine id in what an agent sends (AgentIDs.Mask), so that an
-// answer that repeats the request (a question, a message) does not get the
-// agent id written into it: that would tell which entity the id belongs to.
+// resolves to nothing, like an id that does not exist. Texts are never
+// rewritten: what an agent wrote (a question, a proposal's detail, a pack's
+// name) is stored and given back as written, so an engine id in it reads
+// back like any other text, whether the entity was renamed before or after.
+//
+// The map is worked out once per state of the graph (Graph.gen), not for
+// every request: it walks every entity.
 
 import (
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // agentIDMap holds the ids of the renamed entities only (all others are
@@ -37,14 +40,35 @@ type agentIDMap struct {
 	in  map[string]string // agent id → engine id
 }
 
+// agentIDCache is the agentIDMap of one state of one graph.
+type agentIDCache struct {
+	g   *Graph
+	gen uint64
+	ids agentIDMap
+}
+
 // renamedLocked reports whether entity n's id spells another name than its
 // current one.
 func renamedLocked(n *Node) bool {
 	return n.Kind == KindEntity && entityID(n.Type, n.Name) != n.ID
 }
 
-// agentIDsLocked works out the agent ids of the renamed entities.
+// agentIDsLocked returns the agent ids of the renamed entities (m.mu held,
+// for reading or writing). The graph changes only under the write lock, and
+// every change of a node's id, name or presence goes through indexNode,
+// remove or reindex, which count Graph.gen up.
 func (m *Mind) agentIDsLocked() agentIDMap {
+	m.agentIDMu.Lock()
+	defer m.agentIDMu.Unlock()
+	if c := m.agentIDs; c.g == m.g && c.gen == m.g.gen && c.ids.out != nil {
+		return c.ids
+	}
+	ids := m.computeAgentIDsLocked()
+	m.agentIDs = agentIDCache{g: m.g, gen: m.g.gen, ids: ids}
+	return ids
+}
+
+func (m *Mind) computeAgentIDsLocked() agentIDMap {
 	ids := agentIDMap{out: map[string]string{}, in: map[string]string{}}
 	type cand struct {
 		n    *Node
@@ -78,6 +102,45 @@ func (m *Mind) agentIDsLocked() agentIDMap {
 		ids.out[c.n.ID], ids.in[aid] = aid, c.n.ID
 	}
 	return ids
+}
+
+// agentIDLocked is the id agents know node id by: the agent id of a renamed
+// entity, else id itself.
+func (m *Mind) agentIDLocked(id string) string {
+	if a, ok := m.agentIDsLocked().out[id]; ok {
+		return a
+	}
+	return id
+}
+
+// idForLocked is the id a client knows node id by: agentIDLocked for a
+// scoped client (vis set), id itself for the user.
+func (m *Mind) idForLocked(id string, vis Visible) string {
+	if vis == nil {
+		return id
+	}
+	return m.agentIDLocked(id)
+}
+
+// idsForLocked is idForLocked for a list (a new slice).
+func (m *Mind) idsForLocked(ids []string, vis Visible) []string {
+	if ids == nil || vis == nil {
+		return ids
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = m.agentIDLocked(id)
+	}
+	return out
+}
+
+// AgentID returns the id agents know node id by (see the file comment), for
+// an id the engine made (such as the entities a question was turned into),
+// never for one an agent sent.
+func (m *Mind) AgentID(id string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.agentIDLocked(id)
 }
 
 // agentByIDLocked resolves s as an id an agent sent. ok is false when s is
@@ -121,106 +184,4 @@ func (m *Mind) agentEntityLocked(s string, vis Visible) *Node {
 		return n
 	}
 	return nil
-}
-
-// AgentIDs are the ids agents know entities by at one moment.
-type AgentIDs struct{ ids agentIDMap }
-
-// AgentIDs returns the ids agents know entities by now (see the file
-// comment). The agent gate writes them into every answer an agent gets.
-func (m *Mind) AgentIDs() AgentIDs {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return AgentIDs{m.agentIDsLocked()}
-}
-
-// Empty reports whether every entity id is the same for agents.
-func (a AgentIDs) Empty() bool { return len(a.ids.out) == 0 }
-
-// Out writes agent ids into s in place of the engine ids of renamed
-// entities: s itself, or such an id inside a longer text ("mind:<id>", a
-// message).
-func (a AgentIDs) Out(s string) string {
-	return a.rewrite(s, func(id string) string { return a.ids.out[id] })
-}
-
-// MaskedID is how the agent gate passes on the engine id of a renamed entity
-// that an agent sent: the same text with "∶" (U+2236) for ":". It splits
-// into the same words and folds to the same name, but it is no id, so it is
-// answered like an id that does not exist; the gate gives it back unchanged
-// in the answer (an answer that repeats what was asked).
-func MaskedID(id string) string { return strings.ReplaceAll(id, ":", "\u2236") }
-
-// Mask writes MaskedID in place of the engine ids of renamed entities in s,
-// something an agent sent; masked lists those ids.
-func (a AgentIDs) Mask(s string) (out string, masked []string) {
-	out = a.rewrite(s, func(id string) string {
-		if _, ok := a.ids.out[id]; !ok {
-			return ""
-		}
-		masked = append(masked, id)
-		return MaskedID(id)
-	})
-	return out, masked
-}
-
-// rewrite replaces each entity id in s for which f returns a text.
-func (a AgentIDs) rewrite(s string, f func(id string) string) string {
-	if len(a.ids.out) == 0 || !strings.Contains(s, "e:") {
-		return s
-	}
-	var b strings.Builder
-	last := 0
-	for i := 0; i < len(s); {
-		j := strings.Index(s[i:], "e:")
-		if j < 0 {
-			break
-		}
-		j += i
-		i = j + 2
-		if r, _ := utf8.DecodeLastRuneInString(s[:j]); j > 0 && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
-			continue // "type:" — not the start of an id
-		}
-		end := idEnd(s, j)
-		for k := end; k > j; {
-			if x := f(s[j:k]); x != "" {
-				b.WriteString(s[last:j])
-				b.WriteString(x)
-				last, i = k, k
-				break
-			}
-			if s[k-1] != '-' {
-				break
-			}
-			k-- // an id followed by a dash in a text
-		}
-	}
-	if last == 0 {
-		return s
-	}
-	b.WriteString(s[last:])
-	return b.String()
-}
-
-// idEnd returns the end of the entity id that may start at s[j] ("e:",
-// a type of lower-case letters, ":", then letters, digits, marks and
-// dashes); j itself when there is none.
-func idEnd(s string, j int) int {
-	k := j + 2
-	t := k
-	for t < len(s) && s[t] >= 'a' && s[t] <= 'z' {
-		t++
-	}
-	if t == k || t >= len(s) || s[t] != ':' {
-		return j
-	}
-	k = t + 1
-	for k < len(s) {
-		r, w := utf8.DecodeRuneInString(s[k:])
-		if r != '-' && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) {
-			break
-		}
-		k += w
-	}
-	return k
 }
