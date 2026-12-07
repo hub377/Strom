@@ -36,5 +36,17 @@ func hardLinkCap(sn *privSnap, fi os.FileInfo) (match, bool) {
 			best = moreRestrictive(best, m)
 		}
 	}
+	// configured folders renamed or moved away on this volume count too
+	for k, m := range sn.moved {
+		if k.Dev != dev {
+			continue
+		}
+		m.explicit = false
+		if !found {
+			best, found = m, true
+		} else {
+			best = moreRestrictive(best, m)
+		}
+	}
 	return best, found
 }

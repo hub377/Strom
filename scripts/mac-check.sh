@@ -501,10 +501,14 @@ log "== Smoke suite (optional, needs: pip3 install playwright && python3 -m play
 if [[ $RUN_SMOKE -eq 0 ]]; then
   skip "smoke suite" "--no-smoke"
 elif "$PY" -c "import playwright" 2>/dev/null; then
+  # scripts/smoke.py covers the model features, which only an experimental engine has; a normal build gets the
+  # normal-build suite (tree, no models, no agents), as in check.sh
+  if [[ $EXP_BUILD -eq 1 ]]; then SMOKE=(scripts/smoke.py --browser webkit --binary "$SERVER" --shots "$WORK/shots"); SMOKE_NAME="smoke suite in WebKit"
+  else SMOKE=(scripts/smoke_normal.py --browser webkit --binary "$SERVER"); SMOKE_NAME="normal-build smoke suite in WebKit"; fi
   if env STROM_OLLAMA_LAUNCH=off STROM_AI_FILE_KEYS=1 STROM_SETTINGS_FILE=1 TMPDIR="$WORK/tmp" \
-       "$PY" scripts/smoke.py --browser webkit --binary "$SERVER" --shots "$WORK/shots" > "$WORK/smoke.txt" 2>&1; then
-    ok "smoke suite in WebKit: $(tail -1 "$WORK/smoke.txt")"
-  else bad "smoke suite in WebKit" "$(grep FAIL "$WORK/smoke.txt" | head -5 | tr '\n' ';')"; fi
+       "$PY" "${SMOKE[@]}" > "$WORK/smoke.txt" 2>&1; then
+    ok "$SMOKE_NAME: $(tail -1 "$WORK/smoke.txt")"
+  else bad "$SMOKE_NAME" "$(grep FAIL "$WORK/smoke.txt" | head -5 | tr '\n' ';')"; fi
 else
   skip "smoke suite" "playwright not installed"
 fi

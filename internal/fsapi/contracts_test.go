@@ -175,6 +175,8 @@ func TestErrCodeOfErrors(t *testing.T) {
 		{&fs.PathError{Op: "rename", Path: "/x", Err: syscall.EBUSY}, CodeConflict},
 		{&fs.PathError{Op: "write", Path: "/x", Err: syscall.ENOSPC}, CodeNoSpace},
 		{&fs.PathError{Op: "open", Path: "/x", Err: syscall.ENAMETOOLONG}, CodeInvalid},
+		{&fs.PathError{Op: "stat", Path: "/file/x", Err: syscall.ENOTDIR}, CodeNotFound},
+		{&fs.PathError{Op: "stat", Path: "/loop/x", Err: syscall.ELOOP}, CodeInvalid},
 		{errReadOnly(), CodeReadOnly},
 		{errCloudOnly, CodeNotLocal},
 		{errVolumeStalled, CodeTimeout},

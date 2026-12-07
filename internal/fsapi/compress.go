@@ -4,6 +4,7 @@ package fsapi
 
 import (
 	"archive/zip"
+	"errors"
 	"io"
 	"io/fs"
 	"net/http"
@@ -47,13 +48,10 @@ func (a *API) compress(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	created, err := createUnique(dest, name, false)
+	created, err := stageNew(dest, name, false, func(tmp string) error {
+		return writeZipNew(tmp, srcs, commonParent(srcs), nil)
+	}, false)
 	if err != nil {
-		fail(w, err)
-		return
-	}
-	if err := writeZip(created, srcs, commonParent(srcs)); err != nil {
-		os.Remove(created)
 		fail(w, err)
 		return
 	}
@@ -67,6 +65,17 @@ func (a *API) compress(w http.ResponseWriter, r *http.Request) {
 // links, .DS_Store and special files skipped.
 func writeZip(out string, sources []string, base string) error {
 	return writeZipCtl(out, sources, base, nil)
+}
+
+// writeZipNew creates the file out (which must not exist) and writes the
+// archive into it.
+func writeZipNew(out string, sources []string, base string, ctl *platform.CopyControl) error {
+	f, err := os.OpenFile(out, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	return writeZipCtl(out, sources, base, ctl)
 }
 
 // writeZipCtl is writeZip with progress, pause and cancel (the caller
@@ -235,20 +244,22 @@ func (a *API) extract(w http.ResponseWriter, r *http.Request) {
 	var created, warns []string
 	count := 0
 	if req.Mode == "folder" {
-		target, err = createUnique(dest, archiveBaseName(arch), true)
-		if err == nil {
-			count, warns, err = ix.extractNodeCtl(ix.root, target, nil)
-			if err != nil {
-				os.RemoveAll(target)
+		// under a hidden temp name until complete (adverse-storage#1)
+		target, err = stageNew(dest, archiveBaseName(arch), true, func(tmp string) error {
+			if err := os.Mkdir(tmp, 0o755); err != nil {
+				return err
 			}
-		}
+			var err error
+			count, warns, err = ix.extractNodeCtl(ix.root, tmp, nil)
+			return err
+		}, false)
 		created = []string{target}
 	} else {
 		target = dest
 		var tmp string
-		tmp, err = os.MkdirTemp(dest, ".strom-x-")
+		tmp, err = platform.MkdirStaging(dest)
 		if err == nil {
-			defer os.RemoveAll(tmp)
+			defer platform.RemoveStaging(tmp)
 			count, warns, err = ix.extractNodeCtl(ix.root, tmp, nil)
 		}
 		if err == nil {
@@ -258,9 +269,16 @@ func (a *API) extract(w http.ResponseWriter, r *http.Request) {
 				if err != nil {
 					break
 				}
-				t := platform.UniquePath(dest, de.Name(), de.IsDir())
-				if err = os.Rename(filepath.Join(tmp, de.Name()), t); err == nil {
-					created = append(created, t)
+				// the free name may be taken before the rename (a download
+				// finishing): never replace it, take the next free name
+				for try := 0; ; try++ {
+					t := platform.UniquePath(dest, de.Name(), de.IsDir())
+					if err = renameExcl(filepath.Join(tmp, de.Name()), t); err == nil {
+						created = append(created, t)
+					}
+					if !errors.Is(err, fs.ErrExist) || try >= 100 {
+						break
+					}
 				}
 			}
 			if err != nil { // roll back what was already moved

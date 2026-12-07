@@ -53,10 +53,12 @@ func idempotencyKey(ctx context.Context) string {
 	return k
 }
 
-// APIError is a non-2xx answer of the Strom API.
+// APIError is a non-2xx answer of the Strom API: the status, the message and
+// the error code (the contract for programs, DESIGN "Error codes").
 type APIError struct {
 	Status int
 	Msg    string
+	Code   string
 }
 
 func (e *APIError) Error() string { return e.Msg }
@@ -123,12 +125,13 @@ func (b *httpBackend) Do(ctx context.Context, method, path string, query url.Val
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		var e struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		_ = json.Unmarshal(data, &e)
 		if e.Error == "" {
 			e.Error = resp.Status
 		}
-		return &APIError{Status: resp.StatusCode, Msg: e.Error}
+		return &APIError{Status: resp.StatusCode, Msg: e.Error, Code: e.Code}
 	}
 	if out == nil || len(bytes.TrimSpace(data)) == 0 {
 		return nil
@@ -159,19 +162,45 @@ type instanceBackend struct {
 }
 
 func (ib *instanceBackend) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	b, err := ib.connect(ctx, false)
+	b, err := ib.connect(ctx, nil)
 	if err != nil {
 		return err
 	}
 	err = b.Do(ctx, method, path, query, body, out)
-	// A write is sent again only when it carries an idempotency key.
-	if err != nil && isConnErr(err) && ctx.Err() == nil && (method == http.MethodGet || idempotencyKey(ctx) != "") {
-		// Strom quit or restarted: look again (and start one if needed).
-		if b, err2 := ib.connect(ctx, true); err2 == nil {
-			return b.Do(ctx, method, path, query, body, out)
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	switch {
+	case isAuthErr(err):
+		// The engine turned the token away before anything ran: Strom
+		// restarted on the same port (the app's stable port) with a new
+		// token. The request goes to the engine instance.json names now,
+		// whatever the method.
+	case isConnErr(err):
+		// Strom quit or restarted, so this engine is gone for every later
+		// call too. The request is sent again only when it cannot have
+		// arrived (the connection was refused) or is safe to repeat: a GET,
+		// or a write with an idempotency key. Otherwise the next call looks
+		// again.
+		if method != http.MethodGet && idempotencyKey(ctx) == "" && !isDialErr(err) {
+			ib.drop(b)
+			return err
 		}
+	default:
+		return err
+	}
+	if b, err2 := ib.connect(ctx, b); err2 == nil {
+		return b.Do(ctx, method, path, query, body, out)
 	}
 	return err
+}
+
+// isAuthErr reports that Strom refused the credential (403, code "auth"),
+// which it does before any handler runs: the token is from an engine that
+// is gone.
+func isAuthErr(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusForbidden && ae.Code == "auth"
 }
 
 func isConnErr(err error) bool {
@@ -179,17 +208,34 @@ func isConnErr(err error) bool {
 	return errors.As(err, &ne) || errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, io.EOF) || errors.Is(err, syscall.ECONNRESET)
 }
 
-// connect returns a live backend. With refresh the cached one is dropped.
-// Only one caller looks for or starts Strom at a time; the lock is never
-// held while waiting for it, so Close and cancellation are not blocked.
-func (ib *instanceBackend) connect(ctx context.Context, refresh bool) (*httpBackend, error) {
+// isDialErr reports a connection that could not be made: nothing was sent.
+func isDialErr(err error) bool {
+	var ne *net.OpError
+	return errors.As(err, &ne) && ne.Op == "dial"
+}
+
+// drop forgets b if it is still the engine in use, so the next call reads
+// instance.json again (and starts a headless engine if none answers).
+func (ib *instanceBackend) drop(b *httpBackend) {
+	ib.mu.Lock()
+	if ib.cur == b {
+		ib.cur = nil
+	}
+	ib.mu.Unlock()
+}
+
+// connect returns a live backend other than stale (nil: the cached one is
+// fine), looking again when it has none. Only one caller looks for or
+// starts Strom at a time; the lock is never held while waiting for it, so
+// Close and cancellation are not blocked.
+func (ib *instanceBackend) connect(ctx context.Context, stale *httpBackend) (*httpBackend, error) {
 	for {
 		ib.mu.Lock()
 		if ib.stopped {
 			ib.mu.Unlock()
 			return nil, errors.New("shutting down")
 		}
-		if ib.cur != nil && !refresh {
+		if ib.cur != nil && ib.cur != stale {
 			b := ib.cur
 			ib.mu.Unlock()
 			return b, nil
@@ -197,8 +243,7 @@ func (ib *instanceBackend) connect(ctx context.Context, refresh bool) (*httpBack
 		if wait := ib.connecting; wait != nil {
 			ib.mu.Unlock()
 			select {
-			case <-wait:
-				refresh = false // the other caller has just looked
+			case <-wait: // the other caller has just looked
 				continue
 			case <-ctx.Done():
 				return nil, ctx.Err()

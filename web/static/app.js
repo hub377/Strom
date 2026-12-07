@@ -815,7 +815,8 @@
   const thumbKey = (e) => `${e.path}|${e.mtime}|${e.size}|${thumbPx()}`;
   const thumbPx = () => (iconSize() * (window.devicePixelRatio || 1) > 128 ? 256 : 128);
   function wantsThumb(e) {
-    if (!e || e.isDir || (e.isPackage && !THUMB_ANY)) return false;
+    // Only in the cloud: the engine refuses (204), as making the thumbnail would download the item (A-01).
+    if (!e || e.isDir || e.cloud === 'cloud' || (e.isPackage && !THUMB_ANY)) return false;
     const x = (e.ext || '').toLowerCase();
     return THUMB_ANY ? (e.isPackage || THUMB_EXT.has(x)) : THUMB_EXT_PLAIN.has(x);
   }
@@ -2416,9 +2417,9 @@
     renderQuick();
     return true;
   }
-  async function finderFavorites(body) {
+  async function finderFavorites(body, showError) {
     try { await apiPost('/api/finder/favorites', body); await loadFinder(true); renderQuick(); return true; }
-    catch (e) { return false; }
+    catch (e) { if (showError) toastError(e); return false; }
   }
   async function addPins(paths) {
     const pins = currentPins();
@@ -2441,8 +2442,11 @@
     let ok = false;
     if (isPinned(path)) ok = await savePins(currentPins().filter((x) => x.path !== path));
     if (isFinderFav(path)) {
-      if (canWriteFinder()) ok = (await finderFavorites({ remove: path })) || ok;
-      else if (!ok) { toast('This is a Finder favorite. Remove it in Finder’s sidebar.', 'info', 5000); return; }
+      if (canWriteFinder()) {
+        // the item stays in Finder's sidebar (and Quick access): say why instead of "Removed"
+        if (!(await finderFavorites({ remove: path }, true))) return;
+        ok = true;
+      } else if (!ok) { toast('This is a Finder favorite. Remove it in Finder’s sidebar.', 'info', 5000); return; }
     }
     if (ok) toast(`Removed from Quick access: ${displayName(path)}`);
   }
@@ -3035,6 +3039,7 @@
     }
     if (it.action === 'new-template') { run('new-file', { ext: it.data.ext }); return; }
     if (it.action === 'open-with-app') { openWith(it.entries || ctx.entries || selectedEntries(), it.data.app); return; }
+    if (it.action === 'undo') { undo(it.data ? it.data.top : null); return; }
     run(it.action, ctx);
   }
 
@@ -3118,7 +3123,8 @@
       { action: 'new-file', label: 'New file', icon: 'i-new-file', colored: true, disabled: ro, sub: ro ? null : templateItems },
       { sep: true },
       { action: 'paste', label: 'Paste', icon: 'i-paste', key: '⌘V', disabled: !canPaste() || ro },
-      { action: 'undo', label: S.undo.length ? `Undo ${S.undo[0].label}` : 'Undo', icon: 'i-undo', key: '⌘Z', disabled: !S.undo.length },
+      // the item names S.undo[0]: it undoes that entry or nothing (top, §17.3)
+      { action: 'undo', label: S.undo.length ? `Undo ${S.undo[0].label}` : 'Undo', data: S.undo.length ? { top: S.undo[0].id } : null, icon: 'i-undo', key: '⌘Z', disabled: !S.undo.length },
       { action: 'refresh', label: 'Refresh', icon: 'i-refresh', key: '⌘R' },
       { sep: true },
       { action: 'view', label: 'View', icon: 'i-view-' + (S.viewMode || 'details'), sub: viewSub },
@@ -3578,10 +3584,19 @@
     await transfer(mode === 'cut' ? 'move' : 'copy', paths.slice(), dest, { pane: inS, clip: mode === 'cut' });
   }
 
+  // A trash in progress (until the list shows the result, or until its background job has started)
+  // drops further requests: it ends by selecting the row below, and a request that overlapped it
+  // (a repeat from the menu, a double click) would trash that row too.
+  let trashBusy = false;
   async function trashSelection() {
+    if (trashBusy) return;
     const sel = selectedEntries();
     if (!sel.length) return;
     if (readOnly() || sel.some((e) => isArchivePath(e.path))) { toast(ROERR, 'error'); return; }
+    trashBusy = true;
+    try { await trashEntries(sel); } finally { trashBusy = false; }
+  }
+  async function trashEntries(sel) {
     if (settingVal('confirmTrash')) {
       const ok = await strConfirm({
         title: 'Move to Trash?',
@@ -3630,7 +3645,7 @@
     try { r = await apiPost('/api/trash', { paths }); }
     catch (e) { setLoading(false); toastError(e); return; }
     setLoading(false);
-    done((r && r.results) || []);
+    await done((r && r.results) || []);
   }
 
   async function createNew(kind, name) {
@@ -4227,12 +4242,14 @@
     emit('undo', S.undo.slice());   // Undo History panel (§17.3)
   }
   let undoBusy = false;
-  async function undo() {
+  // Undo the newest entry (⌘Z). `top`: the id of the entry a menu item named; the engine then
+  // refuses (409, nothing undone) when a newer entry was recorded since the menu was drawn.
+  async function undo(top) {
     if (undoBusy) return;
     undoBusy = true;
     cancelRename();
     let r;
-    try { r = await apiPost('/api/undo', {}); }
+    try { r = await apiPost('/api/undo', top == null ? {} : { top: +top }); }
     catch (e) { undoBusy = false; toast(e.status === 409 && !S.undo.length ? 'Nothing to undo' : e.message, 'error'); refreshUndo(); return; }
     undoBusy = false;
     toast(`Undone: ${(r && r.label) || 'last action'}`, 'success');
@@ -4243,13 +4260,14 @@
     for (const r2 of S.roots) if (r2.node.dataset.loaded) loadChildren(r2.node).then(() => markCurrent());
     refreshUndo();
   }
-  // Undo History (§17.3): undo entry `id` and everything newer, newest first → {ok, undone, error?}
-  async function undoTo(id) {
+  // Undo History (§17.3): undo entry `id` and everything newer, newest first → {ok, undone, error?}.
+  // `top`: the newest entry the user saw; the engine refuses (409) when a newer one arrived since.
+  async function undoTo(id, top) {
     if (undoBusy) return { ok: false, undone: [], error: 'An undo is already running' };
     undoBusy = true;
     cancelRename();
     let r;
-    try { r = await apiPost('/api/undo', { id: +id }); }
+    try { r = await apiPost('/api/undo', top == null ? { id: +id } : { id: +id, top: +top }); }
     catch (e) { r = Object.assign({ undone: [] }, e.data || {}, { ok: false, error: e.message }); }
     undoBusy = false;
     const n = (r.undone || []).length;
@@ -4492,22 +4510,22 @@
     if (t) t.classList.add('drop-target');
     if (!t || t !== hoverExpandNode) { clearTimeout(hoverExpandTimer); hoverExpandNode = null; }
   }
+  // Only a drag that started in this page's list is dropped, and its items are always dragPaths. The drag
+  // data is never trusted for paths: another page or app can put any type (application/x-strom-paths
+  // too) and any paths into a drag, and a drop moves files without asking.
   function onDragOver(e) {
-    if (!dragPaths) {
-      const types = e.dataTransfer && e.dataTransfer.types;
-      if (!types || !Array.from(types).includes('application/x-strom-paths')) return;
-    }
+    if (!dragPaths) return;
     const t = dropTargetFrom(e.target);
     if (t && t.pin) {
-      if (dragPaths && !dragFolders(dragPaths).length) { setDropTarget(null); return; }
+      if (!dragFolders(dragPaths).length) { setDropTarget(null); return; }
       e.preventDefault();
       e.dataTransfer.dropEffect = 'copy';   // effectAllowed is copyMove, so 'link' would cancel the drop
       setDropTarget(t.el);
       return;
     }
-    if (!t || (dragPaths && !canDropInto(t.path, dragPaths))) { setDropTarget(null); return; }
+    if (!t || !canDropInto(t.path, dragPaths)) { setDropTarget(null); return; }
     e.preventDefault();
-    e.dataTransfer.dropEffect = e.altKey || (dragPaths && dragPaths.some(isArchivePath)) ? 'copy' : 'move';
+    e.dataTransfer.dropEffect = e.altKey || dragPaths.some(isArchivePath) ? 'copy' : 'move';
     setDropTarget(t.el);
     hoverExpand(t.el);
   }
@@ -4516,10 +4534,7 @@
   }
   async function onDrop(e) {
     const t = dropTargetFrom(e.target);
-    let sources = dragPaths;
-    if (!sources) {
-      try { sources = JSON.parse(e.dataTransfer.getData('application/x-strom-paths') || 'null'); } catch (err) { sources = null; }
-    }
+    const sources = dragPaths;
     setDropTarget(null);
     if (t && t.pin && sources) {
       e.preventDefault();
@@ -4845,7 +4860,9 @@
 
     // commands
     if (k === 'F2') { e.preventDefault(); run('rename'); return; }
-    if (k === 'Delete' || k === 'F8' || (mod && k === 'Backspace')) { e.preventDefault(); run('trash'); return; }
+    // a held key trashes once: its auto-repeat would trash the row selected next, one after another
+    // (swallowed, not passed on, so the menu's ⌘⌫ doesn't act on it either)
+    if (k === 'Delete' || k === 'F8' || (mod && k === 'Backspace')) { e.preventDefault(); if (!e.repeat) run('trash'); return; }
     if (S.dual && (k === 'F5' || k === 'F6') && !mod) { e.preventDefault(); transferToOther(k === 'F5' ? 'copy' : 'move'); return; }
     if (mod && e.shiftKey && code === 'KeyN') { e.preventDefault(); run('new-folder'); return; }
     if (mod && e.shiftKey && (code === 'Period' || k === '.' || k === '>')) { e.preventDefault(); toggleHidden(); return; }
@@ -5091,6 +5108,7 @@
     S.navSeq++; S.searchSeq++; clearTimeout(searchTimer);   // drop in-flight loads of the old tab
     S.active = i;
     const t = S.tabs[i];
+    t.remoteReveal = false;   // a reveal's tab the user has looked at is theirs: a later reveal leaves it alone
     loadTab(t);
     el.search.value = t.searchText || '';
     el.searchClear.hidden = !el.search.value;
@@ -5150,7 +5168,7 @@
 
   function newTab(path, opts = {}) {
     if (!path) return;
-    const t = makeTab(path);
+    const t = makeTab(path, opts.select ? { sel: new Set(opts.select), anchor: opts.select[0], focus: opts.select[0] } : undefined);
     S.tabs.splice(S.active + 1, 0, t);
     if (opts.activate) switchTab(S.active + 1);
     else {
@@ -5159,6 +5177,7 @@
       const n = $(`.tab[data-id="${t.id}"]`, el.tabList);
       if (n) { n.classList.add('flash'); setTimeout(() => n.classList.remove('flash'), 600); }
     }
+    return t;
   }
 
   function closeTab(i) {
@@ -5390,7 +5409,7 @@
     return 'none';
   }
 
-  let pvTimer = 0, pvAbort = null, pvKey = '';
+  let pvTimer = 0, pvAbort = null, pvKey = '', pvBlobUrl = '';
   let pvPassage = null;   // §20.5 cited passage {path, text, loc, label, terms[]} shown above the preview of that file
   function schedulePreview(immediate) {
     if (!S.preview || bg) return;
@@ -5399,6 +5418,7 @@
   }
   function stopPreviewLoads() {
     if (pvAbort) { pvAbort.abort(); pvAbort = null; }
+    if (pvBlobUrl) { URL.revokeObjectURL(pvBlobUrl); pvBlobUrl = ''; }
     for (const m of $$('img, video, audio', el.pvStage)) {
       m.removeAttribute('src');
       if (m.load) { try { m.load(); } catch (e) { /* ignore */ } }
@@ -5521,7 +5541,21 @@
       f.id = 'preview-pdf';
       f.title = e.name;
       const pg = pvPassage && pvPassage.path === e.path && pvPassage.page ? 'page=' + (+pvPassage.page || 1) + '&' : '';
-      f.src = rawUrl(e.path) + '#' + pg + 'view=FitH&toolbar=0';
+      const view = '#' + pg + 'view=FitH&toolbar=0';
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.strom) {
+        f.src = rawUrl(e.path) + view;   // the Strom app's web view keeps no session files
+      } else {
+        // A browser writes the addresses of a window's frames to its session files on disk, so the token must not
+        // be in one: the PDF is fetched with the token in a header and shown from a blob: address.
+        fetch('/api/raw?' + new URLSearchParams({ path: e.path }).toString(), { headers: { 'X-Strom-Token': TOKEN }, cache: 'no-store', signal: ac.signal })
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+          .then((b) => {
+            if (pvAbort !== ac) return;
+            pvBlobUrl = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+            f.src = pvBlobUrl + view;
+          })
+          .catch((err) => { if (!(err && err.name === 'AbortError')) fail('The PDF couldn’t be loaded.'); });
+      }
       stage.append(f);
     } else if (kind === 'video' || kind === 'audio') {
       const m = document.createElement(kind);
@@ -5800,11 +5834,28 @@
   // ------------------------------------------------------------------ confirm dialog (#confirm)
   let confirmState = null;
   const confirmOpen = () => !!confirmState;
+  // Return answers the dialog only with a new press. A Return that was already down when the dialog
+  // opened (it pressed the button that asks) and its auto-repeat would otherwise confirm at once,
+  // before the question could be read.
+  // A keydown of Return that is not a repeat while the dialog is open is a new press, so whatever was held
+  // before has been released, even if its keyup never arrived (macOS drops the keyup of a key released while
+  // ⌘ is down); a ⌘ keyup also clears it. This listener runs before the dialog's own, so the press that
+  // opens a dialog (no dialog yet) still counts as held.
+  let enterDown = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (!e.repeat && confirmState) confirmState.enterHeld = false;
+    enterDown = true;
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Enter' || e.key === 'Meta') { enterDown = false; if (confirmState) confirmState.enterHeld = false; }
+  }, true);
+  window.addEventListener('blur', () => { enterDown = false; if (confirmState) confirmState.enterHeld = false; });   // its keyup goes elsewhere
   function strConfirm(o = {}) {
     if (confirmState) confirmState.resolve(false);
     return new Promise((resolve) => {
       const prevFocus = document.activeElement;
-      confirmState = { resolve: (v) => { finish(v); }, prevFocus };
+      confirmState = { resolve: (v) => { finish(v); }, prevFocus, enterHeld: enterDown };
       function finish(v) {
         if (!confirmState) return;
         confirmState = null;
@@ -5852,6 +5903,7 @@
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); confirmState.resolve(false); }
     else if (e.key === 'Enter') {
       e.preventDefault(); e.stopPropagation();
+      if (e.repeat || confirmState.enterHeld) return;
       confirmState.resolve(document.activeElement !== el.confirmCancel);
     } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -6026,8 +6078,48 @@
       else if (m.type === 'open' && m.path) remoteOpen(m.path);
       else if (m.type === 'mind') document.dispatchEvent(new CustomEvent('strom:mind', { detail: m }));   // §19.10
       else if (m.type === 'stores') showStoreIssues();   // AD-3: a data file problem found after the window opened
-      else if (m.type === 'reveal' && m.path) { try { window.focus(); } catch (e) { /* ignore */ } reveal(m.path); }
+      else if (m.type === 'reveal' && m.path) remoteReveal(m.path);
     };
+  }
+  // A reveal from the CLI or an agent (SSE). It never takes the user's place: their tab keeps its folder and
+  // selection, and the item is selected in a new tab. Once they have used this window (a key press or click
+  // since it loaded), that tab opens in the background, also while they are in another app, so a key press
+  // meant for their own selection can't act on the item instead (Delete would trash it); a toast offers to
+  // show it, and a later reveal reuses that tab while they haven't looked at it. In a window not used yet
+  // (one opened for the item) the window goes to the item.
+  let usedHere = false;
+  for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => { usedHere = true; }, true);
+  function remoteReveal(path) {
+    const parent = dirname(path);
+    if (!parent || inS !== AP) return;
+    if (!usedHere) {
+      try { window.focus(); } catch (e) { /* ignore */ }
+      // nothing of the user's to keep (a window just opened in this folder): select it right here
+      if (!S.search && S.cur === parent && !S.sel.size) reveal(path);
+      else newTab(parent, { activate: true, select: [path] });
+      return;
+    }
+    if (!document.hasFocus()) { try { window.focus(); } catch (e) { /* ignore */ } }
+    const pi = AP;
+    // reuse the tab of an earlier reveal the user hasn't looked at yet, so repeated reveals don't pile up tabs
+    const ri = S.tabs.findIndex((x, i) => x.remoteReveal && i !== S.active);
+    let t;
+    if (ri >= 0) {
+      t = makeTab(parent, { sel: new Set([path]), anchor: path, focus: path, remoteReveal: true });
+      S.tabs[ri] = t;
+      renderTabs();
+      scheduleSaveTabs();
+      const n = $(`.tab[data-id="${t.id}"]`, el.tabList);
+      if (n) { n.classList.add('flash'); setTimeout(() => n.classList.remove('flash'), 600); }
+    } else {
+      t = newTab(parent, { activate: false, select: [path] });
+      t.remoteReveal = true;
+    }
+    toast(`Shown in a new tab: ${basename(path)}`, 'info', 0, { label: 'Show', run: () => {
+      if (AP !== pi) activatePane(pi);
+      const i = S.tabs.indexOf(t);
+      if (i >= 0) switchTab(i);
+    } });
   }
   async function remoteOpen(path) {
     try { window.focus(); } catch (e) { /* ignore */ }
@@ -6213,7 +6305,7 @@
     }),
     undo: () => undo(),
     undoItems: () => S.undo.slice(),                            // §17.3 newest first
-    undoTo: (id) => undoTo(id),
+    undoTo: (id, top) => undoTo(id, top),
     // v0.8 workspaces (§17.4) and smart folders (§17.5)
     workspaces: () => WORKSPACES.map((w) => JSON.parse(JSON.stringify(w))),
     saveWorkspaces: (list) => saveWorkspaces(list),            // → Promise<normalized list>
@@ -6248,6 +6340,7 @@
     // v0.6 (§15)
     transfer: (paths, dest, o) => transfer(o && o.move ? 'move' : 'copy', (paths || []).slice(), dest, {}),
     nativeDrag,                                                 // used by native.js (Swift drag & drop)
+    draggedPaths: () => (dragPaths ? dragPaths.slice() : null), // rows being dragged from this page's list (chat.js drops); null for any other drag
     connect: () => openTool('connect'),
     eject: (p) => ejectVolume(p ? ejectableVolume(p) : ejectTarget()),
     reloadPlaces: () => reloadPlaces(true),

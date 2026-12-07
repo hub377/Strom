@@ -77,9 +77,19 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 ## 3. Working with files
 
 - **Copy, move, duplicate, rename, new folder (F7), Move to Trash (⌦ or F8).** Large operations run as
-  background jobs with progress. Name conflicts ask whether to replace, keep both or skip.
-- **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**.
+  background jobs with progress. Name conflicts ask whether to replace, keep both or skip. A copy, a new
+  archive or an extracted folder appears under its name only when it is complete (until then it is a hidden
+  `.strom-…` item), so a paused job or a crash never leaves a half-written file that looks finished; after a
+  crash Strom removes such leftovers at the next start. Cancelling a folder copy keeps the files already copied.
+  Not covered yet: the new folder a folder rule's extract action creates.
+- **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**. If Finder can't
+  do it (Strom may not control Finder, or Finder doesn't answer), Strom moves the item into the Trash of its own
+  disk itself. An item on a disk without a Trash (a network share) stays where it is, with Finder's error; Strom
+  never copies it to your Mac's disk instead. Pressing Cancel in Finder's "delete immediately" question leaves the
+  item too.
 - **Undo.** Every operation can be undone with ⌘Z. The history (⋯ › History) lists past operations.
+  Undoing a copy (or anything else Strom created) moves it to the Trash only if it is unchanged. A folder
+  with more than 20,000 items is too large to check, so undo leaves it where it is and says so.
 - **Dual pane.** The Dual pane button shows two folders side by side. ⇥ switches between panes, **F5** copies
   and **F6** moves the selection to the other pane.
 
@@ -92,7 +102,7 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 
 - **Duplicates** (⋯ › Tools) finds identical files by content. **Checksums** computes MD5, SHA-1 and SHA-256.
 - **Tags and favorites.** Finder tags and Finder's favorites work both ways: what you set in Strom appears in
-  Finder, and the other way round.
+  Finder, and the other way round. ⌘Z takes back a tag change; tags set since, in Strom or Finder, stay.
 - **Command palette** (⌘⇧P) runs any command by name.
 
 ![The command palette filtered to commands about folders](images/command-palette.png)
@@ -113,7 +123,11 @@ inside, copy them out, and use Quick Look, without extracting the archive first.
 
 Select files and press **⌃M** (or ⋯ › Multi-Rename). Build the new names from a mask with tokens, find and
 replace (with regular expressions), change case and set the counter. The preview shows every old and new name
-before anything changes, and the whole rename is one undo step.
+before anything changes, and the whole rename is one undo step. A rename is all or nothing: if it can't finish,
+for example because Strom quits or a network or USB disk goes away in the middle, Strom gives the items their old
+names back. Items it can't reach at that moment are named in the message, and get their old names back when Strom
+next starts with the disk connected. If you have renamed items of that rename yourself in the meantime, Strom
+leaves the names in their folder as they are.
 
 ![Renaming twelve photos to "Trip 2026 - 01.png" and so on](images/multi-rename.png)
 
@@ -145,6 +159,11 @@ identical. Copy single items across, or press **Synchronize…** to plan a sync:
 
 The plan is shown before it runs. Each pair is checked again just before it is copied, so a file that changed
 in the meantime is never overwritten by mistake.
+
+On a Mac disk, names that differ only in upper and lower case (`Report.pdf` and `report.pdf`) are the same
+item, so compare and sync treat them as one: a file renamed only in case is not copied again and never
+deleted from the other side, and the other side keeps its old spelling, also when newer content is copied
+over it.
 
 ![Comparing a project folder with its backup](images/compare.png)
 
@@ -208,7 +227,10 @@ adds a folder by itself and never suggests system, hidden, app or cache folders.
 
 Every folder has a privacy level that its subfolders inherit. **Off** makes the folder invisible to Strom Mind:
 its file names never reach search by meaning, the Tree or Net, and anything already derived from it is deleted at
-once. The file manager still lists the files as usual. Details: [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
+once. The file manager still lists the files as usual. When you rename a folder or move it on the same drive, its
+level goes with it as far as it is stricter than its new place: an Off or Local folder never becomes more open, but
+a Cloud folder moved into a Local one is Local until you set it again. Details:
+[PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
 
 ### Forget a folder, delete Strom Mind data
 
@@ -218,9 +240,10 @@ on this Mac, and both ask before they do anything.
 - **Forget this folder**: in Settings › Intelligence › Index, click **Forget…** next to a folder Strom reads, or
   choose **Forget in Strom Mind…** in the context menu of a folder (in the file list or the sidebar) that Strom
   reads or that lies inside one. Strom Mind forgets everything it knows about the files in that folder: their
-  names and locations, their text and passages, links, entities found only there, proposals about them, what the
-  Tree learned from them and chat conversations that cited them. Strom stops reading the folder. A folder inside
-  one Strom reads is listed under **Forgotten folders** in the same pane; **Read Again** reads it again.
+  names and locations, their text and passages, links, entities found only there, proposals about them, what it
+  learned from your decisions about them, what the Tree learned from them and chat conversations that cited
+  them. Strom stops reading the folder. A folder inside one Strom reads is listed under **Forgotten folders** in
+  the same pane; **Read Again** reads it again.
 - **Delete Strom Mind data**: Settings › Intelligence › Index › **Delete Strom Mind Data…** deletes everything
   Strom Mind keeps (the index, passages, entities, links, proposals, learned working folders, what the Tree
   learned and, in a build with language models, chat history and the model request log) and starts Strom Mind again, empty. The folder choice is reset
@@ -266,23 +289,39 @@ The tree never changes files: it opens them and shows them in Folders. What it l
 ### Folder rules
 
 **Tools › Folder Rules…** watches folders while Strom is running and handles new files: move or copy (for
-example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}.{ext}` or Multi-Rename tokens), add
-or remove tags, extract, compress, run a shortcut or an action script, or move to the Trash.
+example into `~/Documents/Invoices/{YYYY}`), rename (`{YYYY}-{MM}-{DD} {name}` or Multi-Rename tokens; the new
+name leaves out the extension, which the file keeps, and `[C]` is the first number that gives a name not yet
+taken), add or remove tags, extract, compress, run a shortcut or an action script, or move to the Trash.
 
+- **Apply to** decides whether a rule handles only the items that arrive after you turn it on (**New items only**,
+  the default) or also the items already in the folder (**All items, also existing ones**). Turning on a rule
+  for all items, or saving any change to an enabled rule for all items (it then handles every match again), asks
+  first and says how many items match now.
 - **Test** shows what the rule would do right now, without changing anything.
 - **Run Now** applies the rule to existing items too.
-- Every run can be undone with ⌘Z and is listed in the rule's **Log**.
+- A rule handles an item once. It does not handle it again after Strom restarts, when you rename the rule, switch
+  **Apply to** or **Include subfolders**, or turn it off and on, only when the item changes or when you change the
+  rule's folder, conditions or actions.
+  Rules don't feed each other either: what another rule makes of an item a rule has handled is not handled by the
+  first rule again until it changes. An item a rule could not handle (see the **Log**), or a file Strom Mind found no place for, is tried again after Strom restarts.
+- Every run can be undone with ⌘Z and is listed in the rule's **Log**. An item the undo puts back stays where it is: the rule leaves it alone until it changes (**Run Now** still handles it).
 - A new rule starts disabled: turn it on after checking it.
-- Extract and Compress never download a file that is only in the cloud (iCloud or OneDrive placeholder). Such an
-  item, or a folder that holds one, is skipped and the **Log** says why. Use **Download Now**, then the rule handles
+- **Age** counts the days since the item arrived in the folder or last changed, whichever is later, so a file you
+  have just copied or downloaded is never old, even when it brings an old date along.
+- A rule extracts an archive only when its contents add up to at most 16 GB and leave 1 GB free on the disk;
+  otherwise the archive stays and the **Log** says why. Use **Extract to folder** for bigger archives.
+- Extract, Compress and Propose a place never download a file that is only in the cloud (iCloud or OneDrive
+  placeholder). Such an item, or a folder that holds one, is skipped and the **Log** says why. Use **Download Now**, then the rule handles
   the file the next time it runs (or click **Run Now**).
 
 **iPhone Inbox.** The template "iPhone Inbox (iCloud Drive)" creates the folder **Strom Inbox** in iCloud Drive when
 you save the rule (iCloud Drive must be turned on). On your iPhone or iPad, tap **Share › Save to Files › iCloud
 Drive › Strom Inbox**. When a file arrives on the Mac, Strom Mind proposes the folder it belongs in (Proposals Inbox); nothing moves
-until you accept, unless you turn on auto-file.
+until you accept, unless you turn on auto-file. A file that is still only in iCloud gets its proposal once it has been
+downloaded.
 
-Rules are stored in `~/Library/Application Support/Strom/rules.json`.
+Rules are stored in `~/Library/Application Support/Strom/rules.json`, the items each rule has handled in
+`rules-memo.json` next to it.
 
 ### Actions
 
@@ -305,9 +344,14 @@ for f in "$@"; do sips -Z 1600 "$f" --out "${f%.*}-1600.${f##*.}"; done
 | Arguments | the selected paths |
 | Working directory | the current folder |
 | Environment | `STROM_DIR`, `STROM_SELECTION` (newline-separated); `PATH` includes `/opt/homebrew/bin:/usr/local/bin` |
-| Limits | 120 s, output capped at 64 KiB |
+| Large selections | over 256 KiB of paths, `STROM_SELECTION` is not set; `STROM_SELECTION_FILE` names a file with one path per line instead (removed when the action ends). The arguments always hold every path |
+| Limits | 120 s; the first 64 KiB of the output and of the errors are shown, the rest is discarded |
 | Keys | ⌃⌥1 … ⌃⌥9 run the first nine actions |
 | Result | paths the script prints (one per line) are selected when it finishes |
+
+A program the script starts in the background (`cmd &`) keeps running when the script ends, but what it prints is
+discarded; once you quit Strom, its next attempt to print fails, which stops most programs. Send its output to a
+file (`cmd >log.txt 2>&1 &`) if you need it or the program should outlive Strom.
 
 **Safety rules.** A script runs only if the script and the actions folder are owned by you and not writable by
 group or others (symlinks are checked at their target). Otherwise the action is listed as blocked, with the
@@ -315,7 +359,10 @@ reason; fix it with `chmod go-w`. Strom never downloads or installs code. **Remo
 confirmation.
 
 Built-in actions: Remove quarantine, Convert to JPEG and Resize images to 1600 px. Open in VS Code and Git status
-are included as examples, off by default.
+are included as examples, off by default; turn them on in Settings › Advanced (**Show the example actions**). Git
+status runs git with the folder's own repository settings, as typing `git status` in Terminal would (Strom turns off
+the file-system monitor and hooks such a folder can name, but not every helper), so use it only in repositories you
+trust.
 
 ### Apple Shortcuts
 
@@ -355,8 +402,9 @@ Files with Mask and the others) for that.
 
 - Copy and paste, and drag and drop of files, with Finder and every other app; ⌥-drag copies instead of moving.
 - **Quick Look** (⌘Y), **Open With**, **Share** (AirDrop, Mail and more), **Eject** (⌘E), **Connect to
-  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`), iCloud Drive status, and live refresh when files
-  change outside Strom.
+  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`; a password typed into the address is used for that
+  connection only and is not kept in the recent servers), iCloud Drive status, and live refresh when files change
+  outside Strom.
 - Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
   The preview shows a **Download** button instead.
 - Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›
@@ -383,10 +431,12 @@ scripts/install-cli.sh --system     # → /usr/local/bin/strom (asks for sudo on
 ```sh
 strom                               # opens the current folder
 strom ~/Projects                    # opens the folder in a new tab of the running window
-strom --reveal invoice.pdf          # goes to the folder and selects the file
+strom --reveal invoice.pdf          # shows the file selected, in a new tab
 ```
 
-If Strom is running, the request goes to that window. If not, a new window starts in that folder.
+If Strom is running, the request goes to that window. If not, a new window starts in that folder. Once you have
+used the window, a file shown opens in a background tab (one tab, reused until you look at it), and a message
+offers **Show**: your own tab and selection stay as they were.
 
 ---
 
@@ -469,6 +519,9 @@ data](#14-permissions-and-data).
 
 - If you start the engine yourself in a terminal, the link it prints (`STROM_URL=…?k=`) opens the window for as
   long as the engine runs. Anyone who can read that terminal can use it, so don't share the output.
+- In a browser window (on Linux, or the engine without the app), the browser's own Reload asks you to open Strom
+  again: start Strom again or open that link. The window keeps its access token in memory only, so that it never
+  lands in the browser's files on disk. ⌘R (Ctrl+R) refreshes the folder and keeps the window.
 - A build made with the Command Line Tools (including Homebrew) runs the app window on Apple silicon only; the
   engine inside is universal. An Intel build needs full Xcode.
 - Shortcuts actions (App Intents) need a build with full Xcode.

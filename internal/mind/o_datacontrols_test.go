@@ -19,7 +19,7 @@ func (f *fix) chatAbout(path string) string {
 	f.t.Helper()
 	cv := f.m.chatHist.getOrNew("", "What does the agreement say?", f.m.nowMs(), true)
 	f.m.chatHist.appendTurns(cv, ChatScope{Kind: "all"}, ChatDone{Question: "What does the agreement say?", Answer: "It names Examplecorp [1].",
-		Sources: []Source{{N: 1, Path: path, Name: filepath.Base(path), Snippet: "zephyrine harbour"}}}, f.m.nowMs(), true)
+		Sources: []Source{{N: 1, Path: path, Name: filepath.Base(path), Snippet: "zephyrine harbour"}}}, f.m.nowMs(), true, 0)
 	return cv.ID
 }
 
@@ -80,8 +80,8 @@ func TestForgetFolder(t *testing.T) {
 	f.m.learn.Folders[filepath.Join(vault, "Sub")] = &learnFolder{Events: []learnEvent{{T: f.m.nowMs(), Op: "visit"}}}
 	f.m.learn.Folders[filepath.Join(f.docs, "Other")] = &learnFolder{Events: []learnEvent{{T: f.m.nowMs(), Op: "visit"}}}
 	f.m.learnMu.Unlock()
-	if !f.known(a) || !f.known(b) || !f.hasEntity("Solo Quillworth Corp") || f.m.IndexStatus().Files != 4 {
-		t.Fatalf("setup: a=%v b=%v solo=%v passages=%+v", f.known(a), f.known(b), f.hasEntity("Solo Quillworth Corp"), f.m.IndexStatus())
+	if !f.known(a) || !f.known(b) || !f.hasEntity("Solo Canaryexample Corp") || f.m.IndexStatus().Files != 4 {
+		t.Fatalf("setup: a=%v b=%v solo=%v passages=%+v", f.known(a), f.known(b), f.hasEntity("Solo Canaryexample Corp"), f.m.IndexStatus())
 	}
 	files := userFiles(t, f.home)
 
@@ -106,10 +106,10 @@ func TestForgetFolder(t *testing.T) {
 				t.Errorf("%s: passages of %s remain", when, p)
 			}
 		}
-		if f.vecCount(vault) != 0 || f.hasEntity("Solo Quillworth Corp") {
+		if f.vecCount(vault) != 0 || f.hasEntity("Solo Canaryexample Corp") {
 			t.Errorf("%s: vectors or an entity of the folder remain", when)
 		}
-		if !f.known(c) || !f.known(d) || !f.hasEntity("Shared Quillworth Corp") {
+		if !f.known(c) || !f.known(d) || !f.hasEntity("Shared Canaryexample Corp") {
 			t.Errorf("%s: other folders were forgotten too", when)
 		}
 		if _, err := f.m.ChatGet(chatVault); err == nil {
@@ -222,7 +222,11 @@ func TestResetStoreDeletesEverythingButSettings(t *testing.T) {
 	// settings of internal/ai that live in the same folder, a kept copy of an older format, a model log
 	priv := []byte(`{"folders":{"` + f.docs + `/Private":"off"}}`)
 	for name, data := range map[string][]byte{"privacy.json": priv, "ai-settings.json": []byte(`{"useModels":false}`), "ai-usage.json": []byte(`{"month":"2026-12","tokens":5}`),
-		"ai-log.jsonl": []byte(`{"paths":["` + a + `"]}` + "\n"), "graph.json.gz.v0": []byte("old"), ".tmp-privacy.json-1": []byte("{}")} {
+		"ai-log.jsonl": []byte(`{"paths":["` + a + `"]}` + "\n"), "graph.json.gz.v0": []byte("old"), ".tmp-privacy.json-1": []byte("{}"),
+		// privacy.json's previous generation and a quarantined copy stay: they
+		// keep privacy failing closed on the next start (store.Spec.FailClosed)
+		"privacy.json.bak": priv, "privacy.json.corrupt-20261201-101010": []byte(`{"folders":`),
+		"ai-settings.json.bak": []byte(`{}`), "graph.json.gz.corrupt-20261201-101010": []byte("x")} {
 		os.WriteFile(filepath.Join(f.dir, name), data, 0o600)
 	}
 	for _, name := range []string{"graph.json.gz", "vectors.bin", "events.log", "learn.json", "passages", "chats"} {
@@ -241,7 +245,7 @@ func TestResetStoreDeletesEverythingButSettings(t *testing.T) {
 		left = append(left, de.Name())
 	}
 	sort.Strings(left)
-	want := []string{".tmp-privacy.json-1", "ai-settings.json", "ai-usage.json", "privacy.json", "roots.json"}
+	want := []string{".tmp-privacy.json-1", "ai-settings.json", "ai-usage.json", "privacy.json", "privacy.json.bak", "privacy.json.corrupt-20261201-101010", "roots.json"}
 	if strings.Join(left, ",") != strings.Join(want, ",") {
 		t.Errorf("left in the store: %v, want %v", left, want)
 	}

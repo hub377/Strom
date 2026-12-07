@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -105,5 +106,25 @@ func TestForward(t *testing.T) {
 	Write(stale, Instance{Port: port, Token: "x", PID: 1})
 	if err := Forward(stale, "open", "/tmp", time.Second); err == nil {
 		t.Fatal("stale instance accepted")
+	}
+}
+
+// A headless engine (an agent's) has no window: Forward must not hand it
+// the path (it would only queue it and nothing would show), but report "no
+// instance" so the caller starts Strom with a window, which takes over.
+func TestForwardSkipsHeadless(t *testing.T) {
+	dir, got := fakeInstance(t, "secret")
+	inst, _ := Read(dir)
+	inst.Headless = true
+	Write(dir, inst)
+	err := Forward(dir, "open", "/tmp", time.Second)
+	var rej *RejectedError
+	if err == nil || errors.As(err, &rej) {
+		t.Fatalf("headless instance: err %v, want a plain error", err)
+	}
+	select {
+	case m := <-got:
+		t.Fatalf("path sent to a headless engine: %v", m)
+	default:
 	}
 }

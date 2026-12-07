@@ -46,7 +46,7 @@ type ForgetResult struct {
 // The files themselves are not touched. Idempotent.
 func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	res := ForgetResult{Unwatched: []string{}}
-	x, err := m.expand(strings.TrimSpace(dir))
+	x, err := m.expand(dir) // never trimmed: "Project " and "Project" are different folders
 	if err != nil {
 		return res, errBad("%v", err)
 	}
@@ -121,8 +121,10 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	}
 	m.learnMu.Unlock()
 
-	// 3. everything derived from its files, names included
-	res.Files = m.PurgeDerived(dir)
+	// 3. everything derived from its files, names included, whatever their
+	// privacy level
+	sel := m.newPurgeSel(dir, false)
+	res.Files = m.purgeWith(sel.node, sel.passage, sel, true)
 
 	// 4. recent opens of files that are gone (co-use sessions)
 	m.mu.Lock()
@@ -136,18 +138,15 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	m.mu.Unlock()
 
 	// 5. chat conversations that drew on its files
-	res.Chats = m.chatHist.forgetUnder(dir)
+	res.Chats = m.chatHist.forgetUnder(sel.passage)
 
 	if err := m.Save(); err != nil {
 		logf("mind: forget: save: %v", err)
 	}
-	// damaged copies of the index and of what the folder learner noticed,
-	// set aside by internal/store, still hold the folder's files
-	for _, n := range []string{"graph.json.gz", "learn.json"} {
-		if err := store.DropCopies(filepath.Join(m.dir, n)); err != nil {
-			logf("mind: forget: old copies of %s: %v", n, err)
-		}
-	}
+	// damaged or older copies of the index and of what the folder learner
+	// noticed, set aside by internal/store and keepCopy, still hold the
+	// folder's files
+	m.dropOldCopies("forget")
 	if changed {
 		m.requestScan()
 	}
@@ -155,25 +154,34 @@ func (m *Mind) ForgetFolder(dir string) (ForgetResult, error) {
 	return res, nil
 }
 
+// turnNames reports whether the scope or the sources of t name a path that
+// sel selects.
+func turnNames(t Turn, sel func(string) bool) bool {
+	if t.Scope != nil {
+		if filepath.IsAbs(t.Scope.Value) && sel(filepath.Clean(t.Scope.Value)) {
+			return true
+		}
+		for _, p := range t.Scope.Paths {
+			if filepath.IsAbs(p) && sel(filepath.Clean(p)) {
+				return true
+			}
+		}
+	}
+	for _, s := range t.Sources {
+		if s.Path != "" && sel(filepath.Clean(s.Path)) {
+			return true
+		}
+	}
+	return false
+}
+
 // forgetUnder deletes the conversations (stored and of this session) whose
-// scope or sources name a path inside dir. Returns how many.
-func (c *chatStore) forgetUnder(dir string) int {
+// scope or sources name a path that sel selects. Returns how many.
+func (c *chatStore) forgetUnder(sel func(string) bool) int {
 	names := func(cv *Conversation) bool {
 		for _, t := range cv.Turns {
-			if t.Scope != nil {
-				if filepath.IsAbs(t.Scope.Value) && within(filepath.Clean(t.Scope.Value), dir) {
-					return true
-				}
-				for _, p := range t.Scope.Paths {
-					if within(filepath.Clean(p), dir) {
-						return true
-					}
-				}
-			}
-			for _, s := range t.Sources {
-				if s.Path != "" && within(filepath.Clean(s.Path), dir) {
-					return true
-				}
+			if turnNames(t, sel) {
+				return true
 			}
 		}
 		return false
@@ -198,7 +206,68 @@ func (c *chatStore) forgetUnder(dir string) int {
 			}
 		}
 	}
+	c.removedLocked(chatRemoval{ids: gone, sel: sel, whole: true})
 	return len(gone)
+}
+
+// dropFrom cuts each conversation (stored and of this session) before the
+// first exchange whose scope or sources name a path that sel selects: that
+// exchange and every later one go, because a later answer may repeat it
+// (earlier exchanges are sent along as history). A conversation left without
+// turns is deleted. Returns how many conversations changed.
+func (c *chatStore) dropFrom(sel func(string) bool) int {
+	cut := func(cv *Conversation) int {
+		for i, t := range cv.Turns {
+			if !turnNames(t, sel) {
+				continue
+			}
+			if t.Role == "assistant" && i > 0 && cv.Turns[i-1].Role == "user" {
+				return i - 1
+			}
+			return i
+		}
+		return -1
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	changed := map[string]bool{}
+	apply := func(cv *Conversation, stored bool) {
+		i := cut(cv)
+		if i < 0 {
+			return
+		}
+		changed[cv.ID] = true
+		if i == 0 {
+			delete(c.mem, cv.ID)
+			if err := os.Remove(c.file(cv.ID)); err != nil && !os.IsNotExist(err) {
+				logf("mind: chat history: %v", err)
+			}
+			return
+		}
+		cv.Turns = cv.Turns[:i:i]
+		if stored {
+			if err := writeFileAtomic(c.file(cv.ID), mustJSON(cv), 0o600); err != nil {
+				logf("mind: chat history: %v", err)
+			}
+		}
+	}
+	for _, cv := range c.mem {
+		_, err := os.Stat(c.file(cv.ID))
+		apply(cv, err == nil)
+	}
+	if ents, err := os.ReadDir(c.dir); err == nil {
+		for _, e := range ents {
+			id := strings.TrimSuffix(e.Name(), ".json")
+			if !strings.HasSuffix(e.Name(), ".json") || !chatIDRe.MatchString(id) || c.mem[id] != nil || changed[id] {
+				continue
+			}
+			if cv := c.load(id); cv != nil {
+				apply(cv, true)
+			}
+		}
+	}
+	c.removedLocked(chatRemoval{ids: changed, sel: sel})
+	return len(changed)
 }
 
 // storeKeep are the files of ConfigDir/mind that "Delete Strom Mind data"
@@ -216,12 +285,32 @@ var storeKeep = map[string]bool{
 	"roots.json":       true,
 }
 
+// storeKeepCopies are the files of storeKeep whose previous generation
+// (.bak) and quarantined copies (.corrupt-*) stay too. privacy.json fails
+// closed (store.Spec.FailClosed): while it is damaged, its quarantined copy
+// or .bak is what tells the next start that the owner's levels exist but
+// can't be used. Deleting them would make the next start read "never
+// written" and put every Off folder back at the default level, which only
+// Start Over may do (DESIGN §12.1).
+var storeKeepCopies = []string{"privacy.json"}
+
+// keptCopy reports whether name is a copy that storeKeepCopies keeps.
+func keptCopy(name string) bool {
+	for _, k := range storeKeepCopies {
+		if store.IsCopyName(name, k) {
+			return true
+		}
+	}
+	return false
+}
+
 // ResetStore deletes what Strom Mind keeps in dir (ConfigDir/mind) while no
 // Mind runs on it: the index (graph, vectors, passages and their texts),
 // events.log, learned folders, proposals, entities, links, chat
 // conversations, the model request log and every kept copy of an older
-// format. It keeps the files of storeKeep. The folder choice in roots.json
-// (watched folders, customer folders, ignore list, learned and never-suggest
+// format. It keeps the files of storeKeep, and the previous generation and
+// quarantined copies of privacy.json (storeKeepCopies). The folder choice
+// in roots.json (watched folders, customer folders, ignore list, learned and never-suggest
 // folders, suggestions) goes back to the start, so that Strom Mind reads no
 // folder until the owner chooses again; the context pack settings and the
 // file limit stay. With pickedOnly (the app, Options.PickedOnly) roots.json
@@ -245,7 +334,7 @@ func ResetStore(dir string, pickedOnly bool) error {
 	var first error
 	for _, de := range des {
 		name := de.Name()
-		if storeKeep[name] {
+		if storeKeep[name] || keptCopy(name) {
 			continue
 		}
 		if strings.HasPrefix(name, ".") && keptTemp(name) {

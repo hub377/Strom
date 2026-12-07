@@ -163,6 +163,9 @@ func (m *Mind) addPassageVectors(ctx context.Context, path string, mtime, size i
 // Returns the number of queued files; ErrOff when dir is "off".
 func (m *Mind) IndexFolder(dir string) (int, error) {
 	dir = filepath.Clean(dir)
+	if filepath.IsAbs(dir) {
+		dir = m.scopeSpelling(dir) // not stored again under a typed spelling (path-identity#1)
+	}
 	if ai, _, _ := m.allowedReal(dir); !ai {
 		return 0, ErrOff
 	}

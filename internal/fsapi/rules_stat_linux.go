@@ -18,3 +18,6 @@ func ruleDateAdded(fi os.FileInfo) time.Time {
 	}
 	return fi.ModTime()
 }
+
+// ruleChangeTime is the inode change time (see ruleDateAdded).
+func ruleChangeTime(fi os.FileInfo) time.Time { return ruleDateAdded(fi) }

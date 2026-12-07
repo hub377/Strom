@@ -51,6 +51,39 @@ func Locality(provider, baseURL string) string {
 	return LocThisMac // apple (on-device), lexical (built in)
 }
 
+// modelLocality is Locality for one model. Ollama's cloud models run
+// through the local Ollama API, which passes the prompt on to Ollama's
+// hosted service, so the base URL alone would call them "this Mac": a model
+// named as one (isCloudModelName) or listed by Ollama as remote (remote, may
+// be nil) is a hosted cloud service. This also covers an OpenAI-compatible
+// server on this Mac, which may be Ollama's /v1.
+func modelLocality(provider, baseURL, model string, remote func(string) bool) string {
+	loc := Locality(provider, baseURL)
+	if provider == ProvOllama || provider == ProvOpenAICompat {
+		if isCloudModelName(model) || remote != nil && remote(model) {
+			return LocCloud
+		}
+	}
+	return loc
+}
+
+// isCloudModelName reports whether model carries Ollama's cloud tag: the
+// tag is "cloud" or ends in "-cloud" ("example:120b-cloud", "sample-4.6:cloud").
+func isCloudModelName(model string) bool {
+	_, tag, ok := strings.Cut(ollamaBaseName(model), ":")
+	return ok && (tag == "cloud" || strings.HasSuffix(tag, "-cloud"))
+}
+
+// ollamaBaseName is model lower-cased without its namespace or registry
+// ("registry/ns/name:tag" → "name:tag").
+func ollamaBaseName(model string) string {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if i := strings.LastIndexByte(m, '/'); i >= 0 {
+		m = m[i+1:]
+	}
+	return m
+}
+
 // IsCloud reports whether a provider sends data off this Mac (locality
 // "network" or "cloud"): such a provider needs folder level Cloud.
 func IsCloud(provider, baseURL string) bool {
@@ -90,6 +123,9 @@ type ModelInfo struct {
 	Size     int64  `json:"size,omitempty"`
 	Family   string `json:"family,omitempty"`
 	Modified string `json:"modified,omitempty"`
+	// Remote: Ollama lists it with a remote host (a cloud model it passes
+	// requests on to); it needs folder level Cloud.
+	Remote bool `json:"remote,omitempty"`
 }
 
 // ChatRequest asks for one JSON answer.

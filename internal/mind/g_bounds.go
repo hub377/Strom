@@ -8,6 +8,18 @@ package mind
 // streams. At most maxGoExtractors pure-Go extractions run at once, also
 // counting ones that were abandoned at their timeout and have not stopped
 // yet, so timed-out work cannot pile up.
+//
+// What an extractor builds from that input is bounded too, because a small
+// file can multiply its text or its bookkeeping without expanding much: one
+// shared string in thousands of spreadsheet cells, a cell repeated 50 times,
+// a sheet, slide or PDF content stream listed thousands of times, one array
+// shared by thousands of PDF pages, a CMap line that stands for 65 536
+// entries, an object stream header that claims millions of objects. Every
+// extraction gathers at most extractTextFactor times MaxExtractText bytes of
+// text (textBudget) and then stops reading; parts listed again are read
+// once; the limits below cap what is kept per page, object stream, CMap and
+// workbook; and long lists in the input are read one entry at a time, never
+// collected in full first.
 
 import (
 	"archive/zip"
@@ -26,7 +38,43 @@ var (
 	maxZipEntries          = 20000
 	maxInflateStream       = 64 << 20 // one PDF stream
 	maxGoExtractors        = 2
+	maxCMapBytes           = 64 << 20 // ToUnicode maps of one PDF (keys, values and cmapEntryCost per entry or line read)
+	maxCMapFontBytes       = 8 << 20  // one ToUnicode map: more than a full 65 536-code font needs, so one map cannot starve the others
+	maxObjStmEntries       = 1 << 16  // objects read from one object stream (writers put about 100-200 in one)
+	maxObjStmTotal         = 1 << 20  // objects read from all object streams of one PDF
+	maxPageContents        = 4096     // content streams of one PDF page
+	maxPageFonts           = 4096     // font entries read from one page's resources
+	maxPageKids            = 1 << 16  // entries read from one /Kids array of the page tree
+	maxSharedStrings       = 1 << 21  // shared strings kept from one workbook
 )
+
+// cmapEntryCost is roughly what one map entry costs beyond its key and value
+// (measured: a Go map of short strings keeps about 90 bytes per entry).
+const cmapEntryCost = 96
+
+// extractTextFactor: an extraction stops gathering text at this many times
+// MaxExtractText. normalizeSegments keeps MaxExtractText bytes after it has
+// collapsed white space, so the margin leaves what it keeps unchanged.
+const extractTextFactor = 4
+
+// textBudget is the text one extraction may still gather.
+type textBudget struct{ left int }
+
+func newTextBudget() *textBudget { return &textBudget{left: extractTextFactor * MaxExtractText} }
+
+// fit counts n more bytes and returns how many of them fit. The caller
+// keeps that many; once fewer than n fit, the budget is spent.
+func (b *textBudget) fit(n int) int {
+	k := max(min(n, b.left), 0)
+	b.left -= k
+	return k
+}
+
+// full reports whether nothing more fits.
+func (b *textBudget) full() bool { return b.left <= 0 }
+
+// room is how many bytes still fit.
+func (b *textBudget) room() int { return max(b.left, 0) }
 
 // goExtractSlots bounds the pure-Go extractions that run at once.
 var goExtractSlots = make(chan struct{}, maxGoExtractors)

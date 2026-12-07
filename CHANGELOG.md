@@ -10,11 +10,59 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
   the Homebrew tap and install guide, hiding the Recovery and Preboot
   volumes like Finder, and the code map (graphify).
+* **Fixed: a folder rule redid a run you had just undone.** When you pressed
+  ⌘Z after a rule moved, renamed or trashed an item, the item came back, but
+  the rule saw it as a new item and handled it again: a move or rename a few
+  seconds later, a trash a minute later. A rule now leaves an item that an
+  undo put back alone until the item changes. Run Now still handles it.
 * **Fixed: experimental controls in a normal build.** Make Context Pack…, the
   Context Pack button, Run Gardener Now, Chat with Your Files and Open Chat no
   longer appear in a build without language models, where they only led to an
   error. The normal-build smoke test checks the menus, the command palette and
   the Proposals window.
+* **Fixed: `strom <path>` did nothing while an agent's engine ran.** With
+  an agent's engine (no window) running, `strom <path>` and a plain `strom`
+  handed the folder to that engine and exited without showing anything. They
+  now start Strom with a window, which takes the data folder over as opening
+  the app does. Requests waiting for a window are now limited to the newest
+  32 and dropped after 2 minutes.
+* **Fixed: unreadable privacy levels were forgotten after a restart.** When
+  the privacy levels could not be read, Strom Mind paused and agents saw
+  nothing, but only until Strom was quit or updated: the next start treated
+  the moved-aside file as a fresh install and put every folder, Off ones
+  included, at Local. Strom now stays paused across restarts until you
+  restore the file or choose Start Over, and a missing file with a good
+  safety copy loads that copy. Delete Strom Mind Data no longer deletes the
+  privacy file's safety copies, so it can't undo this either.
+* **Fixed: Strom Mind froze when a network share stopped answering.** With a
+  privacy level set on a folder on a network share that dropped off without
+  being ejected, every privacy check, and with it Strom Mind and chat,
+  waited for that share. Strom now waits at most 2 seconds for such a
+  folder, keeps its level, and leaves it alone for 30 seconds before asking
+  again (and never asks again while the first question has not been
+  answered). This also holds for the folder check behind Ask and the
+  gardener, and for agents' requests, which no longer wait 2 seconds each.
+* **Fixed: a renamed or moved folder lost its privacy level.** Renaming an
+  Off or Local folder (in Finder or in Strom), or moving it on the same
+  drive, made it inherit the level of its new parent within seconds, so a
+  Cloud parent could let Strom Mind read it and send its text to a cloud
+  model, and let agents list and read it. The folder now keeps its level
+  for Strom Mind, models and agents, also after a restart; a remembered
+  level only ever makes the new place stricter. Agents are now judged by
+  the same identity rules as Strom Mind, so a hard link in a Cloud folder
+  to a file of an Off folder is hidden from them too.
+* **Fixed: Ollama's cloud models counted as "on this Mac".** A model such as
+  `example:120b-cloud` runs through the Ollama on your Mac, but Ollama sends
+  the request on to its online service. Strom treated it as a local model,
+  sent it the content of Local folders and logged the request as staying on
+  this Mac. Such models (a `-cloud` or `:cloud` tag, or a model Ollama lists
+  as remote) are now cloud models: only Cloud folders are sent to them, the
+  Log marks the requests as leaving this Mac, they count against the cloud
+  token budget, and Settings names them. Before Strom sends the content of
+  a Local folder to a model it has not seen in Ollama's list of models in
+  the last minute, it asks Ollama for that list, also when Ollama is just
+  starting (for this request, another one or Strom Mind) and sends
+  nothing until the started Ollama has answered.
 
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own
@@ -92,6 +140,507 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: agents could open an Off folder by spelling it differently.** On
+  a Mac drive that ignores upper and lower case, an agent that asked for
+  `…/Shared/finance` instead of `…/Shared/Finance` got the listing and the
+  text of an Off folder (or of a Local one, or of the context pack folder)
+  inside a shared folder. The same happened when the Off level was set on a
+  link to the folder and the agent asked for the folder itself. Agents are
+  now judged by the real folder, by the same privacy check as Strom Mind,
+  whatever the spelling or accents. A hand edit of the privacy settings file
+  that opens a folder now reaches agents only after Strom starts again, as it
+  does for Strom Mind.
+* **Fixed: agents' questions failed after Strom restarted.** When the Strom
+  app took over from an agent's engine, or Strom was quit or restarted,
+  `strom_ask`, `strom_passages`, `strom_chat` and semantic search kept
+  calling the engine that was gone and failed until the agent happened to
+  list or search files. When the Strom app was quit and opened again, every
+  tool of the agent failed ("invalid token") until the agent was restarted.
+  They now go on through the running Strom (or start one) at once; a
+  question whose connection broke after it was sent is still not asked
+  twice.
+* **Fixed: the window's token reached the browser's files.** In a browser
+  window (Linux, or the engine without the app), Chrome wrote the window's
+  access token to its profile folder: in the saved session, through the PDF
+  preview's address and through cached thumbnails. Any program of yours could
+  read it there and use the whole local API. The page now keeps the token in
+  memory only, shows PDFs without it in their address, and thumbnails are no
+  longer cached by the browser. The browser's own Reload therefore asks you to
+  open Strom again (start it again or open the terminal link); ⌘R (Ctrl+R)
+  still refreshes the folder. In the Strom app a reload works as before.
+* **Fixed: Checksums and Compare Folders hung on a named pipe.** A FIFO in
+  the selection, or on both sides of a compare with "compare contents", kept
+  the dialog spinning for good. It is now reported as not a regular file and
+  the rest of the result comes back.
+* **Fixed: three renames could still replace a file another program had
+  just created.** Multi-Rename (and its rollback after an error), undoing a
+  rename and Extract Here checked that the name was free and then renamed,
+  so an item another program put there in between was replaced without a
+  trace. They now never replace anything: Extract Here and the rollback of
+  Multi-Rename take the next free name (the rollback names it in the
+  error); Multi-Rename and Undo stop and say that the name is already taken.
+* **Fixed: Undo could put back the wrong item from the Trash.** After the
+  Trash was emptied and another item with the same name was trashed, undoing
+  an older "Move to Trash" (or a copy, sync or rule that replaced an item)
+  moved that other item into the old folder. Undo now checks that the Trash
+  still holds the very item Strom moved there and otherwise says it is no
+  longer in the Trash.
+* **Fixed: Undo History could undo more steps than you confirmed.** A copy
+  that finished or a folder rule that ran while "Undo 3 steps?" was open was
+  undone as a fourth step. Undo now stops and asks you to check the list
+  again when a step was added after the list was shown. The context menu's
+  "Undo <step>" item likewise undoes only the step it names.
+* **Fixed: a job waiting for your decision vanished when the window
+  reloaded.** A copy waiting on a name conflict, or a paused job, lost its
+  dialog and its Cancel button after the page reloaded, kept one of the two
+  job slots and could leave later copies stuck at "Preparing…" until Strom
+  restarted. The window now shows such jobs again, with their dialog and
+  buttons, as soon as it reconnects.
+* **Fixed: a folder could be copied into itself over and over.** With a
+  destination typed in another case (`~/documents/projects` for
+  `~/Documents/projects`) or reached through a firmlink path, copying
+  Documents into it was not recognised as copying a folder into itself: the
+  copy wrote dozens of nested copies until the path was too long, and could
+  fill the disk. Sync accepted two such nested folders in the same way. Both
+  now say the folder can't be copied into itself, or that the two folders
+  are inside each other. Moving an item into its own folder by another
+  spelling no longer renames it to "name 2".
+* **Fixed: Mirror sync could delete a backup after a rename that only
+  changed upper and lower case.** Renaming `report.pdf` to `Report.pdf` and
+  then mirroring with "delete extra items" planned a copy and a delete; the
+  copy was skipped and the delete moved the backup's only copy to the
+  Trash. Compare Folders and Sync now treat names that the disk sees as one
+  item (case, and accents written in two ways) as one row, and a sync never
+  deletes an item it copies under another spelling. Newer content is
+  written under the backup's own spelling, so the backup keeps its names
+  and Undo puts the old file back under its old name.
+* **Fixed: Open in VS Code and Git status were always on.** The user guide
+  called them examples that are off by default, but both were in the Actions
+  menu and on the ⌃⌥ keys. They are now off until you turn them on in
+  Settings › Advanced. Git status no longer runs the file-system monitor or
+  hooks that a folder's own `.git` settings name, so a downloaded project can
+  no longer start a command of its choosing that way.
+* **Fixed: a Connect to Server password was kept in plain text.** A password
+  typed into the address (`smb://name:password@server/share`) was saved with
+  the recent servers in the preferences file, passed on the command line of
+  `defaults` and shown in the list, the address field and the message. Recent
+  servers are now kept and shown without the password, and passwords an
+  earlier version saved are removed when Strom starts. macOS asks for the
+  password the next time.
+* **Fixed: a folder name with a control character broke all settings.** On
+  macOS, opening a folder whose name holds a control character (for example
+  from a downloaded archive) saved it as the last folder, and from then on no
+  setting could be read or changed until Settings › Reset. Such a folder is
+  no longer remembered as the last folder, and settings that already hold
+  such a name are read again, with the character replaced.
+* **Fixed: undoing a large copy could trash your edits.** Undo of a copy
+  with more than 20,000 items checked only the first 20,000 for changes, so
+  it moved a copy you had edited since to the Trash. Undo now leaves such a
+  copy where it is and says it is too large to check. The same applies to
+  folders created by copy jobs, Sync and folder rules.
+* **Fixed: content search found nothing in a folder typed in another
+  case.** A folder opened as `~/documents` instead of `~/Documents` (typed in
+  the path bar, or as a smart folder's scope) dropped every Spotlight hit, so
+  content searches and smart folders that search contents stayed empty. Hits
+  are now matched to the folder itself, whatever its spelling.
+* **Fixed: renaming to another spelling of the same name.** On a disk that
+  treats two spellings as one name in more ways than upper and lower case
+  (for example two encodings of an accented letter), renaming an item to
+  the other spelling failed with “already exists”. The item is now renamed.
+  A second hard link of the same file still counts as taken.
+* **Fixed: proposals showed agents the names of clusters made from hidden
+  files.** When an agent proposed a link to a cluster that also holds files it
+  may not see, the title, the result after you accepted it and the undo record
+  named the cluster by its full label or your own name for it, and proposals
+  from the gardener carried its wording to the agent. Agents now see the label
+  they see everywhere else, no undo record, and no detail, evidence or cluster
+  name that the gardener, a model or you wrote.
+* **Fixed: link suggestions named hidden files to agents.** The evidence of a
+  suggested link ("related file … is about …") could name files in folders
+  that are not shared with agents, for example a Local file you opened
+  together with a shared one. Agents now read only the related files they can
+  see, and the counts and group names of a suggested topic come from those
+  files, too.
+* **Fixed: agents saw context packs made from a hidden folder.** A context
+  pack made from a folder lists no files, and agents saw such a pack, with the
+  folder's name and your purpose text, even when the folder was not shared
+  with them. Agents now see only packs that list files, all of which they may
+  see.
+* **Fixed: agents could find out an entity's earlier names.** After you
+  renamed or merged an entity, agents could still search for it and look it
+  up by its old name, so trying parts of a name told them the old one, even
+  when it came from files they may not see. The entity's id, which is made
+  from its first name, also showed the old name in every answer. Agents now
+  find entities only by the name they see, and know a renamed entity by an id
+  made from its new name; a cluster label or a suggestion's text that still
+  names the old one is worked out again or left out for them. What an agent
+  wrote itself, such as a suggestion's text or a context pack's name, comes
+  back to it exactly as written, so it cannot use it to test a guessed old
+  name.
+* **Fixed: agents saw suggestions made from files they may not see.** A
+  suggested link that only hidden files supported was listed to agents, and
+  the confidence of suggested links, topics and places counted related files
+  in folders not shared with them. Suggestions of a new file name or a new
+  entity that the gardener, a model or you wrote were listed with that name.
+  Agents now see a link only when at least two files they can see support it,
+  with confidence worked out from those files, and no longer see new names
+  that others wrote.
+* **Fixed: Move to Trash copied items from other disks onto your Mac.** When
+  Finder could not move an item to the Trash (no permission to control
+  Finder, no answer, or Cancel in its "delete immediately" question), Strom
+  copied the item into the Trash on your Mac's disk, with no progress and no
+  way to stop it, which could fill the disk. Now Strom only renames the item
+  into the Trash of its own disk; on a disk without a Trash (a network share)
+  and after Cancel in Finder the item stays where it is.
+* **Fixed: jobs stuck behind a disk that stopped answering.** When a network
+  volume went offline during two copies, Cancel left both jobs running and
+  every later copy, move, trash, extraction or compression waited forever.
+  Now a cancelled job that can't stop within 3 seconds is shown as cancelled
+  and the next job starts; it finishes stopping when the disk answers again.
+* **Fixed: hidden leftovers after a crash.** A move to another disk, a
+  replace or an extraction that was cut off by a crash, a forced quit or a
+  power cut left a hidden `.strom-…` copy in the destination folder that took
+  space for good. Strom now notes these while they exist and cleans up at the
+  next start; an item that was being moved goes back where it came from.
+* **Fixed: half-written copies looked finished.** A copy, a new archive or an
+  extracted folder was written under its final name, so a paused job, a crash
+  or a pulled drive left a truncated file that looked complete. Folder rules
+  and sync acted on it, and because it was dated "now", sync rated it newer
+  than the original: "update" kept the broken backup for good and "two-way"
+  copied it back over the good original. Now these items are written under a
+  hidden name and appear only when complete (not yet the folder a folder
+  rule's Extract action creates); Compare and sync never list Strom's own
+  temporary items, even with hidden items shown. If another app creates the
+  same name while a copy or sync is still writing, a copy that then fails or
+  is cancelled never deletes, lists or undoes that app's item, and when the
+  unfinished copy itself goes missing the message says the copy was
+  interrupted.
+* **Fixed: folder rules moved folders that were still being filled.** A rule
+  for folders (for example "kind is folder → move") waited for files to stop
+  growing but not for folders, so it moved a folder that Finder, an unzip or a
+  sync app was still copying into, and the rest of the files went nowhere.
+  Now a rule leaves a folder alone until nothing in it has changed for a
+  moment, and handles it on its next run.
+* **Fixed: a failed replace by moving to another disk could lose files.**
+  If the original folder could only partly be removed and the item being
+  replaced could not go to the Trash, Strom deleted the moved copy, and the
+  files already gone from the original were lost. Now the moved copy is kept
+  next to the old item (for example as "Photos 2") and the message says so.
+* **Fixed: a crafted tag attribute could exhaust memory.** A file whose
+  Finder tags had been crafted to point many entries at the same data (it can
+  arrive in an archive, on a disk or a share) made Strom use gigabytes of
+  memory each time its folder was shown. Tag values above 64 KB are no longer
+  read, Strom stops decoding any property list that asks for far more work
+  than its size allows, and a tag value that names one long tag over and over
+  is refused instead of being listed once per mention.
+* **Fixed: tagging a symbolic link tagged the file it points to.** Tagging
+  or untagging a link, from the menu or a folder rule, changed the file the
+  link points to, which could be in another folder or on another volume, and
+  the link showed that file's tags. Tags now apply to the link itself.
+* **Fixed: overlapping tag changes could lose a tag.** Two tag changes on
+  the same files at the same time (two menu clicks on a large selection, a
+  Shortcut, a folder rule) could each keep only their own tag, while both
+  reported success. Tag changes on an item now wait for each other, and a
+  change stops when the window that asked for it has gone.
+* **Fixed: tag changes could not be undone.** Adding or removing a tag from
+  the context menu or with the Add Tags and Remove Tags shortcuts left
+  nothing in the undo history, so ⌘Z undid an older, unrelated operation
+  instead. Each tag change is now one undo step.
+* **Fixed: undoing a rule's tags removed tags set since.** Undoing a folder
+  rule that had added or removed tags wrote back the whole old tag list, so
+  tags added afterwards, in Strom or Finder, were lost, also on another file
+  that had taken the name. Undo now takes back only what the rule changed,
+  and refuses when the file was replaced.
+* **Fixed: pinning a Finder favorite moved it in Finder's sidebar.** With
+  "Show Finder favorites" off, pinning a folder that was already a Finder
+  favorite moved it to the bottom of Finder's sidebar; it now stays where it
+  is. Unpinning an item Finder could not find (iCloud Drive, a moved folder)
+  did nothing visible and stopped Strom from changing Finder's sidebar for 5
+  minutes. Strom now says why, and the next pin works.
+* **Fixed: an interrupted Multi-Rename could hide your files.** When Strom
+  quit, crashed or lost a network or USB disk in the middle of a Multi-Rename
+  (or Rename Files with Mask), the items were left under hidden names such as
+  `.strom-rename-9a03…`: the folder looked empty and nothing recorded the old
+  names, while the error said "Rolled back". Items whose new name is free are
+  now renamed directly, only swaps pass through a temporary name, and a record
+  of the rename in Strom's data folder gives every item its old name back, at
+  the latest when Strom next starts with the disk connected. Strom checks that
+  each item is still the same file and leaves a folder alone where you renamed
+  items of it yourself in the meantime. An error now names the items that
+  could not get their old names back.
+* **Fixed: a folder rule's rename gave files a second extension.** The mask
+  shown by the rule editor and the user guide, `{YYYY}-{MM}-{DD} {name}.{ext}`,
+  renamed `invoice.pdf` to `2026-12-07 invoice.pdf.pdf`. The mask is the name
+  without the extension, which the file keeps; a mask that ends in `.{ext}`
+  no longer adds it twice. The editor and the guide now show
+  `{YYYY}-{MM}-{DD} {name}`.
+* **Fixed: `[C]` in a folder rule's rename was always 1.** Every file got the
+  same name (`Scan 1`, `Scan 1 2`, …), and with "Replace" each new file sent
+  the previous one to the Trash. `[C]` is now the first number that gives a
+  free name: `Scan 1`, `Scan 2`, `Scan 3`.
+* **Fixed: folder rules read brackets in file names as rename tokens.**
+  `{name} done` renamed `T-Shirt [M].pdf` to `T-Shirt 12 done.pdf` (12 being
+  the month). A file's own name is now kept as it is.
+* **Fixed: a rule's Test showed other dates than Run Now.** After a planned
+  move, Test looked for the date taken, picture size or camera at the path the
+  file would get, found nothing and used the modification date, while Run Now
+  used the photo's date taken. Test now reads them from the file itself.
+* **Fixed: Rename Files with Mask could run Strom out of memory.** A long mask
+  or find and replace text (for example in an imported shortcut) made the
+  engine build names of hundreds of megabytes. It now stops at 1 KB and marks
+  the name as too long, and refuses mask, find and replace texts over 4 KB.
+* **Fixed: `strom` without a folder did not open the current folder.** The
+  `strom` command that install-cli.sh and Homebrew install opened the New
+  windows folder (or a browser window) instead of the folder you were in. It
+  now opens the current folder, as `strom .` does; `--start` still wins.
+* **Fixed: build log in the shared /tmp.** `build-strom.sh` wrote its log to
+  `/tmp/strom-build.log`, a fixed name that another account on the same Mac
+  could point elsewhere. The log is now `dist/build.log` in the source
+  folder, and the build shows when the updater was left out.
+* **Fixed: a release could leave Intel Macs out, or be an experimental
+  build.** The release script published whatever the release Mac built: with
+  only the Command Line Tools an app window for Apple silicon only and without
+  the Shortcuts actions, and with `STROM_EXPERIMENTAL=1` set the build with
+  language models, agents and the camera. It now refuses both: a release is
+  built with full Xcode, runs on Apple silicon and Intel (macOS 13 or later)
+  and has the Shortcuts actions, and it is always the normal build.
+* **Fixed: a small crafted PDF could crash Strom.** A PDF page made of
+  millions of nested brackets ended the engine with a stack overflow when
+  Strom Mind indexed it, and again after every restart. An array inside an
+  array is now skipped without being read, and the file is read like any
+  other.
+* **Fixed: small crafted PDFs could use gigabytes of memory or keep reading
+  past the time limit.** Nested arrays, a content stream listed thousands of
+  times on a page, one long array shared by thousands of pages, an object
+  stream whose header claims millions of objects, overlapping object-stream
+  entries, a ToUnicode CMap whose few lines stand for millions of codes or
+  that holds millions of empty entries, a long /Differences array, and an
+  unbalanced font dictionary are now read within fixed limits. One font's
+  CMap can no longer use up what the other fonts of the file need. A CMap
+  range with a one-byte destination no longer makes the whole PDF unreadable.
+* **Fixed: small crafted spreadsheets and presentations could use gigabytes of
+  memory.** An .xlsx whose cells all repeat one long shared string, an .ods
+  cell repeated 50 times, or a slide listed thousands of times no longer
+  builds all of that text: reading stops once 4 times the 2 MB text limit is
+  gathered. A sheet, slide or notes page listed again is read once, a
+  workbook keeps at most about 2 million shared strings, and reading a
+  workbook stops at its time limit. What is indexed is unchanged.
+* **Fixed: action output could fill the disk.** What an action script
+  printed went to a hidden temporary file that grew without limit (only the
+  first 64 KiB were shown), and a program the script left running in the
+  background kept writing into it. Output past 64 KiB is now discarded as it
+  arrives and nothing is stored. A background program's output also no longer
+  overwrites the script's own output in the result window. What such a
+  program prints is discarded too, and once Strom quits its next attempt to
+  print fails, which stops most programs: send its output to a file
+  (`cmd >log.txt 2>&1 &`) if it should keep running.
+* **Fixed: Quick Look copies of archive items stayed behind.** Showing a
+  file from inside an archive in Quick Look left a copy in the temporary
+  folder for a day, or until macOS cleaned it up if Strom quit first, and
+  every new Quick Look of it made another copy. The copy is now removed when
+  the Quick Look window closes, when Strom quits, and after a crash at the
+  next start.
+* **Fixed: thumbnails could download iCloud documents.** In the icons view
+  with Quick Look thumbnails, a Keynote, Pages or Numbers document (or another
+  package) that "Optimize Mac Storage" had moved to iCloud was handed to Quick
+  Look for its thumbnail, which could start downloading it. Such items now
+  show their type icon and the cloud badge, like other files that are only in
+  the cloud.
+* **Fixed: large selections were missing from the action docs.** For a
+  selection whose paths add up to more than 256 KiB, an action gets
+  `STROM_SELECTION_FILE` (a file with one path per line) instead of
+  `STROM_SELECTION`. No document said so, and a script that read only
+  `STROM_SELECTION` saw nothing selected. The help in the Actions window,
+  the user guide, DESIGN and the README written into a new actions folder
+  now describe it.
+* **Fixed: the tree showed files of folders set to Off.** A chosen folder set
+  to Off, or lying inside an Off folder, still gave Tree and Net the files
+  directly in it, and what the tree had learned about a folder's files
+  (opens, favorites, files opened together) stayed after the folder was set
+  to Off. Now nothing set to Off reaches the tree, and setting a folder to Off
+  deletes at once what the tree learned about its files.
+* **Fixed: a slow share was taken for one that does not respond.** Opening a
+  folder with many subfolders on a slow network share or disk could keep the
+  folder tree busy past the 10-second limit for a hung volume: Strom said the
+  volume isn't responding and refused every folder on it for 30 seconds. Now
+  only the listing itself counts. After 2 seconds the tree stops checking
+  which subfolders have folders of their own and shows the rest as
+  expandable.
+* **Fixed: folder names ending in a space.** "Forget in Strom Mind…" on a
+  folder whose name ends with a space forgot the folder of the same name
+  without the space (or nothing), and kept reading the one you chose. A
+  watched folder, the last folder and the folder new windows open in lost
+  the space the same way. Such paths are now kept exactly as they are.
+* **Fixed: "internal error" for a path through a file.** A path whose parent
+  is a file (`report.txt/x`, for example from an old link or shortcut) gave
+  500 `internal`, and so did a path through a loop of symbolic links. They
+  now give 404 `not_found` and 400 `invalid`, as
+  [docs/DESIGN.md](docs/DESIGN.md) §4 says.
+* **Fixed: holding Delete trashed one item after another.** Holding Delete, F8
+  or ⌘⌫ a little too long moved the selected item to the Trash and then, as
+  the key repeated, each item selected after it. A held key now trashes once;
+  press it again for the next item.
+* **Fixed: a held Return could confirm a question before it was read.** When
+  Return pressed a button that asks first (Move to Trash in Find Duplicates, a
+  sync that deletes, Delete in Folder Rules), the key's repeat confirmed the
+  question at once. The dialog now answers only a new press of Return.
+* **Fixed: a drag from another web page could move files.** In a browser
+  window, a drag that carried Strom's own drag type with any file paths was
+  accepted: dropped on a folder it moved those files there, dropped on Chat it
+  attached them. Only rows dragged from Strom's own list are dropped now.
+* **Fixed: a file shown from the command line or by an agent took over the
+  window.** `strom --reveal` and an agent's "show in Strom" replaced the folder
+  and selection of the tab you were using, so your next key press could act on
+  that file. The file now opens in a new tab; once you have used the window,
+  the tab opens in the background (one tab, reused until you look at it) and a
+  toast offers Show.
+* **Fixed: turning on a folder rule for all items acted without asking.** A
+  rule set to "All items, also existing ones" handled every matching item
+  already in the folder as soon as its switch was turned on, while the status
+  said it applied to new items only. Turning it on, or saving a change to an
+  enabled rule for all items, now asks first and says how many items match;
+  the status says it includes existing ones.
+* **Fixed: Off deleted too much, or too little.** Setting a folder to Off also
+  deleted what Strom Mind knew about a folder inside it that you had kept at
+  Local or Cloud, including your own links, accepted proposals and copies in
+  context packs. Off chosen through a link, or with the folder's name typed in
+  another case, deleted nothing at once. Now Off deletes exactly the files
+  that are Off, whichever way the folder was named, and the check at start-up
+  also removes their names, change-log lines and pack copies.
+* **Fixed: confirmed names outlived Off and Forget.** A customer, project or
+  person found only in a folder you then set to Off or forgot stayed in Strom
+  Mind once you had confirmed it, and could be sent to a cloud model as if
+  you had typed it in. Such names are now deleted with the folder's files,
+  and a name without any file behind it is never sent to a model.
+* **Fixed: chat history kept answers from folders set to Off.** Earlier answers
+  drawn from a folder you then set to Off stayed in the conversation, with the
+  quoted text and file names, and were sent along with follow-up questions.
+  Now Off removes them from the conversation, and an earlier answer goes with
+  a follow-up only to a model that the folders it came from still allow.
+* **Fixed: the search index kept words of forgotten files.** After Forget or
+  Off, Strom Mind's search index on disk still held the paths of the files and
+  every word of their text until a rare clean-up. It is now cleaned at once.
+* **Fixed: decisions about forgotten files kept their paths.** Rejected
+  suggestions, "never for this folder" choices, suggestions to move files into
+  the folder, undo data of a merge and what Strom noticed about folders you
+  visit still named the files and folders after Forget or Off, and a name
+  suggested for one of those files stayed in what Strom learned. They are now
+  deleted with the rest.
+* **Fixed: Off was not completed after a restart.** When Strom Mind was not
+  running as a folder was set to Off, was stopped before the deletion
+  finished, or kept data from an older version, conversations, change-log
+  lines, pack copies and older copies of its index could keep what came from
+  that folder. Strom Mind now completes the deletion when it starts, and Off
+  also deletes the copies of the index set aside earlier.
+* **Fixed: a chat answer could bring back a deleted conversation.** When an
+  answer was still being written while you deleted its conversation, cleared
+  the history, forgot or turned Off a folder it drew on, or deleted Strom
+  Mind's data, the finished answer saved the conversation again, sources
+  included. Such an answer is now shown but not saved.
+* **Fixed: an Off or forgotten folder could come back after a restart.** If
+  Strom Mind's periodic save was still writing when you set a folder to Off
+  or used Forget this folder, that older save could land last and put the
+  folder's names, summaries, vectors and passage text back on disk, where the
+  next start loaded them again. Saves of the index and of the passage index
+  now run one at a time, so the newest state is the one kept.
+* **Fixed: quitting while Strom Mind was busy lost recent changes.** If
+  Strom Mind was in the middle of a file (waiting for a model or reading a
+  long PDF) when you quit, it waited for that file before saving, the
+  3-second shutdown ran out and Strom exited without saving. What changed
+  since its last periodic save (up to half a minute: proposals you rejected,
+  entities you renamed, links you removed, recent indexing) was lost, and
+  temp copies of files opened from archives stayed behind. Strom Mind now
+  saves first and then stops, and the temp copies are removed first.
+* **Fixed: a file being read when its folder was set to Off or forgotten
+  was indexed anyway.** If Strom Mind was still reading a file (a large PDF
+  can take half a minute) when you set its folder to Off or used Forget this
+  folder, the file's text was stored for chat after the folder had been
+  cleared, and kept until the next check up to 10 minutes later; a forgotten
+  file could even be quoted in chat. Strom Mind now checks the folder again
+  after reading the file and before storing anything, and keeps nothing.
+* **Fixed: a folder rule could take a paused Safari download apart.** A rule
+  that includes subfolders went into Safari's "….download" folder and could
+  move or extract the unfinished file inside it, which broke the download.
+  Rules now never look inside a download in progress.
+* **Fixed: folder rules repeated their actions after a restart.** A rule
+  handled again, at every launch, the items it had already handled since it
+  was turned on: a rename that adds a prefix added it once more and a copy
+  made another copy. Renaming a rule, or turning it off and on, did the same.
+  Strom now remembers what each rule has handled (`rules-memo.json`) and only
+  handles an item again when it changes or when the rule's folder,
+  conditions or actions change.
+* **Fixed: iPhone Inbox files that arrived in the cloud got no proposal.** A
+  file still only in iCloud was handed to Strom Mind as a placeholder it
+  can't read, so the place was guessed from the name or not found, and the
+  file was never looked at again after it downloaded. The rule now skips such
+  a file, says so in the Log, and proposes a place once it has been
+  downloaded.
+* **Fixed: two folder rules could rename or move a file in an endless loop.**
+  Two rules whose actions matched each other's results, for example one
+  adding a prefix and one adding a suffix, or one moving files from folder A
+  to B and one from B to A, kept handling the same file, filling the undo
+  history. A rule now leaves alone what another rule made of its own result,
+  so each rule acts once.
+* **Fixed: "Clean up old downloads" could trash a file that had just
+  arrived.** The rule condition labelled "days since modified" counted from
+  the file's creation date, which a Finder copy, a download that keeps the
+  server's date or an unpacked archive can set years back; such a file went
+  to the Trash seconds after it arrived, and a file edited yesterday still
+  counted as old. Age now counts from when the item arrived or last changed,
+  whichever is later, and the editor says so ("Age (days since added or
+  changed)").
+* **Fixed: a folder rule on a network share could keep Strom from opening.**
+  When the share had stopped answering (after sleep or a network change),
+  Strom waited for it before showing its window, and saving the rules, even
+  to turn that rule off, waited too. Rules are now set up in the background:
+  the window opens at once, the rules can be saved at once, and the folder
+  rules start working once the share answers again.
+* **Fixed: a folder rule could fill the disk by extracting an archive.** The
+  extract action had no limit on the total size and no check of free space,
+  so a small archive that unpacks to a huge size, landing in Downloads with
+  the "extract and trash" template on, was written until the disk was full,
+  and quitting did not stop it. A rule now extracts an archive only when its
+  contents add up to at most 16 GB and leave 1 GB free; otherwise the
+  archive stays and the Log says why. Quitting stops an extraction and
+  removes the half-extracted folder.
+* **Fixed: folder rules told Strom Mind about files of Off folders.** A
+  "Propose a place" rule on a folder set to Off, and its Test button too,
+  gave Strom Mind the file's name and location, which could then show in the
+  Tree and in a proposal. Such a file now gets "No suggestion" and Strom Mind
+  keeps nothing about it, also for a folder below an Off folder. What older
+  versions kept this way outside your watched folders is forgotten at start.
+* **Fixed: files you linked to a cluster could lose the link.** When the
+  hourly regrouping no longer found a cluster you had linked files to
+  (yourself or by accepting a suggestion), it removed the cluster together
+  with your links, and Undo of that accept then failed. Such a cluster now
+  stays, with your links.
+* **Fixed: agents could fill the Proposals inbox.** An agent sending many
+  proposals could take all 30 places in the inbox, after which the gardener's
+  suggestions and an iPhone Inbox rule's place proposals were silently
+  dropped, and the agent was told its proposal was a duplicate. All agents
+  together now keep at most 10 proposals open and are told when the inbox has
+  no room; a "Propose a place" rule always gets its proposal in, as
+  documented.
+* **Fixed: Strom Mind stopped saving after a full disk.** When the disk was
+  full or the data folder could not be written, one failed save of the
+  passage index made Strom Mind think it had nothing left to save, so
+  later saves and the save at quit wrote nothing, and the next start read
+  every file again. Strom Mind now tries again at the next save and at quit,
+  and a banner says when its index could not be saved.
+* **Fixed: Strom Mind mixed up folders after a batch rename.** When
+  Multi-Rename shifted or swapped folder names (Chapter 1 → Chapter 2,
+  Chapter 2 → Chapter 3, or Archive → Archive 2023 and Current → Archive),
+  Strom Mind listed some files in the wrong folder until its next full scan,
+  and after 10 minutes forgot files it wrongly thought were gone, along with
+  the links you had made to them. Each folder's files now follow that folder.
+* **Fixed: old text stayed in Strom Mind after renaming only the case of a
+  name.** On a Mac, renaming "Report.txt" to "report.txt" or "Projects" to
+  "projects" left the text of the old name in the chat index for good, so
+  chat could still quote it, and Forget in Strom Mind on the renamed folder
+  did not remove it. A folder typed in another case in the path bar was also
+  indexed a second time. Strom Mind now drops the old name's text within ten
+  minutes, Forget and Off remove it at once, and a folder typed in another
+  case is indexed under its real name.
 
 ## Unreleased — Documentation
 

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"strom/internal/store"
 )
 
 // mcpFixture: home with Documents (cloud), Documents/Off (off),
@@ -169,7 +171,15 @@ func TestMCPPolicyDefaultsFailClosed(t *testing.T) {
 func TestMCPPolicyRootsFileAndOverride(t *testing.T) {
 	f := newMCPFixture(t)
 	os.WriteFile(filepath.Join(f.cfg, "mind", "roots.json"), []byte(`{"roots":["~/Private"],"packDir":"`+f.p("Private/packs")+`"}`), 0o600)
-	f.writePrivacy(map[string]string{f.p("Private"): PrivacyCloud, f.p("Documents"): PrivacyCloud}, false)
+	// levels change through the engine, as in the app: Private and Documents
+	// cloud (a hand edit of privacy.json that opens a folder waits until the
+	// engine reads the file again)
+	pv := f.api.aiService().Privacy
+	for p, l := range map[string]string{f.p("Private"): PrivacyCloud, f.p("Documents/Off"): "inherit", f.p("Documents/Local"): "inherit"} {
+		if err := pv.Set(p, l); err != nil {
+			t.Fatal(err)
+		}
+	}
 	req := httptest.NewRequest("GET", "/", nil)
 	req.Header.Set(MCPClientHeader, MCPClientValue)
 	if !f.api.MCPVisible(req, f.p("Private/diary.txt")) || f.api.MCPVisible(req, f.p("Documents/proj")) {
@@ -385,5 +395,78 @@ func TestMCPFilterGeneric(t *testing.T) {
 	MCPDeny(rec, "/x")
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "mcpHidden") {
 		t.Fatalf("MCPDeny = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// privacy#1 at the agents' boundary: an Off folder inside a Cloud folder is
+// renamed. The agents' filter asks the engine's identity evaluator too, so
+// the folder stays Off for agents under its new name, right away and after
+// a restart (the evaluator remembers the folder's identity in
+// privacy.json). A hard link in the Cloud folder to a file of the Off
+// folder is not visible either.
+func TestMCPAgentsFollowRenamedOffFolder(t *testing.T) {
+	cfg := t.TempDir()
+	dir := filepath.Join(cfg, "mind")
+	os.MkdirAll(dir, 0o700)
+	home := t.TempDir()
+	docs := filepath.Join(home, "Documents")
+	priv := filepath.Join(docs, "Private")
+	os.MkdirAll(priv, 0o755)
+	os.WriteFile(filepath.Join(priv, "x.txt"), []byte("secret"), 0o644)
+	os.WriteFile(filepath.Join(docs, "shared.txt"), []byte("shared"), 0o644)
+	b, _ := json.Marshal(map[string]any{"version": 1, "folders": map[string]string{docs: PrivacyCloud, priv: PrivacyOff}})
+	os.WriteFile(filepath.Join(dir, "privacy.json"), b, 0o600)
+	os.WriteFile(filepath.Join(dir, "roots.json"), []byte(`{"roots":["`+docs+`"]}`), 0o600)
+	f := newFixtureCfg(t, cfg)
+	agent := map[string]string{MCPClientHeader: MCPClientValue}
+	if pol := f.api.MCPPolicy(); pol.Level(filepath.Join(priv, "x.txt")) != PrivacyOff || pol.Level(filepath.Join(docs, "shared.txt")) != PrivacyCloud {
+		t.Fatalf("before the rename: %s, %s", pol.Level(filepath.Join(priv, "x.txt")), pol.Level(filepath.Join(docs, "shared.txt")))
+	}
+	ren := filepath.Join(docs, "Private 2025")
+	if err := os.Rename(priv, ren); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string, f *fixture) {
+		t.Helper()
+		if l := f.api.MCPPolicy().Level(filepath.Join(ren, "x.txt")); l != PrivacyOff {
+			t.Errorf("%s: agents see the renamed Off folder as %s", when, l)
+		}
+		if rec := f.do("GET", "/api/list", url.Values{"path": {ren}}, agent); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: agent listed the renamed Off folder: %d %.200s", when, rec.Code, rec.Body.String())
+		}
+		if rec := f.do("GET", "/api/list", url.Values{"path": {docs}}, agent); rec.Code != 200 || strings.Contains(rec.Body.String(), "Private 2025") || !strings.Contains(rec.Body.String(), "shared.txt") {
+			t.Errorf("%s: agent listing of the Cloud folder: %d %.300s", when, rec.Code, rec.Body.String())
+		}
+	}
+	check("right after the rename", f)
+	// the next start: a new engine on the same data folder
+	store.Clear(filepath.Join(dir, "privacy.json"))
+	check("after a restart", newFixtureCfg(t, cfg))
+	// privacy.json changed by hand while the engine runs (another folder
+	// added): agents are judged by the stricter of the engine's evaluator
+	// and a view of the file, so the renamed folder stays Off. The engine
+	// alone already answers Off here; that the view itself follows a rename
+	// through the remembered identities is tested in internal/ai
+	// (TestPrivacyViewOfFile).
+	var doc map[string]any
+	raw, _ := os.ReadFile(filepath.Join(dir, "privacy.json"))
+	if err := json.Unmarshal(raw, &doc); err != nil || doc["ids"] == nil {
+		t.Fatalf("privacy.json keeps no identities: %v %s", err, raw)
+	}
+	doc["folders"].(map[string]any)[filepath.Join(home, "Elsewhere")] = PrivacyCloud
+	raw, _ = json.Marshal(doc)
+	os.WriteFile(filepath.Join(dir, "privacy.json"), raw, 0o600)
+	for _, fo := range f.api.aiService().Privacy.List() {
+		if fo.Path == filepath.Join(home, "Elsewhere") {
+			t.Fatal("the engine read the hand edit; this step tests the view")
+		}
+	}
+	check("after a hand edit", f)
+	// a second name of an Off file, placed in the Cloud folder
+	if err := os.Link(filepath.Join(ren, "x.txt"), filepath.Join(docs, "link.txt")); err != nil {
+		t.Skip("no hard links here:", err)
+	}
+	if l := f.api.MCPPolicy().Level(filepath.Join(docs, "link.txt")); l != PrivacyOff {
+		t.Errorf("a hard link to an Off file in the Cloud folder is %s for agents", l)
 	}
 }

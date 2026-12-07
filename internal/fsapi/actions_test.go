@@ -2,7 +2,9 @@ package fsapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,7 +95,8 @@ func TestActionsList(t *testing.T) {
 	if p := bxFind(res.Actions, "script:Plain.sh"); p.Name != "Plain" || p.Applies != "any" {
 		t.Errorf("Plain %+v", p)
 	}
-	for _, id := range []string{"builtin:quarantine", "builtin:jpeg", "builtin:resize", "builtin:vscode", "builtin:gitstatus", "builtin:copy-tree"} {
+	// the examples (vscode, gitstatus) are off by default, see TestActionsExampleBuiltinsOffByDefault
+	for _, id := range []string{"builtin:quarantine", "builtin:jpeg", "builtin:resize", "builtin:copy-tree"} {
 		a := bxFind(res.Actions, id)
 		if a == nil || a.Source != "builtin" || a.Name == "" {
 			t.Errorf("builtin %s: %+v", id, a)
@@ -237,8 +240,18 @@ func TestActionsBuiltinCopyTree(t *testing.T) {
 	}
 }
 
+// bxExampleActions turns the example built-ins (Open in VS Code, Git
+// status) on, as the Settings › Advanced checkbox does.
+func (f *bxFix) bxExampleActions(on bool) {
+	f.t.Helper()
+	if code := f.do("POST", "/api/settings", map[string]any{"settings": map[string]any{"exampleActions": on}}, nil); code != 200 {
+		f.t.Fatalf("exampleActions: %d", code)
+	}
+}
+
 func TestActionsBuiltinGitStatus(t *testing.T) {
 	f := bxNew(t)
+	f.bxExampleActions(true)
 	a := bxFind(f.api.builtinActions(), "builtin:gitstatus")
 	if !a.Available {
 		t.Skip("git not installed")
@@ -247,6 +260,82 @@ func TestActionsBuiltinGitStatus(t *testing.T) {
 	f.do("POST", "/api/actions/run", map[string]any{"id": "builtin:gitstatus", "cwd": f.root}, &res)
 	if res.OK || !strings.Contains(strings.ToLower(res.Stderr), "git") {
 		t.Errorf("non-repo should fail with git message: %+v", res)
+	}
+}
+
+// Open in VS Code and Git status are examples that are off by default
+// (owner decision C-09/E-16): with default settings they are neither
+// listed nor runnable, and the setting brings them back.
+func TestActionsExampleBuiltinsOffByDefault(t *testing.T) {
+	f := bxNew(t)
+	examples := []string{"builtin:vscode", "builtin:gitstatus"}
+	var res bxActions
+	f.do("GET", "/api/actions", nil, &res)
+	for _, id := range examples {
+		if a := bxFind(res.Actions, id); a != nil {
+			t.Errorf("%s listed with default settings: %+v", id, a)
+		}
+	}
+	var run bxRun
+	if code := f.do("POST", "/api/actions/run", map[string]any{"id": "builtin:gitstatus", "cwd": f.root}, &run); code != 404 {
+		t.Errorf("Git status ran with default settings: %d %+v", code, run)
+	}
+	f.bxExampleActions(true)
+	f.do("GET", "/api/actions", nil, &res)
+	for _, id := range examples {
+		if a := bxFind(res.Actions, id); a == nil || a.Source != "builtin" {
+			t.Errorf("%s not listed with exampleActions on: %+v", id, a)
+		}
+	}
+}
+
+// Git status must not run commands that the folder's own repository
+// configuration names (core.fsmonitor, hooks): a .git folder from an
+// archive or a shared drive is not the user's configuration.
+func TestActionsGitStatusIgnoresRepoHelpers(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not installed")
+	}
+	f := bxNew(t)
+	f.bxExampleActions(true)
+	if a := bxFind(f.api.builtinActions(), "builtin:gitstatus"); a == nil || !a.Available {
+		t.Skip("git not available to actions")
+	}
+	proj := filepath.Join(f.root, "Downloads", "project")
+	f.write("Downloads/project/sub/readme.txt", "one")
+	marker := filepath.Join(t.TempDir(), "ran")
+	gitIn := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(git, append([]string{"-C", proj}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	gitIn("init", "-q")
+	gitIn("add", "sub/readme.txt")
+	gitIn("config", "core.fsmonitor", "echo fsmonitor >> '"+marker+"'; false")
+	hook := filepath.Join(proj, ".git", "hooks", "post-index-change")
+	os.MkdirAll(filepath.Dir(hook), 0o755)
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho hook >> '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, cwd := range []string{proj, filepath.Join(proj, "sub")} {
+		// a changed file makes status refresh (and normally rewrite) the index
+		f.write("Downloads/project/sub/readme.txt", "changed "+cwd)
+		later := time.Now().Add(2 * time.Second)
+		os.Chtimes(filepath.Join(proj, "sub", "readme.txt"), later, later)
+		var res bxRun
+		if code := f.do("POST", "/api/actions/run", map[string]any{"id": "builtin:gitstatus", "paths": []string{}, "cwd": cwd}, &res); code != 200 {
+			t.Fatalf("run in %s: %d %+v", cwd, code, res)
+		}
+		if !res.OK || !strings.Contains(res.Stdout, "readme.txt") {
+			t.Errorf("status in %s: %+v", cwd, res)
+		}
+		if b, err := os.ReadFile(marker); err == nil {
+			t.Fatalf("Git status in %s ran a command from the repository's config: %q", cwd, b)
+		}
 	}
 }
 
@@ -466,15 +555,20 @@ case "$last" in *clean*) echo "xattr: $last: No such xattr: com.apple.quarantine
 
 func TestActionsEnglishNames(t *testing.T) {
 	f := bxNew(t)
+	f.bxExampleActions(true)
 	want := map[string]string{
 		"builtin:quarantine": "Remove quarantine", "builtin:jpeg": "Convert to JPEG",
 		"builtin:resize": "Resize images to 1600 px", "builtin:vscode": "Open in VS Code",
 		"builtin:gitstatus": "Git status", "builtin:copy-tree": "Copy folder tree as text",
 	}
-	for _, a := range f.api.builtinActions() {
+	got := f.api.builtinActions()
+	for _, a := range got {
 		if want[a.ID] != a.Name {
 			t.Errorf("%s: %q", a.ID, a.Name)
 		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d built-ins listed, want %d", len(got), len(want))
 	}
 }
 
@@ -522,6 +616,131 @@ func TestActionsBackgroundProcess(t *testing.T) {
 	}
 	if el := time.Since(start); el > 3*time.Second {
 		t.Fatalf("waited for background children: %s", el)
+	}
+}
+
+// TestActionsOutputNotStoredUnbounded checks that what an action prints is
+// bounded where it is written, not only where it is read back: a runaway
+// script must not fill the disk with a hidden temp file, and a background
+// process it started must be able to keep printing after the script ended.
+func TestActionsOutputNotStoredUnbounded(t *testing.T) {
+	f := bxNew(t)
+	// The script prints 8 MiB, then reports how big its stdout became
+	// (a file grows by what is written; a pipe holds at most its buffer).
+	f.script("flood.sh", `head -c 8388608 /dev/zero | tr '\0' x
+exec 3>&1
+size=$(stat -L -c %s /dev/fd/3 2>/dev/null || stat -L -f %z /dev/fd/3)
+echo "size=$size" >&2
+`, 0o755)
+	var res bxRun
+	if code := f.do("POST", "/api/actions/run", map[string]any{"id": "script:flood.sh", "cwd": f.root}, &res); code != 200 {
+		t.Fatal(code)
+	}
+	if !res.OK || !strings.Contains(res.Stdout, "(output truncated)") || len(res.Stdout) > actOutputCap+100 {
+		t.Fatalf("ok=%v len=%d stderr=%q", res.OK, len(res.Stdout), res.Stderr)
+	}
+	var size int
+	if _, err := fmt.Sscanf(strings.TrimSpace(res.Stderr), "size=%d", &size); err != nil {
+		t.Fatalf("stderr %q: %v", res.Stderr, err)
+	}
+	if size > 1<<20 {
+		t.Errorf("the action's stdout grew to %d bytes on disk (shown: %d)", size, actOutputCap)
+	}
+
+	// A background process that keeps printing after the script exited:
+	// the run returns at once, with the script's own output, and the
+	// background writer is neither blocked nor stopped by a closed pipe.
+	marker := filepath.Join(f.root, "bg-done.txt")
+	// After the run has returned it prints 1 MiB, more than a pipe buffer
+	// holds, so a reader that stopped draining would block it.
+	f.script("bgprint.sh", `(i=0; while [ $i -lt 200 ]; do echo "late line $i"; i=$((i+1)); done; sleep 1; head -c 1048576 /dev/zero | tr '\0' y; echo end; touch "`+marker+`") &
+echo started
+`, 0o755)
+	start := time.Now()
+	res = bxRun{}
+	if code := f.do("POST", "/api/actions/run", map[string]any{"id": "script:bgprint.sh", "cwd": f.root}, &res); code != 200 {
+		t.Fatal(code)
+	}
+	if el := time.Since(start); el > 900*time.Millisecond {
+		t.Errorf("waited for the background process: %s", el)
+	}
+	if !res.OK || !strings.Contains(res.Stdout, "started\n") {
+		t.Errorf("%+v", res)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the background process did not finish (blocked or killed by a closed output)")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestActionsVariablesDocumented: every STROM_* variable an action gets,
+// with a small and with a large selection, is named in the README written
+// into the actions folder, the user guide and DESIGN §9.4, so a script
+// written from them does not miss the selection when it is large.
+func TestActionsVariablesDocumented(t *testing.T) {
+	f := bxNew(t)
+	oldSel := actSelEnvMax
+	defer func() { actSelEnvMax = oldSel }()
+	f.script("vars.sh", "env | sed -n 's/^\\(STROM_[A-Z_]*\\)=.*/\\1/p'\n", 0o755)
+	p := f.write("d/one.txt", "")
+	names := map[string]bool{}
+	for _, max := range []int{256 << 10, 1} { // fits, then too large for the environment
+		actSelEnvMax = max
+		var res bxRun
+		f.do("POST", "/api/actions/run", map[string]any{"id": "script:vars.sh", "paths": []string{p}, "cwd": f.root}, &res)
+		if !res.OK {
+			t.Fatalf("%+v", res)
+		}
+		for _, n := range strings.Fields(res.Stdout) {
+			names[n] = true
+		}
+	}
+	if !names["STROM_SELECTION"] || !names["STROM_SELECTION_FILE"] {
+		t.Fatalf("variables %v", names)
+	}
+	read := func(rel string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	guide := read("docs/USER_GUIDE.md")
+	design := read("docs/DESIGN.md")
+	i := strings.Index(design, "### 9.4 Actions")
+	if i < 0 {
+		t.Fatal("DESIGN.md has no section 9.4 Actions")
+	}
+	design = design[i:]
+	if j := strings.Index(design, "\n### "); j > 0 {
+		design = design[:j]
+	}
+	// The in-app help of the Actions window (tools.js) writes each name as
+	// h('code', { text: 'NAME' }).
+	tools := read("web/static/tools.js")
+	if i := strings.Index(tools, "How to add your own action"); i >= 0 {
+		tools = tools[i:]
+		if j := strings.Index(tools, "ctx.body.append("); j > 0 {
+			tools = tools[:j]
+		}
+	} else {
+		t.Error("tools.js has no 'How to add your own action' help")
+	}
+	for n := range names {
+		for doc, text := range map[string]string{"actions README": actReadme, "USER_GUIDE.md": guide, "DESIGN.md §9.4": design} {
+			if !strings.Contains(text, "`"+n+"`") {
+				t.Errorf("%s does not name %s", doc, n)
+			}
+		}
+		if !strings.Contains(tools, "{ text: '"+n+"' }") {
+			t.Errorf("the Actions window help in tools.js does not name %s", n)
+		}
 	}
 }
 

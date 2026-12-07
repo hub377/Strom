@@ -1085,12 +1085,13 @@ func TestAddProposalsValidation(t *testing.T) {
 	if _, err := f.m.AddProposals(ps[:2], "x"); err == nil || !IsBadRequest(err) {
 		t.Error("all-invalid batch should fail")
 	}
-	// cap per call
+	// cap per call (from the gardener: agents have a smaller share of the
+	// inbox, see TestAgentsKeepToTheirShareOfTheInbox)
 	many := make([]Proposal, 30)
 	for i := range many {
 		many[i] = Proposal{Kind: PropEntity, Entity: &EntityRef{Name: "Topic" + string(rune('A'+i)), Type: TypeTopic}}
 	}
-	got, _ := f.m.AddProposals(many, "agent:claude")
+	got, _ := f.m.AddProposals(many, "gardener")
 	if len(got) != MaxAddPerCall {
 		t.Errorf("cap: %d", len(got))
 	}

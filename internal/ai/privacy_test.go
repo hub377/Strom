@@ -2,13 +2,18 @@ package ai
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"strom/internal/store"
 )
 
 // ---------------------------------------------------------------- fake volume
@@ -31,10 +36,11 @@ type fakeFS struct {
 	lstats int
 	evals  int
 	clock  time.Time
+	stall  *stallState // like osStall: one per simulated file system
 }
 
 func newFakeFS(fold func(string) string) *fakeFS {
-	f := &fakeFS{fold: fold, nodes: map[string]*fnode{}, clock: time.Unix(1_700_000_000, 0)}
+	f := &fakeFS{fold: fold, nodes: map[string]*fnode{}, clock: time.Unix(1_700_000_000, 0), stall: newStallState()}
 	f.nodes["/"] = &fnode{id: 0, dir: true, real: "/"}
 	return f
 }
@@ -47,6 +53,21 @@ func (f *fakeFS) add(path string, dir bool) {
 func (f *fakeFS) link(path, target string) {
 	f.next++
 	f.nodes[f.fold(path)] = &fnode{id: f.next, link: target, real: path}
+}
+
+// rename moves path (and everything below it) to to, keeping the nodes:
+// the same folder under another name, as a rename or move on one volume.
+func (f *fakeFS) rename(from, to string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ff, ft := f.fold(from), f.fold(to)
+	for k, n := range f.nodes {
+		if k == ff || strings.HasPrefix(k, ff+"/") {
+			delete(f.nodes, k)
+			n.real = to + n.real[len(from):]
+			f.nodes[ft+k[len(ff):]] = n
+		}
+	}
 }
 
 type fakeInfo struct {
@@ -122,7 +143,9 @@ func (f *fakeFS) ops() fsOps {
 			_, real, err := f.resolve(p, true, 0)
 			return real, err
 		},
-		now: func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.clock },
+		now:   func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.clock },
+		key:   func(fi os.FileInfo) (fileKey, bool) { return fileKey{Dev: 1, Ino: uint64(fi.(fakeInfo).n.id)}, true },
+		stall: f.stall,
 	}
 }
 
@@ -467,5 +490,422 @@ func TestPrivacyNameFallbackOnlyForMissingFolders(t *testing.T) {
 	}
 	if got := p.Level(filepath.Join(dir, "gone", "y.txt")); got != LevelOff {
 		t.Fatalf("a missing configured folder is matched by name, any case: %s", got)
+	}
+}
+
+// A configured folder on a network share that stops answering (a stat that
+// never returns) must not hold up privacy checks of other paths, nor
+// FailClosed (every Strom Mind route asks it): the refresh of folder
+// identities touches the disk outside the lock, gives up on a folder after a
+// short wait, keeps its last identity and does not ask it again at once.
+func TestPrivacyHungFolderDoesNotBlockOthers(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Private", "/Users", "/Users/me", "/Users/me/Documents"} {
+		f.add(d, true)
+	}
+	f.add("/Users/me/Documents/notes.txt", false)
+	f.add("/Volumes/NAS/Private/a.txt", false)
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasStats atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if strings.HasPrefix(p, "/Volumes/NAS") {
+			nasStats.Add(1)
+			if hung.Load() {
+				<-release
+			}
+		}
+		return stat(p)
+	}
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 200 * time.Millisecond
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	if err := p.Set("/Volumes/NAS/Private", LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Set("/Users/me/Documents", LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	hung.Store(true)
+	f.advance(2 * identityTTL)
+	done := make(chan string, 4)
+	go func() { done <- p.Level("/Users/me/Documents/notes.txt") }() // starts the refresh
+	time.Sleep(50 * time.Millisecond)
+	go func() { done <- p.Level("/Users/me/Documents/notes.txt") }()
+	go func() { done <- fmt.Sprint(p.FailClosed()) }()
+	go func() { done <- fmt.Sprint(len(p.List())) }()
+	deadline := time.After(3 * time.Second)
+	got := []string{}
+	for i := 0; i < 4; i++ {
+		select {
+		case v := <-done:
+			got = append(got, v)
+		case <-deadline:
+			t.Fatalf("privacy checks blocked behind a folder that does not answer (answers so far: %v)", got)
+		}
+	}
+	for _, v := range got {
+		if v != LevelCloud && v != "false" && v != "2" {
+			t.Fatalf("answers %v", got)
+		}
+	}
+	// the share is not asked again on every refresh while it hangs
+	n := nasStats.Load()
+	for i := 0; i < 2; i++ {
+		f.advance(2 * identityTTL)
+		wantLevel(t, p, "/Users/me/Documents/notes.txt", LevelCloud)
+	}
+	if extra := nasStats.Load() - n; extra > 0 {
+		t.Errorf("the hung folder was asked %d more times within %s", extra, privacyStallMemory)
+	}
+	// it kept its identity: once it answers, its files are Off as before
+	unhang()
+	wantLevel(t, p, "/Volumes/NAS/Private/a.txt", LevelOff)
+	wantLevel(t, p, "/volumes/nas/private/a.txt", LevelOff)
+}
+
+// PRIVACY.md: the level follows the real file. A folder renamed or moved on
+// its volume keeps the level it was given (by its remembered identity, also
+// after a restart), but a remembered identity never loosens what applies at
+// the new place, and it goes when the owner removes the setting.
+func TestPrivacyLevelFollowsRenamedFolder(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Docs", "/Docs/Medical", "/Docs/Work", "/Moved", "/Open", "/Locked"} {
+		f.add(d, true)
+	}
+	f.add("/Docs/Medical/x.pdf", false)
+	f.add("/Docs/Work/y.txt", false)
+	f.add("/Open/z.txt", false)
+	pp := filepath.Join(t.TempDir(), "privacy.json")
+	p := newPrivacy(pp, f.ops())
+	for _, s := range [][2]string{{"/Docs", LevelCloud}, {"/Docs/Medical", LevelOff}, {"/Docs/Work", LevelLocal},
+		{"/Moved", LevelCloud}, {"/Open", LevelCloud}, {"/Locked", LevelOff}} {
+		if err := p.Set(s[0], s[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantLevel(t, p, "/Docs/Medical/x.pdf", LevelOff)
+	f.rename("/Docs/Medical", "/Docs/Medical 2025")
+	f.rename("/Docs/Work", "/Moved/Work")
+	f.rename("/Open", "/Locked/Open")
+	for _, q := range []*Privacy{p, nil} {
+		if q == nil {
+			q = newPrivacy(pp, f.ops()) // a restart: the identities come from privacy.json
+		}
+		f.advance(2 * identityTTL) // past the cached identities
+		wantLevel(t, q, "/Docs/Medical 2025/x.pdf", LevelOff)
+		wantLevel(t, q, "/Docs/Medical 2025", LevelOff)
+		wantLevel(t, q, "/Docs/Medical 2025/not-yet-there.txt", LevelOff)
+		wantLevel(t, q, "/Moved/Work/y.txt", LevelLocal)
+		wantLevel(t, q, "/Locked/Open/z.txt", LevelOff) // Cloud moved into Off stays Off
+		wantLevel(t, q, "/Docs/other.txt", LevelCloud)
+	}
+	// a choice made at the new place wins over the remembered one
+	if err := p.Set("/Docs/Medical 2025", LevelLocal); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, p, "/Docs/Medical 2025/x.pdf", LevelLocal)
+	if err := p.Set("/Docs/Medical 2025", "inherit"); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, p, "/Docs/Medical 2025/x.pdf", LevelOff)
+	// removing the old setting lets the folder inherit
+	if err := p.Set("/Docs/Medical", "inherit"); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, p, "/Docs/Medical 2025/x.pdf", LevelCloud)
+}
+
+// The same on the real file system: rename an Off folder inside a Cloud
+// folder and look again after the cached identities expired, then restart.
+func TestPrivacyRealDiskRenameKeepsLevel(t *testing.T) {
+	root := t.TempDir()
+	docs := filepath.Join(root, "Documents")
+	med := filepath.Join(docs, "Medical")
+	os.MkdirAll(med, 0o755)
+	os.WriteFile(filepath.Join(med, "x.pdf"), []byte("x"), 0o644)
+	var cmu sync.Mutex
+	clock := time.Now()
+	ops := osFS()
+	ops.now = func() time.Time { cmu.Lock(); defer cmu.Unlock(); return clock }
+	pp := filepath.Join(root, "privacy.json")
+	p := newPrivacy(pp, ops)
+	if err := p.Set(docs, LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Set(med, LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	renamed := filepath.Join(docs, "Medical 2025")
+	if err := os.Rename(med, renamed); err != nil {
+		t.Fatal(err)
+	}
+	cmu.Lock()
+	clock = clock.Add(2 * identityTTL)
+	cmu.Unlock()
+	wantLevel(t, p, filepath.Join(renamed, "x.pdf"), LevelOff)
+	wantLevel(t, NewPrivacy(pp), filepath.Join(renamed, "x.pdf"), LevelOff)
+}
+
+// The agents' filter also reads privacy.json itself (LoadPrivacyView): the
+// same identity rules, the remembered identities included, and no writes.
+func TestPrivacyViewOfFile(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Docs", "/Docs/Medical"} {
+		f.add(d, true)
+	}
+	f.add("/Docs/Medical/x.pdf", false)
+	pp := filepath.Join(t.TempDir(), "privacy.json")
+	p := newPrivacy(pp, f.ops())
+	p.Set("/Docs", LevelCloud)
+	p.Set("/Docs/Medical", LevelOff)
+	var doc privacyDoc
+	if _, err := store.LoadJSON(pp, privacySpec, &doc); err != nil || len(doc.IDs["/Docs/Medical"]) == 0 {
+		t.Fatalf("privacy.json: %+v %v", doc, err)
+	}
+	f.rename("/Docs/Medical", "/Docs/Medical 2025")
+	v := loadPrivacyView(pp, f.ops())
+	wantLevel(t, v, "/Docs/Medical 2025/x.pdf", LevelOff)
+	wantLevel(t, v, "/DOCS/medical 2025/x.pdf", LevelOff)
+	wantLevel(t, v, "/Docs/other.txt", LevelCloud)
+	// without the identities the renamed folder can't be known (the old rule)
+	bare := filepath.Join(t.TempDir(), "privacy.json")
+	if err := store.SaveJSON(bare, privacySpec, privacyDoc{Folders: doc.Folders}); err != nil {
+		t.Fatal(err)
+	}
+	wantLevel(t, loadPrivacyView(bare, f.ops()), "/Docs/Medical 2025/x.pdf", LevelCloud)
+	if err := v.Set("/Docs", LevelOff); err == nil {
+		t.Error("a view accepted Set")
+	}
+	before, _ := os.ReadFile(pp)
+	f.add("/Docs/New", true)
+	f.advance(2 * identityTTL) // a refresh that learns nothing new must not write either
+	wantLevel(t, v, "/Docs/Medical 2025/x.pdf", LevelOff)
+	if after, _ := os.ReadFile(pp); string(after) != string(before) {
+		t.Error("a view wrote privacy.json")
+	}
+}
+
+// A stat of a folder on a share that stopped answering may never return.
+// While it hangs, later refreshes (once the stall memory has passed, and a
+// Set) wait for that stat instead of starting another one each time: each
+// would hold a thread blocked in the kernel.
+func TestPrivacyHungFolderStatNotRepeated(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Private", "/Users", "/Users/me"} {
+		f.add(d, true)
+	}
+	f.add("/Users/me/a.txt", false)
+	f.add("/Volumes/NAS/Private/x.txt", false)
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasStats atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if p == "/Volumes/NAS/Private" && hung.Load() {
+			nasStats.Add(1)
+			<-release
+		}
+		return stat(p)
+	}
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 50 * time.Millisecond
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	if err := p.Set("/Volumes/NAS/Private", LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	hung.Store(true)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 4; i++ {
+			f.advance(privacyStallMemory + identityTTL)
+			wantLevel(t, p, "/Users/me/a.txt", LevelLocal)
+		}
+		if err := p.Set("/Users/me", LevelCloud); err != nil {
+			t.Error(err)
+		}
+		f.advance(privacyStallMemory + identityTTL)
+		wantLevel(t, p, "/Users/me/a.txt", LevelCloud)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("privacy checks blocked behind a folder that does not answer")
+	}
+	if n := nasStats.Load(); n != 1 {
+		t.Errorf("the hung folder was asked %d times while its first stat had not returned, want 1", n)
+	}
+	// once the share answers, the folder is asked again and keeps its level
+	unhang()
+	f.advance(privacyStallMemory + identityTTL)
+	wantLevel(t, p, "/Volumes/NAS/Private/x.txt", LevelOff)
+}
+
+// ScopePaths (Ask vocabulary, gardener digest) looks at every Local folder.
+// One on a share that stopped answering must not hold the request up: it
+// counts as inside the roots (the request stays local) and is not asked
+// again while it does not answer.
+func TestPrivacyScopePathsHungLocalFolder(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Work", "/Users", "/Users/me", "/Users/me/Documents", "/Users/me/Documents/Mine"} {
+		f.add(d, true)
+	}
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasCalls atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	wait := func(p string) {
+		if hung.Load() && strings.HasPrefix(p, "/Volumes/NAS") {
+			nasCalls.Add(1)
+			<-release
+		}
+	}
+	stat, ev := ops.stat, ops.evalSymlinks
+	ops.stat = func(p string) (os.FileInfo, error) { wait(p); return stat(p) }
+	ops.evalSymlinks = func(p string) (string, error) { wait(p); return ev(p) }
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 50 * time.Millisecond
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	for _, s := range [][2]string{{"/Users/me/Documents", LevelCloud}, {"/Users/me/Documents/Mine", LevelLocal}, {"/Volumes/NAS/Work", LevelLocal}} {
+		if err := p.Set(s[0], s[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scope := func() []string {
+		t.Helper()
+		ch := make(chan []string, 1)
+		go func() { ch <- p.ScopePaths([]string{"/Users/me/Documents"}) }()
+		select {
+		case v := <-ch:
+			sort.Strings(v)
+			return v
+		case <-time.After(2 * time.Second):
+			t.Fatal("ScopePaths blocked by a Local folder on a share that does not answer")
+		}
+		return nil
+	}
+	if got := strings.Join(scope(), ","); got != "/Users/me/Documents,/Users/me/Documents/Mine" {
+		t.Fatalf("before the share hangs: %s", got)
+	}
+	hung.Store(true)
+	for i := 0; i < 3; i++ {
+		if got := strings.Join(scope(), ","); got != "/Users/me/Documents,/Users/me/Documents/Mine,/Volumes/NAS/Work" {
+			t.Fatalf("while the share hangs: %s (the folder that does not answer counts as inside)", got)
+		}
+	}
+	if n := nasCalls.Load(); n != 1 {
+		t.Errorf("the hung share was asked %d times, want 1", n)
+	}
+	unhang()
+	f.advance(privacyStallMemory + identityTTL)
+	if got := strings.Join(scope(), ","); got != "/Users/me/Documents,/Users/me/Documents/Mine" {
+		t.Errorf("once the share answers again: %s", got)
+	}
+}
+
+// privacy#7: two ScopePaths calls at once (Ask vocabulary and the gardener
+// digest) give the same answer: the second waits for the check the first
+// started (at most privacyStatTimeout) instead of counting a Local folder
+// on a disk that is only slow as inside.
+func TestPrivacyScopePathsConcurrentSlowCheck(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/Ext", "/Volumes/Ext/Work", "/Users", "/Users/me", "/Users/me/Documents"} {
+		f.add(d, true)
+	}
+	ops := f.ops()
+	var slow atomic.Bool
+	var asked atomic.Int32
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if slow.Load() && strings.HasPrefix(p, "/Volumes/Ext") {
+			asked.Add(1)
+			time.Sleep(40 * time.Millisecond)
+		}
+		return stat(p)
+	}
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	for _, s := range [][2]string{{"/Users/me/Documents", LevelCloud}, {"/Volumes/Ext/Work", LevelLocal}} {
+		if err := p.Set(s[0], s[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	slow.Store(true)
+	for run := 0; run < 3; run++ {
+		ch := make(chan []string, 2)
+		for i := 0; i < 2; i++ {
+			go func() { ch <- p.ScopePaths([]string{"/Users/me/Documents"}) }()
+		}
+		for i := 0; i < 2; i++ {
+			if got := strings.Join(<-ch, ","); got != "/Users/me/Documents" {
+				t.Fatalf("run %d: a slow Local folder outside the roots counted as inside: %s", run, got)
+			}
+		}
+	}
+}
+
+// privacy#7: the agents' filter may build a new evaluator of privacy.json
+// for each request (a view of the file). The memory of a folder that does
+// not answer, and its stat that has not returned, are the process's, not
+// the evaluator's: a hung share is asked once and waited for once, however
+// many evaluators are made, and the engine's evaluator shares that memory.
+func TestPrivacyViewsShareHungFolderMemory(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Private", "/Users", "/Users/me"} {
+		f.add(d, true)
+	}
+	f.add("/Users/me/a.txt", false)
+	f.add("/Volumes/NAS/Private/x.txt", false)
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasStats atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if p == "/Volumes/NAS/Private" && hung.Load() {
+			nasStats.Add(1)
+			<-release
+		}
+		return stat(p)
+	}
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 200 * time.Millisecond
+	pp := filepath.Join(t.TempDir(), "privacy.json")
+	p := newPrivacy(pp, ops)
+	if err := p.Set("/Volumes/NAS/Private", LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	hung.Store(true)
+	start := time.Now()
+	const n = 5
+	for i := 0; i < n; i++ {
+		v := newPrivacy(pp, ops) // a new evaluator per agent request
+		wantLevel(t, v, "/Users/me/a.txt", LevelLocal)
+		wantLevel(t, p, "/Users/me/a.txt", LevelLocal)
+	}
+	if el := time.Since(start); el > 2*privacyStatTimeout {
+		t.Errorf("each view waited for the hung folder: %v for %d views", el, n)
+	}
+	if got := nasStats.Load(); got != 1 {
+		t.Errorf("the hung folder was asked %d times by %d views, want 1", got, n)
+	}
+	// the evaluators of the real file system share one memory per process
+	if real := newPrivacy(filepath.Join(t.TempDir(), "p2.json"), osFS()); real.st != osStall || osFS().stall != osStall {
+		t.Error("views of the real file system do not share the hung-folder memory")
 	}
 }

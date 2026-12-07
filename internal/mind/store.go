@@ -62,15 +62,33 @@ type snapshot struct {
 // writeFileAtomic and writeStreamAtomic write durably (temp file, fsync,
 // rename, folder fsync: store.WriteAtomic).
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	if beforeWrite != nil {
+		beforeWrite(path)
+	}
 	return store.WriteAtomic(path, data, perm)
 }
 
 func writeStreamAtomic(path string, perm os.FileMode, fn func(w io.Writer) error) error {
+	if beforeWrite != nil {
+		beforeWrite(path)
+	}
 	return store.WriteStreamAtomic(path, perm, fn)
 }
 
+// beforeWrite lets tests hold a save between its snapshot and its write.
+var beforeWrite func(path string)
+
 // Save writes the snapshot (and vectors when changed) if dirty.
 func (m *Mind) Save() error {
+	// One save at a time, from the snapshot to the last rename: the saver, a
+	// purge, Forget and Close all save, and of two overlapping saves the
+	// later rename wins. An older snapshot renamed over a purge's would put
+	// the purged data back on disk with dirty already cleared.
+	m.saveMu.Lock()
+	defer m.saveMu.Unlock()
+	if m.storeClosed {
+		return nil
+	}
 	if err := m.saveLearn(); err != nil {
 		logf("mind: learn: %v", err)
 	}
@@ -137,6 +155,7 @@ func (m *Mind) Save() error {
 		err = writeVectors(filepath.Join(m.dir, "vectors.bin"), vecs)
 	}
 	m.excludeDerived() // the files were replaced: their Time Machine exclusion is set again
+	gpath := filepath.Join(m.dir, "graph.json.gz")
 	if err != nil {
 		m.mu.Lock()
 		m.dirty = true
@@ -144,8 +163,9 @@ func (m *Mind) Save() error {
 			m.vecDirty = true
 		}
 		m.mu.Unlock()
+		reportWriteFailed(gpath, "Strom Mind index", err)
 	} else {
-		gpath := filepath.Join(m.dir, "graph.json.gz")
+		clearWriteFailed(gpath)
 		dropCopyIf(gpath, func() bool {
 			f, e := os.Open(gpath)
 			if e != nil {

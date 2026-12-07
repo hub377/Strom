@@ -44,8 +44,23 @@ const (
 var (
 	InboxTarget     = 10 // rules proposals kept open
 	InboxMax        = 30 // incl. gardener/agent proposals
+	AgentInboxMax   = 10 // open proposals of all agents together, within InboxMax
 	MaxAddPerCall   = 20
 	keepClosedProps = 300
+)
+
+// inboxCap says how addLocked limits the inbox.
+type inboxCap int
+
+const (
+	// capInbox: at most InboxMax open proposals in all (gardener, agents,
+	// the HTTP API, the folder learner).
+	capInbox inboxCap = iota
+	// capRules: the rules generator, with the adaptive threshold and its own
+	// share of InboxTarget (the lowest is replaced).
+	capRules
+	// capNone: asked for by one of the user's folder rules (propose-place).
+	capNone
 )
 
 // EntityRef names an entity (existing or to be created).
@@ -175,8 +190,16 @@ func (m *Mind) suppressedLocked(p *Proposal) bool {
 	return false
 }
 
-// addLocked inserts p unless duplicate/suppressed; returns the stored proposal.
-func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
+// addLocked inserts p unless duplicate/suppressed, below the threshold or
+// without room in the inbox (limit); returns the stored proposal.
+func (m *Mind) addLocked(p *Proposal, limit inboxCap) *Proposal {
+	st, _ := m.addWhyLocked(p, limit)
+	return st
+}
+
+// addWhyLocked is addLocked that also says when p was refused for want of
+// room in the inbox (inboxFull); the reason is "" otherwise.
+func (m *Mind) addWhyLocked(p *Proposal, limit inboxCap) (*Proposal, string) {
 	p.Sig = m.sigLocked(p)
 	if p.Source == "" {
 		p.Source = SourceLabel(p.CreatedBy)
@@ -191,7 +214,7 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 		p.Verify = m.stampsLocked(p)
 	}
 	if m.suppressedLocked(p) {
-		return nil
+		return nil, ""
 	}
 	for _, q := range m.props {
 		if q.Sig == p.Sig && (q.Status == StatusOpen || (q.Status == StatusAccepted && p.Kind != PropWatchFolder)) {
@@ -210,14 +233,15 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 				}
 				m.dirty = true
 			}
-			return nil
+			return nil, ""
 		}
 	}
-	if enforceThreshold && p.Confidence < m.thresholdLocked(p.Kind) {
-		return nil
+	if limit == capRules && p.Confidence < m.thresholdLocked(p.Kind) {
+		return nil, ""
 	}
 	open := m.openLocked()
-	if enforceThreshold {
+	switch limit {
+	case capRules:
 		var rules []*Proposal
 		for _, q := range open {
 			if q.CreatedBy == "rules" {
@@ -227,13 +251,15 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 		if len(rules) >= InboxTarget {
 			low := rules[len(rules)-1]
 			if low.Confidence >= p.Confidence {
-				return nil
+				return nil, ""
 			}
 			low.Status = StatusStale
 			low.Decided = m.nowMs()
 		}
-	} else if len(open) >= InboxMax {
-		return nil
+	case capInbox:
+		if why := inboxFull(p, open); why != "" {
+			return nil, why
+		}
 	}
 	m.nextProp++
 	p.ID = "p" + strconv.Itoa(m.nextProp)
@@ -245,7 +271,31 @@ func (m *Mind) addLocked(p *Proposal, enforceThreshold bool) *Proposal {
 	m.fillPathsLocked(p)
 	m.props = append(m.props, p)
 	m.dirty = true
-	return p
+	return p, ""
+}
+
+// inboxFull says why an inbox with these open proposals has no room for p:
+// it is full (InboxMax), or p comes from an agent and all agents together
+// already hold AgentInboxMax, so that an agent can never crowd out Strom's
+// own suggestions. "" when there is room.
+func inboxFull(p *Proposal, open []*Proposal) string {
+	if len(open) >= InboxMax {
+		return "the inbox is full; wait until the user has decided on some proposals"
+	}
+	if !IsAgentSource(p.CreatedBy) {
+		return ""
+	}
+	agents := 0
+	for _, q := range open {
+		if IsAgentSource(q.CreatedBy) {
+			agents++
+		}
+	}
+	if agents >= AgentInboxMax {
+		// no count: an agent must not learn how many proposals it cannot see
+		return "the inbox holds as many open proposals from agents as it takes; wait until the user has decided on some"
+	}
+	return ""
 }
 
 func (m *Mind) fillPathsLocked(p *Proposal) {
@@ -426,8 +476,13 @@ func (m *Mind) AddProposals(ps []Proposal, createdBy string) ([]Proposal, error)
 		if len(p.Evidence) > 10 {
 			p.Evidence = p.Evidence[:10]
 		}
-		if st := m.addLocked(&p, false); st != nil {
+		st, full := m.addWhyLocked(&p, capInbox)
+		if st != nil {
 			out = append(out, outProposal(st))
+		} else if full != "" && agent {
+			// an agent learns that the inbox has no room, not that its
+			// proposal was a duplicate (the gardener retries on its own)
+			errs = append(errs, sprintf("proposal %d: %s", i+1, full))
 		}
 	}
 	if len(out) > 0 {
@@ -631,10 +686,16 @@ func (m *Mind) featuresLocked(p *Proposal) []string {
 }
 
 func (m *Mind) defaultTitleLocked(p *Proposal) string {
+	return m.titleLocked(p, (*Node).DisplayName)
+}
+
+// titleLocked words what p would do, naming nodes with name: the user's
+// names here, an agent's labels in AgentProposal.
+func (m *Mind) titleLocked(p *Proposal, name func(*Node) string) string {
 	first := ""
 	if len(p.Targets) > 0 {
 		if n := m.g.Nodes[p.Targets[0]]; n != nil {
-			first = n.DisplayName()
+			first = name(n)
 		}
 	}
 	more := ""
@@ -645,7 +706,7 @@ func (m *Mind) defaultTitleLocked(p *Proposal) string {
 	case PropLink:
 		to := ""
 		if n := m.g.Nodes[p.To]; n != nil {
-			to = n.DisplayName()
+			to = name(n)
 		} else if p.Entity != nil {
 			to = p.Entity.Name
 		}
@@ -896,7 +957,7 @@ func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 	// ensure returns the entity (t, name), created when needed, noting which
 	ensure := func(t, name string) *Node {
 		before := len(g.Nodes)
-		e := g.ensureEntity(t, name, "user", now)
+		e := g.ensureEntity(t, name, entityOrigin(p.CreatedBy), now)
 		if e != nil {
 			u.Node, u.Created = e.ID, len(g.Nodes) > before
 			if !u.Created {
@@ -1118,7 +1179,7 @@ func (m *Mind) GenerateProposals() int {
 	})
 	added := 0
 	for _, c := range cands {
-		if m.addLocked(c, true) != nil {
+		if m.addLocked(c, capRules) != nil {
 			added++
 		}
 	}
@@ -1297,7 +1358,6 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 		files   []string
 		folders map[string]bool
 		display string
-		content int // files whose extracted text also contains the word
 	}
 	tok := map[string]*occ{}
 	for _, n := range m.liveFilesLocked() {
@@ -1317,9 +1377,6 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 			}
 			o.files = append(o.files, n.ID)
 			o.folders[m.parentOf(n.ID)] = true
-			if n.Summary != "" && strings.Contains(Fold(n.Summary), t) {
-				o.content++
-			}
 		}
 	}
 	var out []*Proposal
@@ -1339,14 +1396,10 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 		if len(targets) > 200 {
 			targets = targets[:200]
 		}
-		ev := []string{sprintf("“%s” appears in %d file names in %d folders", name, len(o.files), len(o.folders))}
 		prop := &Proposal{Kind: PropEntity, Entity: &EntityRef{Name: name, Type: TypeTopic}, Targets: targets,
 			Confidence: math.Min(0.85, 0.45+0.03*float64(len(o.files))+0.05*float64(len(o.folders)))}
-		if o.content >= 3 {
-			ev = append(ev, sprintf("also in the summary of %d of these files", o.content))
-		} else if k, what := m.sharedGroupLocked(o.files); k*10 >= len(o.files)*6 {
-			ev = append(ev, sprintf("%d of these files are also about %s", k, what))
-		} else {
+		ev, nameOnly := m.topicEvidenceLocked(name, t, o.files, (*Node).DisplayName)
+		if nameOnly {
 			// the same word in several names is not evidence of a topic
 			prop.confCap = NameOnlyConfidenceCap
 		}
@@ -1356,9 +1409,34 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 	return out
 }
 
+// topicEvidenceLocked is the evidence for a new topic, the word (folded: t)
+// in the names of files: how many files in how many folders, and a second
+// signal (the word in their summaries, or a group most of them already
+// belong to, named with name). nameOnly is true when the names are all there
+// is. AgentProposal computes it again from the files an agent can see.
+func (m *Mind) topicEvidenceLocked(word, t string, files []string, name func(*Node) string) (ev []string, nameOnly bool) {
+	folders := map[string]bool{}
+	content := 0
+	for _, id := range files {
+		folders[m.parentOf(id)] = true
+		if n := m.g.Nodes[id]; n != nil && n.Summary != "" && strings.Contains(Fold(n.Summary), t) {
+			content++
+		}
+	}
+	ev = []string{sprintf("“%s” appears in %d file names in %d folders", word, len(files), len(folders))}
+	if content >= 3 {
+		return append(ev, sprintf("also in the summary of %d of these files", content)), false
+	}
+	if k, g := m.sharedGroupLocked(files); g != nil && k*10 >= len(files)*6 {
+		return append(ev, sprintf("%d of these files are also about %s", k, name(g))), false
+	}
+	return ev, true
+}
+
 // sharedGroupLocked returns the largest number of the files that already
-// belong to one entity (not a year or document type) or one cluster, and its name.
-func (m *Mind) sharedGroupLocked(files []string) (int, string) {
+// belong to one entity (not a year or document type) or one cluster, and
+// that entity or cluster (nil when there is none).
+func (m *Mind) sharedGroupLocked(files []string) (int, *Node) {
 	cnt := map[string]int{}
 	for _, f := range files {
 		seen := map[string]bool{}
@@ -1379,9 +1457,9 @@ func (m *Mind) sharedGroupLocked(files []string) (int, string) {
 		}
 	}
 	if best == "" {
-		return 0, ""
+		return 0, nil
 	}
-	return bn, m.g.Nodes[best].DisplayName()
+	return bn, m.g.Nodes[best]
 }
 
 func wordsOf(s string) []string {
@@ -1572,7 +1650,7 @@ func (m *Mind) genPlacesLocked() []*Proposal {
 		if par == nil || !m.isInboxFolder(s, par.Path) {
 			continue
 		}
-		if p := m.placeCandidateLocked(n, s, 0.6); p != nil {
+		if p := m.placeCandidateLocked(n, s, 0.6, nil); p != nil {
 			out = append(out, p)
 		}
 	}
@@ -1582,7 +1660,8 @@ func (m *Mind) genPlacesLocked() []*Proposal {
 // placeCandidateLocked computes where n should live: folders of its
 // similar/version/co-used/derived files and folders where most files about
 // its entities are vote. minVote is the minimum winning vote.
-func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Proposal {
+// With vis set only the files vis shows vote (AgentProposal).
+func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64, vis Visible) *Proposal {
 	curDir := filepath.Dir(n.Path)
 	skip := func(dir string) bool { return dir == curDir || m.isInboxFolder(s, dir) }
 	votes := map[string]float64{}
@@ -1597,7 +1676,7 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Propo
 	total := 0.0
 	for _, e := range m.g.edgesOf(n.ID, EdgeSimilar, EdgeVersionOf, EdgeCoUsed, EdgeDerived) {
 		o := m.g.Nodes[e.Other(n.ID)]
-		if o == nil || o.Gone != 0 {
+		if o == nil || o.Gone != 0 || vis != nil && !vis(o.Path) {
 			continue
 		}
 		op := m.g.Nodes[m.parentOf(o.ID)]
@@ -1627,6 +1706,15 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Propo
 			continue
 		}
 		fs := m.g.filesOf(en.ID, 0.5)
+		if vis != nil {
+			var shown []string
+			for _, f := range fs {
+				if vis(m.g.Nodes[f].Path) {
+					shown = append(shown, f)
+				}
+			}
+			fs = shown
+		}
 		if len(fs) > 300 {
 			continue
 		}
@@ -1685,7 +1773,8 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64) *Propo
 
 // PlaceCandidate indexes the file at path now (also outside the watched
 // roots, e.g. an iPhone inbox folder) and returns the best "place"
-// proposal for it without adding it to the inbox. ok=false: no suggestion.
+// proposal for it without adding it to the inbox. ok=false: no suggestion,
+// always so for a file of a folder set to Off (nothing is indexed then).
 func (m *Mind) PlaceCandidate(path string) (Proposal, bool, error) {
 	p, err := m.placeFor(path)
 	if err != nil || p == nil {
@@ -1705,7 +1794,8 @@ func (m *Mind) ProposePlace(path string) (Proposal, bool, error) {
 	}
 	m.mu.Lock()
 	p.CreatedBy = "rule"
-	st := m.addLocked(p, false)
+	// the user's own folder rule asked for it: no inbox cap (§19.11)
+	st := m.addLocked(p, capNone)
 	if st == nil {
 		for _, q := range m.props {
 			if q.Sig == p.Sig && q.Status == StatusOpen {
@@ -1735,7 +1825,27 @@ func (m *Mind) placeFor(path string) (*Proposal, error) {
 	if fi.IsDir() {
 		return nil, errBad("Only files can be placed")
 	}
+	// A file of a folder set to Off gets no suggestion and no node: Strom
+	// Mind keeps not even the names there, inside the roots or outside
+	// (the scan skips such folders the same way). The link path and the
+	// real path both count, like everywhere a level decides.
+	if ai, _, _ := m.allowedReal(path); !ai {
+		return nil, nil
+	}
 	s := m.GetSettings()
+	// Inside a root the node gets folder nodes up to the root, and the scan
+	// never walks into an Off folder: a file of an allowed folder below an
+	// Off one gets no suggestion either, so no node names the Off folder.
+	if root := m.rootOf(s, path); root != "" {
+		for d := filepath.Dir(path); within(d, root); d = filepath.Dir(d) {
+			if ai, _, _ := m.allowedReal(d); !ai {
+				return nil, nil
+			}
+			if d == root || d == filepath.Dir(d) {
+				break
+			}
+		}
+	}
 	m.mu.Lock()
 	n := m.upsertLocked(path, fi, &scanCtx{s: s, seen: map[string]bool{}})
 	id := n.ID
@@ -1747,7 +1857,7 @@ func (m *Mind) placeFor(path string) (*Proposal, error) {
 	if n == nil {
 		return nil, nil
 	}
-	p := m.placeCandidateLocked(n, s, 0.5)
+	p := m.placeCandidateLocked(n, s, 0.5, nil)
 	if p == nil {
 		return nil, nil
 	}
@@ -1790,22 +1900,29 @@ func (m *Mind) genClustersLocked() []*Proposal {
 		if len(fs) < 5 {
 			continue
 		}
-		folders := map[string]bool{}
-		for _, f := range fs {
-			folders[m.parentOf(f)] = true
-		}
-		top := m.topEntitiesLocked(fs, 3)
-		var ev []string
-		for _, t := range top {
-			if e := m.g.Nodes[t.id]; e != nil {
-				ev = append(ev, sprintf("%d files are about %s", t.n, e.Name))
-			}
-		}
-		ev = append(ev, sprintf("spread over %d folder(s)", len(folders)))
-		conf := 0.45 + 0.04*math.Min(8, float64(len(fs))/5) + 0.05*math.Min(3, float64(len(folders)-1))
+		ev, folders := m.clusterEvidenceLocked(fs)
+		conf := 0.45 + 0.04*math.Min(8, float64(len(fs))/5) + 0.05*math.Min(3, float64(folders-1))
 		out = append(out, &Proposal{Kind: PropCluster, Targets: fs, To: c.ID, Label: c.Label,
 			Title: sprintf("These %d files form “%s”", len(fs), c.Label), Confidence: math.Min(0.9, conf), Evidence: ev})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].To < out[j].To })
 	return out
+}
+
+// clusterEvidenceLocked is the evidence of a cluster proposal for files fs
+// (the entities most of them are about, by their current names, and the
+// folders they are in) and the number of those folders.
+func (m *Mind) clusterEvidenceLocked(fs []string) ([]string, int) {
+	folders := map[string]bool{}
+	for _, f := range fs {
+		folders[m.parentOf(f)] = true
+	}
+	ev := []string{}
+	for _, t := range m.topEntitiesLocked(fs, 3) {
+		if e := m.g.Nodes[t.id]; e != nil {
+			ev = append(ev, sprintf("%d files are about %s", t.n, e.Name))
+		}
+	}
+	ev = append(ev, sprintf("spread over %d folder(s)", len(folders)))
+	return ev, len(folders)
 }

@@ -32,7 +32,10 @@ type pdfDoc struct {
 	objs     map[int]*pdfObj
 	fonts    map[int]*pdfFont
 	ctx      context.Context
-	inflated int64 // bytes inflated so far (bounded by MaxDecompressed, g_bounds.go)
+	inflated int64       // bytes inflated so far (bounded by MaxDecompressed, g_bounds.go)
+	text     *textBudget // text still to gather (g_bounds.go)
+	cmapLeft int         // what the ToUnicode maps may still hold (maxCMapBytes)
+	cmaps    map[*pdfObj]cmapMaps
 }
 
 var (
@@ -40,8 +43,6 @@ var (
 	objStmRe      = regexp.MustCompile(`/Type\s*/ObjStm`)
 	pagesTypeRe   = regexp.MustCompile(`/Type\s*/Pages\b`)
 	fontEntryRe   = regexp.MustCompile(`/([^\s/<>\[\]()]+)\s*(\d+\s+\d+\s+R|<<)`)
-	bfrangeLineRe = regexp.MustCompile(`<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[^\]]*\])`)
-	diffTokRe     = regexp.MustCompile(`\d+|/[^\s/\[\]]+`)
 	pdfObjRe      = regexp.MustCompile(`(\d+)\s+(\d+)\s+obj\b`)
 	pdfRefRe      = regexp.MustCompile(`^\s*(\d+)\s+(\d+)\s+R`)
 	pdfRefAllRe   = regexp.MustCompile(`(\d+)\s+(\d+)\s+R\b`)
@@ -53,7 +54,7 @@ func ExtractPDFBytes(ctx context.Context, b []byte) ([]Segment, error) {
 	if !bytes.HasPrefix(bytes.TrimLeft(b[:min(len(b), 1024)], "\x00\r\n\t "), []byte("%PDF")) && !bytes.Contains(b[:min(len(b), 1024)], []byte("%PDF-")) {
 		return nil, errors.New("not a PDF file")
 	}
-	d := &pdfDoc{objs: map[int]*pdfObj{}, fonts: map[int]*pdfFont{}, ctx: ctx}
+	d := &pdfDoc{objs: map[int]*pdfObj{}, fonts: map[int]*pdfFont{}, ctx: ctx, text: newTextBudget(), cmapLeft: maxCMapBytes, cmaps: map[*pdfObj]cmapMaps{}}
 	d.scan(b)
 	if len(d.objs) == 0 {
 		return nil, errors.New("no PDF objects found")
@@ -71,6 +72,9 @@ func ExtractPDFBytes(ctx context.Context, b []byte) ([]Segment, error) {
 		for i, pg := range pages {
 			if ctx.Err() != nil {
 				return segs, ctx.Err()
+			}
+			if d.text.full() {
+				break // enough text gathered; the rest would not be kept
 			}
 			t := d.pageText(pg)
 			segs = append(segs, Segment{Loc: "page:" + strconv.Itoa(i+1), Text: t})
@@ -93,7 +97,7 @@ func ExtractPDFBytes(ctx context.Context, b []byte) ([]Segment, error) {
 		}
 		sb.WriteString(d.contentText(data, nil))
 		sb.WriteString("\n\n")
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || d.text.full() {
 			break
 		}
 	}
@@ -202,9 +206,16 @@ func pdfLength(dict string) int {
 }
 
 // expandObjStreams adds the objects stored in /ObjStm streams (PDF 1.5+:
-// page and font dictionaries usually live there).
+// page and font dictionaries usually live there). /N and the header are
+// the file's word, so the header is read pair by pair from the bytes and at
+// most maxObjStmEntries objects are taken from one stream and
+// maxObjStmTotal from the whole document.
 func (d *pdfDoc) expandObjStreams() {
+	total := 0
 	for _, num := range sortedInts(d.objs) {
+		if d.ctx.Err() != nil || total >= maxObjStmTotal {
+			return
+		}
 		o := d.objs[num]
 		if o.stream == nil || !objStmRe.MatchString(o.dict) {
 			continue
@@ -213,22 +224,28 @@ func (d *pdfDoc) expandObjStreams() {
 		if data == nil {
 			continue
 		}
-		n := dictInt(o.dict, "N")
+		n := min(dictInt(o.dict, "N"), maxObjStmEntries, maxObjStmTotal-total)
 		first := dictInt(o.dict, "First")
 		if n <= 0 || first <= 0 || first > len(data) {
 			continue
 		}
-		hdr := strings.Fields(string(data[:first]))
+		hdr := data[:first]
 		type ent struct{ num, off int }
-		var ents []ent
-		for i := 0; i+1 < len(hdr) && len(ents) < n; i += 2 {
-			a, e1 := strconv.Atoi(hdr[i])
-			b, e2 := strconv.Atoi(hdr[i+1])
-			if e1 != nil || e2 != nil {
+		ents := make([]ent, 0, min(n, len(hdr)/4+1))
+		for i := 0; len(ents) < n; {
+			a, j, ok1 := headerInt(hdr, i)
+			b, k, ok2 := headerInt(hdr, j)
+			if !ok1 || !ok2 {
 				break
 			}
+			i = k
 			ents = append(ents, ent{a, b})
 		}
+		total += len(ents)
+		// Each object runs to the next offset. Offsets increase in a valid
+		// stream; sorted, the objects never overlap, so together they copy
+		// the stream at most once however the offsets repeat or alternate.
+		sort.SliceStable(ents, func(i, j int) bool { return ents[i].off < ents[j].off })
 		for i, e := range ents {
 			s := first + e.off
 			end := len(data)
@@ -243,6 +260,26 @@ func (d *pdfDoc) expandObjStreams() {
 			}
 		}
 	}
+}
+
+// headerInt reads the unsigned integer that follows white space at i in an
+// object stream header, and the index after it.
+func headerInt(b []byte, i int) (v, next int, ok bool) {
+	for i < len(b) && (b[i] == ' ' || b[i] == '\n' || b[i] == '\r' || b[i] == '\t' || b[i] == '\f' || b[i] == '\v' || b[i] == 0) {
+		i++
+	}
+	j := i
+	for j < len(b) && b[j] >= '0' && b[j] <= '9' {
+		if j-i == 18 { // no offset or object number is that long
+			return 0, j, false
+		}
+		v = v*10 + int(b[j]-'0')
+		j++
+	}
+	if j == i || j < len(b) && !(b[j] == ' ' || b[j] == '\n' || b[j] == '\r' || b[j] == '\t' || b[j] == '\f' || b[j] == '\v' || b[j] == 0) {
+		return 0, j, false
+	}
+	return v, j, true
 }
 
 var dictIntRes = map[string]*regexp.Regexp{}
@@ -514,11 +551,26 @@ func readValue(s string) string {
 	return s[:j]
 }
 
-func refNums(v string) []int {
+// refNums returns the object numbers of the first limit references in v.
+func refNums(v string, limit int) []int {
 	var out []int
-	for _, m := range pdfRefAllRe.FindAllStringSubmatch(v, -1) {
-		n, _ := strconv.Atoi(m[1])
+	for _, m := range pdfRefAllRe.FindAllStringSubmatchIndex(v, limit) {
+		n, _ := strconv.Atoi(v[m[2]:m[3]])
 		out = append(out, n)
+	}
+	return out
+}
+
+// uniqueRefs is refNums without repeats.
+func uniqueRefs(v string, limit int) []int {
+	ns := refNums(v, limit)
+	seen := make(map[int]bool, len(ns))
+	out := ns[:0]
+	for _, n := range ns {
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
 	}
 	return out
 }
@@ -550,12 +602,36 @@ func (d *pdfDoc) pages(b []byte) []pdfPage {
 	if root < 0 {
 		return nil
 	}
-	ps := refNums(dictValue(d.objs[root].dict, "Pages"))
+	ps := refNums(dictValue(d.objs[root].dict, "Pages"), 1)
 	if len(ps) == 0 {
 		return nil
 	}
 	var out []pdfPage
 	seen := map[int]bool{}
+	// an array object (/Kids or /Contents given by reference) is read once
+	// and shared by every node that uses it: a crafted file can point
+	// thousands of pages at one long array
+	type arrayUse struct {
+		num    int
+		unique bool // read as /Contents (no repeats) or as /Kids
+	}
+	arrays := map[arrayUse][]int{}
+	walkedKids := map[int]bool{}
+	arrayRefs := func(num, limit int, unique bool) []int {
+		if r, ok := arrays[arrayUse{num, unique}]; ok {
+			return r
+		}
+		var r []int
+		if v, _ := d.resolve(strconv.Itoa(num) + " 0 R"); strings.HasPrefix(strings.TrimSpace(v), "[") {
+			if unique {
+				r = uniqueRefs(v, limit)
+			} else {
+				r = refNums(v, limit)
+			}
+		}
+		arrays[arrayUse{num, unique}] = r
+		return r
+	}
 	var walk func(num int, inherited string, depth int)
 	walk = func(num int, inherited string, depth int) {
 		if seen[num] || depth > 64 || len(out) >= MaxNativePages || d.ctx.Err() != nil {
@@ -574,25 +650,28 @@ func (d *pdfDoc) pages(b []byte) []pdfPage {
 		}
 		kids := dictValue(o.dict, "Kids")
 		if kids != "" || pagesTypeRe.MatchString(o.dict) {
+			var ks []int
 			if strings.HasPrefix(strings.TrimSpace(kids), "[") {
-				for _, k := range refNums(kids) {
-					walk(k, res, depth+1)
-				}
-			} else if v, _ := d.resolve(kids); v != "" {
-				for _, k := range refNums(v) {
-					walk(k, res, depth+1)
-				}
+				ks = refNums(kids, maxPageKids)
+			} else if ns := refNums(kids, 1); len(ns) == 1 && !walkedKids[ns[0]] {
+				// a /Kids array belongs to one node; walked again from
+				// other nodes it would only cost nodes × entries lookups
+				walkedKids[ns[0]] = true
+				ks = arrayRefs(ns[0], maxPageKids, false)
+			}
+			for _, k := range ks {
+				walk(k, res, depth+1)
 			}
 			return
 		}
 		pg := pdfPage{resources: res}
 		c := dictValue(o.dict, "Contents")
 		if strings.HasPrefix(strings.TrimSpace(c), "[") {
-			pg.contents = refNums(c)
-		} else if ns := refNums(c); len(ns) == 1 {
+			pg.contents = uniqueRefs(c, maxPageContents)
+		} else if ns := refNums(c, 1); len(ns) == 1 {
 			// a ref to a stream, or to an array of refs
 			if t := d.objs[ns[0]]; t != nil && t.stream == nil && strings.HasPrefix(strings.TrimSpace(t.dict), "[") {
-				pg.contents = refNums(t.dict)
+				pg.contents = arrayRefs(ns[0], maxPageContents, true)
 			} else {
 				pg.contents = ns
 			}
@@ -606,7 +685,17 @@ func (d *pdfDoc) pages(b []byte) []pdfPage {
 func (d *pdfDoc) pageText(pg pdfPage) string {
 	fonts := d.fontsOf(pg.resources)
 	var all []byte
+	seen := map[int]bool{}
 	for _, n := range pg.contents {
+		if d.ctx.Err() != nil {
+			break
+		}
+		// a stream listed again on the same page is read once: a crafted
+		// /Contents can repeat one stream thousands of times
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
 		o := d.objs[n]
 		if o == nil || o.stream == nil {
 			continue
@@ -627,17 +716,28 @@ func (d *pdfDoc) fontsOf(res string) map[string]*pdfFont {
 		return out
 	}
 	fd, _ := d.resolve(fv)
-	// entries "/F1 5 0 R" or inline dicts
-	for _, m := range fontEntryRe.FindAllStringSubmatchIndex(fd, -1) {
-		name := fd[m[2]:m[3]]
-		val := readValue(fd[m[4]:])
+	// entries "/F1 5 0 R" or inline dicts, read one at a time. The search
+	// goes on after an entry's whole value, so the keys inside an inline
+	// font dict (or an unbalanced one that runs to the end) are not read
+	// again as fonts: that made a crafted dict cost quadratic time.
+	for pos, k := 0, 0; pos < len(fd) && k < maxPageFonts; k++ {
+		if d.ctx.Err() != nil {
+			break
+		}
+		m := fontEntryRe.FindStringSubmatchIndex(fd[pos:])
+		if m == nil {
+			break
+		}
+		name := fd[pos+m[2] : pos+m[3]]
+		val := readValue(fd[pos+m[4]:])
+		pos += max(m[1], m[4]+len(val))
 		if strings.HasPrefix(val, "<<") {
 			out[name] = d.buildFont(val)
 			continue
 		}
-		ns := refNums(val)
-		if len(ns) == 0 {
-			continue
+		ns := refNums(val, 1)
+		if len(ns) == 0 || d.objs[ns[0]] == nil {
+			continue // no such object: the text is read without a font
 		}
 		f, ok := d.fonts[ns[0]]
 		if !ok {
@@ -664,9 +764,16 @@ func (d *pdfDoc) buildFont(dict string) *pdfFont {
 	f := &pdfFont{}
 	if tu := dictValue(dict, "ToUnicode"); tu != "" {
 		if _, o := d.resolve(tu); o != nil {
-			if data := d.decodeStream(o); data != nil {
-				f.cmap, f.lens = parseCMap(data)
+			// one stream is parsed (and charged) once, however many
+			// fonts use it
+			c, ok := d.cmaps[o]
+			if !ok {
+				if data := d.decodeStream(o); data != nil {
+					c.m, c.lens = d.parseCMap(data)
+				}
+				d.cmaps[o] = c
 			}
+			f.cmap, f.lens = c.m, c.lens
 		}
 	}
 	sub := dictValue(dict, "Subtype")
@@ -700,38 +807,91 @@ func (d *pdfDoc) buildFont(dict string) *pdfFont {
 	return f
 }
 
-var (
-	cmapBfcharRe  = regexp.MustCompile(`(?s)beginbfchar(.*?)endbfchar`)
-	cmapBfrangeRe = regexp.MustCompile(`(?s)beginbfrange(.*?)endbfrange`)
-	cmapHexRe     = regexp.MustCompile(`<([0-9A-Fa-f\s]*)>`)
-)
+// cmapMaps is a parsed ToUnicode CMap, shared by every font that uses the
+// same stream.
+type cmapMaps struct {
+	m    map[string]string
+	lens map[int]bool
+}
 
-// parseCMap reads bfchar/bfrange mappings of a ToUnicode CMap.
-func parseCMap(b []byte) (map[string]string, map[int]bool) {
-	s := string(b)
+// parseCMap reads bfchar/bfrange mappings of a ToUnicode CMap. Blocks,
+// <hex> codes and range lines are read one at a time (never all collected
+// first), and every block, line and mapping read is charged against what
+// this map (maxCMapFontBytes) and the document (d.cmapLeft, maxCMapBytes)
+// may still hold. One bfrange line stands for up to 65 536 entries, and
+// empty or invalid entries cost reading time, so a few KB of crafted ranges,
+// a stream of millions of empty entries or many fonts cannot build or scan
+// without end. Reading stops when the allowance is spent or the extraction's
+// time is up.
+func (d *pdfDoc) parseCMap(b []byte) (map[string]string, map[int]bool) {
 	m := map[string]string{}
 	lens := map[int]bool{}
-	hexb := func(h string) []byte {
-		h = strings.Join(strings.Fields(h), "")
-		if len(h)%2 == 1 {
-			h += "0"
+	left := max(min(maxCMapFontBytes, d.cmapLeft), 0)
+	defer func(start int) { d.cmapLeft -= start - left }(left)
+	n := 0
+	charge := func(cost int) bool {
+		if n++; left < cost || n%4096 == 0 && d.ctx.Err() != nil {
+			left = 0
+			return false
 		}
-		v, _ := hex.DecodeString(h)
-		return v
+		left -= cost
+		return true
 	}
-	for _, blk := range cmapBfcharRe.FindAllStringSubmatch(s, -1) {
-		hs := cmapHexRe.FindAllStringSubmatch(blk[1], -1)
-		for i := 0; i+1 < len(hs); i += 2 {
-			src := hexb(hs[i][1])
-			m[string(src)] = utf16BE(hexb(hs[i+1][1]))
-			lens[len(src)] = true
+	add := func(code []byte, text string) bool {
+		if !charge(len(code) + len(text) + cmapEntryCost) {
+			return false
+		}
+		m[string(code)] = text
+		return true
+	}
+	hexb := func(h []byte) []byte { v, _ := asciiHex(h); return v }
+	for rest := b; ; {
+		blk, after, ok := cmapBlock(rest, "beginbfchar", "endbfchar")
+		if !ok || !charge(cmapEntryCost) {
+			break
+		}
+		rest = after
+		for i := 0; ; {
+			src, j, ok := cmapHex(blk, i)
+			if !ok {
+				break
+			}
+			dst, k, ok := cmapHex(blk, j)
+			if !ok {
+				break
+			}
+			i = k
+			if len(src)+len(dst) > 4*left { // cannot fit: do not even decode it
+				return m, lens
+			}
+			code := hexb(src)
+			if !add(code, utf16BE(hexb(dst))) {
+				return m, lens
+			}
+			lens[len(code)] = true
 		}
 	}
-	for _, blk := range cmapBfrangeRe.FindAllStringSubmatch(s, -1) {
-		body := blk[1]
+	for rest := b; ; {
+		blk, after, ok := cmapBlock(rest, "beginbfrange", "endbfrange")
+		if !ok || !charge(cmapEntryCost) {
+			break
+		}
+		rest = after
 		// lines: <lo> <hi> <dst>  or  <lo> <hi> [<d1> <d2> …]
-		for _, x := range bfrangeLineRe.FindAllStringSubmatch(body, -1) {
-			lo, hi := hexb(x[1]), hexb(x[2])
+		var lr bfrangeReader
+		for pos := 0; ; {
+			loH, hiH, dstH, next, ok := lr.next(blk, pos)
+			if !ok {
+				break
+			}
+			pos = next
+			if !charge(cmapEntryCost) { // a line costs one entry, even when it maps nothing
+				return m, lens
+			}
+			if len(loH) > 8 || len(hiH) > 8 { // codes are at most 4 bytes
+				continue
+			}
+			lo, hi := hexb(loH), hexb(hiH)
 			if len(lo) == 0 || len(lo) != len(hi) || len(lo) > 4 {
 				continue
 			}
@@ -740,35 +900,146 @@ func parseCMap(b []byte) (map[string]string, map[int]bool) {
 			if h < l || h-l > 65535 {
 				continue
 			}
-			if strings.HasPrefix(x[3], "[") {
-				ds := cmapHexRe.FindAllStringSubmatch(x[3], -1)
-				for i, dd := range ds {
-					if l+i > h {
+			if dstH[0] == '[' {
+				for i, c := 0, l; c <= h; c++ {
+					tok, next, ok := cmapHex(dstH, i)
+					if !ok {
 						break
 					}
-					m[string(intBE(l+i, len(lo)))] = utf16BE(hexb(dd[1]))
+					i = next
+					if len(tok) > 4*left {
+						return m, lens
+					}
+					if !add(intBE(c, len(lo)), utf16BE(hexb(tok))) {
+						return m, lens
+					}
 				}
 				continue
 			}
-			dst := hexb(strings.Trim(x[3], "<>"))
+			if len(dstH) > 4*left {
+				return m, lens
+			}
+			dst := hexb(dstH[1 : len(dstH)-1])
 			if len(dst) == 0 {
 				continue
 			}
 			for c := l; c <= h; c++ {
 				dd := append([]byte(nil), dst...)
-				// increment the last byte(s) by the offset
+				// increment the last byte(s) by the offset (some tools
+				// write a one-byte destination)
 				off := c - l
-				v := beInt(dd[len(dd)-2:]) + off
 				if len(dd) >= 2 {
-					copy(dd[len(dd)-2:], intBE(v, 2))
+					copy(dd[len(dd)-2:], intBE(beInt(dd[len(dd)-2:])+off, 2))
 				} else {
 					dd[0] += byte(off)
 				}
-				m[string(intBE(c, len(lo)))] = utf16BE(dd)
+				if !add(intBE(c, len(lo)), utf16BE(dd)) {
+					return m, lens
+				}
 			}
 		}
 	}
 	return m, lens
+}
+
+// bfrangeReader finds bfrange lines: "<lo> <hi> <dst>" or "<lo> <hi> […]"
+// with hex codes (no white space inside), white space between the parts
+// optional. A line that does not fit is skipped from its next "<" on. The
+// scan is linear: a hex run is read at most three times, and once no "]"
+// follows a "[", none is looked for again.
+type bfrangeReader struct{ noClose int } // 1 + offset of a "[" with no "]" after it, or 0
+
+func (r *bfrangeReader) next(b []byte, i int) (lo, hi, dst []byte, next int, ok bool) {
+	hexRun := func(j int) int {
+		for j < len(b) && isHex(b[j]) {
+			j++
+		}
+		return j
+	}
+	ws := func(j int) int {
+		for j < len(b) && (b[j] == ' ' || b[j] == '\n' || b[j] == '\r' || b[j] == '\t' || b[j] == '\f') {
+			j++
+		}
+		return j
+	}
+	// code reads "<hex+>" at j: the digits and the index after ">"
+	code := func(j int) ([]byte, int, bool) {
+		if j >= len(b) || b[j] != '<' {
+			return nil, j, false
+		}
+		k := hexRun(j + 1)
+		if k == j+1 || k >= len(b) || b[k] != '>' {
+			return nil, j, false
+		}
+		return b[j+1 : k], k + 1, true
+	}
+	for {
+		p := bytes.IndexByte(b[i:], '<')
+		if p < 0 {
+			return nil, nil, nil, len(b), false
+		}
+		p += i
+		i = p + 1
+		lo, j, ok := code(p)
+		if !ok {
+			continue
+		}
+		hi, j, ok = code(ws(j))
+		if !ok {
+			continue
+		}
+		j = ws(j)
+		switch {
+		case j < len(b) && b[j] == '<':
+			k := hexRun(j + 1)
+			if k < len(b) && b[k] == '>' {
+				return lo, hi, b[j : k+1], k + 1, true
+			}
+		case j < len(b) && b[j] == '[':
+			if r.noClose == 0 || j+1 < r.noClose {
+				if k := bytes.IndexByte(b[j+1:], ']'); k >= 0 {
+					return lo, hi, b[j : j+k+2], j + k + 2, true
+				}
+				r.noClose = j + 1
+			}
+		}
+	}
+}
+
+// cmapBlock returns the text between the first begin and the end that
+// follows it, and what comes after that end.
+func cmapBlock(b []byte, begin, end string) (blk, rest []byte, ok bool) {
+	i := bytes.Index(b, []byte(begin))
+	if i < 0 {
+		return nil, nil, false
+	}
+	b = b[i+len(begin):]
+	j := bytes.Index(b, []byte(end))
+	if j < 0 {
+		return nil, nil, false
+	}
+	return b[:j], b[j+len(end):], true
+}
+
+// cmapHex finds the next <hex> token at or after i: its digits (white
+// space included) and the index after its ">".
+func cmapHex(b []byte, i int) (tok []byte, next int, ok bool) {
+	for i < len(b) {
+		j := bytes.IndexByte(b[i:], '<')
+		if j < 0 {
+			break
+		}
+		i += j + 1
+		k := i
+		for k < len(b) && (isHex(b[k]) || b[k] == ' ' || b[k] == '\n' || b[k] == '\r' || b[k] == '\t' || b[k] == '\f') {
+			k++
+		}
+		if k < len(b) && b[k] == '>' {
+			return b[i:k], k + 1, true
+		}
+		i = k
+	}
+	return nil, len(b), false
 }
 
 func beInt(b []byte) int {
@@ -799,19 +1070,35 @@ func utf16BE(b []byte) string {
 	return string(utf16.Decode(u))
 }
 
+// applyDifferences reads a /Differences array token by token (codes and
+// /names), without collecting the tokens first.
 func applyDifferences(enc *[256]rune, diff string) {
 	code := -1
-	for _, tok := range diffTokRe.FindAllString(diff, -1) {
-		if tok[0] == '/' {
-			if code >= 0 && code < 256 {
-				if r, ok := glyphRune(tok[1:]); ok {
+	for i := 0; i < len(diff); {
+		c := diff[i]
+		switch {
+		case c >= '0' && c <= '9':
+			j := i
+			for j < len(diff) && diff[j] >= '0' && diff[j] <= '9' {
+				j++
+			}
+			code, _ = strconv.Atoi(diff[i:j])
+			i = j
+		case c == '/':
+			j := i + 1
+			for j < len(diff) && strings.IndexByte(" \t\n\f\r/[]", diff[j]) < 0 {
+				j++
+			}
+			if j > i+1 && code >= 0 && code < 256 {
+				if r, ok := glyphRune(diff[i+1 : j]); ok {
 					enc[code] = r
 				}
 				code++
 			}
-			continue
+			i = max(j, i+1)
+		default:
+			i++
 		}
-		code, _ = strconv.Atoi(tok)
 	}
 }
 
@@ -865,21 +1152,24 @@ func init() {
 	}
 }
 
-// decode converts a shown string's bytes to text.
-func (f *pdfFont) decode(b []byte) string {
+// decode converts a shown string's bytes to text and stops once it holds
+// limit bytes (the last code may pass it by one mapped value, a UTF-16
+// string by up to 3 times): a CMap can map each code to a long text, so one
+// string could otherwise stand for gigabytes.
+func (f *pdfFont) decode(b []byte, limit int) string {
 	if f == nil {
 		if len(b) >= 2 && b[0] == 0xFE && b[1] == 0xFF {
-			return utf16BE(b[2:])
+			return utf16BE(b[2:min(len(b), 2+2*limit)])
 		}
 		var sb strings.Builder
-		for _, c := range b {
-			sb.WriteRune(winAnsi[c])
+		for i := 0; i < len(b) && sb.Len() < limit; i++ {
+			sb.WriteRune(winAnsi[b[i]])
 		}
 		return sb.String()
 	}
 	var sb strings.Builder
 	if len(f.cmap) > 0 {
-		for i := 0; i < len(b); {
+		for i := 0; i < len(b) && sb.Len() < limit; {
 			matched := false
 			for _, n := range []int{1, 2, 3, 4} {
 				if !f.lens[n] || i+n > len(b) {
@@ -909,8 +1199,8 @@ func (f *pdfFont) decode(b []byte) string {
 	if f.twoByte { // Identity without ToUnicode: glyph ids, unreadable
 		return ""
 	}
-	for _, c := range b {
-		sb.WriteRune(f.enc[c])
+	for i := 0; i < len(b) && sb.Len() < limit; i++ {
+		sb.WriteRune(f.enc[b[i]])
 	}
 	return sb.String()
 }
@@ -934,6 +1224,7 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 	lineStart := true
 	lastSpace := false
 	write := func(s string) {
+		s = s[:d.text.fit(len(s))] // a cut rune is dropped by normalizeText
 		if s == "" {
 			return
 		}
@@ -953,9 +1244,9 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 			lineStart = true
 		}
 	}
-	lx := pdfLexer{b: data}
+	lx := pdfLexer{b: data, ctx: d.ctx}
 	count := 0
-	for {
+	for !d.text.full() { // the document's text budget
 		if count++; count%8192 == 0 && d.ctx.Err() != nil {
 			break
 		}
@@ -979,18 +1270,18 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 			}
 		case "Tj":
 			if len(stack) >= 1 && stack[len(stack)-1].kind == 's' {
-				write(font.decode(stack[len(stack)-1].str))
+				write(font.decode(stack[len(stack)-1].str, d.text.room()))
 			}
 		case "'", "\"":
 			newline()
 			if len(stack) >= 1 && stack[len(stack)-1].kind == 's' {
-				write(font.decode(stack[len(stack)-1].str))
+				write(font.decode(stack[len(stack)-1].str, d.text.room()))
 			}
 		case "TJ":
 			if len(stack) >= 1 && stack[len(stack)-1].kind == 'a' {
 				for _, e := range stack[len(stack)-1].arr {
 					if e.kind == 's' {
-						write(font.decode(e.str))
+						write(font.decode(e.str, d.text.room()))
 					} else if e.kind == 'n' && e.num < -180 {
 						space()
 					}
@@ -1025,9 +1316,19 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 }
 
 type pdfLexer struct {
-	b []byte
-	i int
+	b   []byte
+	i   int
+	ctx context.Context // nil: no deadline
+	n   int             // array elements read (the deadline is checked every 8192)
 }
+
+// maxPDFArrayDepth bounds arrays inside arrays in a content stream. The
+// array operands of content operators (TJ, d) are flat, so an array inside
+// an array is skipped without being read: a stream of millions of "[" cannot
+// recurse until the stack overflows, which is fatal for the whole engine
+// (recover cannot catch it), and nested arrays cannot multiply the elements
+// kept (4096 per array) into millions of tokens.
+const maxPDFArrayDepth = 1
 
 func (l *pdfLexer) skipWS() {
 	for l.i < len(l.b) {
@@ -1057,7 +1358,10 @@ func (l *pdfLexer) skipInlineImage() {
 	l.i = len(l.b)
 }
 
-func (l *pdfLexer) next() (pdfTok, bool) {
+func (l *pdfLexer) next() (pdfTok, bool) { return l.nextIn(0) }
+
+// nextIn reads one token inside depth enclosing arrays.
+func (l *pdfLexer) nextIn(depth int) (pdfTok, bool) {
 	l.skipWS()
 	if l.i >= len(l.b) {
 		return pdfTok{}, false
@@ -1097,6 +1401,10 @@ func (l *pdfLexer) next() (pdfTok, bool) {
 		return pdfTok{kind: 's', str: b}, true
 	case c == '[':
 		l.i++
+		if depth >= maxPDFArrayDepth {
+			l.skipArray()
+			return pdfTok{kind: 'a'}, true
+		}
 		var arr []pdfTok
 		for {
 			l.skipWS()
@@ -1107,7 +1415,11 @@ func (l *pdfLexer) next() (pdfTok, bool) {
 				l.i++
 				break
 			}
-			t, ok := l.next()
+			if l.n++; l.n%8192 == 0 && l.ctx != nil && l.ctx.Err() != nil {
+				l.i = len(l.b) // time is up: end the stream
+				break
+			}
+			t, ok := l.nextIn(depth + 1)
 			if !ok {
 				break
 			}
@@ -1146,6 +1458,30 @@ func (l *pdfLexer) next() (pdfTok, bool) {
 		l.i++
 	}
 	return pdfTok{kind: 'o', op: string(l.b[start:l.i])}, true
+}
+
+// skipArray moves past the "]" that closes an array whose "[" was just
+// read, without recursion.
+func (l *pdfLexer) skipArray() {
+	depth := 1
+	for l.i < len(l.b) {
+		switch l.b[l.i] {
+		case '(': // a string may hold brackets
+			l.literal()
+			continue
+		case '%': // so may a comment
+			l.skipWS()
+			continue
+		case '[':
+			depth++
+		case ']':
+			if depth--; depth == 0 {
+				l.i++
+				return
+			}
+		}
+		l.i++
+	}
 }
 
 // literal reads a (string) with escapes and balanced parentheses.

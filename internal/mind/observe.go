@@ -47,6 +47,12 @@ type scanCtx struct {
 	seen    map[string]bool
 	changed []string
 	initial bool
+	// deferGone (rescanDir): a node whose path another node takes is not
+	// marked gone at once but listed in displaced; the scan marks it gone
+	// at its end only if it was not seen under another name (a batch rename
+	// that shifts or rotates folder names, concurrent-actors#3).
+	deferGone bool
+	displaced map[string]bool
 }
 
 // Scan walks every watched root, updates file/folder nodes, applies rules,
@@ -195,7 +201,7 @@ func (m *Mind) rescanDir(dir string) {
 			}
 		}
 	}
-	sc := &scanCtx{s: s, seen: map[string]bool{}}
+	sc := &scanCtx{s: s, seen: map[string]bool{}, deferGone: true, displaced: map[string]bool{}}
 	var newDirs []string
 	m.mu.Lock()
 	if fi, err := os.Stat(dir); err == nil {
@@ -220,6 +226,11 @@ func (m *Mind) rescanDir(dir string) {
 	for _, e := range m.g.edgesOf(m.idOfPath(dir), EdgeIn) {
 		c := m.g.Nodes[e.From]
 		if c != nil && e.To == m.idOfPath(dir) && !sc.seen[c.ID] && c.Gone == 0 {
+			m.markGoneLocked(c)
+		}
+	}
+	for _, id := range sortedKeys(sc.displaced) {
+		if c := m.g.Nodes[id]; c != nil && !sc.seen[id] && c.Gone == 0 {
 			m.markGoneLocked(c)
 		}
 	}
@@ -269,7 +280,11 @@ func (m *Mind) upsertLocked(p string, fi os.FileInfo, sc *scanCtx) *Node {
 	oldPath := n.Path
 	if oldPath != p {
 		if other := m.g.byPathNode(p); other != nil && other.ID != id {
-			m.markGoneLocked(other)
+			if sc != nil && sc.deferGone {
+				sc.displaced[other.ID] = true // seen later under its new name, or marked gone at the end
+			} else {
+				m.markGoneLocked(other)
+			}
 		}
 		m.g.setPath(n, p)
 	}
@@ -315,7 +330,7 @@ func (m *Mind) upsertLocked(p string, fi os.FileInfo, sc *scanCtx) *Node {
 	}
 	if !created && oldPath != "" && oldPath != p && kind == KindFolder {
 		// folder moved/renamed: update descendants' paths
-		m.reparentLocked(oldPath, p)
+		m.reparentLocked(n, oldPath, p)
 	}
 	if created {
 		m.recordChangeLocked(Change{Time: now, Op: "created", Path: p, ID: id})
@@ -335,19 +350,65 @@ func (m *Mind) upsertLocked(p string, fi os.FileInfo, sc *scanCtx) *Node {
 	return n
 }
 
-func (m *Mind) reparentLocked(oldDir, newDir string) {
-	var ids []string
+// reparentLocked gives the descendants of a moved or renamed folder their
+// new paths. They are found by identity, through the "in" edges below the
+// folder's node (descendantsLocked), not by the old path prefix: in a batch
+// rename that shifts names (Ch1→Ch2, Ch2→Ch3), the old prefix of one folder
+// already holds the children of another (concurrent-actors#3).
+func (m *Mind) reparentLocked(folder *Node, oldDir, newDir string) {
+	for _, c := range m.descendantsLocked(folder, oldDir) {
+		if p := m.g.Nodes[c.parent]; p != nil {
+			m.g.setPath(c.n, filepath.Join(p.Path, filepath.Base(c.n.Path)))
+		} else {
+			m.g.setPath(c.n, newDir+strings.TrimPrefix(c.n.Path, oldDir))
+		}
+	}
+}
+
+type descendant struct {
+	n      *Node
+	parent string // id of the node's parent folder; "" for one without an "in" edge
+}
+
+// descendantsLocked returns the nodes below folder, parents before their
+// children: every node reached through "in" edges, and the nodes listed
+// under dir/ that have no "in" edge at all (the node of a watched folder
+// nested in another one). A node listed under dir/ whose "in" edge leads to
+// another folder belongs to that folder, wherever its stale path points.
+func (m *Mind) descendantsLocked(folder *Node, dir string) []descendant {
+	var out []descendant
+	seen := map[string]bool{folder.ID: true}
+	queue := []string{folder.ID}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		var kids []string
+		for _, e := range m.g.edgesOf(cur, EdgeIn) {
+			if e.To == cur && !seen[e.From] && m.g.Nodes[e.From] != nil {
+				kids = append(kids, e.From)
+			}
+		}
+		sort.Strings(kids)
+		for _, k := range kids {
+			seen[k] = true
+			out = append(out, descendant{n: m.g.Nodes[k], parent: cur})
+			queue = append(queue, k)
+		}
+	}
+	var loose []string
 	for p, id := range m.g.byPath {
-		if strings.HasPrefix(p, oldDir+"/") {
-			ids = append(ids, id)
+		if strings.HasPrefix(p, dir+"/") && !seen[id] && len(m.g.edgesOf(id, EdgeIn)) == 0 {
+			loose = append(loose, p)
 		}
 	}
-	for _, id := range ids {
-		n := m.g.Nodes[id]
-		if n != nil {
-			m.g.setPath(n, newDir+strings.TrimPrefix(n.Path, oldDir))
+	sort.Strings(loose) // parents sort before their children
+	for _, p := range loose {
+		if n := m.g.byPathNode(p); n != nil && !seen[n.ID] {
+			seen[n.ID] = true
+			out = append(out, descendant{n: n})
 		}
 	}
+	return out
 }
 
 func (m *Mind) recordMoveLocked(n *Node, oldPath, fromFolder, toFolder string) {
@@ -400,7 +461,14 @@ func (m *Mind) markGoneLocked(n *Node) {
 	n.Gone = now
 	m.recordChangeLocked(Change{Time: now, Op: "deleted", Path: n.Path, ID: n.ID})
 	if n.Kind == KindFolder {
-		m.markGoneUnderLocked(n.Path, map[string]bool{})
+		// by identity, like reparentLocked: the folder's old path may already
+		// hold another folder's children (concurrent-actors#3)
+		for _, c := range m.descendantsLocked(n, n.Path) {
+			if c.n.Gone == 0 {
+				c.n.Gone = now
+				m.recordChangeLocked(Change{Time: now, Op: "deleted", Path: c.n.Path, ID: c.n.ID})
+			}
+		}
 	}
 	m.dirty = true
 }

@@ -29,10 +29,10 @@ func (x extractModels) ExtractJSON(_ context.Context, _ string, _ string, _ stri
 		}{name, TypeCustomer})
 	}
 	if strings.Contains(lower, "solo") {
-		add("Solo Quillworth Corp")
+		add("Solo Canaryexample Corp")
 	}
 	if strings.Contains(lower, "shared") {
-		add("Shared Quillworth Corp")
+		add("Shared Canaryexample Corp")
 	}
 	return nil
 }
@@ -74,8 +74,8 @@ func TestPurgeDerivedOnOff(t *testing.T) {
 	f.index()
 	f.m.IndexPassagesNow(context.Background())
 	// before: everything is there
-	if f.node(a).Summary == "" || !f.hasEntity("Solo Quillworth Corp") || !f.hasEntity("Shared Quillworth Corp") || f.vecCount(vault) != 2 {
-		t.Fatalf("setup: summary=%q solo=%v shared=%v vecs=%d", f.node(a).Summary, f.hasEntity("Solo Quillworth Corp"), f.hasEntity("Shared Quillworth Corp"), f.vecCount(vault))
+	if f.node(a).Summary == "" || !f.hasEntity("Solo Canaryexample Corp") || !f.hasEntity("Shared Canaryexample Corp") || f.vecCount(vault) != 2 {
+		t.Fatalf("setup: summary=%q solo=%v shared=%v vecs=%d", f.node(a).Summary, f.hasEntity("Solo Canaryexample Corp"), f.hasEntity("Shared Canaryexample Corp"), f.vecCount(vault))
 	}
 	st := f.m.IndexStatus()
 	if st.Files != 3 {
@@ -120,10 +120,10 @@ func TestPurgeDerivedOnOff(t *testing.T) {
 		if f.vecCount(vault) != 0 {
 			t.Errorf("%s: vectors of Vault files remain", when)
 		}
-		if f.hasEntity("Solo Quillworth Corp") {
+		if f.hasEntity("Solo Canaryexample Corp") {
 			t.Errorf("%s: entity learned only from Vault remains", when)
 		}
-		if !f.hasEntity("Shared Quillworth Corp") {
+		if !f.hasEntity("Shared Canaryexample Corp") {
 			t.Errorf("%s: entity with another source disappeared", when)
 		}
 		if got := f.aboutNames(c); len(got) == 0 {
@@ -171,7 +171,7 @@ func TestPurgeDerivedOnOff(t *testing.T) {
 	if strings.Contains(string(pj), "confidential harbour") && strings.Count(string(pj), "confidential harbour") > 1 {
 		t.Errorf("pack facts of the Vault file remain: %s", pj)
 	}
-	if strings.Contains(string(md), "Solo Quillworth") {
+	if strings.Contains(string(md), "Solo Canaryexample") {
 		t.Errorf("CONTEXT.md keeps the entity: %s", md)
 	}
 	// events.log: the folder's paths are removed and nothing new is written
@@ -227,8 +227,8 @@ func TestStartSweepPurgesOffFolders(t *testing.T) {
 	f.m.SetModels(extractModels{&testModels{off: []string{vault}}})
 	f.m.SetOSText(nil)
 	f.m.Start() // NoWatch: only the start-up sweep runs
-	if f.known(a) || f.vecCount(vault) != 0 || f.hasEntity("Solo Quillworth Corp") {
-		t.Errorf("sweep: known=%v vecs=%d entity=%v", f.known(a), f.vecCount(vault), f.hasEntity("Solo Quillworth Corp"))
+	if f.known(a) || f.vecCount(vault) != 0 || f.hasEntity("Solo Canaryexample Corp") {
+		t.Errorf("sweep: known=%v vecs=%d entity=%v", f.known(a), f.vecCount(vault), f.hasEntity("Solo Canaryexample Corp"))
 	}
 	if _, err := f.m.PassageAt(a, 0, "", ""); err == nil {
 		t.Error("sweep: passages remain")
@@ -236,7 +236,7 @@ func TestStartSweepPurgesOffFolders(t *testing.T) {
 	// persisted
 	f.m.Close()
 	f.open()
-	if f.known(a) || f.vecCount(vault) != 0 || f.hasEntity("Solo Quillworth Corp") {
+	if f.known(a) || f.vecCount(vault) != 0 || f.hasEntity("Solo Canaryexample Corp") {
 		t.Error("sweep result not persisted")
 	}
 	if _, err := f.m.PassageAt(a, 0, "", ""); err == nil {

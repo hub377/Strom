@@ -98,7 +98,9 @@ if command -v node >/dev/null 2>&1; then
   step "node --test web/jstest/glass.test.js (native look: SF Symbols, drag regions, system fonts)" "$WORK/jstest-glass.log" node --test web/jstest/glass.test.js
   step "node --test web/jstest/look.test.js (Look: Mac or Classic, switched live)" "$WORK/jstest-look.log" node --test web/jstest/look.test.js
   step "node --test web/jstest/mask.test.js (Multi-Rename mask: the JS engine on the vectors shared with Go)" "$WORK/jstest-mask.log" node --test web/jstest/mask.test.js
+  step "node --test web/jstest/thumbs.test.js (icons view: no thumbnail requests for items only in the cloud)" "$WORK/jstest-thumbs.log" node --test web/jstest/thumbs.test.js
   step "node --test web/jstest/auth.test.js (the page's credential: launch key, token kept per window)" "$WORK/jstest-auth.log" node --test web/jstest/auth.test.js
+  step "node --test web/jstest/connect.test.js (Connect to Server: no password kept in the recent servers)" "$WORK/jstest-connect.log" node --test web/jstest/connect.test.js
   step "node --test web/jstest/lint.test.js (JS lint: parses, strict mode, nothing the CSP forbids, no leftovers)" "$WORK/jstest-lint.log" node --test web/jstest/lint.test.js
 fi
 step "go build" "$WORK/build.log" "$GO" build -o "$WORK/strom-bin" .
@@ -123,6 +125,8 @@ fi
 if [ "$SMOKE" = 1 ] && command -v "$PY" >/dev/null 2>&1 && "$PY" -c "import playwright" 2>/dev/null; then
   if "$PY" scripts/smoke_normal.py --binary "$WORK/strom-bin" > "$WORK/smoke-normal.log" 2>&1; then ok "scripts/smoke_normal.py (normal build: tree, no models, no agents): $(tail -n 1 "$WORK/smoke-normal.log")"
   else bad "scripts/smoke_normal.py"; grep -E "FAIL|Error|Traceback" "$WORK/smoke-normal.log" | head -n 12 | sed 's/^/        /'; fi
+  if env TMPDIR="$WORK" "$PY" scripts/smoke_guards.py --binary "$WORK/strom-exp" > "$WORK/smoke-guards.log" 2>&1; then ok "scripts/smoke_guards.py (held keys, forged drops, remote reveals, rules for all items): $(tail -n 1 "$WORK/smoke-guards.log")"
+  else bad "scripts/smoke_guards.py"; grep -E "FAIL|Error|Traceback" "$WORK/smoke-guards.log" | head -n 12 | sed 's/^/        /'; fi
 fi
 if [ ! -f scripts/mcp_smoke.py ]; then skip "scripts/mcp_smoke.py" "not in this version"
 elif ! command -v "$PY" >/dev/null 2>&1; then skip "scripts/mcp_smoke.py" "python3 not installed"

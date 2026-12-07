@@ -81,6 +81,25 @@ func (it *ruleItem) ext() string {
 
 func (it *ruleItem) added() time.Time { return ruleDateAdded(it.fi) }
 
+// ageFrom is where the age condition starts counting: the newest of the date
+// added, the modification time and the status change time. Each of the
+// first two can lie far in the past for an item that has just arrived (a
+// Finder copy keeps both dates, curl -R and unpacked archives set an old
+// modification date, which on macOS also moves the birth time back), and an
+// old file edited yesterday is not old. The status change time is set by
+// the arrival itself and by every change, so an item that just arrived or
+// changed is never old, and "Downloads older than 30 days → Trash" never
+// trashes it.
+func (it *ruleItem) ageFrom() time.Time {
+	t := ruleDateAdded(it.fi)
+	for _, u := range []time.Time{it.fi.ModTime(), ruleChangeTime(it.fi)} {
+		if u.After(t) {
+			t = u
+		}
+	}
+	return t
+}
+
 var ruleSizeRe = regexp.MustCompile(`^(?i)\s*([0-9]+(?:\.[0-9]+)?)\s*([kmgt]?i?b?|bytes?)?\s*$`)
 
 // parseRuleSize parses "10", "10 MB", "1.5GB", "500k", "2 MiB" (decimal
@@ -337,7 +356,7 @@ func (c *ruleCond) eval(it *ruleItem, now time.Time) bool {
 		}
 		return ruleNumMatch(c.op, float64(it.fi.Size()), c.num)
 	case "age":
-		days := now.Sub(it.added()).Hours() / 24
+		days := now.Sub(it.ageFrom()).Hours() / 24
 		if c.op == "is" || c.op == "isNot" {
 			days = math.Floor(days)
 		}
@@ -398,6 +417,18 @@ type compiledRule struct {
 
 var ruleTempExts = []string{"download", "crdownload", "part", "tmp"}
 
+// ruleTempName reports whether name has the extension of a download in
+// progress or a temp file.
+func ruleTempName(name string) bool {
+	ext := extOf(name)
+	for _, t := range ruleTempExts {
+		if ext == t {
+			return true
+		}
+	}
+	return false
+}
+
 func compileRule(r Rule) (*compiledRule, error) {
 	cr := &compiledRule{Rule: r, tempOK: map[string]bool{}}
 	for _, c := range r.Conditions {
@@ -430,13 +461,7 @@ func (cr *compiledRule) skipName(name string) bool {
 	if strings.HasPrefix(name, ".") && !cr.hiddenOK {
 		return true
 	}
-	ext := extOf(name)
-	for _, t := range ruleTempExts {
-		if ext == t && !cr.tempOK[t] {
-			return true
-		}
-	}
-	return false
+	return ruleTempName(name) && !cr.tempOK[extOf(name)]
 }
 
 func (cr *compiledRule) matches(it *ruleItem, now time.Time) bool {
@@ -473,6 +498,20 @@ func ruleNeedsTaken(s string) bool {
 // expandRuleTokensMeta is expandRuleTokens with a metadata lookup (nil =
 // stdlib reader).
 func expandRuleTokensMeta(s, p string, fi os.FileInfo, metaFn func(string) metaData) string {
+	return expandRuleTokensEsc(s, p, fi, metaFn, func(v string) string { return v })
+}
+
+// expandRuleTokensMask is expandRuleTokensMeta for a rename mask. {name} and
+// {ext} are the item's own text, not tokens: a "[" in them is written as
+// "[[]", which the mask engine turns back into "[", so "T-Shirt [M].pdf"
+// keeps its "[M]" instead of getting the month.
+func expandRuleTokensMask(s, p string, fi os.FileInfo, metaFn func(string) metaData) string {
+	return expandRuleTokensEsc(s, p, fi, metaFn, func(v string) string { return strings.ReplaceAll(v, "[", "[[]") })
+}
+
+// expandRuleTokensEsc expands the tokens; esc rewrites the item's name and
+// extension before they are inserted.
+func expandRuleTokensEsc(s, p string, fi os.FileInfo, metaFn func(string) metaData, esc func(string) string) string {
 	if !strings.Contains(s, "{") {
 		return s
 	}
@@ -518,8 +557,8 @@ func expandRuleTokensMeta(s, p string, fi os.FileInfo, metaFn func(string) metaD
 		"{YYYY}", strconv.Itoa(d.Year()),
 		"{MM}", pad2(int(d.Month())),
 		"{DD}", pad2(d.Day()),
-		"{ext}", strings.ToLower(ext),
-		"{name}", base,
+		"{ext}", esc(strings.ToLower(ext)),
+		"{name}", esc(base),
 	).Replace(s)
 }
 
@@ -529,8 +568,19 @@ type ruleUndoStep struct {
 	kind       string // move | created | trash | tags | mkdir
 	from, to   string // move: from → to; trash: orig → trash location
 	sig        treeSig
+	id         os.FileInfo // trash: what was at to right after the move (sameItem)
 	restorable bool
-	tags       []finder.Tag
+	tagEdit    tagEdit // tags: the change the step made
+}
+
+// ruleTrashStep records that orig went to the Trash (tr), with what it is
+// there, so undo puts back only that item.
+func ruleTrashStep(orig string, tr platform.TrashResult) ruleUndoStep {
+	s := ruleUndoStep{kind: "trash", from: orig, to: tr.Target, restorable: tr.Restorable && tr.Target != ""}
+	if s.restorable {
+		s.id = itemID(tr.Target)
+	}
+	return s
 }
 
 func (a *API) undoRuleStep(s ruleUndoStep) error {
@@ -564,8 +614,8 @@ func (a *API) undoRuleStep(s ruleUndoStep) error {
 		if !s.restorable {
 			return nil // Finder owns Put Back for it
 		}
-		if !pathExists(s.to) {
-			return conflict("“%s” is no longer in the Trash", filepath.Base(s.from))
+		if !sameItem(s.to, s.id) {
+			return errNotInTrash(s.from)
 		}
 		if pathExists(s.from) {
 			return errOccupied(s.from)
@@ -575,8 +625,8 @@ func (a *API) undoRuleStep(s ruleUndoStep) error {
 		}
 		a.NotifyChanged(filepath.Dir(s.from))
 	case "tags":
-		if err := finder.WriteTags(s.from, s.tags); err != nil {
-			return errors.New(tagErr(err))
+		if err := s.tagEdit.undo(); err != nil {
+			return err
 		}
 		a.NotifyChanged(filepath.Dir(s.from))
 	case "mkdir":
@@ -587,8 +637,11 @@ func (a *API) undoRuleStep(s ruleUndoStep) error {
 	return nil
 }
 
-// recordRuleUndo registers one undo entry for a rule run.
-func (a *API) recordRuleUndo(label string, steps []ruleUndoStep) {
+// recordRuleUndo registers one undo entry for a run of rule ruleID. An item
+// the undo puts back where the run found it (a move, rename or trash step
+// undone) is noted in that rule's memo (rulesEngine.noteUndone): otherwise
+// the rule would count it as new and handle it again at its next run.
+func (a *API) recordRuleUndo(ruleID, label string, steps []ruleUndoStep) {
 	if len(steps) == 0 {
 		return
 	}
@@ -604,14 +657,45 @@ func (a *API) recordRuleUndo(label string, steps []ruleUndoStep) {
 		}
 	}
 	a.RecordUndoEx(label, UndoSourceRule, paths, func() error {
+		// put back by this undo: a later step of the same run moved or
+		// trashed the item and undoing that brought it back, possibly as a
+		// new file (a move across volumes), so a tag step on it skips the
+		// identity check
+		restored := map[string]bool{}
 		for i := len(steps) - 1; i >= 0; i-- {
-			if err := a.undoRuleStep(steps[i]); err != nil {
-				a.recordRuleUndo(label, steps[:i+1]) // QA2-13: the rest stays undoable
+			s := steps[i]
+			if s.kind == "tags" && restored[s.from] {
+				s.tagEdit.item = nil
+			}
+			if err := a.undoRuleStep(s); err != nil {
+				a.noteRuleUndone(ruleID, restored)
+				a.recordRuleUndo(ruleID, label, steps[:i+1]) // QA2-13: the rest stays undoable
 				return err
 			}
+			if s.kind == "move" || (s.kind == "trash" && s.restorable) {
+				restored[s.from] = true
+			}
 		}
+		a.noteRuleUndone(ruleID, restored)
 		return nil
 	})
+}
+
+// noteRuleUndone tells the rules engine (if it runs) which items an undo of
+// rule ruleID's run put back.
+func (a *API) noteRuleUndone(ruleID string, restored map[string]bool) {
+	if len(restored) == 0 {
+		return
+	}
+	v, ok := a.lookupState("rules")
+	if !ok {
+		return
+	}
+	paths := make([]string, 0, len(restored))
+	for p := range restored {
+		paths = append(paths, p)
+	}
+	v.(*rulesEngine).noteUndone(ruleID, paths)
 }
 
 // ---------------------------------------------------------------- actions
@@ -635,8 +719,15 @@ type ruleExec struct {
 	produced []string // items created or moved by the run (loop guard)
 	planned  map[string]bool
 	dry      bool
+	origin   string // dry runs: the item being planned (its later paths don't exist yet)
 	// cloudSkipped: items skipped because they are cloud-only (AD-6).
 	cloudSkipped map[string]bool
+	// noSuggestion: items Strom Mind found no place for (propose-place);
+	// like a failed item they are not retried while Strom runs but after a
+	// restart, when Strom Mind may know more
+	noSuggestion map[string]bool
+	// cut: the last apply stopped because the run was cancelled.
+	cut bool
 }
 
 // mkdirAll creates dir (recording the folders it created for undo).
@@ -662,8 +753,18 @@ func (x *ruleExec) mkdirAll(dir string) error {
 	return nil
 }
 
+// metaOf reads the metadata of the item that is at cur. A dry run plans
+// paths that don't exist (after a planned move or rename), so the metadata
+// comes from the item itself: Test shows the date taken that Run Now uses.
+func (x *ruleExec) metaOf(cur string) metaData {
+	if x.dry && x.origin != "" {
+		return x.a.metaOne(x.origin)
+	}
+	return x.a.metaOne(cur)
+}
+
 func (x *ruleExec) dest(to, cur string, fi os.FileInfo) (string, error) {
-	p, err := x.a.cleanPath(expandRuleTokensMeta(to, cur, fi, x.a.metaOne))
+	p, err := x.a.cleanPath(expandRuleTokensMeta(to, cur, fi, x.metaOf))
 	if err != nil {
 		return "", err
 	}
@@ -725,9 +826,66 @@ func (x *ruleExec) replaceOld(cur, target, old string, move bool) error {
 	if err != nil {
 		return err
 	}
-	x.steps = append(x.steps, ruleUndoStep{kind: "trash", from: old, to: rr.trash.Target, restorable: rr.trash.Restorable && rr.trash.Target != ""})
+	x.steps = append(x.steps, ruleTrashStep(old, rr.trash))
 	x.dirs = append(x.dirs, filepath.Dir(old))
 	return nil
+}
+
+// ruleRenameMask returns the mask of a rename action as the mask engine
+// takes it: the new name without the extension, which the item keeps. Until
+// 1.2.0 the rule editor's placeholder and the user guide showed
+// "{YYYY}-{MM}-{DD} {name}.{ext}", so a mask that ends in ".{ext}" (or
+// ".[E]") would give the item its extension twice: that ending is dropped.
+func ruleRenameMask(m string) string {
+	for _, suffix := range []string{".{ext}", ".[E]"} {
+		if strings.HasSuffix(m, suffix) && len(m) > len(suffix) {
+			return strings.TrimSuffix(m, suffix)
+		}
+	}
+	return m
+}
+
+// ruleMaskCounterMax bounds the search for a free [C] number.
+const ruleMaskCounterMax = 10000
+
+// ruleMaskName is the name the rename mask gives the item at me.Path. A
+// rule renames one item at a time, so [C] can't count the items of a
+// selection as in Multi-Rename: it is the first number from 1 that gives a
+// name not taken in the folder (nor planned earlier in this run). With a
+// fixed number every item would get the first item's name, and "Replace"
+// would send each earlier one to the Trash.
+func (x *ruleExec) ruleMaskName(me maskEntry, mask string) (string, error) {
+	nth := func(n int) (string, error) {
+		return maskRenameEntry(me, &MaskOptions{Mask: &mask, Start: jsNum{text: strconv.Itoa(n), isNum: true, num: float64(n)}})
+	}
+	name, err := nth(1)
+	if err != nil || !strings.Contains(mask, "[C]") {
+		return name, err
+	}
+	if second, err := nth(2); err != nil || second == name {
+		return name, err // "[C]" is not a counter token here (written as text)
+	}
+	dir := filepath.Dir(me.Path)
+	ci, _ := os.Lstat(me.Path)
+	for n := 1; n <= ruleMaskCounterMax; n++ {
+		if n > 1 {
+			if name, err = nth(n); err != nil {
+				return "", err
+			}
+		}
+		target := filepath.Join(dir, name)
+		if target == me.Path {
+			return name, nil // it has that name already
+		}
+		if x.planned[target] {
+			continue
+		}
+		ti, err := os.Lstat(target)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && ci != nil && os.SameFile(ci, ti) {
+			return name, nil
+		}
+	}
+	return name, nil // all taken: the rule's conflict policy decides
 }
 
 // renameKeepingOthers renames cur to target; an existing, different item
@@ -750,9 +908,11 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 	cur := p
 	changed := false
 	var dryFi os.FileInfo // dry runs: the item's info at its planned path
+	x.cut = false
 	for _, ac := range x.rule.Actions {
 		if x.ctx.Err() != nil {
 			out = append(out, RuleResult{Path: cur, Action: ac.Type, Error: "Cancelled"})
+			x.cut = true
 			break
 		}
 		fi, err := os.Lstat(cur)
@@ -764,6 +924,9 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 			break
 		}
 		if x.dry {
+			if dryFi == nil {
+				x.origin = cur
+			}
 			dryFi = fi
 		}
 		res := RuleResult{Path: cur, Action: ac.Type}
@@ -771,6 +934,7 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 		if err != nil {
 			res.Error = errMessage(err)
 			out = append(out, res)
+			x.cut = x.ctx.Err() != nil
 			break
 		}
 		if did || x.dry || res.Error != "" {
@@ -844,7 +1008,6 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		}
 		if !replaced {
 			if _, err := platform.CopyTreeCtl(cur, target, nil); err != nil {
-				platform.CleanupFailedCopy(target, err)
 				return cur, false, true, err
 			}
 		}
@@ -853,13 +1016,13 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		return cur, true, false, nil
 
 	case "rename":
-		mask := expandRuleTokensMeta(ac.Mask, cur, fi, x.a.metaOne)
+		mask := expandRuleTokensMask(ruleRenameMask(ac.Mask), cur, fi, x.metaOf)
 		me := maskEntry{Path: cur, Name: filepath.Base(cur), IsDir: isDir && !isPackageName(filepath.Base(cur)), Mtime: fi.ModTime()}
 		if maskNeedsMeta(&MaskOptions{Mask: &mask}) {
-			m := x.a.metaOne(cur)
+			m := x.metaOf(cur)
 			me.Meta = &m
 		}
-		name, err := maskRenameEntry(me, &MaskOptions{Mask: &mask})
+		name, err := x.ruleMaskName(me, mask)
 		if err != nil {
 			return cur, false, true, err
 		}
@@ -915,10 +1078,14 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		if !tagsWouldChange(old, add, rm) {
 			return cur, false, false, nil
 		}
-		if _, err := finder.ChangeTags(cur, add, rm); err != nil {
+		before, after, err := finder.UpdateTags(cur, add, rm)
+		if err != nil {
 			return cur, false, true, errors.New(tagErr(err))
 		}
-		x.steps = append(x.steps, ruleUndoStep{kind: "tags", from: cur, tags: old})
+		if finder.TagsEqual(before, after) {
+			return cur, false, false, nil
+		}
+		x.steps = append(x.steps, ruleUndoStep{kind: "tags", from: cur, tagEdit: newTagEdit(cur, before, after)})
 		x.dirs = append(x.dirs, filepath.Dir(cur))
 		return cur, true, false, nil
 
@@ -937,7 +1104,7 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		if warn != "" {
 			res.Error = warn
 		}
-		x.steps = append(x.steps, ruleUndoStep{kind: "trash", from: cur, to: tr.Target, restorable: tr.Restorable && tr.Target != ""})
+		x.steps = append(x.steps, ruleTrashStep(cur, tr))
 		x.dirs = append(x.dirs, filepath.Dir(cur))
 		return cur, true, true, nil
 
@@ -958,12 +1125,15 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			return cur, false, true, err
 		}
 		if x.dry {
+			if err := x.a.ruleExtractCheck(cur, dir); err != nil {
+				return cur, false, true, err
+			}
 			t, _, _, _ := x.freeTarget(cur, dir, archiveBaseName(cur), policyKeepBoth, true)
 			x.planned[t] = true
 			res.Target = t
 			return cur, false, false, nil
 		}
-		target, err := x.a.ruleExtract(cur, dir)
+		target, err := x.a.ruleExtract(x.ctx, cur, dir)
 		if err != nil {
 			return cur, false, true, err
 		}
@@ -992,12 +1162,12 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			res.Target = t
 			return cur, false, false, nil
 		}
-		created, err := createUnique(dir, name, false)
+		// under a hidden temp name until complete, like a compress job
+		// (adverse-storage#1): never a partial archive under the real name
+		created, err := stageNew(dir, name, false, func(tmp string) error {
+			return writeZipNew(tmp, []string{cur}, filepath.Dir(cur), nil)
+		}, false)
 		if err != nil {
-			return cur, false, true, err
-		}
-		if err := writeZip(created, []string{cur}, filepath.Dir(cur)); err != nil {
-			os.Remove(created)
 			return cur, false, true, err
 		}
 		res.Target = created
@@ -1102,10 +1272,11 @@ func (a *API) ruleTag(name string) finder.Tag {
 	return finder.Tag{Name: name, Color: "none"}
 }
 
-// skipCloudOnly reports whether a compress or extract of cur must be skipped
-// because it would read cloud-only content (AD-6); the reason goes into the
-// rule log. The chain stops for the item, so a later action (for example
-// trashing the archive after extracting it) never runs on it.
+// skipCloudOnly reports whether a compress, extract or propose-place of cur
+// must be skipped because it would read cloud-only content (AD-6); the
+// reason goes into the rule log. The chain stops for the item, so a later
+// action (for example trashing the archive after extracting it) never runs
+// on it.
 func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (bool, error) {
 	n, err := ruleCloudOnly(x.ctx, cur, fi)
 	if err != nil {
@@ -1124,9 +1295,67 @@ func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (b
 	return true, nil
 }
 
+// Limits of extraction by folder rules (tests lower them). A rule runs
+// unattended, often on whatever lands in Downloads, so it extracts an
+// archive only when everything in it adds up to at most rulesExtractMax and
+// still leaves rulesExtractReserve free on the destination volume. Zip and
+// tar members can't write more than they declare (the readers enforce it),
+// so the check before extracting bounds what is written; "Extract to
+// folder" has no such limit.
+var (
+	rulesExtractMax     int64 = 16e9
+	rulesExtractReserve int64 = 1e9
+	rulesFreeSpace            = volumeFree
+)
+
+// ruleExtractFits reports why ix (the index of arch) must not be extracted
+// into dest by a rule, or nil.
+func ruleExtractFits(ix *archIndex, arch, dest string) error {
+	_, total := ix.subtreeSize(ix.root)
+	name := filepath.Base(arch)
+	if total > rulesExtractMax {
+		return badRequest("Not extracted: “%s” would take %s; folder rules extract archives up to %s (use Extract to folder)", name, ruleSize(total), ruleSize(rulesExtractMax))
+	}
+	d := dest
+	for d != "/" && d != "." && !pathExists(d) {
+		d = filepath.Dir(d)
+	}
+	if free, ok := rulesFreeSpace(d); ok && total > free-rulesExtractReserve {
+		return badRequest("Not extracted: “%s” would take %s, and only %s are free on the volume (folder rules leave %s free)", name, ruleSize(total), ruleSize(max(free, 0)), ruleSize(rulesExtractReserve))
+	}
+	return nil
+}
+
+// ruleExtractCheck is ruleExtractFits for a dry run.
+func (a *API) ruleExtractCheck(arch, dest string) error {
+	ix, err := a.archives().acquire(archRef{Archive: arch, Format: supportedArchive(arch)})
+	if err != nil {
+		return err
+	}
+	defer ix.release()
+	return ruleExtractFits(ix, arch, dest)
+}
+
+// ruleSize formats n bytes like Finder (decimal units).
+func ruleSize(n int64) string {
+	f := func(v float64, unit string) string {
+		return strings.TrimSuffix(strconv.FormatFloat(v, 'f', 1, 64), ".0") + " " + unit
+	}
+	switch {
+	case n >= 1e9:
+		return f(float64(n)/1e9, "GB")
+	case n >= 1e6:
+		return f(float64(n)/1e6, "MB")
+	case n >= 1e3:
+		return f(float64(n)/1e3, "KB")
+	}
+	return strconv.FormatInt(n, 10) + " bytes"
+}
+
 // ruleExtract extracts arch into a new folder in dest (like /api/extract
-// mode "folder") and returns that folder.
-func (a *API) ruleExtract(arch, dest string) (string, error) {
+// mode "folder") and returns that folder. It stops when ctx ends (Strom
+// quits) and removes what it had written.
+func (a *API) ruleExtract(ctx context.Context, arch, dest string) (string, error) {
 	format := supportedArchive(arch)
 	if format == "" {
 		return "", errUnsupportedArchive(filepath.Base(arch))
@@ -1136,12 +1365,19 @@ func (a *API) ruleExtract(arch, dest string) (string, error) {
 		return "", err
 	}
 	defer ix.release()
+	if err := ruleExtractFits(ix, arch, dest); err != nil {
+		return "", err
+	}
 	target, err := createUnique(dest, archiveBaseName(arch), true)
 	if err != nil {
 		return "", err
 	}
-	if _, _, err := ix.extractNodeCtl(ix.root, target, nil); err != nil {
+	ctl := &platform.CopyControl{Ctx: ctx, Wait: ctx.Err}
+	if _, _, err := ix.extractNodeCtl(ix.root, target, ctl); err != nil {
 		os.RemoveAll(target)
+		if ctx.Err() != nil {
+			return "", errors.New("Cancelled")
+		}
 		return "", errArchive(err)
 	}
 	return target, nil
@@ -1156,6 +1392,13 @@ func (a *API) ruleExtract(arch, dest string) (string, error) {
 func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *RuleResult) (string, bool, bool, error) {
 	if fi.IsDir() {
 		return cur, false, true, badRequest("Only files can be placed: %s", filepath.Base(cur))
+	}
+	// A cloud-only file (AD-6) would reach Strom Mind as a placeholder whose
+	// content can't be read, so the place would be guessed from the name, or
+	// not found and the file marked as handled for good. It is skipped like
+	// extract and compress do, and handled once it has been downloaded.
+	if skip, err := x.skipCloudOnly(cur, fi, res); skip || err != nil {
+		return cur, false, true, err
 	}
 	m := x.a.Mind()
 	if m == nil {
@@ -1187,6 +1430,10 @@ func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *
 	}
 	if !ok {
 		res.Target = "No suggestion"
+		if x.noSuggestion == nil {
+			x.noSuggestion = map[string]bool{}
+		}
+		x.noSuggestion[cur] = true
 		return cur, false, false, nil
 	}
 	res.Target = "Proposal " + p.ID + ": " + p.Dest

@@ -19,3 +19,13 @@ func ruleDateAdded(fi os.FileInfo) time.Time {
 	}
 	return fi.ModTime()
 }
+
+// ruleChangeTime is the status change time (st_ctimespec): set when the item
+// is written, renamed or moved into a folder, copied (a new file) or gets
+// new attributes, and no program can set it back.
+func ruleChangeTime(fi os.FileInfo) time.Time {
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Ctimespec.Sec > 0 {
+		return time.Unix(st.Ctimespec.Sec, st.Ctimespec.Nsec)
+	}
+	return fi.ModTime()
+}

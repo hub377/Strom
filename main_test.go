@@ -81,7 +81,7 @@ func TestStaticSecurityHeaders(t *testing.T) {
 	if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Errorf("headers %v", rec.Header())
 	}
-	for _, d := range []string{"default-src 'self'", "script-src 'self'", "frame-src 'self'", "media-src 'self'", "img-src 'self' data: blob:"} {
+	for _, d := range []string{"default-src 'self'", "script-src 'self'", "frame-src 'self' blob:" /* the PDF preview in a browser */, "media-src 'self'", "img-src 'self' data: blob:"} {
 		if !strings.Contains(indexCSP, d) {
 			t.Errorf("CSP lacks %q", d)
 		}

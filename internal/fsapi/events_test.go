@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -196,6 +197,33 @@ func TestEventsKeepaliveAndQueue(t *testing.T) {
 	f.api.QueueEvent(map[string]any{"type": "open", "path": "/live"})
 	if ev := s2.next(t); ev["path"] != "/live" {
 		t.Fatalf("live event %v", ev)
+	}
+}
+
+// Events queued while no window is connected are bounded: at most
+// evPendingMax wait (the oldest go first), and expired ones are dropped when
+// the next arrives, so an engine no window connects to does not grow.
+func TestQueuedEventsBounded(t *testing.T) {
+	f := bxNew(t)
+	h := f.api.eventHub()
+	for i := 0; i < evPendingMax+8; i++ {
+		f.api.QueueEvent(map[string]any{"type": "open", "path": fmt.Sprintf("/q%d", i)})
+	}
+	h.mu.Lock()
+	n, first, last := len(h.pending), string(h.pending[0]), string(h.pending[len(h.pending)-1])
+	h.mu.Unlock()
+	if n != evPendingMax || !strings.Contains(first, "/q8\"") || !strings.Contains(last, fmt.Sprintf("/q%d\"", evPendingMax+7)) {
+		t.Fatalf("pending %d, first %s, last %s", n, first, last)
+	}
+	h.mu.Lock()
+	h.pendAt = time.Now().Add(-evPendingTTL - time.Second)
+	h.mu.Unlock()
+	f.api.QueueEvent(map[string]any{"type": "open", "path": "/fresh"})
+	h.mu.Lock()
+	n = len(h.pending)
+	h.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("expired events kept: %d pending", n)
 	}
 }
 

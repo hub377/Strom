@@ -49,11 +49,12 @@ func (a *API) mindForget(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	p := strings.TrimSpace(req.Path)
+	// never trimmed: "Project " and "Project" are different folders (QA2-01)
+	p := req.Path
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		p = filepath.Join(a.diagHome(), strings.TrimPrefix(p[1:], "/"))
 	}
-	if p == "" || !filepath.IsAbs(p) {
+	if !filepath.IsAbs(p) || strings.ContainsRune(p, 0) {
 		writeErr(w, http.StatusBadRequest, "Choose a folder (an absolute path)")
 		return
 	}
@@ -141,8 +142,22 @@ func (a *API) resetMind() error {
 // favorites, files opened together, corrections). The places of branches
 // stay: they name no file.
 func (a *API) treeForget(dir string) {
+	a.treeDrop(func(x string) bool { return x == dir || strings.HasPrefix(x, dir+"/") }, "forget a folder")
+}
+
+// treeDrop removes from tree-learned.json what was learned about the paths
+// gone selects (treeLearned.drop); what is left stays as it was. gone may be
+// slow (the privacy level of a path can take a file-system call each, on a
+// share that may hang), so it is asked outside the lock: a save from the tree
+// is not held up by it. A save that began before this drop and decided
+// before it what counts as gone is made to decide again (treeLearnedGen).
+func (a *API) treeDrop(gone func(string) bool, why string) {
+	mu := a.treeLearnedMu()
 	p := a.treeLearnedPath()
+	mu.Lock()
+	a.treeLearnedGen().Add(1)
 	b, err := os.ReadFile(p)
+	mu.Unlock()
 	if err != nil {
 		return
 	}
@@ -150,49 +165,29 @@ func (a *API) treeForget(dir string) {
 	if json.Unmarshal(b, &l) != nil {
 		return
 	}
-	in := func(x string) bool { return x == dir || strings.HasPrefix(x, dir+"/") }
-	pair := func(k string) bool {
-		a, b, _ := strings.Cut(k, "\n")
-		return in(a) || in(b)
-	}
-	changed := false
-	for k := range l.Uses {
-		if in(k) {
-			delete(l.Uses, k)
-			changed = true
+	drop := map[string]bool{}
+	l.drop(func(k string) bool {
+		if g := gone(k); g {
+			drop[k] = true
+			return true
 		}
+		return false
+	})
+	if len(drop) == 0 {
+		return
 	}
-	for k := range l.Fav {
-		if in(k) {
-			delete(l.Fav, k)
-			changed = true
-		}
+	mu.Lock()
+	defer mu.Unlock()
+	// what a save wrote in the meantime was checked by that save (it
+	// started after the generation changed, or decided again)
+	if b, err = os.ReadFile(p); err != nil {
+		return
 	}
-	for k := range l.Wiped {
-		if in(k) {
-			delete(l.Wiped, k)
-			changed = true
-		}
+	l = treeLearned{}
+	if json.Unmarshal(b, &l) != nil {
+		return
 	}
-	for k := range l.Times {
-		if in(k) {
-			delete(l.Times, k)
-			changed = true
-		}
-	}
-	for k := range l.Links {
-		if pair(k) {
-			delete(l.Links, k)
-			changed = true
-		}
-	}
-	for k := range l.Unlink {
-		if pair(k) {
-			delete(l.Unlink, k)
-			changed = true
-		}
-	}
-	if !changed {
+	if !l.drop(func(k string) bool { return drop[k] }) {
 		return
 	}
 	if l.empty() {
@@ -204,7 +199,7 @@ func (a *API) treeForget(dir string) {
 		err = appdirs.WriteFileAtomic(p, data)
 	}
 	if err != nil {
-		appLog("tree: forget a folder: %v", err)
+		appLog("tree: %s: %v", why, err)
 		return
 	}
 	os.Chmod(p, 0o600)

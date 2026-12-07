@@ -141,7 +141,7 @@ func TestM_PlaceNeedsMoreThanNames(t *testing.T) {
 	f.m.mu.Lock()
 	n := f.m.g.byPathNode(filepath.Join(f.dl, "Quarterly planning sheet 9.txt"))
 	s := f.m.GetSettings()
-	p := f.m.placeCandidateLocked(n, s, 0.0)
+	p := f.m.placeCandidateLocked(n, s, 0.0, nil)
 	f.m.mu.Unlock()
 	if p == nil {
 		t.Skip("no candidate from similarity in this fixture")

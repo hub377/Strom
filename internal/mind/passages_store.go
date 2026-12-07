@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 	"strom/internal/platform"
+	"strom/internal/store"
 	"sync"
 	"time"
 )
@@ -92,6 +93,7 @@ type passageStore struct {
 
 	mu       sync.RWMutex
 	loaded   bool
+	readOnly bool // the index was written by a newer Strom: nothing is read into it or saved (AD-3)
 	files    map[string]*PassageFileMeta
 	failed   map[string]*PassageFail
 	bm       *BM25
@@ -112,10 +114,17 @@ type passageStore struct {
 
 	extra map[string]int64 // on-demand roots outside the watched folders (ps.mu)
 
+	// saveMu serialises save, from the encoding to the rename (taken before
+	// mu); closed (set by close, under saveMu) makes it
+	// a no-op once the Mind closed.
+	saveMu sync.Mutex
+	closed bool
+
 	unread map[string]string // path -> reason the content was not read (cloud-only, not a regular file); memory only, rescanned (ps.mu)
 
 	flightMu sync.Mutex
 	inflight map[string]chan struct{} // paths being indexed right now (one worker per path)
+
 }
 
 func newPassageStore(dir string) *passageStore {
@@ -145,14 +154,23 @@ func (ps *passageStore) ensureLocked() {
 	err := readGobGz(ps.indexPath(), &d)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
+		ps.clearNewerIssue() // a newer index reported earlier is gone ("Delete Strom Mind data")
 		return
 	case err != nil: // unreadable: keep what is there before a rescan writes over it
 		c, _ := keepCopy(ps.indexPath(), fmt.Sprintf("unreadable-%d", time.Now().Unix()))
 		logf("mind: passages: %v (copy kept at %s; scanning again)", err, c)
 		return
-	case d.Version > passageStoreVersion: // written by a newer Strom
-		c, _ := keepCopy(ps.indexPath(), fmt.Sprintf("v%d", d.Version))
-		logf("mind: passages: index format %d is newer than this Strom (copy kept at %s; scanning again)", d.Version, c)
+	case d.Version > passageStoreVersion:
+		// written by a newer Strom: reported and never overwritten (AD-3), like
+		// graph.json.gz. Nothing is indexed into it, so its passage files
+		// stay as they are too; chat finds no passages in this version.
+		// No copy is kept: the index is never written to, and a copy would be
+		// one more place holding the words of the files that Off or Forget
+		// could miss.
+		ps.readOnly = true
+		store.Report(ps.indexPath(), "Strom Mind passage index", true, store.Issue{Kind: store.KindNewer, Version: d.Version,
+			Message: fmt.Sprintf("The Strom Mind passage index was saved by a newer version of Strom (format %d). It is left as it is: this version finds no passages in your files and saves none.", d.Version)})
+		logf("mind: passages: index format %d is newer than this Strom (left as it is)", d.Version)
 		return
 	case d.Version < passageStoreVersion:
 		from := d.Version
@@ -192,6 +210,80 @@ func (ps *passageStore) ensureLocked() {
 	if len(ps.bm.ByFile) != len(ps.files) {
 		ps.rebuildBM25Locked()
 	}
+	ps.clearNewerIssue()
+}
+
+// purgeNewerLocked applies Off or Forget to the data of a passage index
+// written by a newer Strom (ps.mu held for writing, ps.readOnly set). Such an
+// index is never overwritten, but the privacy guarantee comes first (PRIVACY.md:
+// Off and Forget delete the passages at once): every passage document whose
+// file satisfies match is deleted, and if the newer index lists such a file
+// (its word index holds the file's words) or any of its documents matched,
+// the newer index itself is deleted too. The store then starts its own index
+// again at the next use, as after "Delete Strom Mind data", and the rescan
+// indexes the files that may still be indexed. A document that cannot be read
+// is left alone (the newer Strom's own sweep removes it once its index is
+// gone). Returns the paths of the deleted documents.
+func (ps *passageStore) purgeNewerLocked(match func(string) bool) []string {
+	var gone []string
+	hit := false
+	var d passageIndexDisk
+	if err := readGobGz(ps.indexPath(), &d); err == nil {
+		for p := range d.Files {
+			hit = hit || match(p)
+		}
+		for p := range d.Failed {
+			hit = hit || match(p)
+		}
+		for p := range d.Vecs {
+			hit = hit || match(p)
+		}
+		for p := range d.Extra {
+			hit = hit || match(p)
+		}
+		if d.BM != nil {
+			for p := range d.BM.ByFile {
+				hit = hit || match(p)
+			}
+		}
+	}
+	dir := filepath.Join(ps.dir, "files")
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".gob.gz") {
+			continue
+		}
+		var doc passageDoc
+		if readGobGz(filepath.Join(dir, name), &doc) != nil || doc.Path == "" || !match(filepath.Clean(doc.Path)) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			logf("mind: passages: cannot delete a passage file of the newer index: %v", err)
+			continue
+		}
+		gone = append(gone, doc.Path)
+		ps.uncache(doc.Path)
+	}
+	if !hit && len(gone) == 0 {
+		return nil
+	}
+	if err := os.Remove(ps.indexPath()); err != nil && !errors.Is(err, os.ErrNotExist) {
+		logf("mind: passages: cannot delete the newer passage index: %v", err)
+		return gone
+	}
+	logf("mind: passages: deleted the newer passage index and %d of its passage files (a folder was set to Off or forgotten)", len(gone))
+	ps.readOnly, ps.loaded = false, false
+	ps.clearNewerIssue()
+	return gone
+}
+
+// clearNewerIssue forgets a newer-index report once this version's own index
+// is used again.
+func (ps *passageStore) clearNewerIssue() {
+	if is, ok := store.IssueOf(ps.indexPath()); ok && is.Kind == store.KindNewer {
+		store.Clear(ps.indexPath())
+	}
 }
 
 func (ps *passageStore) rebuildBM25Locked() {
@@ -217,9 +309,24 @@ func passageTexts(ps []Passage) []string {
 	return out
 }
 
+// close makes later saves no-ops: once it returns, no save writes the
+// index again (an on-demand chat request still in flight after Close).
+func (ps *passageStore) close() {
+	ps.saveMu.Lock()
+	ps.closed = true
+	ps.saveMu.Unlock()
+}
+
 func (ps *passageStore) save(force bool) error {
+	// passageLoop, the maintenance loop, a purge and Close all save: an older
+	// encoding renamed over a purge's would put the purged text back on disk
+	ps.saveMu.Lock()
+	defer ps.saveMu.Unlock()
+	if ps.closed {
+		return nil
+	}
 	ps.mu.Lock()
-	if !ps.loaded || (!ps.dirty && !force) {
+	if !ps.loaded || ps.readOnly || (!ps.dirty && !force) {
 		ps.mu.Unlock()
 		return nil
 	}
@@ -236,13 +343,24 @@ func (ps *passageStore) save(force bool) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(ps.dir, 0o700); err != nil {
+	// a failed write leaves the store dirty (like Mind.Save), so the next
+	// periodic save or the one at quit tries again; lastSave stays set, so
+	// the retry waits for the next save interval instead of spinning
+	failed := func(err error) error {
+		ps.mu.Lock()
+		ps.dirty = true
+		ps.mu.Unlock()
+		reportWriteFailed(ps.indexPath(), "Strom Mind passage index", err)
 		return err
+	}
+	if err := os.MkdirAll(ps.dir, 0o700); err != nil {
+		return failed(err)
 	}
 	excludeFromBackup(ps.dir) // the folder and everything in it (o_backup.go)
 	if err := writeFileAtomic(ps.indexPath(), buf.Bytes(), 0o600); err != nil {
-		return err
+		return failed(err)
 	}
+	clearWriteFailed(ps.indexPath())
 	dropCopyIf(ps.indexPath(), func() bool {
 		var back passageIndexDisk
 		return readGobGz(ps.indexPath(), &back) == nil && back.Version == passageStoreVersion && len(back.Files) == len(d.Files)
@@ -397,15 +515,23 @@ type passageCandidate struct {
 func (m *Mind) ReconcilePassages() int {
 	m.retryUnreadable()
 	ps := m.passages()
+	ps.mu.RLock()
+	ro := ps.readOnly
+	ps.mu.RUnlock()
+	if ro { // a newer Strom's index: nothing is read into it
+		return 0
+	}
 	_, ost := m.getExtractors()
 	m.mu.RLock()
 	var cands []passageCandidate
 	live := map[string]bool{}
+	liveID := map[string]string{} // node id -> path of the live file nodes
 	for _, n := range m.g.Nodes {
 		if n.Kind != KindFile || n.Gone != 0 {
 			continue
 		}
 		live[n.Path] = true
+		liveID[n.ID] = n.Path
 		if PassageExtractable(n.Ext, ost != nil) {
 			cands = append(cands, passageCandidate{n.Path, n.Mtime, n.Size, n.Ext})
 		}
@@ -419,11 +545,43 @@ func (m *Mind) ReconcilePassages() int {
 	for _, c := range cands {
 		allowed[c.path] = real.allowed(c.path) && m.InScope(c.path)
 	}
+	// on-demand roots stored under a spelling that is not the listed one
+	// (opened as typed by an older version) are written as listed: what is
+	// stored under the old spelling then leaves the index scope below
+	ps.mu.RLock()
+	extraRoots := sortedKeys(ps.extra)
+	ps.mu.RUnlock()
+	listed := dirNames{}
+	respell := map[string]string{}
+	for _, r := range extraRoots {
+		if lr := listedPath(r, listed); lr != r {
+			respell[r] = lr
+		}
+	}
 	ps.mu.Lock()
+	for r, lr := range respell {
+		if at, ok := ps.extra[r]; ok {
+			delete(ps.extra, r)
+			if !m.InScope(lr) && !ps.isExtraLocked(lr) {
+				ps.extra[lr] = at
+			}
+			ps.dirty = true
+		}
+	}
 	var stale []string
 	for p := range ps.files {
 		if !live[p] {
-			if _, err := os.Stat(p); err != nil || !m.inIndexScopeLocked(p) {
+			fi, err := os.Stat(p)
+			if err != nil || !m.inIndexScopeLocked(p) {
+				stale = append(stale, p)
+				continue
+			}
+			// the same file as a live node at another path, under a spelling
+			// its folder no longer lists: renamed in case or Unicode form only,
+			// which a volume that ignores both (APFS) still finds under the old
+			// spelling. A second hard link is listed and is kept
+			// (path-identity#1).
+			if lp, ok := liveID[fileKey(p, fi)]; ok && lp != p && listedPath(p, listed) != p {
 				stale = append(stale, p)
 				continue
 			}
@@ -631,6 +789,10 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	defer ps.release(path)
 	ps.mu.Lock()
 	ps.ensureLocked()
+	if ps.readOnly { // a newer Strom's index: its passage files are left as they are
+		ps.mu.Unlock()
+		return
+	}
 	force := ps.force[path]
 	delete(ps.force, path)
 	ps.mu.Unlock()
@@ -682,6 +844,15 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	}()
 
 	x, err := m.ExtractFile(ctx, path)
+	// The folder may have been set to Off or forgotten while the file was
+	// read (a PDF may take 30 s): then nothing from it is kept and its text
+	// goes to no embedder (§21.3). Checked again where it is stored.
+	if ai, _, _ := m.allowedReal(path); !ai || !m.inIndexScope(path) {
+		ps.mu.Lock()
+		ps.discardLocked(path)
+		ps.mu.Unlock()
+		return
+	}
 	if errors.Is(err, ErrNotSupported) {
 		ps.mu.Lock()
 		ps.dropLocked(path)
@@ -719,7 +890,15 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	if embed {
 		vecs, embedFailed = m.embedPassagesTry(ctx, path, passes)
 	}
+	al := m.pathAliases() // before ps.mu: it takes the passage lock (see realPathWith)
 	ps.mu.Lock()
+	// the last check, under the lock a purge takes: a purge that ran since
+	// the check above found nothing of this file to drop
+	if ai, _, _ := m.allowedRealWith(path, func() [][2]string { return al }); !ai || !m.inIndexScopeLocked(path) {
+		ps.discardLocked(path)
+		ps.mu.Unlock()
+		return
+	}
 	ps.bm.Add(path, passageTexts(passes))
 	ps.files[path] = &PassageFileMeta{Path: path, Key: key, Mtime: mtime, Size: size, N: len(passes), Bytes: x.Len(),
 		Method: x.Method, At: m.nowMs(), Truncated: x.Truncated, NoVec: (!embed && len(passes) > 0) || embedFailed}
@@ -731,6 +910,17 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 	delete(ps.failed, path)
 	ps.dirty = true
 	ps.mu.Unlock()
+}
+
+// discardLocked forgets what indexing path produced so far, its passage
+// file included, when the file may no longer be indexed (ps.mu held).
+func (ps *passageStore) discardLocked(path string) {
+	ps.dropLocked(path)
+	os.Remove(ps.docPath(passageKey(path)))
+	if _, ok := ps.failed[path]; ok {
+		delete(ps.failed, path)
+		ps.dirty = true
+	}
 }
 
 func (ps *passageStore) trimFailedLocked() {

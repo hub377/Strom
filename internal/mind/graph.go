@@ -164,6 +164,9 @@ type Graph struct {
 	adj    map[string]map[string]struct{}
 	byPath map[string]string
 	alias  map[string]string // folded name/alias → entity id
+	// gen counts changes of the nodes' ids, names and presence (indexNode,
+	// remove, reindex): the agent ids are worked out again when it moves
+	gen uint64
 }
 
 func newGraph() *Graph {
@@ -172,6 +175,7 @@ func newGraph() *Graph {
 }
 
 func (g *Graph) reindex() {
+	g.gen++
 	g.adj = map[string]map[string]struct{}{}
 	g.byPath = map[string]string{}
 	g.alias = map[string]string{}
@@ -188,6 +192,7 @@ func (g *Graph) reindex() {
 }
 
 func (g *Graph) indexNode(n *Node) {
+	g.gen++
 	if n.Path != "" && (n.Kind == KindFile || n.Kind == KindFolder) {
 		g.byPath[n.Path] = n.ID
 	}
@@ -246,6 +251,7 @@ func (g *Graph) remove(id string) {
 	if n == nil {
 		return
 	}
+	g.gen++
 	for k := range g.adj[id] {
 		g.removeEdgeKey(k)
 	}
@@ -375,6 +381,7 @@ func (g *Graph) rekey(old, nu string) {
 		delete(g.byPath, n.Path)
 	}
 	delete(g.Nodes, old)
+	g.gen++
 	if g.Nodes[nu] != nil {
 		g.remove(nu)
 	}
@@ -452,6 +459,33 @@ func (g *Graph) lookupEntity(nameOrID string) *Node {
 		return g.Nodes[id]
 	}
 	return nil
+}
+
+// lookupEntityName is lookupEntity without the aliases: an id or the
+// entity's current name (folded). Agents look entities up this way, because
+// an alias may be an earlier name that came from files they cannot see.
+func (g *Graph) lookupEntityName(nameOrID string) *Node {
+	if n := g.Nodes[nameOrID]; n != nil && n.Kind == KindEntity {
+		return n
+	}
+	return g.lookupEntityByName(nameOrID)
+}
+
+// lookupEntityByName resolves the current name of an entity (folded): no
+// id, no alias.
+func (g *Graph) lookupEntityByName(name string) *Node {
+	k := aliasKey(name)
+	if n := g.Nodes[g.alias[k]]; n != nil && k != "" && aliasKey(n.Name) == k {
+		return n
+	}
+	return nil
+}
+
+// isNameKey reports whether the folded phrase k is the current name of the
+// entity g.alias maps it to (not one of its aliases).
+func (g *Graph) isNameKey(k string) bool {
+	n := g.Nodes[g.alias[k]]
+	return n != nil && aliasKey(n.Name) == k
 }
 
 // ensureEntity returns the entity for (t, name), creating it if needed.

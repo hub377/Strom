@@ -782,9 +782,8 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet && action == "" {
 		p, err := m.GetProposal(id)
 		if err == nil && IsMCPRequest(r) {
-			if m.AgentProposalShown(p, a.agentVis(r)) {
-				p.Features, p.Sig = nil, ""
-			} else {
+			var ok bool
+			if p, ok = m.AgentProposal(p, a.agentVis(r)); !ok {
 				err = mind.ErrNotFound // hidden = unknown
 			}
 		}
@@ -902,12 +901,13 @@ func (a *API) mindAsk(w http.ResponseWriter, r *http.Request) {
 	res.Results = a.fillResults(r, res.Results)
 	if IsMCPRequest(r) {
 		// the question may name an entity that only hidden files made: do
-		// not echo what it resolved to
+		// not echo what it resolved to; the others by the ids agents know
+		// them by (mind.AgentID)
 		vis := a.agentVis(r)
 		ents := []string{}
 		for _, e := range res.Query.Entities {
-			if ref, ok := m.P1Lookup(e); ok && ref.Shown(vis) {
-				ents = append(ents, e)
+			if ref, ok := m.P1LookupEngine(e); ok && ref.Shown(vis) {
+				ents = append(ents, m.AgentID(e))
 			}
 		}
 		res.Query.Entities = ents
@@ -1150,24 +1150,26 @@ func agentSource(by string) string {
 }
 
 // agentProposalList is GET /api/mind/proposals for agents: only proposals
-// whose every target is visible, counted and limited after the filter.
+// whose every target is visible, in the agent's wording (AgentProposal),
+// counted and limited after the filter.
 func (a *API) agentProposalList(w http.ResponseWriter, r *http.Request, m *mind.Mind, status string, limit int) {
 	vis := a.agentVis(r)
-	shown := func(ps []mind.Proposal) []mind.Proposal {
-		out := make([]mind.Proposal, 0, len(ps))
-		for _, p := range ps {
-			if m.AgentProposalShown(p, vis) {
-				p.Features, p.Sig = nil, "" // internal matching keys
-				out = append(out, p)
-			}
+	out := []mind.Proposal{}
+	for _, p := range m.Proposals(status, 0) {
+		if limit > 0 && len(out) == limit {
+			break
 		}
-		return out
+		if ap, ok := m.AgentProposal(p, vis); ok {
+			out = append(out, ap)
+		}
 	}
-	out := shown(m.Proposals(status, 0))
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
+	open := 0
+	for _, p := range m.Proposals("open", 0) {
+		if m.AgentProposalShown(p, vis) {
+			open++
+		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"proposals": out, "open": len(shown(m.Proposals("open", 0)))})
+	writeJSON(w, http.StatusOK, map[string]any{"proposals": out, "open": open})
 }
 
 // errAgentTarget is the one answer for every target an agent may not use
@@ -1217,17 +1219,25 @@ func (a *API) agentPropose(w http.ResponseWriter, r *http.Request, m *mind.Mind,
 			}
 			p.Dest = c
 		}
+		// an agent names entities by its own ids (mind.AgentID): the
+		// proposal keeps the engine's
 		if p.To != "" {
-			if ref, ok := m.P1Lookup(p.To); !ok || (ref.Kind != mind.KindEntity && ref.Kind != mind.KindCluster) || !ref.Shown(vis) {
+			ref, ok := m.P1Lookup(p.To)
+			if !ok || (ref.Kind != mind.KindEntity && ref.Kind != mind.KindCluster) || !ref.Shown(vis) {
 				writeErr(w, http.StatusBadRequest, "unknown entity or cluster")
 				return
 			}
+			p.To = ref.ID
 		}
 		if p.Entity != nil && p.Entity.ID != "" {
-			if ref, ok := m.P1Lookup(p.Entity.ID); !ok || ref.Kind != mind.KindEntity || !ref.Shown(vis) {
+			ref, ok := m.P1Lookup(p.Entity.ID)
+			if !ok || ref.Kind != mind.KindEntity || !ref.Shown(vis) {
 				writeErr(w, http.StatusBadRequest, "unknown entity or cluster")
 				return
 			}
+			e := *p.Entity
+			e.ID = ref.ID
+			p.Entity = &e
 		}
 		ps = append(ps, p)
 	}
@@ -1238,7 +1248,12 @@ func (a *API) agentPropose(w http.ResponseWriter, r *http.Request, m *mind.Mind,
 	}
 	out := make([]map[string]any, 0, len(added))
 	for _, p := range added {
-		out = append(out, map[string]any{"id": p.ID, "kind": p.Kind, "title": p.Title, "status": p.Status, "createdBy": p.CreatedBy})
+		// the stored title names clusters as the user sees them
+		title := ""
+		if ap, ok := m.AgentProposal(p, vis); ok {
+			title = ap.Title
+		}
+		out = append(out, map[string]any{"id": p.ID, "kind": p.Kind, "title": title, "status": p.Status, "createdBy": p.CreatedBy})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"added": out})
 }

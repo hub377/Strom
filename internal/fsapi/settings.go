@@ -12,6 +12,7 @@ package fsapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -103,11 +104,15 @@ var settingSpecs = map[string]settingSpec{
 	"dateStyle":          {kind: kindEnum, enum: []string{"absolute", "relative"}, def: constDef("absolute")},
 	"iconSize":           {kind: kindInt, min: settingsMinIcon, max: settingsMaxIcon, def: constDef(int64(settingsIconDef))},
 	"shortcutsInActions": {kind: kindBool, def: constDef(true)},
+	// Open in VS Code and Git status in the Actions menu (examples, off by default)
+	"exampleActions": {kind: kindBool, def: constDef(false)},
 	// native app (§16.5): system-wide shortcut that brings Strom forward
 	"globalHotkey": {kind: kindEnum, enum: []string{"off", "ctrl-opt-cmd-s", "ctrl-opt-cmd-f", "ctrl-opt-cmd-o"}, def: constDef("off")},
 	// v0.8 (§17.4 / §17.5): json arrays, validated by their modules
 	"workspaces":   {kind: kindJSON, def: emptyArrayDef, validate: validateWorkspacesSetting},
 	"smartFolders": {kind: kindJSON, def: emptyArrayDef, validate: validateSmartSetting},
+	// Connect to Server (§15.3): addresses without passwords
+	"recentServers": {kind: kindJSON, def: emptyArrayDef, validate: validateRecentServersSetting},
 }
 
 func emptyArrayDef() any { return []any{} }
@@ -165,12 +170,19 @@ func normalizeSetting(key string, spec settingSpec, v any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%s must be a string", key)
 		}
-		s = strings.TrimSpace(s)
-		if s == "" {
+		// a folder name may end with a space ("Project " is not "Project",
+		// QA2-01): the path is kept as it is, and spaces alone mean none
+		if strings.TrimSpace(s) == "" {
 			return "", nil
 		}
 		if len(s) > settingsMaxPath || strings.ContainsRune(s, 0) {
 			return nil, fmt.Errorf("%s is not a valid path", key)
+		}
+		// The defaults domain can't give such a name back: a control
+		// character makes every setting unreadable, a carriage return
+		// comes back as a newline (another folder).
+		if !plistTextOK(s) || strings.ContainsRune(s, '\r') {
+			return nil, fmt.Errorf("%s can't be stored: the folder name contains a control character", key)
 		}
 		if !filepath.IsAbs(s) && s != "~" && !strings.HasPrefix(s, "~/") {
 			return nil, fmt.Errorf("%s must be an absolute path", key)
@@ -190,13 +202,19 @@ func normalizeSetting(key string, spec settingSpec, v any) (any, error) {
 }
 
 // checkUnknownValue makes sure an unknown key's value can be stored (as a
-// plist value: no nulls inside, no non-finite numbers).
+// plist value: no nulls inside, no non-finite numbers, no text that the
+// defaults domain can't give back, see plistTextOK).
 func checkUnknownValue(v any, depth int) error {
 	if depth > plistMaxDepth {
 		return fmt.Errorf("value nested too deeply")
 	}
 	switch x := v.(type) {
-	case bool, string, json.Number, int64, float64:
+	case string:
+		if !plistTextOK(x) {
+			return errPlistText
+		}
+		return nil
+	case bool, json.Number, int64, float64:
 		return nil
 	case []any:
 		for _, e := range x {
@@ -206,7 +224,10 @@ func checkUnknownValue(v any, depth int) error {
 		}
 		return nil
 	case map[string]any:
-		for _, e := range x {
+		for k, e := range x {
+			if !plistTextOK(k) {
+				return errPlistText
+			}
 			if err := checkUnknownValue(e, depth+1); err != nil {
 				return err
 			}
@@ -217,6 +238,8 @@ func checkUnknownValue(v any, depth int) error {
 	}
 	return fmt.Errorf("unsupported value type %T", v)
 }
+
+var errPlistText = errors.New("text with control characters can't be stored")
 
 // effectiveSettings applies defaults and drops invalid stored values of
 // known keys (e.g. after a manual `defaults write` of the wrong type).
@@ -257,6 +280,7 @@ type Settings struct {
 
 	mu       sync.Mutex
 	migrated bool
+	scrubbed bool
 	cache    map[string]any // stored values
 	cachedAt time.Time
 }
@@ -282,8 +306,45 @@ func (s *Settings) storedLocked() (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !s.scrubbed {
+		s.scrubbed = true
+		m = s.scrubLocked(m)
+	}
 	s.cache, s.cachedAt = m, time.Now()
 	return m, nil
+}
+
+// scrubLocked rewrites, once per run, recent servers that an earlier
+// version stored with the password typed into the address, so the
+// password does not stay in the preferences file and its backups. A
+// stored value that is not a list of addresses is removed: nothing can use
+// it, and it may hold such a password too.
+func (s *Settings) scrubLocked(m map[string]any) map[string]any {
+	const key = "recentServers"
+	v, ok := m[key]
+	if !ok {
+		return m
+	}
+	nv, err := validateRecentServersSetting(v)
+	if err == nil && sameSettingValue(v, nv) {
+		return m
+	}
+	next := make(map[string]any, len(m))
+	for k, x := range m {
+		next[k] = x
+	}
+	if err != nil {
+		err = s.store.Apply(nil, []string{key})
+		delete(next, key)
+	} else {
+		err = s.store.Apply(map[string]any{key: nv}, nil)
+		next[key] = nv
+	}
+	if err != nil {
+		settingsLog("could not clean the stored recent servers: %v", err)
+		return m
+	}
+	return next
 }
 
 // Effective returns all settings with defaults applied.

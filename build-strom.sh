@@ -4,6 +4,8 @@
 #   bash build-strom.sh            build + test + install + launch
 #   bash build-strom.sh --check    also run the acceptance check (dist/mac-check.txt)
 #   bash build-strom.sh --skip-tests   install without the tests below (not recommended)
+#   bash build-strom.sh --all-tests    always run the engine's tests, and fail when the window
+#                                      part of the smoke test cannot run (scripts/release-mac.sh)
 #   bash build-strom.sh --no-install   only build (result in dist/)
 #   bash build-strom.sh --yes      don't ask before quitting a running Strom
 #
@@ -12,8 +14,9 @@
 # then the window's page in the Mac's own web engine, where the app tests
 # itself: folder list, Tree and Net, the white look, what must stay switched
 # off). The first time a version is built here, the engine's own tests (go
-# test) run too. If anything fails, nothing is installed and the Strom in
-# /Applications stays as it is; the report is dist/smoke-build.txt. All of it
+# test) run too; with --all-tests they run every time. If anything fails,
+# nothing is installed and the Strom in /Applications stays as it is; the
+# report is dist/smoke-build.txt and the build log dist/build.log. All of it
 # needs only Xcode's command-line tools, Go and the python3 that comes with
 # them, and never touches your files or your Strom data.
 #
@@ -33,6 +36,7 @@ INSTALL=1
 CHECK=0
 YES=0
 TESTS=1
+ALL_TESTS=0
 CHECK_RC=0
 for arg in "$@"; do
   case "$arg" in
@@ -40,7 +44,8 @@ for arg in "$@"; do
     --no-install) INSTALL=0 ;;
     --yes|-y) YES=1 ;;
     --skip-tests) TESTS=0 ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    --all-tests) ALL_TESTS=1 ;;
+    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -50,6 +55,7 @@ die()  { printf '\n\033[1;31mError: %s\033[0m\n' "$*" >&2; exit 1; }
 
 [[ "$(uname -s)" == "Darwin" ]] || die "This script runs on macOS."
 [[ -f "$ROOT/scripts/build-mac.sh" ]] || die "Run it from the Strom source folder (the one with scripts/build-mac.sh)."
+[[ $TESTS -eq 1 || $ALL_TESTS -eq 0 ]] || die "--skip-tests and --all-tests contradict each other."
 
 # ------------------------------------------------------------------ prerequisites
 say "Checking tools"
@@ -81,11 +87,15 @@ chmod +x scripts/*.sh 2>/dev/null || true
 
 # ------------------------------------------------------------------ build
 say "Building Strom (this takes a minute the first time)"
+# The log stays in this source folder (dist/ is not tracked): a fixed name in
+# the shared /tmp could be a link planted by another account.
+mkdir -p "$ROOT/dist"
+LOG="$ROOT/dist/build.log"
 set +e
-scripts/build-mac.sh 2>&1 | tee /tmp/strom-build.log | grep --line-buffered -E '^==>|error:|native shell:'
+scripts/build-mac.sh 2>&1 | tee "$LOG" | grep --line-buffered -E '^==>|error:|native shell:|in-app updates left out'
 rc=${PIPESTATUS[0]}
 set -e
-[[ $rc -eq 0 ]] || { echo; tail -30 /tmp/strom-build.log; die "Build failed — the full log is in /tmp/strom-build.log (send me the lines above)"; }
+[[ $rc -eq 0 ]] || { echo; tail -30 "$LOG"; die "Build failed — the full log is in dist/build.log (send me the lines above)"; }
 APP="$ROOT/dist/Strom.app"
 [[ -d "$APP" ]] || die "Build finished but dist/Strom.app is missing."
 if [[ -x "$APP/Contents/MacOS/Strom" ]]; then
@@ -98,8 +108,9 @@ fi
 if [[ $TESTS -eq 1 ]]; then
   VERSION_TAG="$(grep -m1 -E '^const version = ' main.go | sed -E 's/.*"([^"]+)".*/\1/')-$(cat BUILD 2>/dev/null | tr -dc '0-9A-Za-z.')"
   FIRST_MARK="$ROOT/dist/.engine-tests-passed-$VERSION_TAG"
-  if [[ ! -f "$FIRST_MARK" ]]; then
-    say "First build of $VERSION_TAG here: running the engine's own tests (about a minute)"
+  if [[ ! -f "$FIRST_MARK" || $ALL_TESTS -eq 1 ]]; then
+    if [[ $ALL_TESTS -eq 1 ]]; then say "Running the engine's own tests (about a minute)"
+    else say "First build of $VERSION_TAG here: running the engine's own tests (about a minute)"; fi
     set +e
     go test -count=1 -timeout 8m ./... > "$ROOT/dist/engine-tests.txt" 2>&1
     trc=$?
@@ -117,9 +128,11 @@ if [[ $TESTS -eq 1 ]]; then
   PY=/usr/bin/python3; [[ -x "$PY" ]] || PY="$(command -v python3 || true)"
   [[ -n "$PY" ]] || die "python3 is missing (it comes with Xcode's command-line tools: xcode-select --install). (--skip-tests installs without the smoke test.)"
   EXPFLAG=""; [[ "${STROM_EXPERIMENTAL:-}" == "1" ]] && EXPFLAG="--experimental"
+  # --all-tests: a window part that cannot run (SKIPPED) fails the smoke test
+  WINFLAG=""; [[ $ALL_TESTS -eq 1 ]] && WINFLAG="--require-window"
   set +e
   # shellcheck disable=SC2086
-  "$PY" scripts/smoke_build.py --binary "$SRV" $EXPFLAG --report "$ROOT/dist/smoke-build.txt"
+  "$PY" scripts/smoke_build.py --binary "$SRV" $EXPFLAG $WINFLAG --report "$ROOT/dist/smoke-build.txt"
   src=$?
   set -e
   [[ $src -eq 0 ]] || die "The smoke test failed (report: dist/smoke-build.txt). Nothing was installed; the Strom in /Applications is untouched. Send me the report."

@@ -106,7 +106,8 @@ func (m *Mind) loadLearn() {
 	m.learnMu.Unlock()
 }
 
-// saveLearn writes learn.json when it changed.
+// saveLearn writes learn.json when it changed. Only Save calls it, under
+// saveMu, so an older learn.json is never renamed over a newer one.
 func (m *Mind) saveLearn() error {
 	m.learnMu.Lock()
 	if !m.learnDirty {
@@ -1080,7 +1081,7 @@ func (m *Mind) addWatchProposalsLocked(cands []*Proposal) int {
 		if open >= LearnMaxOpen {
 			break
 		}
-		if st := m.addLocked(c, false); st != nil {
+		if st := m.addLocked(c, capInbox); st != nil {
 			open++
 			added++
 		}

@@ -123,6 +123,10 @@ func (a *API) undoHandler(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		var req struct {
 			ID *int64 `json:"id"`
+			// Top is the newest entry the caller showed the user: when the
+			// journal has a newer one (a job finished or a rule fired since),
+			// nothing is undone (409), so only what the user saw is undone.
+			Top *int64 `json:"top"`
 		}
 		if r.ContentLength != 0 {
 			if err := decode(w, r, &req); err != nil {
@@ -134,13 +138,18 @@ func (a *API) undoHandler(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if req.ID != nil {
-			a.undoTo(w, *req.ID)
+			a.undoTo(w, *req.ID, req.Top)
 			return
 		}
 		j.mu.Lock()
 		if len(j.items) == 0 {
 			j.mu.Unlock()
 			writeErr(w, http.StatusConflict, "Nothing to undo")
+			return
+		}
+		if req.Top != nil && j.items[len(j.items)-1].ID != *req.Top {
+			j.mu.Unlock()
+			writeErr(w, http.StatusConflict, errUndoChanged)
 			return
 		}
 		e := j.items[len(j.items)-1]
@@ -161,11 +170,18 @@ func isEOFErr(err error) bool {
 	return ok && he.status == http.StatusBadRequest && strings.HasSuffix(he.msg, "EOF")
 }
 
+// errUndoChanged: the journal got a newer entry than the caller showed.
+const errUndoChanged = "The undo history has changed (an operation finished or a rule ran). Check the list and try again."
+
 // undoTo undoes every entry with an id >= id, newest first, stopping at
 // the first error (DESIGN §17.3). Each entry is taken off the journal
 // right before it runs (as with the plain undo); entries recorded by a
-// failing undo (the part that stays undoable) remain.
-func (a *API) undoTo(w http.ResponseWriter, id int64) {
+// failing undo (the part that stays undoable) remain. Only the entries
+// that were there when the request came (up to top, when given) are undone:
+// one a job or a rule records meanwhile is newer than what the user
+// confirmed, and undo order means nothing older can go before it, so the
+// run stops with 409.
+func (a *API) undoTo(w http.ResponseWriter, id int64, top *int64) {
 	j := a.journal()
 	j.mu.Lock()
 	found := false
@@ -175,18 +191,31 @@ func (a *API) undoTo(w http.ResponseWriter, id int64) {
 			break
 		}
 	}
+	var newest int64
+	if n := len(j.items); n > 0 {
+		newest = j.items[n-1].ID
+	}
 	j.mu.Unlock()
 	if !found {
 		writeErr(w, http.StatusNotFound, "That step is no longer in the undo history")
 		return
 	}
 	undone := []string{}
+	if top != nil && *top != newest {
+		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "undone": undone, "error": errUndoChanged})
+		return
+	}
 	for {
 		j.mu.Lock()
 		n := len(j.items)
 		if n == 0 || j.items[n-1].ID < id {
 			j.mu.Unlock()
 			break
+		}
+		if j.items[n-1].ID > newest {
+			j.mu.Unlock()
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "undone": undone, "error": errUndoChanged})
+			return
 		}
 		e := j.items[n-1]
 		j.items = j.items[:n-1]

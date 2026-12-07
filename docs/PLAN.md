@@ -82,8 +82,9 @@ removed; never a silent rescan; nothing leaves the Mac and the Time Machine excl
   (`{"v":1,"shellToken":"…","launchKey":"…"}`), never in argv/env/disk. Authorises everything plus, exclusively,
   the native-bridge endpoints (`/api/mind/apple*`, `/api/mind/native*`, future `/api/native/*`).
 * `uiToken` — page ↔ engine. Random per engine start, memory only. `GET /` embeds it **only** when the request
-  carries a valid `?k=<launchKey>`; the page keeps it in `sessionStorage` (origin = host+port, survives reload) and
-  strips `k` with `history.replaceState`. `GET /` without a key returns the page without a token (page shows
+  carries a valid `?k=<launchKey>`; in the Strom app's window the page keeps it in `sessionStorage` (origin =
+  host+port, survives reload; a browser keeps it in memory only, because Chromium writes `sessionStorage` to the
+  profile on disk) and strips `k` with `history.replaceState`. `GET /` without a key returns the page without a token (page shows
   "open Strom from the app / use the link printed in the terminal"). Browser mode: the engine generates the launch
   key itself and prints the launch URL on stdout. One code path for shell and browser, testable on Linux.
 * `clientToken` — CLI and MCP. The only credential in `instance.json` (0600). Allow-list: `/api/ping`,
@@ -117,7 +118,8 @@ cancel → join ≤ 3 s → unlock. `safeGo` (recover + log + degrade) for every
 ancestors is the same file (device + inode, `os.SameFile`) as that folder — correct for case-insensitive and
 normalisation-insensitive APFS, symlinks and firmlinks; cached per parent directory; for vanished paths the
 deepest existing ancestor decides. Most specific folder wins; ties → most restrictive. No second implementation
-anywhere (`mcp_filter` only calls it). "Local" provider = loopback or Unix socket only; any other address is
+anywhere (`mcp_filter` only calls it: the engine's `ai.Privacy` and a read-only `ai.LoadPrivacyView` of the file;
+the stricter answer wins). "Local" provider = loopback or Unix socket only; any other address is
 "network" and needs level Cloud. Anything derived (entities, cluster labels, proposals, vocabulary, digests,
 chat history) carries the level of its sources and is cut to what the destination may see. Folder → Off purges
 its derived data at once.
@@ -259,7 +261,7 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 | Routes with no caller (`finder/prefs`, `mind/recluster`, `mind/proposals/run`, `packs`, `digest`) | done: `recluster`, `packs` and `digest` removed, `finder/prefs` already gone, `proposals/run` answers only in test mode; none reachable by agents (`TestRoutesWithNoCaller`) |
 | Undo for Mind accepts (link, entity, merge, cluster, watch folder) | done: from the toast and the Proposals window, kept 30 days / newest 50 (DESIGN §21.5) |
 | README/docs claims that are not true (gallery view, privacy badge, 13 of 15 tools, "agents only propose") | correct (1.1.3) |
-| Xcode project, App Intents, universal build never built | needs full Xcode: owner decision |
+| Xcode project, App Intents, universal build never built | needs full Xcode: owner decision. `release-mac.sh` now refuses to publish without them (Intel users would get an app that does not open) |
 | Release gates of DESIGN §13 (race, WebKit smoke) | wire into the check scripts (1.1.3) |
 
 ## 4. Extensions that fit the philosophy

@@ -495,6 +495,13 @@
   function utf8Len(s) { return new TextEncoder().encode(s).length; }
 
   // Pure computation of the preview (exported for tests via StromTools._mr).
+  // A folder path the user typed: kept byte for byte (a folder name may end in a space), only a value of spaces
+  // alone counts as empty. The engine keeps such paths exactly as sent (QA2-01), so the page must not trim them.
+  function typedPath(v) {
+    const s = v == null ? '' : String(v);
+    return /^\s*$/.test(s) ? '' : s;
+  }
+
   function computeRename(list, o, others) {
     let re = null, reError = '';
     if (o.search) {
@@ -1846,7 +1853,7 @@
       h('summary', { text: 'How to add your own action' }),
       h('p', null, 'Every executable file (or ', h('code', { text: '.sh' }), ', ', h('code', { text: '.py' }), ', ', h('code', { text: '.zsh' }), ' script) in the actions folder is one action. Describe it with comments in its first 20 lines:'),
       h('pre', { class: 'act-sample', text: '#!/bin/zsh\n# strom-name: Resize images to 1600 px\n# strom-applies: files        # files | folders | any | none\n# strom-ext: jpg,jpeg,png,heic # optional extension filter\n# strom-icon: image            # optional\nfor f in "$@"; do sips -Z 1600 "$f" --out "${f%.*}-1600.${f##*.}"; done' }),
-      h('p', null, 'The script gets the selected paths as arguments and runs in the current folder. The variables ', h('code', { text: 'STROM_DIR' }), ' and ', h('code', { text: 'STROM_SELECTION' }), ' (paths separated by newlines) are set, and ', h('code', { text: 'PATH' }), ' includes Homebrew.'),
+      h('p', null, 'The script gets the selected paths as arguments and runs in the current folder. The variables ', h('code', { text: 'STROM_DIR' }), ' and ', h('code', { text: 'STROM_SELECTION' }), ' (paths separated by newlines) are set, and ', h('code', { text: 'PATH' }), ' includes Homebrew. When the paths add up to more than 256 KiB, ', h('code', { text: 'STROM_SELECTION' }), ' is not set; ', h('code', { text: 'STROM_SELECTION_FILE' }), ' names a file with one path per line instead, removed when the action ends. The arguments always hold every path.'),
       h('p', null, 'For your safety, a script runs only if it is owned by you and not writable by others (the same applies to the actions folder). Blocked scripts are greyed out with the reason.'),
       h('p', null, 'Shortcuts from the Shortcuts app appear automatically. Name them with the ', h('code', { text: 'Strom:' }), ' prefix (e.g. ', quote('Strom: Send by Email'), ') to list them first; they receive the selected files as input.'));
     ctx.body.append(h('div', { class: 'act-intro', text: entries.length ? items(entries.length) + ' selected. Actions that can\'t be used on the selection are dimmed.' : 'Nothing is selected — only actions for the current folder can run.' }), listEl, help);
@@ -2109,7 +2116,7 @@
   const SET_DEFAULTS = {
     newWindow: 'finder', newWindowPath: '', view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false,
     appearance: 'system', look: 'mac', showFinderFavorites: true, showVolumes: true, showTags: true,
-    extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, globalHotkey: 'off'
+    extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, exampleActions: false, globalHotkey: 'off'
   };
   const FDA_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
   const AUTOMATION_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation';
@@ -2217,9 +2224,9 @@
     }
     function note(text) { return h('div', { class: 'set-note', text }); }
     function sep() { return h('div', { class: 'set-sep', role: 'separator' }); }
-    function checkbox(id, key, label) {
+    function checkbox(id, key, label, onChange) {
       const cb = h('input', { type: 'checkbox', id, checked: !!state[key] });
-      cb.addEventListener('change', () => save({ [key]: cb.checked }));
+      cb.addEventListener('change', () => { save({ [key]: cb.checked }).then(() => { if (onChange) onChange(cb.checked); }); });
       return h('label', { class: 'set-check', for: id }, cb, h('span', { text: label }));
     }
     function select(id, key, options, onChange) {
@@ -2253,7 +2260,7 @@
     }
     function paneGeneral() {
       const path = h('input', { type: 'text', id: 'set-new-window-path', class: 'set-input', value: state.newWindowPath || '', placeholder: '~/Projects', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Custom folder' });
-      const commitPath = () => { const v = path.value.trim(); if (v !== (state.newWindowPath || '')) save({ newWindowPath: v }); };
+      const commitPath = () => { const v = typedPath(path.value); if (v !== (state.newWindowPath || '')) save({ newWindowPath: v }); };
       path.addEventListener('change', commitPath);
       path.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commitPath(); } });
       const pathRow = row('', path);
@@ -2412,6 +2419,9 @@
         row(labelFor('Icon size:', 'set-icon-size'), h('div', { class: 'set-range-wrap' }, h('span', { class: 'set-range-cap small', 'aria-hidden': 'true' }, icon('image')), size, h('span', { class: 'set-range-cap', 'aria-hidden': 'true' }, icon('image')), sizeVal)),
         sep(),
         row('Actions:', checkbox('set-shortcuts', 'shortcutsInActions', 'Show Shortcuts in the Actions menu')),
+        // examples, off by default (owner decision C-09/E-16)
+        row('', checkbox('set-example-actions', 'exampleActions', 'Show the example actions Open in VS Code and Git status', () => loadActions())),
+        row('', note('Git status runs git with the folder\'s own repository settings. Use it only in repositories you trust.')),
         row('', h('div', { class: 'set-inline' }, pushBtn('Reveal Actions Folder', { id: 'set-reveal-actions', onClick: revealActionsDir }), dirTxt)),
         sep(),
         document.documentElement.classList.contains('native-shell')
@@ -2776,12 +2786,28 @@
     if (/[\s\u0000-\u001f]/.test(v)) return { error: 'The address can’t contain spaces or control characters' };
     return { url: scheme + v.slice(m[1].length) };
   }
+  // smb://user:secret@host/share → smb://user@host/share. A password typed into the address is for this one
+  // connection: the engine hands it to macOS on stdin (AD-9). It is never kept in the recent servers (the
+  // preferences file) or shown again; macOS asks for it next time. The engine applies the same rule.
+  function withoutPassword(url) {
+    const m = /^((?:[a-z][a-z0-9+.-]*:\/\/)?)([^/?#]*)([\s\S]*)$/i.exec(String(url || ''));
+    const at = m[2].lastIndexOf('@');
+    if (at < 0) return m[0];
+    return m[1] + m[2].slice(0, at).split(':')[0] + m[2].slice(at) + m[3];
+  }
   function recentServers() {
     const st = hook('settings', {}) || {};
-    return (Array.isArray(st.recentServers) ? st.recentServers : []).filter((x) => typeof x === 'string' && x).slice(0, CONNECT_MAX_RECENT);
+    return (Array.isArray(st.recentServers) ? st.recentServers : []).filter((x) => typeof x === 'string' && x)
+      .map(withoutPassword).filter((x, i, all) => all.indexOf(x) === i).slice(0, CONNECT_MAX_RECENT);
   }
   function saveRecentServers(list) {
-    hook('setSettings', null, { recentServers: list.slice(0, CONNECT_MAX_RECENT) });
+    hook('setSettings', null, { recentServers: list.map(withoutPassword).slice(0, CONNECT_MAX_RECENT) });
+  }
+  // Puts a connected address first in the recent servers; returns it as it may be shown (no password).
+  function rememberServer(url) {
+    const shown = withoutPassword(url);
+    saveRecentServers([shown, ...recentServers().filter((x) => x !== shown)]);
+    return shown;
   }
 
   function openConnect() {
@@ -2848,10 +2874,10 @@
         input.focus();
         return;
       }
-      saveRecentServers([n.url, ...recentServers().filter((x) => x !== n.url)]);
+      const shown = rememberServer(n.url);
       ctx.setBusy(false);
       ctx.close();
-      toast(`Connecting to ${n.url}… The server appears under Volumes once it’s mounted.`, 'info');
+      toast(`Connecting to ${shown}… The server appears under Volumes once it’s mounted.`, 'info');
     }
     clearBtn.addEventListener('click', () => { saveRecentServers([]); renderRecent(); input.focus(); });
     goBtn.addEventListener('click', connect);
@@ -2872,7 +2898,7 @@
   // ------------------------------------------------------------------ folder rules (§16.4)
   const RULE_FIELDS = [
     { id: 'name', label: 'Name' }, { id: 'ext', label: 'Extension' }, { id: 'kind', label: 'Kind' },
-    { id: 'size', label: 'Size' }, { id: 'age', label: 'Age (days since modified)' },
+    { id: 'size', label: 'Size' }, { id: 'age', label: 'Age (days since added or changed)' },
     { id: 'added', label: 'Date added' }, { id: 'tag', label: 'Tag' },
     { id: 'taken', label: 'Date taken' }, { id: 'width', label: 'Width (pixels)' }, { id: 'height', label: 'Height (pixels)' },
     { id: 'duration', label: 'Duration' }
@@ -3021,14 +3047,40 @@
         listEl.appendChild(row);
       }
     }
+    // An enabled rule that applies to all items handles the items already in its folder on its next run, at once
+    // (the engine keeps no baseline for it, §16.4): turning one on, or saving a new or changed enabled All-items rule,
+    // asks first, like Run Now, and says how many items match right now.
+    const appliesToAll = (r) => !!(r && r.enabled && r.applyTo === 'all');
+    // The engine forgets which items a rule already handled whenever its stored definition changes — any field,
+    // the name included — and handles them all again (rules_engine save): so an enabled All-items rule asks
+    // before any changed version of it is saved, not only when it is switched to All items.
+    const ruleDef = (r) => JSON.stringify(r, (k, v) => (k === 'enabledAt' ? undefined
+      : v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, x) => { o[x] = v[x]; return o; }, {}) : v));
+    const sameRule = (a, b) => !!(a && b) && ruleDef(a) === ruleDef(b);
+    async function confirmAllItems(r, title, okLabel) {
+      let n = '';
+      try {
+        const res = await api('POST', '/api/rules/test', { rule: Object.assign({}, r, { applyTo: 'all' }) });
+        const k = ((res && res.matches) || []).length;
+        n = k ? (res.truncated ? 'More than ' + count(k, 'item') : count(k, 'item')) + ' in the folder match it now. ' : 'No items in the folder match it right now. ';
+      } catch (err) { n = ''; }
+      return confirmDlg({ title: title + ' ' + quote(r.name || 'this rule') + '?', text: n + 'The rule applies to all items: it handles the matching items already in the folder right away, and new ones from now on. You can undo each run with ⌘Z.', okLabel });
+    }
     async function setEnabled(id, on, toggle) {
       if (dirty && editing && editing.id === id) { toggle.checked = !on; setStatus('Save or discard your changes first.', true); return; }
-      const next = rules.map((r) => (r.id === id ? Object.assign({}, r, { enabled: on }) : r));
+      const r = Object.assign({}, rules.find((x) => x.id === id), { enabled: on });
+      if (on && appliesToAll(r)) {
+        toggle.disabled = true;
+        const ok = await confirmAllItems(r, 'Turn on', 'Turn On');
+        toggle.disabled = false;
+        if (!ok) { toggle.checked = false; setStatus('The rule stays off.'); return; }
+      }
+      const next = rules.map((x) => (x.id === id ? Object.assign({}, x, { enabled: on }) : x));
       try {
         await saveAll(next);
         if (editing && editing.id === id) { editing = clone(rules.find((r) => r.id === id)); renderEditor(); }
         renderList();
-        setStatus(on ? 'Rule enabled — it applies to items added from now on' : 'Rule disabled');
+        setStatus(!on ? 'Rule disabled' : appliesToAll(r) ? 'Rule enabled — it applies to all matching items, including existing ones' : 'Rule enabled — it applies to items added from now on');
       } catch (err) { toggle.checked = !on; setStatus(err.message, true); }
     }
     async function confirmDiscard() {
@@ -3095,7 +3147,7 @@
       switch (a.type) {
         case 'move': case 'copy': parts.push(input('to', '~/Documents/Sorted/{YYYY}', 'Destination folder')); break;
         case 'extract': case 'compress': parts.push(input('to', 'Same folder (or a destination folder)', 'Destination folder (optional)')); break;
-        case 'rename': parts.push(input('mask', '{YYYY}-{MM}-{DD} {name}.{ext}', 'New name')); break;
+        case 'rename': parts.push(input('mask', '{YYYY}-{MM}-{DD} {name}', 'New name (the extension is kept)')); break;
         case 'tag': case 'untag': parts.push(input('tags', 'Red, Invoices', 'Tags')); break;
         case 'shortcut': {
           const opts2 = shortcuts.map((n) => [n, n]);
@@ -3209,7 +3261,7 @@
         h('div', { class: 'rule-section' },
           h('div', { class: 'rule-section-head' }, h('span', { text: 'Do the following:' })),
           acts, addAct,
-          h('p', { class: 'rule-hint', text: 'In folders and names you can use {YYYY} {MM} {DD} (date added), {T} {TY} {TM} {TD} (date taken, or modified when unknown), {name} and {ext}. Rename also accepts the Multi-Rename tokens like [N], [C], [T] and [W]x[H].' })));
+          h('p', { class: 'rule-hint', text: 'In folders and names you can use {YYYY} {MM} {DD} (date added), {T} {TY} {TM} {TD} (date taken, or modified when unknown), {name} and {ext}. Rename sets the name without the extension (the extension is kept) and also accepts the Multi-Rename tokens like [N], [T] and [W]x[H]; [C] is the first number that gives a free name.' })));
     }
 
     // ---- buttons
@@ -3240,6 +3292,10 @@
     }
     saveBtn.addEventListener('click', async () => {
       if (!editing) return;
+      // an enabled All-items rule that is new, switched to All items, or changed in any way starts handling the
+      // existing items once saved
+      const before = editingIsNew ? null : rules.find((x) => x.id === editing.id);
+      if (appliesToAll(editing) && !sameRule(editing, before) && !(await confirmAllItems(clone(editing), 'Save', 'Save'))) { setStatus('Not saved.'); return; }
       ctx.setBusy(true); setStatus('Saving…');
       try { await persistEditing(); setStatus(editing.enabled ? 'Saved — the rule is active' : 'Saved. Turn the rule on in the list to activate it.'); }
       catch (err) { setStatus(err.message, true); }
@@ -3428,6 +3484,8 @@
       const k = selIndex();
       if (k < 0 || ctx.busy) return;
       const it = items[k];
+      // the newest step shown now: a job or rule that adds a step while the dialog is open makes the engine refuse (409)
+      const top = items[0].id;
       if (k > 0) {
         const ok = await confirmDlg({ title: 'Undo ' + num(k + 1) + ' steps?', text: 'This undoes ' + quote(it.label) + ' and the ' + count(k, 'step') + ' after it, newest first.', okLabel: 'Undo ' + num(k + 1) + ' Steps' });
         if (!ok) return;
@@ -3436,8 +3494,8 @@
       status.textContent = 'Undoing…';
       let r;
       try {
-        if (has('undoTo')) r = await S().undoTo(it.id);
-        else { r = await api('POST', '/api/undo', { id: it.id }); refreshAll(); }
+        if (has('undoTo')) r = await S().undoTo(it.id, top);
+        else { r = await api('POST', '/api/undo', { id: it.id, top }); refreshAll(); }
       } catch (err) { r = { ok: false, error: err.message, undone: [] }; }
       ctx.setBusy(false);
       if (active !== ctx) return;
@@ -3999,8 +4057,10 @@
     runSlot,
     register,
     // shared helpers for extension modules (mind.js)
+    typedPath,
     kit: { h, btn, field, check, icon, spinner, openModal, closeModal, confirmDlg, toast, api, copyText, fmtSize, fmtDate, num, count, quote, tildify, basename, dirname, focusFirst, isActive: (c) => active === c, current: () => active },
     _mr: { computeRename, applyMask, substrSpec, fmtDuration }, // for tests
+    _connect: { normalizeServerURL, withoutPassword, recentServers, rememberServer }, // for tests
     _fuzzy: fuzzy
   };
 })();

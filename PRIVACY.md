@@ -68,6 +68,9 @@ sizes, the text of documents (for search and chat), short summaries, the
 names of customers, projects, people and topics found in them, and numeric
 fingerprints of that text. Chat conversations are kept while chat history is
 on (it is on by default; you can clear it or turn it off in the chat panel).
+An answer still being written when you delete or clear its conversation,
+forget or set to Off a folder it draws on, or delete Strom Mind's data is not
+kept.
 
 Every folder has a privacy level; subfolders inherit it.
 
@@ -83,20 +86,48 @@ Every folder has a privacy level; subfolders inherit it.
   several names) gets at most the strictest level set for any folder on its
   drive, because its other names cannot be seen from one path: a hard link
   in a Cloud folder never sends a file of an Off or Local folder anywhere.
+* A folder you rename or move on the same drive keeps its level, in Finder
+  or in Strom, also after Strom restarts, for Strom Mind, models and agents
+  alike: Strom remembers which folder it is, not only its name. Such a
+  remembered level can only make the new place stricter, never more open
+  (a renamed Cloud folder inside a Local folder is Local), and a level you
+  set at the new place wins; the setting stays listed under the old name
+  until you change or remove it there. A folder copied to another
+  drive (a move between drives is a copy) is a new folder and gets the
+  level of its new place.
 * "On this Mac" means a model server at `localhost` / `127.0.0.1`, or Apple's
   on-device model. A model server on another computer is treated like a
-  cloud model.
+  cloud model. So is one of Ollama's cloud models (a name ending in `-cloud`
+  or `:cloud`, or a model Ollama lists as running on a remote host): it runs
+  through the Ollama on your Mac, but Ollama sends the request on to its
+  online service.
 * Setting a folder to **Off** deletes at once what Strom Mind derived from
   its files: text, summaries, names, fingerprints, chat passages and copies
-  in context packs, proposals about them, and their names and locations.
-  Strom Mind then knows nothing about those files; the file manager still
-  lists them like any others. A folder that is allowed again is scanned again.
+  in context packs, proposals about them, what it learned from your
+  decisions about them (rejected suggestions, "never for this folder") and
+  from your visits there, and their names and locations.
+  Names of customers, projects, people and topics found only in those files
+  go too, even when you confirmed or pinned them; only names you typed in
+  yourself stay (and names accepted from a suggestion long ago, when Strom
+  can no longer tell where they came from), and a name with no file behind
+  it is never sent to a model.
+  In chat conversations, the first answer that drew on those files goes with
+  everything after it (a conversation that began with them is deleted).
+  Copies of Strom Mind's index set aside earlier (an older format, a
+  damaged file) are deleted too. If Strom Mind was not running, or was
+  stopped before it finished, it completes this when it next starts.
+  This holds whichever spelling or link you used to choose the folder. A
+  folder inside it that keeps its own level (Local or Cloud) is not Off and
+  keeps everything. Strom Mind then knows nothing about the Off files; the
+  file manager still lists them like any others. A folder that is allowed
+  again is scanned again.
 * **Forget this folder** (Settings › Intelligence › Index › Forget…, or
   "Forget in Strom Mind…" in the context menu of a folder) deletes at once
   everything Strom Mind keeps about the files inside that folder: their names
   and locations, text, summaries, passages, fingerprints, links, entities
-  found only there, proposals about them, their lines in the change log,
-  copies in context packs, what the tree learned about them, chat
+  found only there, proposals about them, what it learned from your
+  decisions about them, their lines in the change log, copies in context
+  packs, what the tree learned about them, chat
   conversations that cited them, and their paths in the model request log
   (the entries stay, without the paths). Strom then stops reading the folder;
   a folder inside one Strom reads goes on the ignore list ("Forgotten
@@ -117,7 +148,8 @@ Every folder has a privacy level; subfolders inherit it.
 * With a cloud model, or a model server on another computer, Strom may send
   file names, paths and up to 20 KB of text per file from *Cloud* folders,
   and nothing from other folders. Earlier chat answers that came from
-  *Local* folders are not sent along.
+  *Local* folders are not sent along; whether an earlier answer may go is
+  decided by the level its folders have now, not when it was given.
 * Every model request (time, provider, model, task, folders, size, and
   whether it left this Mac) is recorded on your Mac in Settings ›
   Intelligence › Log.
@@ -129,8 +161,9 @@ Every folder has a privacy level; subfolders inherit it.
 ## Tree
 
 View > Tree (⌥⌘T) or the Tree button shows up to 1,500 of the most recently changed files of the folders
-you chose for Strom to read, as a tree or a net (none chosen: no tree, and a button to choose). It needs no model and no network, and folders set to Off are never
-read for it. Branches are folders, Finder tags or kinds of file; nothing is worked out from what is inside
+you chose for Strom to read, as a tree or a net (none chosen: no tree, and a button to choose). It needs no model and no network, and nothing set to Off is
+ever read for it: not a chosen folder that is Off or lies inside an Off folder, not the files directly in it, and
+not a file set to Off by itself. Branches are folders, Finder tags or kinds of file; nothing is worked out from what is inside
 the files. The tree does not change files: it opens them and shows them in Folders.
 
 What the tree learns from use is kept in Strom's data folder as tree-learned.json, readable only by you:
@@ -138,7 +171,12 @@ which files you opened there, how often and when (the last 30 times per file), f
 together, links you marked as wrong, files whose history you asked to forget, and the place of each branch
 on the picture. "Forget what I did here" deletes all of it except the places of the branches, which say
 nothing about what you did. "Forget this folder" deletes what it learned about the files of that folder, and
-"Delete Strom Mind data" deletes the whole file. Nothing of this leaves the Mac.
+"Delete Strom Mind data" deletes the whole file. Setting a folder to Off deletes at once what it learned about
+the files of that folder, and nothing about files that are Off is kept or shown again. That includes the
+note that you asked it to forget a file's history: if the folder is set back from Off later, the tree shows
+that file's last-used date (which comes from Spotlight) again. The places of the branches stay, named after
+the folder, tag or kind they stand for, also for a folder that is Off; they name no file. While the privacy
+settings can't be read, the tree shows nothing and keeps what it learned as it is. Nothing of this leaves the Mac.
 
 ## Experimental features: not in a normal build
 
@@ -151,8 +189,10 @@ of the camera) are experimental and are left out of a normal build:
 * Agents cannot connect: `strom --mcp` refuses to start and the engine refuses agents' requests.
 * The window contains no camera code and Strom does not ask macOS for the camera.
 
-They exist only in a build made on purpose with STROM_EXPERIMENTAL=1. Strom has no voice control in any
-build: it never uses the microphone or Speech Recognition.
+They exist only in a build made on purpose with STROM_EXPERIMENTAL=1. The releases on GitHub (the DMG, the
+in-app updates and the Homebrew cask) are always normal builds: the release script refuses to build one with
+STROM_EXPERIMENTAL set, and refuses to publish an app that asks for the camera or whose engine runs for agents.
+Strom has no voice control in any build: it never uses the microphone or Speech Recognition.
 
 ## Diagnostics export
 
@@ -172,7 +212,17 @@ and no hint that a file it may not see matched.
 An agent cannot change, move or delete anything. It can queue a proposal,
 which you accept or reject in Strom, and it can ask Strom to show a file.
 Strom writes the title of such a proposal itself, shows which agent sent it,
-and refuses agent proposals that would trash or merge. A context pack made
+and refuses agent proposals that would trash or merge. The proposals an agent
+can list name clusters the way its other answers do, and leave out the details
+and evidence that the gardener, a model or you wrote. Proposals of a new file
+name or a new entity written by the gardener, a model or you are not listed to
+agents at all, and suggestions that Strom made from files an agent may not see
+are listed only when the files it can see support them, with evidence and
+confidence from those files alone. An agent finds an entity only by the name
+it sees; a renamed entity has an id made from its new name, so nothing Strom
+tells an agent spells the old one, and what an agent wrote itself (a
+proposal's text, a pack's name) comes back to it exactly as written. A context
+pack made
 by an agent is a list of references; no copies are written. The chat tool
 answers only with "Agents may use Strom's model" turned on in Settings ›
 Intelligence › Agents.
@@ -198,13 +248,16 @@ time in System Settings › Privacy & Security.
 
 | What | Location on macOS |
 |---|---|
-| Settings, including the update settings (`SU…` keys: automatic checks, last check) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
+| Settings, including the update settings (`SU…` keys: automatic checks, last check) and the recent Connect to Server addresses (without passwords) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
 | A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
-| Pinned folders, your actions, folder rules, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
+| Pinned folders, your actions, folder rules and the names of the items each rule has handled, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
+| While a Multi-Rename runs, the old and new names of its items and their file IDs, so that Strom can give them their old names back if it stops in the middle (removed when the rename ends; if a disk was not connected, once Strom has given the names back) | `~/Library/Application Support/Strom/rename-journal/` |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
+| A copy of a file inside an archive that you open in an app or show in Quick Look (removed when the Quick Look window closes or Strom quits; after a crash, at the next start once it is a day old) | the system's temporary folder (`$TMPDIR/strom-open-*`, `$TMPDIR/strom-ql-*`) |
 | Log (at most 3 files of 1 MB: operations and errors with file paths, never file contents or tokens) | `~/Library/Logs/Strom/` |
+| The paths of copies, moves, archives and extractions still being written (`staging.jsonl`, so that the next start can clean up after a crash: it exists while one runs, after a crash until the next start, and for one on a disk that is not connected until that disk is back, at most 30 days) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Window preferences (sidebar state, column widths) | the app's web view storage: `~/Library/WebKit/cz.strom.app/`, `~/Library/HTTPStorages/cz.strom.app/` |
 | Only if you used "Connect Claude Desktop": one `strom` entry | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 
@@ -216,9 +269,10 @@ settings in the same folder (privacy levels, the folder choice, model settings) 
 
 Next to some of these files Strom keeps its own safety copies, in the same
 folders and readable only by you: `<name>.bak`, the version before the last
-change (pinned folders, rules, settings files, privacy levels, watched folders,
-model settings), and `<name>.corrupt-<date>`, a damaged file Strom moved aside
-(at most three per file). Strom Mind's learning file and your API key file keep
+change (pinned folders, rules and their record of handled items, settings
+files, privacy levels, watched folders, model settings), and
+`<name>.corrupt-<date>`, a damaged file Strom moved aside (at most three per
+file). Strom Mind's learning file and your API key file keep
 no `.bak`, so nothing learned from a folder outlives setting it to Off. Only
 one copy of Strom works on these folders at a time (`strom.lock`; the file
 holds the process number of the copy that has it).
@@ -227,7 +281,9 @@ If your privacy levels (`mind/privacy.json`) can't be read and no usable
 safety copy exists, Strom does not guess: Strom Mind stays paused, no model is
 asked anything and agents see nothing until you restore the file or choose
 **Start Over…** in the notice Strom shows (every folder then returns to the
-default level, Local).
+default level, Local). This holds across restarts: quitting or updating Strom
+does not count as starting over, and neither does **Delete Strom Mind data**,
+which keeps the privacy file's safety copies.
 
 On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
 `~/.local/state/strom/`.

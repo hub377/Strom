@@ -4,6 +4,7 @@ package fsapi
 // DESIGN 9.3 / feature P.
 //
 // Events (one JSON object per `data:` line):
+//   {"type":"job","job":Job}              see jobs.go; on connect, one per unfinished job
 //   {"type":"changed","dir":P}            after every NotifyChanged
 //   {"type":"open","path":P,"newTab":true}  from /api/remote cmd=open
 //   {"type":"reveal","path":P}            from /api/remote cmd=reveal
@@ -42,8 +43,13 @@ type evHub struct {
 	pendAt  time.Time // when pending was queued
 }
 
-// evPendingTTL bounds how long queued start-up events wait for a client.
-const evPendingTTL = 2 * time.Minute
+// evPendingTTL bounds how long queued start-up events wait for a client;
+// evPendingMax bounds how many wait (the oldest is dropped first), so an
+// engine no window ever connects to does not keep every request.
+const (
+	evPendingTTL = 2 * time.Minute
+	evPendingMax = 32
+)
 
 func (a *API) eventHub() *evHub {
 	return a.State("events", func() any { return &evHub{clients: map[chan []byte]struct{}{}} }).(*evHub)
@@ -116,6 +122,12 @@ func (a *API) QueueEvent(v any) {
 	h.mu.Lock()
 	n := len(h.clients)
 	if n == 0 {
+		if time.Since(h.pendAt) >= evPendingTTL {
+			h.pending = nil // expired: no client would get them
+		}
+		if len(h.pending) >= evPendingMax {
+			h.pending = append(h.pending[:0], h.pending[len(h.pending)-evPendingMax+1:]...)
+		}
 		h.pending = append(h.pending, data)
 		h.pendAt = time.Now()
 	}
@@ -137,6 +149,21 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	if _, err := fmt.Fprint(w, "retry: 2000\n: connected\n\n"); err != nil {
 		return
+	}
+	// A page that loads again (reload, restarted web content process) or
+	// reconnects learns about the jobs that are still open. One waiting for
+	// a conflict decision or paused emits nothing until someone acts on it,
+	// so without this its dialog and buttons would be gone for good while it
+	// keeps its worker slot. A live event queued meanwhile follows and is at
+	// least as new.
+	for _, v := range a.jobs().unfinished() {
+		data, err := json.Marshal(map[string]any{"type": "job", "job": v})
+		if err != nil {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
+			return
+		}
 	}
 	if err := rc.Flush(); err != nil {
 		return

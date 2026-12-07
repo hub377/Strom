@@ -11,7 +11,8 @@ package mind
 //   - aggregate (entity, cluster): shown only with at least one visible
 //     member; its counts, edges, evidence and label are restricted to the
 //     visible members (a cluster label that may come from hidden files is
-//     recomputed from the visible ones, aliases are never given out);
+//     recomputed from the visible ones, aliases are never given out, and
+//     a renamed entity has the agent id of p1_agentids.go);
 //   - edge: both ends shown; evidence and "why" texts are rebuilt so that
 //     they never name a file the client cannot see.
 //
@@ -19,6 +20,7 @@ package mind
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -65,19 +67,33 @@ func (r P1Ref) VisibleMembers(vis Visible) []string {
 	return out
 }
 
-// P1Lookup resolves t like the proposal targets do (node id, absolute
-// path, entity name or alias) without changing anything.
+// P1Lookup resolves what an agent sent (agentRefLocked: an agent id, an
+// absolute path or the current name of an entity; never an alias) without
+// changing anything.
 func (m *Mind) P1Lookup(t string) (P1Ref, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(t)
-	byID := false
-	if n != nil {
-		_, byID = m.g.Nodes[t]
+	n, byID := m.agentByIDLocked(t)
+	if !byID {
+		n = m.agentRefLocked(t)
 	}
 	if n == nil || n.Gone != 0 {
 		return P1Ref{}, false
 	}
+	return m.p1RefLocked(n, byID), true
+}
+
+// P1LookupEngine is P1Lookup for a reference the engine made (an engine id,
+// an absolute path or a current name), such as the entities a question was
+// turned into.
+func (m *Mind) P1LookupEngine(t string) (P1Ref, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	n := m.resolveNameLocked(t)
+	if n == nil || n.Gone != 0 {
+		return P1Ref{}, false
+	}
+	_, byID := m.g.Nodes[t]
 	return m.p1RefLocked(n, byID), true
 }
 
@@ -96,6 +112,47 @@ func (m *Mind) p1RefLocked(n *Node, byID bool) P1Ref {
 	return r
 }
 
+// resolveNameLocked is resolveTargetLocked without entity aliases: an
+// alias may be an earlier name that came from files an agent cannot see.
+func (m *Mind) resolveNameLocked(t string) *Node {
+	if n := m.g.Nodes[t]; n != nil {
+		return n
+	}
+	if filepath.IsAbs(t) {
+		return m.g.byPathNode(filepath.Clean(t))
+	}
+	return m.g.lookupEntityName(t)
+}
+
+// agentResolveLocked resolves what a client sent: for a scoped client (vis
+// set) an agent id, a path or a current name (agentRefLocked).
+func (m *Mind) agentResolveLocked(t string, vis Visible) *Node {
+	if vis == nil {
+		return m.resolveTargetLocked(t)
+	}
+	return m.agentRefLocked(t)
+}
+
+// storedRefLocked resolves a reference the engine stored (the targets and
+// the destination of a proposal): for a scoped client never by an alias.
+func (m *Mind) storedRefLocked(t string, vis Visible) *Node {
+	if vis == nil {
+		return m.resolveTargetLocked(t)
+	}
+	return m.resolveNameLocked(t)
+}
+
+// entityForLocked is lookupEntity for an entity the engine names (an engine
+// id or a name, such as the entities a question was turned into): for a
+// scoped client never by an alias. What a client sent goes through
+// agentEntityLocked.
+func (m *Mind) entityForLocked(nameOrID string, vis Visible) *Node {
+	if vis == nil {
+		return m.g.lookupEntity(nameOrID)
+	}
+	return m.g.lookupEntityName(nameOrID)
+}
+
 // shownLocked is Shown for a node.
 func (m *Mind) agentShownLocked(n *Node, vis Visible) bool {
 	if n == nil || n.Gone != 0 {
@@ -106,14 +163,16 @@ func (m *Mind) agentShownLocked(n *Node, vis Visible) bool {
 
 // agentLabelLocked is the name of an aggregate for a scoped client. Entity
 // names are kept (the entity has a visible member); a cluster label is
-// recomputed from the visible members unless every member is visible.
+// recomputed from the visible members, unless it is the user's label and
+// every member is visible. A machine label is always recomputed: it is
+// made from entity names when the clusters are made, and it would keep the
+// earlier name of an entity renamed since.
 func (m *Mind) agentLabelLocked(n *Node, vis Visible) string {
 	if vis == nil || n.Kind != KindCluster {
 		return n.DisplayName()
 	}
-	all := m.g.filesOf(n.ID, 0)
 	seen := m.filesV(n.ID, 0, vis)
-	if len(seen) == len(all) {
+	if n.UserLabel && len(seen) == len(m.g.filesOf(n.ID, 0)) {
 		return n.DisplayName()
 	}
 	return m.labelForFilesLocked(seen)
@@ -132,7 +191,7 @@ func (m *Mind) AgentLabel(id string, vis Visible) (string, bool) {
 }
 
 func (m *Mind) agentBriefLocked(n *Node, vis Visible) Brief {
-	b := Brief{ID: n.ID, Kind: n.Kind, Type: n.Type, Name: n.DisplayName(), Path: n.Path}
+	b := Brief{ID: m.idForLocked(n.ID, vis), Kind: n.Kind, Type: n.Type, Name: n.DisplayName(), Path: n.Path}
 	if n.Kind == KindEntity || n.Kind == KindCluster {
 		b.Name = m.agentLabelLocked(n, vis)
 		b.Count = len(m.filesV(n.ID, 0, vis))
@@ -143,6 +202,7 @@ func (m *Mind) agentBriefLocked(n *Node, vis Visible) Brief {
 func (m *Mind) agentNodeCopyLocked(n *Node, vis Visible) Node {
 	c := cloneNode(n)
 	c.Toks = nil
+	c.ID = m.idForLocked(n.ID, vis)
 	if n.Kind == KindEntity || n.Kind == KindCluster {
 		c.Aliases, c.Frozen = nil, nil
 		c.Name = m.agentLabelLocked(n, vis)
@@ -249,7 +309,7 @@ func (m *Mind) agentWhyLocked(n *Node, vis Visible) string {
 func (m *Mind) AgentNode(idOrPath string, vis Visible) (NodeView, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
+	n := m.agentResolveLocked(idOrPath, vis)
 	if !m.agentShownLocked(n, vis) {
 		return NodeView{}, ErrNotFound
 	}
@@ -269,7 +329,7 @@ func (m *Mind) AgentNode(idOrPath string, vis Visible) (NodeView, error) {
 		if n.Kind == KindEntity || n.Kind == KindCluster {
 			persp = e.From // the member file's point of view
 		}
-		nv.Edges = append(nv.Edges, EdgeView{Kind: e.Kind, From: e.From, To: e.To, Other: m.agentBriefLocked(o, vis), Outgoing: e.From == n.ID,
+		nv.Edges = append(nv.Edges, EdgeView{Kind: e.Kind, From: m.idForLocked(e.From, vis), To: m.idForLocked(e.To, vis), Other: m.agentBriefLocked(o, vis), Outgoing: e.From == n.ID,
 			Weight: round3(e.Weight), Source: e.Source, Label: e.Label, Count: e.Count, Updated: e.Updated,
 			Why: m.agentWhyEdgeLocked(e, persp, vis), Evidence: cloneEvidence(e.Evidence)})
 	}
@@ -280,7 +340,7 @@ func (m *Mind) AgentNode(idOrPath string, vis Visible) (NodeView, error) {
 func (m *Mind) AgentExplain(idOrPath string, vis Visible) (Explanation, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
+	n := m.agentResolveLocked(idOrPath, vis)
 	if !m.agentShownLocked(n, vis) {
 		return Explanation{}, ErrNotFound
 	}
@@ -299,8 +359,8 @@ func (m *Mind) AgentExplain(idOrPath string, vis Visible) (Explanation, error) {
 func (m *Mind) AgentWhyIn(idOrPath, context string, vis Visible) (string, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
-	c := m.resolveTargetLocked(context)
+	n := m.agentResolveLocked(idOrPath, vis)
+	c := m.agentResolveLocked(context, vis)
 	if !m.agentShownLocked(n, vis) || !m.agentShownLocked(c, vis) {
 		return "", ErrNotFound
 	}
@@ -328,7 +388,7 @@ func (m *Mind) AgentWhyIn(idOrPath, context string, vis Visible) (string, error)
 func (m *Mind) AgentRelated(idOrPath string, vis Visible) (Related, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.resolveTargetLocked(idOrPath)
+	n := m.agentResolveLocked(idOrPath, vis)
 	if n == nil || n.Kind != KindFile || !m.agentShownLocked(n, vis) {
 		return Related{}, ErrNotFound
 	}
@@ -402,47 +462,369 @@ func (m *Mind) AgentChanges(sinceMs int64, limit int, vis Visible) []Change {
 // AgentProposalShown reports whether an agent may see proposal p: every
 // target (file, or entity/cluster with a visible member), the destination
 // and every path must be shown. Proposals made by the folder learner and
-// proposals without any target (unless an agent made them) are not shown.
+// proposals without any target (unless an agent made them) are not shown,
+// nor are a name the gardener, a model or the user wrote (a new file name
+// or a new entity: it may come from files the agent cannot see, and it is
+// the proposal itself) and a link, topic or place that the rules made from
+// files the agent cannot see (agentRulesViewLocked).
 func (m *Mind) AgentProposalShown(p Proposal, vis Visible) bool {
 	if vis == nil {
 		return true
 	}
-	if p.Kind == PropWatchFolder || p.Folder != "" {
-		return false
-	}
-	if len(p.Targets) == 0 && !strings.HasPrefix(p.CreatedBy, "agent") {
-		return false
-	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	_, ok := m.agentProposalShownLocked(&p, vis, func(n *Node) string { return m.agentLabelLocked(n, vis) })
+	return ok
+}
+
+// agentProposalShownLocked is AgentProposalShown (vis set); it also returns
+// what the rules would say from the visible files alone.
+func (m *Mind) agentProposalShownLocked(p *Proposal, vis Visible, label func(*Node) string) (agentRulesView, bool) {
+	if p.Kind == PropWatchFolder || p.Folder != "" {
+		return agentRulesView{}, false
+	}
+	if len(p.Targets) == 0 && !strings.HasPrefix(p.CreatedBy, "agent") {
+		return agentRulesView{}, false
+	}
 	for _, t := range p.Targets {
-		n := m.resolveTargetLocked(t)
+		n := m.storedRefLocked(t, vis)
 		if !m.agentShownLocked(n, vis) {
-			return false
+			return agentRulesView{}, false
 		}
 	}
 	if p.To != "" {
-		if n := m.resolveTargetLocked(p.To); n == nil || !m.agentShownLocked(n, vis) {
-			return false
+		if n := m.storedRefLocked(p.To, vis); n == nil || !m.agentShownLocked(n, vis) {
+			return agentRulesView{}, false
 		}
 	}
 	if p.Entity != nil && p.Entity.ID != "" {
 		if n := m.g.Nodes[p.Entity.ID]; n == nil || !m.agentShownLocked(n, vis) {
-			return false
+			return agentRulesView{}, false
 		}
 	}
 	for _, x := range append([]string{p.Dest}, p.Paths...) {
 		if x != "" && !vis(x) {
-			return false
+			return agentRulesView{}, false
 		}
 	}
-	return true
+	if !agentOwnWords(p.CreatedBy) && (p.NewName != "" || p.Entity != nil && p.Entity.ID == "") {
+		return agentRulesView{}, false
+	}
+	return m.agentRulesViewLocked(p, vis, label)
+}
+
+// agentRulesView is what the rules say about a proposal from the files an
+// agent can see (set false: the proposal is not one they recompute).
+type agentRulesView struct {
+	set        bool
+	evidence   []string
+	confidence float64
+	label      string // a cluster's label, when the rules named one
+}
+
+// agentRulesViewLocked works out again, from the files vis shows, the
+// evidence and the confidence of a proposal the rules made from related
+// files, and false when those files alone would not make it: a link
+// (genLinksLocked: at least 2 related files about the entity or cluster),
+// a new topic (genEntitiesLocked: its targets) or a place
+// (placeCandidateLocked: the files and entities that vote for the folder).
+// The stored evidence names related files wherever they are, and the stored
+// confidence counts them. The label and the evidence of a new cluster
+// (genClustersLocked) are worked out again from its visible files, with
+// entities by their current names: the stored ones keep the names entities
+// had when the proposal was made.
+func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) string) (agentRulesView, bool) {
+	var v agentRulesView
+	switch {
+	case p.CreatedBy == "rules" && p.Kind == PropLink:
+		ev, base, n := m.agentLinkSupportLocked(p, vis, label)
+		if n < 2 {
+			return v, false
+		}
+		v = agentRulesView{true, ev, m.adjustLocked(p.Kind, p.Features, base), ""}
+	case p.CreatedBy == "rules" && p.Kind == PropEntity && p.Entity != nil:
+		files := m.agentFilesLocked(p.Targets, vis)
+		folders := map[string]bool{}
+		for _, id := range files {
+			folders[m.parentOf(id)] = true
+		}
+		ev, nameOnly := m.topicEvidenceLocked(p.Entity.Name, Fold(p.Entity.Name), files, label)
+		c := m.adjustLocked(p.Kind, p.Features, math.Min(0.85, 0.45+0.03*float64(len(files))+0.05*float64(len(folders))))
+		if nameOnly {
+			c = math.Min(c, NameOnlyConfidenceCap)
+		}
+		v = agentRulesView{true, ev, c, ""}
+	case (p.CreatedBy == "rules" || p.CreatedBy == "rule") && p.Kind == PropPlace && len(p.Targets) == 1:
+		n := m.g.Nodes[p.Targets[0]]
+		minVote := 0.6 // genPlacesLocked; placeFor (a watch folder's rule) asks 0.5
+		if p.CreatedBy == "rule" {
+			minVote = 0.5
+		}
+		var pc *Proposal
+		if n != nil {
+			pc = m.placeCandidateLocked(n, m.GetSettings(), minVote, vis)
+		}
+		if pc == nil || pc.Dest != p.Dest {
+			return v, false
+		}
+		c := m.adjustLocked(p.Kind, p.Features, pc.Confidence)
+		if pc.confCap > 0 {
+			c = math.Min(c, pc.confCap)
+		}
+		v = agentRulesView{true, pc.Evidence, c, ""}
+	case p.CreatedBy == "rules" && p.Kind == PropCluster:
+		// the label and the evidence name entities as they were called when
+		// the proposal was made (genClustersLocked)
+		ev, _ := m.clusterEvidenceLocked(m.agentFilesLocked(p.Targets, vis))
+		v = agentRulesView{true, ev, p.Confidence, m.agentClusterLabelLocked(p, vis)}
+	}
+	if v.set && v.evidence == nil {
+		v.evidence = []string{}
+	}
+	return v, true
+}
+
+// AgentProposal is the copy of p an agent may read (false when it may not
+// see p, AgentProposalShown). The engine stores proposals as the user sees
+// them; for an agent every text is written again from what the agent sees,
+// or left out:
+//   - the title is the engine's, with clusters named by their agent label
+//     (a label made from hidden members, or the user's label of a cluster
+//     with hidden members, is never shown);
+//   - a result that names a label or an earlier name the agent may not read
+//     is written again (accepted link or cluster) or left out, and so is a
+//     detail or an evidence line of the rules that names one (the rules
+//     write names as they are when the proposal is made); an agent's own
+//     detail and evidence are given back as written, never checked against
+//     names it may not read (what is left out would tell it which they are);
+//   - targets, destination and entity name entities by the ids agents know
+//     them by (agentIDLocked);
+//   - the evidence and the confidence of a rule-made link, topic or place
+//     (they name and count related files wherever these are) are computed
+//     again from the files the agent can see (agentRulesViewLocked);
+//   - detail and evidence that the gardener, a model or the user wrote are
+//     left out, and so is a cluster label they chose: they may come from
+//     files the agent cannot see (the gardener reads Local folders). Other
+//     texts of the rules name only the targets, the destination folder's
+//     files and entity names; an agent's texts are its own;
+//   - the undo snapshot (names, labels and aliases before and after an
+//     accept), file stamps, signature and features are internal.
+func (m *Mind) AgentProposal(p Proposal, vis Visible) (Proposal, bool) {
+	if vis == nil {
+		return p, true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	// a cluster's agent label reads every member: work it out once
+	labels := map[string]string{}
+	label := func(n *Node) string {
+		l, ok := labels[n.ID]
+		if !ok {
+			l = m.agentLabelLocked(n, vis)
+			labels[n.ID] = l
+		}
+		return l
+	}
+	rv, ok := m.agentProposalShownLocked(&p, vis, label)
+	if !ok {
+		return Proposal{}, false
+	}
+	c := cloneProposal(&p)
+	c.Features, c.Sig, c.Undo, c.Verify = nil, "", nil, nil
+	if c.Evidence == nil {
+		c.Evidence = []string{}
+	}
+	hidden := m.agentHiddenNamesLocked(&p, label)
+	if rv.set {
+		// the rules name related files and count files the agent cannot see
+		c.Evidence, c.Confidence = rv.evidence, rv.confidence
+		if rv.label != "" {
+			c.Label = rv.label
+		}
+	}
+	if !agentOwnWords(p.CreatedBy) {
+		c.Detail, c.Evidence = "", []string{}
+		if c.Entity != nil && c.Entity.ID != "" {
+			if n := m.g.Nodes[c.Entity.ID]; n != nil {
+				c.Entity.Name = label(n)
+			}
+		}
+		if c.Kind == PropCluster && c.Label != "" {
+			hidden = append(hidden, c.Label)
+			c.Label = m.agentClusterLabelLocked(&c, vis)
+		}
+	}
+	// the rules write names as they are when the proposal is made (a merge's
+	// evidence names both entities): a text that names one the agent may not
+	// read any more, such as the earlier name of an entity the user renamed,
+	// is left out. An agent's own texts are given back as written: it wrote
+	// them, and a text left out would tell it that a name it guessed is an
+	// earlier name or a label of what the proposal points at.
+	if !IsAgentSource(p.CreatedBy) {
+		if containsAnyFold(c.Detail, hidden) {
+			c.Detail = ""
+		}
+		ev := []string{}
+		for _, e := range c.Evidence {
+			if !containsAnyFold(e, hidden) {
+				ev = append(ev, e)
+			}
+		}
+		c.Evidence = ev
+	}
+	c.Title = m.titleLocked(&c, label)
+	if containsAnyFold(c.Result, hidden) {
+		c.Result = ""
+		if p.Status == StatusAccepted && (p.Undo == nil || p.Undo.Undone == 0) {
+			if n := m.g.Nodes[c.To]; n != nil && c.Kind == PropLink {
+				c.Result = sprintf("Linked %d file(s) to %s", len(c.Targets), label(n))
+			} else if c.Kind == PropCluster {
+				l := c.Label
+				if n := m.g.Nodes[c.To]; l == "" && n != nil {
+					l = label(n)
+				}
+				c.Result = sprintf("Confirmed “%s”", l)
+			}
+		}
+	}
+	// entities by the ids agents know them by (an engine id may spell an
+	// earlier name); the texts above are left as they were written
+	c.Targets, c.To = m.idsForLocked(c.Targets, vis), m.idForLocked(c.To, vis)
+	if c.Entity != nil && c.Entity.ID != "" {
+		c.Entity.ID = m.idForLocked(c.Entity.ID, vis)
+	}
+	return c, true
+}
+
+// agentOwnWords: the free texts of a proposal by createdBy describe only
+// what the proposal is about, or what the agent itself knows.
+func agentOwnWords(createdBy string) bool {
+	return createdBy == "rules" || createdBy == "rule" || IsAgentSource(createdBy)
+}
+
+// agentHiddenNamesLocked are the names of the entities and clusters p refers
+// to that an agent may not read (label gives the one it sees): a label it
+// sees in another form, earlier names and aliases, and those kept in the
+// undo snapshot.
+func (m *Mind) agentHiddenNamesLocked(p *Proposal, agentLabel func(*Node) string) []string {
+	var out []string
+	add := func(shown string, names ...string) {
+		for _, s := range names {
+			if s != "" && !strings.EqualFold(s, shown) {
+				out = append(out, s)
+			}
+		}
+	}
+	label := func(id string) string {
+		if n := m.g.Nodes[id]; n != nil && (n.Kind == KindEntity || n.Kind == KindCluster) {
+			return agentLabel(n)
+		}
+		return ""
+	}
+	ids := append([]string{p.To}, p.Targets...)
+	if p.Entity != nil {
+		ids = append(ids, p.Entity.ID)
+	}
+	for _, id := range ids {
+		if n := m.g.Nodes[id]; n != nil && (n.Kind == KindEntity || n.Kind == KindCluster) {
+			l := label(id)
+			add(l, n.DisplayName(), n.Name, n.Label)
+			add(l, n.Aliases...)
+		}
+	}
+	if u := p.Undo; u != nil {
+		l := label(u.Node)
+		for _, st := range []*NodeState{u.Before, u.After} {
+			if st != nil {
+				add(l, st.Name, st.Label)
+				add(l, st.Aliases...)
+			}
+		}
+		l = label(u.Keep)
+		add(l, u.KeepAliases...)
+		for _, me := range u.Merged {
+			add(l, me.Node.Name)
+			add(l, me.Node.Aliases...)
+		}
+	}
+	return out
+}
+
+// agentClusterLabelLocked names the cluster of a cluster proposal for an
+// agent: the agent label of the existing cluster, else a label made from
+// the visible files.
+func (m *Mind) agentClusterLabelLocked(p *Proposal, vis Visible) string {
+	if n := m.g.Nodes[p.To]; n != nil && n.Kind == KindCluster {
+		return m.agentLabelLocked(n, vis)
+	}
+	return m.labelForFilesLocked(m.agentFilesLocked(p.Targets, vis))
+}
+
+// agentFilesLocked are the ids of the live files among ids that vis shows.
+func (m *Mind) agentFilesLocked(ids []string, vis Visible) []string {
+	var out []string
+	for _, id := range ids {
+		if n := m.g.Nodes[id]; n != nil && n.Kind == KindFile && n.Gone == 0 && vis(n.Path) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// agentLinkSupportLocked is what supports a rule-made link
+// (genLinksLocked) as an agent may see it: the related files of the target
+// (similar, used together, versions, linked) that the agent can see and that
+// are about the entity or cluster. It returns the evidence (at most 3
+// lines, named with label), the confidence the rules give from these files
+// alone (before learning adjusts it) and their number (the rules need 2).
+func (m *Mind) agentLinkSupportLocked(p *Proposal, vis Visible, label func(*Node) string) (ev []string, base float64, n int) {
+	ev = []string{}
+	if len(p.Targets) == 0 {
+		return ev, 0, 0
+	}
+	f, to := m.g.Nodes[p.Targets[0]], m.g.Nodes[p.To]
+	if f == nil || to == nil {
+		return ev, 0, 0
+	}
+	nbrs, seen := 0, map[string]bool{}
+	for _, e := range m.g.edgesOf(f.ID, EdgeSimilar, EdgeCoUsed, EdgeVersionOf, EdgeLinked) {
+		o := m.g.Nodes[e.Other(f.ID)]
+		if o == nil || o.Path == "" || !vis(o.Path) {
+			continue // a related file the agent cannot see does not count
+		}
+		nbrs++
+		if o.Gone != 0 || o.Kind != KindFile {
+			continue
+		}
+		if a := m.g.edge(EdgeAbout, o.ID, to.ID); a == nil || a.Weight < 0.5 {
+			continue
+		}
+		n++ // counted per relation, as the rules do
+		if !seen[o.ID] && len(ev) < 3 {
+			seen[o.ID] = true
+			ev = append(ev, sprintf("related file “%s” is about %s", o.Name, label(to)))
+		}
+	}
+	if n == 0 {
+		return ev, 0, 0
+	}
+	return ev, math.Min(0.9, 0.4+0.4*float64(n)/float64(nbrs)+0.05*float64(n)), n
+}
+
+func containsAnyFold(s string, subs []string) bool {
+	ls := strings.ToLower(s)
+	for _, x := range subs {
+		if x != "" && strings.Contains(ls, strings.ToLower(x)) {
+			return true
+		}
+	}
+	return false
 }
 
 // ------------------------------------------------------------- packs
 
-// AgentPackNames lists the packs an agent may see: every file listed in the
-// pack is visible now.
+// AgentPackNames lists the packs an agent may see: the pack lists files and
+// every one of them is visible now.
 func (m *Mind) AgentPackNames(vis Visible) []string {
 	out := []string{}
 	for _, p := range m.Packs() {
@@ -454,7 +836,10 @@ func (m *Mind) AgentPackNames(vis Visible) []string {
 }
 
 // AgentPackShown reports whether the pack called name lists only files the
-// client can see (a pack that cannot be read is not shown).
+// client can see (a pack that cannot be read is not shown). A pack that
+// lists no file is not shown either: its name and purpose come from what
+// the user selected (a folder is skipped, not expanded), which may be a
+// folder the client cannot see.
 func (m *Mind) AgentPackShown(name string, vis Visible) bool {
 	files, err := m.PackFiles(name)
 	if err != nil {
@@ -462,6 +847,9 @@ func (m *Mind) AgentPackShown(name string, vis Visible) bool {
 	}
 	if vis == nil {
 		return true
+	}
+	if len(files) == 0 {
+		return false
 	}
 	for _, f := range files {
 		if !vis(f) {

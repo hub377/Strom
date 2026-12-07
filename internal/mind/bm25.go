@@ -2,8 +2,9 @@ package mind
 
 // Incremental BM25 over passages (§20.2). Documents are passages; a file's
 // passages are added/removed together. Removed documents become tombstones
-// that are compacted when they outnumber the live ones. The index is
-// persisted (gob) by the passage store.
+// that are compacted when they outnumber the live ones, and at once after an
+// Off or Forget purge (a tombstone keeps the path and every word). The index
+// is persisted (gob) by the passage store.
 
 import (
 	"math"

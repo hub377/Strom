@@ -2,14 +2,19 @@ package ai
 
 import (
 	"container/list"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"strom/internal/platform"
+	"strom/internal/safego"
 	"strom/internal/store"
 )
 
@@ -45,6 +50,17 @@ var OnPrivacyChange func(path, oldLevel, newLevel string)
 const (
 	identityTTL    = 5 * time.Second // folder identities and parent-directory results
 	parentCacheMax = 2048            // parent directories kept in the LRU
+	maxFolderKeys  = 8               // identities remembered per configured folder
+)
+
+// A stat of a configured folder on a network share that stopped answering
+// can block in the kernel for ever (WP F, A-11). Refreshing the identities
+// waits at most privacyStatTimeout for such a folder, keeps the identity it
+// had and does not ask it again for privacyStallMemory. Variables so tests
+// can shorten them.
+var (
+	privacyStatTimeout = platform.ExecTimeout("volume-probe")
+	privacyStallMemory = 30 * time.Second
 )
 
 // fsOps are the file-system calls of the evaluator (injectable for tests).
@@ -54,10 +70,39 @@ type fsOps struct {
 	sameFile     func(a, b os.FileInfo) bool
 	evalSymlinks func(string) (string, error)
 	now          func() time.Time
+	key          func(os.FileInfo) (fileKey, bool) // device + inode, when the platform says
+	// stall is what every evaluator of this file system knows about
+	// configured folders that do not answer (nil: one of its own).
+	stall *stallState
 }
 
+// osStall is the hung-folder memory of the process: the engine's
+// evaluator and every view built for an agent request share it, so a
+// share that stopped answering is asked once, not once per view.
+var osStall = newStallState()
+
 func osFS() fsOps {
-	return fsOps{stat: os.Stat, lstat: os.Lstat, sameFile: os.SameFile, evalSymlinks: filepath.EvalSymlinks, now: time.Now}
+	return fsOps{stat: os.Stat, lstat: os.Lstat, sameFile: os.SameFile, evalSymlinks: filepath.EvalSymlinks, now: time.Now, key: fileKeyOf, stall: osStall}
+}
+
+// stallState: configured folders (clean paths) that did not answer, and
+// the checks of them that have not returned yet.
+type stallState struct {
+	mu       sync.Mutex
+	stalled  map[string]time.Time  // configured folder → when its stat did not return
+	inflight map[string]*statCall  // configured folder → its stat that has not returned yet
+	scoping  map[string]*scopeCall // configured folder → ScopePaths' check of it that has not returned yet
+}
+
+func newStallState() *stallState {
+	return &stallState{stalled: map[string]time.Time{}, inflight: map[string]*statCall{}, scoping: map[string]*scopeCall{}}
+}
+
+// fileKey is a file's identity as numbers (device + inode, what os.SameFile
+// compares), so it can be kept in privacy.json and survive a restart.
+type fileKey struct {
+	Dev uint64 `json:"dev"`
+	Ino uint64 `json:"ino"`
 }
 
 // folderID is one configured folder with the identity it had when last
@@ -68,13 +113,28 @@ type folderID struct {
 	fi    os.FileInfo
 }
 
-// privSnap is an immutable view of the configuration; replaced, never
-// modified, so readers need no lock while they touch the disk.
+// privacyDoc is privacy.json. IDs remembers, per configured folder, the
+// identities it had at its path (oldest first): a folder renamed or moved
+// on its volume is still found by them, so its level follows it (PRIVACY.md
+// "the level follows the real file").
+type privacyDoc struct {
+	Folders map[string]string    `json:"folders"`
+	IDs     map[string][]fileKey `json:"ids,omitempty"`
+}
+
+// privSnap is an immutable view of the configuration: built (with the disk
+// calls that takes) before it is installed, replaced, never modified, so
+// readers load it without a lock and nothing holds a lock across the disk.
 type privSnap struct {
 	folders map[string]string
-	ids     []folderID // sorted by path
-	anyID   bool       // at least one folder has an identity
-	at      time.Time
+	ids     []folderID           // sorted by path
+	keys    map[string][]fileKey // remembered identities per folder (privacyDoc.IDs)
+	// moved holds the remembered identities that are not at their folder's
+	// path now (renamed or moved away, or replaced there): the most
+	// restrictive level per identity.
+	moved map[fileKey]match
+	anyID bool // at least one folder has an identity (current or remembered)
+	at    time.Time
 }
 
 // Privacy holds per-folder levels (ConfigDir/mind/privacy.json:
@@ -89,19 +149,34 @@ type Privacy struct {
 	// instance only (the engine wiring sets it once, before use).
 	OnChange func(path, oldLevel, newLevel string)
 
-	mu   sync.RWMutex
 	path string
-	snap *privSnap
 	fs   fsOps
-	gen  uint64 // bumped by Set; guards the parent cache
+	snap atomic.Pointer[privSnap]
+	// wmu serialises the writers (Set, ResetFailClosed), so the file and
+	// the snapshot installed after it change together. Readers never take it.
+	wmu sync.Mutex
+	// refreshing: one caller refreshes stale identities at a time; the
+	// others keep using the current snapshot meanwhile.
+	refreshing atomic.Bool
 	// failClosed: privacy.json could not be read (AD-3). Every path is Off
 	// and Set is refused until ResetFailClosed.
-	failClosed bool
+	failClosed atomic.Bool
+
+	st *stallState // shared by the evaluators of one file system (fsOps.stall)
 
 	cmu    sync.Mutex
 	cache  map[string]*list.Element
 	lru    *list.List
 	cacheG uint64
+}
+
+// statCall is one stat of a configured folder; fi is set before done is
+// closed. Every refresh that needs the folder meanwhile waits for this one
+// instead of starting another: a stat on a share that stopped answering
+// can block in the kernel for ever, and each would hold a thread.
+type statCall struct {
+	done chan struct{}
+	fi   os.FileInfo
 }
 
 type parentEntry struct {
@@ -122,60 +197,280 @@ type match struct {
 func NewPrivacy(path string) *Privacy { return newPrivacy(path, osFS()) }
 
 func newPrivacy(path string, ops fsOps) *Privacy {
-	p := &Privacy{path: path, fs: ops, cache: map[string]*list.Element{}, lru: list.New()}
-	folders := map[string]string{}
-	var f struct {
-		Folders map[string]string `json:"folders"`
-	}
+	p := &Privacy{path: path, fs: ops}
+	p.init()
+	var f privacyDoc
 	if _, err := store.LoadJSON(path, privacySpec, &f); err != nil {
 		// AD-3: privacy settings that can't be read (damaged with no usable
 		// previous copy, unreadable, or newer and unusable) must not fall
 		// back to the default level: that would show Off folders to Strom
 		// Mind and agents. Fail closed until the owner decides.
-		p.failClosed = true
+		p.failClosed.Store(true)
 		store.Report(path, privacySpec.Name, true, store.Issue{Kind: store.KindFailClosed,
 			Message: "Strom Mind is paused and agents see nothing: the privacy settings (privacy.json) could not be read. " +
 				"Restore the file from a backup, or start over with every folder at the default level (Local)."})
 	}
-	for k, v := range f.Folders {
+	folders, keys := cleanSettings(f.Folders, f.IDs)
+	sn, learned := p.buildSnap(folders, keys, nil)
+	p.snap.Store(sn)
+	if learned && !p.failClosed.Load() {
+		_ = p.save(sn) // best effort; a read-only (newer) file is never written
+	}
+	return p
+}
+
+func (p *Privacy) init() {
+	p.cache, p.lru = map[string]*list.Element{}, list.New()
+	p.st = p.fs.stall
+	if p.st == nil {
+		p.st = newStallState()
+	}
+}
+
+// LoadPrivacyView reads the privacy settings at path for a second reader
+// (the agent gate): the same document and the same identity rules as
+// NewPrivacy (AD-5), the folder identities it remembers included, so a
+// renamed or moved folder is followed here too. Nothing on disk or in the
+// issue list changes, and Set and ResetFailClosed refuse. Settings that
+// exist but can't be used (and have no usable previous copy), or that their
+// owner reported as failing closed, make the view fail closed too: every
+// path is Off (AD-3).
+func LoadPrivacyView(path string) *Privacy { return loadPrivacyView(path, osFS()) }
+
+func loadPrivacyView(path string, ops fsOps) *Privacy {
+	p := &Privacy{fs: ops}
+	p.init()
+	var f privacyDoc
+	exists, ok := store.Peek(path, privacySpec, func(b []byte) error {
+		f = privacyDoc{}
+		return json.Unmarshal(b, &f)
+	})
+	is, reported := store.IssueOf(path)
+	p.failClosed.Store(exists && !ok || reported && is.Kind == store.KindFailClosed)
+	folders, keys := cleanSettings(f.Folders, f.IDs)
+	sn, _ := p.buildSnap(folders, keys, nil)
+	p.snap.Store(sn)
+	return p
+}
+
+// cleanSettings keeps the valid settings of privacy.json: absolute folders
+// with a known level, and the remembered identities of those folders (at
+// most maxFolderKeys, the newest).
+func cleanSettings(fs map[string]string, ids map[string][]fileKey) (folders map[string]string, keys map[string][]fileKey) {
+	folders, keys = map[string]string{}, map[string][]fileKey{}
+	for k, v := range fs {
 		if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
 			folders[filepath.Clean(k)] = v
 		}
 	}
-	p.snap = p.buildSnap(folders)
-	return p
+	for k, ks := range ids {
+		if k = filepath.Clean(k); folders[k] != "" && len(ks) > 0 {
+			keys[k] = ks[max(0, len(ks)-maxFolderKeys):]
+		}
+	}
+	return folders, keys
 }
 
-func (p *Privacy) buildSnap(folders map[string]string) *privSnap {
-	sn := &privSnap{folders: folders, at: p.fs.now()}
+// buildSnap looks up the identities of folders (keys: their remembered
+// identities; prev: the view they replace, for folders that do not answer).
+// No lock is held meanwhile. learned is true when a folder was found at its
+// path with an identity not remembered yet (worth saving).
+func (p *Privacy) buildSnap(folders map[string]string, keys map[string][]fileKey, prev *privSnap) (sn *privSnap, learned bool) {
+	fis := p.statFolders(folders, prev)
+	sn = &privSnap{folders: folders, keys: map[string][]fileKey{}, moved: map[fileKey]match{}, at: p.fs.now()}
 	for k, v := range folders {
-		f := folderID{path: k, level: v}
-		if fi, err := p.fs.stat(k); err == nil {
-			f.fi = fi
+		f := folderID{path: k, level: v, fi: fis[k]}
+		ks := keys[k]
+		var cur fileKey
+		hasCur := false
+		if f.fi != nil {
+			sn.anyID = true
+			if p.fs.key != nil {
+				cur, hasCur = p.fs.key(f.fi)
+			}
+			if hasCur && !slices.Contains(ks, cur) {
+				ks = append(slices.Clone(ks), cur)
+				ks = ks[max(0, len(ks)-maxFolderKeys):]
+				learned = true
+			}
+		}
+		if len(ks) > 0 {
+			sn.keys[k] = ks
+		}
+		for _, id := range ks {
+			if hasCur && id == cur {
+				continue
+			}
+			m := match{level: v, source: k}
+			if old, ok := sn.moved[id]; ok {
+				m = moreRestrictive(old, m)
+			}
+			sn.moved[id] = m
 			sn.anyID = true
 		}
 		sn.ids = append(sn.ids, f)
 	}
 	sort.Slice(sn.ids, func(i, j int) bool { return sn.ids[i].path < sn.ids[j].path })
-	return sn
+	return sn, learned
+}
+
+// save writes the settings of sn with the identities it remembers.
+func (p *Privacy) save(sn *privSnap) error {
+	return store.SaveJSON(p.path, privacySpec, privacyDoc{Folders: sn.folders, IDs: sn.keys})
+}
+
+// movedMatch: fi is a configured folder that was renamed or moved away
+// from its path (found by a remembered identity).
+func (sn *privSnap) movedMatch(fi os.FileInfo, key func(os.FileInfo) (fileKey, bool)) (match, bool) {
+	if len(sn.moved) == 0 || key == nil {
+		return match{}, false
+	}
+	k, ok := key(fi)
+	if !ok {
+		return match{}, false
+	}
+	m, ok := sn.moved[k]
+	return m, ok
+}
+
+// restrictTo applies a moved folder's level found at or below the place
+// where (m, ok) was decided: it may make the answer stricter, never looser,
+// so a remembered identity (or a reused inode number) can't open anything.
+func restrictTo(m match, ok bool, moved match) (match, bool) {
+	base := DefaultLevel
+	if ok {
+		base = m.level
+	}
+	if levelRank(moved.level) < levelRank(base) {
+		return moved, true
+	}
+	return m, ok
+}
+
+// identity is the identity folder had in sn (nil: missing, or sn is nil).
+func (sn *privSnap) identity(folder string) os.FileInfo {
+	if sn == nil {
+		return nil
+	}
+	i := sort.Search(len(sn.ids), func(i int) bool { return sn.ids[i].path >= folder })
+	if i < len(sn.ids) && sn.ids[i].path == folder {
+		return sn.ids[i].fi
+	}
+	return nil
+}
+
+// statFolders stats the configured folders side by side and waits at most
+// privacyStatTimeout for all of them. A folder that does not answer in
+// time, or did not answer within privacyStallMemory, keeps its identity
+// from prev: forgetting it would let the evaluator fall back to names. A
+// folder whose earlier stat has not returned yet is not asked again: this
+// call waits for that stat (statCall).
+func (p *Privacy) statFolders(folders map[string]string, prev *privSnap) map[string]os.FileInfo {
+	out := make(map[string]os.FileInfo, len(folders))
+	now := p.fs.now()
+	calls := map[string]*statCall{}
+	var start []string
+	p.st.mu.Lock()
+	for k := range folders {
+		if t, ok := p.st.stalled[k]; ok && now.Sub(t) < privacyStallMemory {
+			out[k] = prev.identity(k)
+			continue
+		}
+		delete(p.st.stalled, k)
+		c := p.st.inflight[k]
+		if c == nil {
+			c = &statCall{done: make(chan struct{})}
+			p.st.inflight[k] = c
+			start = append(start, k)
+		}
+		calls[k] = c
+	}
+	p.st.mu.Unlock()
+	for _, k := range start {
+		c := calls[k]
+		safego.Detached("privacy.stat", func() {
+			fi, err := p.fs.stat(k)
+			if err != nil {
+				fi = nil
+			}
+			c.fi = fi
+			p.st.mu.Lock()
+			if p.st.inflight[k] == c {
+				delete(p.st.inflight, k)
+			}
+			p.st.mu.Unlock()
+			close(c.done)
+		})
+	}
+	if len(calls) == 0 {
+		return out
+	}
+	timer := time.NewTimer(privacyStatTimeout)
+	defer timer.Stop()
+	expired := false
+	var late []string
+	for k, c := range calls {
+		if !expired {
+			select {
+			case <-c.done:
+				out[k] = c.fi
+				continue
+			case <-timer.C:
+				expired = true
+			}
+		}
+		select {
+		case <-c.done:
+			out[k] = c.fi
+		default:
+			late = append(late, k)
+		}
+	}
+	if len(late) > 0 {
+		p.st.mu.Lock()
+		for _, k := range late {
+			p.st.stalled[k] = now
+			out[k] = prev.identity(k)
+		}
+		p.st.mu.Unlock()
+	}
+	return out
 }
 
 // snapshot returns the current view, refreshing folder identities when
-// they are older than identityTTL.
+// they are older than identityTTL. The refresh runs without a lock; callers
+// that come while another one refreshes use the current view.
 func (p *Privacy) snapshot() *privSnap {
-	p.mu.RLock()
-	sn := p.snap
-	p.mu.RUnlock()
+	sn := p.snap.Load()
 	if len(sn.folders) == 0 || p.fs.now().Sub(sn.at) < identityTTL {
 		return sn
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.snap == sn { // nobody refreshed or changed it meanwhile
-		p.snap = p.buildSnap(sn.folders)
-		p.clearCache()
+	if !p.refreshing.CompareAndSwap(false, true) {
+		return sn
 	}
-	return p.snap
+	defer p.refreshing.Store(false)
+	next, learned := p.buildSnap(sn.folders, sn.keys, sn)
+	if p.snap.CompareAndSwap(sn, next) { // fails when a Set installed a newer view meanwhile
+		p.clearCache()
+		if learned {
+			p.saveLearned(next)
+		}
+		return next
+	}
+	return p.snap.Load()
+}
+
+// saveLearned writes identities a refresh found, so a rename while Strom is
+// not running is still followed after the next start.
+func (p *Privacy) saveLearned(sn *privSnap) {
+	if p.FailClosed() || p.path == "" {
+		return
+	}
+	p.wmu.Lock()
+	defer p.wmu.Unlock()
+	if p.snap.Load() == sn { // else a Set wrote a newer view, which has them
+		_ = p.save(sn)
+	}
 }
 
 func (p *Privacy) clearCache() {
@@ -211,17 +506,32 @@ func (sn *privSnap) matchFI(fi os.FileInfo, same func(a, b os.FileInfo) bool) (f
 }
 
 // walkMatch walks start and its ancestors upward and returns the deepest
-// ancestor that is a configured folder.
+// ancestor that is a configured folder. A configured folder that was
+// renamed or moved away and is passed on the way restricts the answer.
 func (p *Privacy) walkMatch(sn *privSnap, start string) (match, bool) {
-	a := start
-	for {
+	var moved match
+	hasMoved := false
+	for a := start; ; {
 		if fi, err := p.fs.stat(a); err == nil {
 			if f, ok := sn.matchFI(fi, p.fs.sameFile); ok {
-				return match{level: f.level, source: f.path, explicit: a == start}, true
+				m := match{level: f.level, source: f.path, explicit: a == start}
+				if hasMoved {
+					return restrictTo(m, true, moved)
+				}
+				return m, true
+			}
+			if mm, ok := sn.movedMatch(fi, p.fs.key); ok {
+				if hasMoved {
+					mm = moreRestrictive(moved, mm)
+				}
+				moved, hasMoved = mm, true
 			}
 		}
 		parent := filepath.Dir(a)
 		if parent == a {
+			if hasMoved {
+				return restrictTo(match{}, false, moved)
+			}
 			return match{}, false
 		}
 		a = parent
@@ -397,6 +707,9 @@ func (p *Privacy) Effective(path string) PrivacyInfo {
 				m, ok = match{level: f.level, source: f.path, explicit: true}, true
 			} else {
 				m, ok = p.parentMatch(sn, parent)
+				if mm, hit := sn.movedMatch(fi, p.fs.key); hit {
+					m, ok = restrictTo(m, ok, mm)
+				}
 			}
 		}
 	}
@@ -487,23 +800,34 @@ func (p *Privacy) Set(path, level string) error {
 	if p.FailClosed() {
 		return fmt.Errorf("the privacy settings could not be read; restore privacy.json or start over first")
 	}
+	if p.path == "" {
+		return fmt.Errorf("this view of the privacy settings cannot change them")
+	}
 	old := p.Level(path)
-	p.mu.Lock()
-	next := make(map[string]string, len(p.snap.folders)+1)
-	for k, v := range p.snap.folders {
+	p.wmu.Lock()
+	cur := p.snap.Load()
+	next := make(map[string]string, len(cur.folders)+1)
+	for k, v := range cur.folders {
 		next[k] = v
 	}
+	keys := make(map[string][]fileKey, len(cur.keys))
+	for k, v := range cur.keys {
+		keys[k] = v
+	}
 	if level == "inherit" || level == "" {
+		// the owner removed the setting: its remembered identities go too
 		delete(next, path)
+		delete(keys, path)
 	} else {
 		next[path] = level
 	}
-	err := store.SaveJSON(p.path, privacySpec, map[string]any{"folders": next})
+	sn, _ := p.buildSnap(next, keys, cur)
+	err := p.save(sn)
 	if err == nil {
-		p.snap = p.buildSnap(next)
+		p.snap.Store(sn)
 		p.clearCache()
 	}
-	p.mu.Unlock()
+	p.wmu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -526,9 +850,7 @@ type FolderLevel struct {
 
 // List returns explicit settings sorted by path.
 func (p *Privacy) List() []FolderLevel {
-	p.mu.RLock()
-	sn := p.snap
-	p.mu.RUnlock()
+	sn := p.snap.Load()
 	out := make([]FolderLevel, 0, len(sn.folders))
 	for k, v := range sn.folders {
 		out = append(out, FolderLevel{k, v})
@@ -558,48 +880,122 @@ func (p *Privacy) ScopePaths(roots []string) []string {
 		return roots // everything off → no model at all
 	}
 	for _, f := range p.List() {
-		if f.Level != LevelLocal {
-			continue
-		}
-		for _, r := range roots {
-			if p.Within(f.Path, r) {
-				out = append(out, f.Path)
-				break
-			}
+		if f.Level == LevelLocal && p.scopeWithin(f.Path, roots) {
+			out = append(out, f.Path)
 		}
 	}
 	return out
 }
 
+// scopeCall is one running check of scopeWithin: roots is what it was
+// asked about, in its answer once done is closed.
+type scopeCall struct {
+	roots string
+	done  chan struct{}
+	in    bool
+}
+
+// scopeWithin is Within(folder, root) for any of roots, for ScopePaths. It
+// waits at most privacyStatTimeout: a configured folder on a share that
+// stopped answering counts as inside, so the request stays as strict as
+// that folder, and it is not asked again while it does not answer
+// (privacyStallMemory). A caller that finds a check of the folder still
+// running waits for it (within the same bound) instead of asking again,
+// and takes its answer when it was about the same roots.
+func (p *Privacy) scopeWithin(folder string, roots []string) bool {
+	for _, r := range roots {
+		if underFold(filepath.Clean(folder), filepath.Clean(r)) {
+			return true
+		}
+	}
+	key := strings.Join(roots, "\x00")
+	now := p.fs.now()
+	timer := time.NewTimer(privacyStatTimeout)
+	defer timer.Stop()
+	stalled := func() bool {
+		p.st.mu.Lock()
+		p.st.stalled[folder] = now
+		p.st.mu.Unlock()
+		return true
+	}
+	for {
+		p.st.mu.Lock()
+		if t, ok := p.st.stalled[folder]; ok && now.Sub(t) < privacyStallMemory {
+			p.st.mu.Unlock()
+			return true
+		}
+		c := p.st.scoping[folder]
+		if c != nil {
+			p.st.mu.Unlock()
+			select {
+			case <-c.done:
+				if c.roots == key {
+					return c.in
+				}
+				continue // another question: the folder answers, ask ours
+			case <-timer.C:
+				return stalled()
+			}
+		}
+		c = &scopeCall{roots: key, done: make(chan struct{})}
+		p.st.scoping[folder] = c
+		p.st.mu.Unlock()
+		safego.Detached("privacy.within", func() {
+			in := false
+			for _, r := range roots {
+				if p.Within(folder, r) {
+					in = true
+					break
+				}
+			}
+			c.in = in
+			p.st.mu.Lock()
+			if p.st.scoping[folder] == c {
+				delete(p.st.scoping, folder)
+			}
+			p.st.mu.Unlock()
+			close(c.done)
+		})
+		select {
+		case <-c.done:
+			return c.in
+		case <-timer.C:
+			return stalled()
+		}
+	}
+}
+
 // privacySpec is privacy.json as a versioned store (AD-3). Its previous
 // generation (privacy.json.bak) is what a damaged file falls back to.
-var privacySpec = store.Spec{Name: "Privacy settings", Version: 1, Indent: true}
+// FailClosed: a file moved aside after damage keeps failing closed on the
+// next start instead of reading as a fresh install (every folder Local).
+var privacySpec = store.Spec{Name: "Privacy settings", Version: 1, Indent: true, FailClosed: true}
 
 // FailClosed reports whether the privacy settings could not be read: every
 // path is Off, Strom Mind is paused and agents see nothing.
-func (p *Privacy) FailClosed() bool {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	return p.failClosed
-}
+func (p *Privacy) FailClosed() bool { return p.failClosed.Load() }
 
 // ResetFailClosed starts the privacy settings over (the owner chose so):
 // empty settings are written, so every folder is at the default level.
 // A no-op when they were readable.
 func (p *Privacy) ResetFailClosed() error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !p.failClosed {
+	if p.path == "" {
+		return fmt.Errorf("this view of the privacy settings cannot change them")
+	}
+	p.wmu.Lock()
+	defer p.wmu.Unlock()
+	if !p.failClosed.Load() {
 		return nil
 	}
 	store.Clear(p.path)
-	if err := store.SaveJSON(p.path, privacySpec, map[string]any{"folders": map[string]string{}}); err != nil {
+	if err := store.SaveJSON(p.path, privacySpec, privacyDoc{Folders: map[string]string{}}); err != nil {
 		store.Report(p.path, privacySpec.Name, true, store.Issue{Kind: store.KindFailClosed,
 			Message: "Strom Mind is paused and agents see nothing: the privacy settings could not be written (" + err.Error() + ")."})
 		return err
 	}
-	p.failClosed = false
-	p.snap = p.buildSnap(map[string]string{})
+	sn, _ := p.buildSnap(map[string]string{}, nil, nil)
+	p.snap.Store(sn)
 	p.clearCache()
+	p.failClosed.Store(false) // after the new view: no reader sees the old one as open
 	return nil
 }

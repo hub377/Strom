@@ -112,6 +112,11 @@ func (s *Service) writeOffReason() string {
 // message is user-facing.
 var ErrWriteUnsupported = errors.New("Writing Finder favorites isn't supported on this Mac")
 
+// ErrFavoriteNotFound is returned when removing an item that Finder's
+// sidebar does not hold (or that macOS cannot match: a moved folder, an
+// unmounted volume). It is a normal answer and leaves the writer on.
+var ErrFavoriteNotFound = errors.New("This item isn't in Finder's sidebar")
+
 // Service is safe for concurrent use.
 type Service struct {
 	opts Options
@@ -551,11 +556,35 @@ func (s *Service) writeFavorite(ctx context.Context, op, path string) error {
 	if s.TestMode() {
 		return s.fakeWrite(ctx, op, path)
 	}
-	s.Favorites(ctx) // makes sure reading was tried in this session
+	favs, _, _ := s.Favorites(ctx) // also makes sure reading was tried in this session
 	if !s.CanWriteFavorites() {
 		return &WriteError{Detail: s.writeOffReason()}
 	}
-	out, err := s.opts.Run(ctx, []byte(jxaWriteFavorites), "osascript", "-l", "JavaScript", "-", op, path)
+	// The writer is on only right after a successful read, so favs is the
+	// current list.
+	var fav *Favorite
+	for i := range favs {
+		if favs[i].Path == path {
+			fav = &favs[i]
+			break
+		}
+	}
+	args := []string{"-l", "JavaScript", "-", op, path}
+	switch {
+	case op == "add" && fav != nil:
+		// LSSharedFileListInsertItemURL moves an item that is already in
+		// the list to the given position: inserting it again would move it
+		// to the end of Finder's sidebar.
+		return nil
+	case op == "remove" && fav == nil:
+		return ErrFavoriteNotFound
+	case op == "remove" && fav.Kind == "special" && fav.Special == "icloud":
+		args = append(args, "x-apple-finder:icloud") // stored as this URL, not as the folder
+	}
+	out, err := s.opts.Run(ctx, []byte(jxaWriteFavorites), "osascript", args...)
+	if err == nil && strings.TrimSpace(string(out)) == "missing" {
+		return ErrFavoriteNotFound
+	}
 	if err != nil || strings.TrimSpace(string(out)) != "ok" {
 		s.mu.Lock()
 		s.writeBroke, s.brokeAt = true, time.Now()
@@ -604,6 +633,10 @@ func (s *Service) fakeWrite(ctx context.Context, op, path string) error {
 			if f.Path != path {
 				next = append(next, f)
 			}
+		}
+		if len(next) == len(s.fakeList) {
+			s.mu.Unlock()
+			return ErrFavoriteNotFound // like the real writer
 		}
 		if next == nil {
 			next = []Favorite{}

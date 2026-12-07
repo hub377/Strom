@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"strom/internal/platform"
 )
 
 func thumbGet(t *testing.T, api *API, p string, size string, hdr map[string]string) *httptest.ResponseRecorder {
@@ -256,6 +258,47 @@ cp `+pngFile+` "$5/$(basename "$6").png"
 	os.MkdirAll(app, 0o755)
 	if rec := thumbGet(t, api, app, "", nil); rec.Code != 200 {
 		t.Errorf("app %d", rec.Code)
+	}
+}
+
+// TestThumbCloudOnlyPackage: a package (Keynote, Pages, …) is a folder,
+// and when iCloud has evicted it the folder itself is cloud-only. Making
+// its thumbnail would have qlmanage open it and start a download in the
+// background (A-01), so it gets 204 like a cloud-only file.
+func TestThumbCloudOnlyPackage(t *testing.T) {
+	src := t.TempDir()
+	logf := filepath.Join(src, "calls")
+	bin := filepath.Join(src, "qlmanage")
+	os.WriteFile(bin, []byte("#!/bin/sh\necho \"$*\" >> "+logf+"\nexit 1\n"), 0o755)
+	oldBin, oldOS := thumbQLBin, thumbGOOS
+	thumbQLBin, thumbGOOS = bin, "darwin"
+	defer func() { thumbQLBin, thumbGOOS = oldBin, oldOS }()
+	t.Cleanup(platform.SetTestDatalessInfo(func(fi os.FileInfo) bool {
+		return strings.HasPrefix(fi.Name(), "Evicted")
+	}))
+
+	root := t.TempDir()
+	api := New(Options{Platform: &fakePlatform{}, Home: root, ConfigDir: t.TempDir()})
+	for _, name := range []string{"Evicted Deck.key", "Evicted Notes.rtfd", "Evicted Doc.pdf"} {
+		p := filepath.Join(root, name)
+		if strings.HasSuffix(name, ".pdf") {
+			os.WriteFile(p, []byte("%PDF"), 0o644)
+		} else {
+			os.MkdirAll(p, 0o755)
+		}
+		if rec := thumbGet(t, api, p, "128", nil); rec.Code != http.StatusNoContent {
+			t.Errorf("%s: %d", name, rec.Code)
+		}
+	}
+	if calls, _ := os.ReadFile(logf); len(calls) > 0 {
+		t.Fatalf("qlmanage was run on cloud-only items: %q", calls)
+	}
+	// a downloaded package still goes to qlmanage
+	local := filepath.Join(root, "Local Deck.key")
+	os.MkdirAll(local, 0o755)
+	thumbGet(t, api, local, "128", nil)
+	if calls, _ := os.ReadFile(logf); !strings.Contains(string(calls), local) {
+		t.Errorf("downloaded package not sent to qlmanage: %q", calls)
 	}
 }
 

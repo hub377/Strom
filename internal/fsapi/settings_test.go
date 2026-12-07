@@ -317,3 +317,73 @@ func TestStartFolder(t *testing.T) {
 		t.Errorf("finder resolver: %s", got)
 	}
 }
+
+// A "Connect to Server" password must not be kept with the recent servers:
+// not in the store, not in a `defaults write` argv, not in GET
+// /api/settings. Addresses an earlier version stored with a password are
+// cleaned on the first read.
+func TestSettingsRecentServersDropPassword(t *testing.T) {
+	// the same cases as web/jstest/connect.test.js (withoutPassword)
+	for in, want := range map[string]string{
+		"smb://user-a:S3cret@nas.local/share":               "smb://user-a@nas.local/share",
+		"smb://user-a:@nas.local/share":                     "smb://user-a@nas.local/share",
+		"afp://user-a:pa%40ss@server.example:548/Vol?x=1#f": "afp://user-a@server.example:548/Vol?x=1#f",
+		"smb://WORKGROUP;user-a:pw@nas":                     "smb://WORKGROUP;user-a@nas",
+		"smb://user-a@nas.local/share":                      "smb://user-a@nas.local/share",
+		"smb://nas.local/share@2":                           "smb://nas.local/share@2",
+		"nfs://server.example/export":                       "nfs://server.example/export",
+		"user-a:pw@nas.local/share":                         "user-a@nas.local/share",
+	} {
+		if got := serverURLWithoutPassword(in); got != want {
+			t.Errorf("%s → %s, want %s", in, got, want)
+		}
+	}
+	logf := fakeDefaults(t, `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>recentServers</key><array><string>smb://user-a:0ldSecret@nas.local/old</string></array></dict></plist>`)
+	s := NewSettings(NewSettingsStore(t.TempDir(), true), "")
+	eff, err := s.Effective()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmtJSON(eff["recentServers"]); got != `["smb://user-a@nas.local/old"]` {
+		t.Errorf("stored address shown with its password: %s", got)
+	}
+	eff, err = s.Update(map[string]any{"recentServers": []any{"smb://user-a:S3cret@nas.local/share", "afp://server.example/Vol"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmtJSON(eff["recentServers"]); got != `["smb://user-a@nas.local/share","afp://server.example/Vol"]` {
+		t.Errorf("effective %s", got)
+	}
+	calls, _ := os.ReadFile(logf)
+	if strings.Contains(string(calls), "S3cret") || strings.Contains(string(calls), "0ldSecret") {
+		t.Errorf("password in a defaults argv:\n%s", calls)
+	}
+	if !strings.Contains(string(calls), "write|cz.strom.app|recentServers|<array><string>smb://user-a@nas.local/old</string></array>|") {
+		t.Errorf("the stored password was not cleaned:\n%s", calls)
+	}
+
+	// file store (Linux, --test) and the HTTP route
+	f := bxNew(t)
+	if code := f.do("POST", "/api/settings", map[string]any{"settings": map[string]any{"recentServers": []any{"smb://user-a:S3cret@nas.local/share"}}}, nil); code != 200 {
+		t.Fatal(code)
+	}
+	var res setResp
+	f.do("GET", "/api/settings", nil, &res)
+	if got := fmtJSON(res.Settings["recentServers"]); got != `["smb://user-a@nas.local/share"]` {
+		t.Errorf("GET /api/settings: %s", got)
+	}
+	filepath.WalkDir(f.cfg, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			if b, _ := os.ReadFile(p); strings.Contains(string(b), "S3cret") {
+				t.Errorf("password stored in %s", p)
+			}
+		}
+		return nil
+	})
+}
+
+func fmtJSON(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}

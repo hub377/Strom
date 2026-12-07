@@ -260,11 +260,11 @@ func TestRoutingFallbackChain(t *testing.T) {
 	if err != nil || meta.Provider != ProvOpenAICompat || meta.Model != "local-llm" || !strings.Contains(string(out), "compat") {
 		t.Fatalf("fallback: %s %+v %v", out, meta, err)
 	}
-	if down.count.Load() != 2 { // one retry on 500
-		t.Errorf("ollama requests %d", down.count.Load())
+	if n := len(down.modelRequests()); n != 2 { // one retry on 500
+		t.Errorf("ollama requests %d", n)
 	}
 	// default model of the primary comes from the tier
-	if b := down.requests()[0].Body; b["model"] != "qwen3.5:4b" {
+	if b := down.modelRequests()[0].Body; b["model"] != "qwen3.5:4b" {
 		t.Errorf("tier model not used: %v", b["model"])
 	}
 	// whole chain fails → ErrNoModel

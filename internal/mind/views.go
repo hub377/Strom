@@ -242,8 +242,10 @@ func (m *Mind) List(idOrName, doctype string, scope ...Visible) (VirtualList, er
 	vis := firstVis(scope)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	n := m.g.Nodes[idOrName]
-	if n == nil {
+	var n *Node
+	if vis != nil {
+		n = m.agentRefLocked(idOrName) // agent ids, never an alias
+	} else if n = m.g.Nodes[idOrName]; n == nil {
 		n = m.g.lookupEntity(idOrName)
 	}
 	if n == nil || (n.Kind != KindEntity && n.Kind != KindCluster) {
@@ -265,7 +267,7 @@ func (m *Mind) List(idOrName, doctype string, scope ...Visible) (VirtualList, er
 			files = append(files, f)
 		}
 	}
-	vl := VirtualList{ID: n.ID, Title: m.labelV(n, m.filesV(n.ID, 0, vis), vis), Kind: n.Kind, Type: n.Type, Paths: []string{}, Groups: monthGroups(files), Doctypes: []Count{}}
+	vl := VirtualList{ID: m.idForLocked(n.ID, vis), Title: m.labelV(n, m.filesV(n.ID, 0, vis), vis), Kind: n.Kind, Type: n.Type, Paths: []string{}, Groups: monthGroups(files), Doctypes: []Count{}}
 	if vl.Groups == nil {
 		vl.Groups = []Group{}
 	}
@@ -294,11 +296,15 @@ type EntityInfo struct {
 
 func (m *Mind) entityInfoLocked(n *Node, vis Visible) EntityInfo {
 	al := append([]string{}, n.Aliases...)
-	return EntityInfo{ID: n.ID, Name: n.Name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
+	// for an agent the id made from the current name: the engine id may
+	// spell an earlier name (p1_agentids.go)
+	return EntityInfo{ID: m.idForLocked(n.ID, vis), Name: n.Name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
 		Confirmed: n.Confirmed, Pinned: n.Pinned, Hidden: n.Hidden, Origin: n.Origin}
 }
 
 // Entities lists entities matching q (name/alias substring, folded) and type.
+// A scoped client (an agent) matches names only: the aliases are never
+// given out, and a match on them would tell what they hold.
 func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo {
 	vis := firstVis(scope)
 	if limit <= 0 || limit > 1000 {
@@ -315,7 +321,7 @@ func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo
 		if fq != "" {
 			hit := strings.Contains(Fold(n.Name), fq)
 			for _, a := range n.Aliases {
-				hit = hit || strings.Contains(Fold(a), fq)
+				hit = hit || vis == nil && strings.Contains(Fold(a), fq)
 			}
 			if !hit {
 				continue
@@ -327,9 +333,18 @@ func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo
 		}
 		out = append(out, info)
 	}
+	// an agent's order never follows engine ids: the id of a renamed entity
+	// spells its earlier name (p1_agentids.go)
+	key := func(e EntityInfo) string { return e.ID }
+	if vis != nil {
+		key = func(e EntityInfo) string { return entityID(e.Type, e.Name) }
+	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Count != out[j].Count {
 			return out[i].Count > out[j].Count
+		}
+		if ki, kj := key(out[i]), key(out[j]); ki != kj {
+			return ki < kj
 		}
 		return out[i].ID < out[j].ID
 	})
@@ -357,6 +372,9 @@ func (m *Mind) Entity(nameOrID, doctype string, scope ...Visible) (EntityPage, e
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	n := m.g.Nodes[vl.ID]
+	if vis != nil {
+		n, _ = m.agentByIDLocked(vl.ID) // List gives agents their ids
+	}
 	if n == nil {
 		return EntityPage{}, ErrNotFound
 	}
@@ -678,7 +696,7 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 	var cand map[string]bool
 	why := map[string][]string{}
 	for _, en := range q.Entities {
-		e := m.g.lookupEntity(en)
+		e := m.entityForLocked(en, vis)
 		if e == nil {
 			return []Result{}, nil // unknown entity: nothing matches
 		}
@@ -824,7 +842,11 @@ var askFiller = map[string]bool{"find": true, "show": true, "files": true, "file
 
 // KeywordQuery converts q without a model: entity names/aliases (n-grams),
 // doctype words, years and relative dates, the rest becomes text.
-func (m *Mind) KeywordQuery(q string) StructuredQuery {
+func (m *Mind) KeywordQuery(q string) StructuredQuery { return m.keywordQuery(q, nil) }
+
+// keywordQuery is KeywordQuery for a client: for a scoped client (vis set)
+// entity names only, never aliases.
+func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 	var sq StructuredQuery
 	toks := Tokens(q)
 	used := make([]bool, len(toks))
@@ -859,7 +881,7 @@ func (m *Mind) KeywordQuery(q string) StructuredQuery {
 			if len(phrase) < 2 {
 				continue
 			}
-			if id, ok := m.g.alias[phrase]; ok {
+			if id, ok := m.g.alias[phrase]; ok && (vis == nil || m.g.isNameKey(phrase)) {
 				e := m.g.Nodes[id]
 				if e == nil {
 					continue
@@ -918,7 +940,7 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 	m.cfgMu.RUnlock()
 	res := AskResult{Q: q, Converter: "keyword"}
 	if conv != nil {
-		if sq, err := conv(ctx, q); err == nil {
+		if sq, err := conv(ctx, q); err == nil && m.agentQueryEntities(&sq, firstVis(scope)) {
 			sq.Limit = limit
 			if rs, err := m.Query(sq, scope...); err == nil && len(rs) > 0 {
 				res.Query, res.Converter, res.Results = sq, "model", rs
@@ -926,7 +948,7 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 			}
 		}
 	}
-	sq := m.KeywordQuery(q)
+	sq := m.keywordQuery(q, firstVis(scope))
 	sq.Limit = limit
 	rs, err := m.Query(sq, scope...)
 	if err != nil {
@@ -934,6 +956,30 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 	}
 	res.Query, res.Results = sq, rs
 	return res, nil
+}
+
+// agentQueryEntities resolves the entities a model turned a scoped client's
+// question into like what the client sent itself (agentEntityLocked: an
+// agent id or a current name, never an alias or the engine id of a renamed
+// entity), as engine ids. It returns false when one is unknown: the query
+// would find nothing, like for an unknown entity. The user's (vis nil) are
+// left as they are.
+func (m *Mind) agentQueryEntities(sq *StructuredQuery, vis Visible) bool {
+	if vis == nil || len(sq.Entities) == 0 {
+		return true
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	ids := make([]string, 0, len(sq.Entities))
+	for _, e := range sq.Entities {
+		n := m.agentEntityLocked(e, vis)
+		if n == nil {
+			return false
+		}
+		ids = append(ids, n.ID)
+	}
+	sq.Entities = ids
+	return true
 }
 
 // statOK reports whether p exists (used by packs).
@@ -971,13 +1017,11 @@ func (m *Mind) filesV(id string, minW float64, vis Visible) []string {
 }
 
 // labelV is the display name of an entity/cluster for a scoped client: a
-// machine cluster label that may come from hidden files is recomputed from
-// the visible ones (user labels and entity names are kept).
+// machine cluster label is recomputed from the visible files (it may come
+// from hidden files, or name an entity by a name it had when the clusters
+// were made); user labels and entity names are kept.
 func (m *Mind) labelV(n *Node, visibleFiles []string, vis Visible) string {
 	if vis == nil || n.Kind != KindCluster || n.UserLabel {
-		return n.DisplayName()
-	}
-	if len(visibleFiles) == len(m.g.filesOf(n.ID, 0)) {
 		return n.DisplayName()
 	}
 	return m.labelForFilesLocked(visibleFiles)

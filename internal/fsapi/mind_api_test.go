@@ -715,3 +715,26 @@ func TestMindAPIUndoAccept(t *testing.T) {
 		t.Errorf("second undo %d", code)
 	}
 }
+
+// TestRuleAutoFileUndoNotRedone: a file a rule's propose-place auto-filed
+// and that ⌘Z (the move's own undo entry) put back is not filed again by the
+// same rule: Strom Mind does not add a place proposal equal to the one that
+// was accepted, so the rule finds no suggestion for it.
+func TestRuleAutoFileUndoNotRedone(t *testing.T) {
+	f := newMindFix(t)
+	rules := f.saveRules(map[string]any{"name": "Auto", "folder": "~/Downloads", "conditions": []any{cond("ext", "is", "pdf")},
+		"actions": []any{map[string]any{"type": "propose-place", "autoFile": true, "minConfidence": 0.1}}})
+	e := f.api.rulesEngine()
+	if out := e.runRule(rules[0], runAuto); out.processed != 1 || !f.exists("Documents/Work/PYCH-12 Contract.pdf") {
+		t.Fatalf("not auto-filed: %+v", out)
+	}
+	if code := f.do("POST", "/api/undo", nil, nil); code != 200 || !f.exists("Downloads/PYCH-12 Contract.pdf") {
+		t.Fatalf("undo %d", code)
+	}
+	e.mu.Lock()
+	e.guard = map[string]time.Time{}
+	e.mu.Unlock()
+	if out := e.runRule(rules[0], runAuto); out.processed != 0 || !f.exists("Downloads/PYCH-12 Contract.pdf") {
+		t.Fatalf("restored file filed again: %+v", out)
+	}
+}

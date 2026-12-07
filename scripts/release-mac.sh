@@ -12,13 +12,16 @@
 #
 # Environment: STROM_RELEASE_REPO (default hub377/Strom).
 #
-# Order: checks (clean tree, commit on GitHub, tag free, build newer than the
-# published one, signing key in the keychain) → build-strom.sh --no-install
-# (build, sign, notarize, staple; tests included) → checks of the result →
-# signed appcast → draft release → assets verified → published as latest →
-# verified again without a GitHub login → Homebrew cask (Casks/strom.rb)
-# committed and pushed to main. If any step before the publish fails, nothing is
-# published; a draft left behind by a failed upload can be deleted on GitHub.
+# Order: checks (the normal build with full Xcode, clean tree, commit on
+# GitHub, tag free, build newer than the published one, signing key in the
+# keychain) → build-strom.sh --no-install --all-tests (build, sign, notarize,
+# staple; the engine's tests and the smoke test with its window part, on this
+# commit) → checks of the result (also: universal, Shortcuts actions, no
+# experimental parts) → signed appcast → draft release → assets verified →
+# published as latest → verified again without a GitHub login → Homebrew cask
+# (Casks/strom.rb) committed and pushed to main. If any step before the
+# publish fails, nothing is published; a draft left behind by a failed upload
+# can be deleted on GitHub.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,6 +37,9 @@ die() { printf '\n\033[1;31mError: %s\033[0m\n' "$*" >&2; exit 1; }
 [[ -n "${STROM_SIGN_IDENTITY:-}" ]] || die "Set STROM_SIGN_IDENTITY to your Developer ID Application identity (security find-identity -v -p codesigning)."
 [[ -n "${STROM_NOTARY_PROFILE:-}" ]] || die "Set STROM_NOTARY_PROFILE (xcrun notarytool store-credentials <profile> …)."
 [[ -z "${STROM_BUILD:-}" ]] || die "Unset STROM_BUILD: a release's build number is the commit count, so that updates always count up."
+# Every installed copy gets this build: refuse an environment that would make an experimental build,
+# the browser-window variant or a window app without Intel support and Shortcuts actions.
+why="$(strom_release_env_check)" || die "$why"
 for tool in gh curl python3; do command -v "$tool" >/dev/null 2>&1 || die "$tool is missing."; done
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/strom-release.XXXXXX")"
@@ -87,7 +93,7 @@ echo "  Releasing Strom $VERSION (build $BUILD) as $TAG on $REPO; published buil
 
 # ------------------------------------------------------------------ build (tests, signing, notarization)
 say "Building, testing, signing and notarizing"
-STROM_REQUIRE_UPDATES=1 STROM_UPDATES=1 bash "$ROOT/build-strom.sh" --no-install
+STROM_REQUIRE_UPDATES=1 STROM_UPDATES=1 bash "$ROOT/build-strom.sh" --no-install --all-tests
 
 APP="$ROOT/dist/Strom.app"
 ZIP="$ROOT/dist/Strom-mac.zip"
@@ -98,6 +104,7 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$APP/Contents/Info.plist" 2>/d
 [[ "$(plist SUPublicEDKey)" == "$KEY" ]] || die "The app's SUPublicEDKey does not match macos/sparkle-public-key."
 [[ "$(plist SUFeedURL)" == "$FEED_URL" ]] || die "The app's feed is $(plist SUFeedURL), expected $FEED_URL."
 [[ -d "$APP/Contents/Frameworks/Sparkle.framework" ]] || die "Sparkle.framework is missing from the app."
+why="$(strom_release_bundle_check "$APP")" || die "$why"
 xcrun stapler validate "$APP" >/dev/null || die "The app has no notarization ticket."
 xcrun stapler validate "$DMG" >/dev/null || die "Strom.dmg has no notarization ticket."
 spctl --assess --type execute "$APP" || die "Gatekeeper does not accept the app."

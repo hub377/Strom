@@ -746,34 +746,85 @@ func (m *ollamaManager) emit() {
 // while Ollama is starting waits for it (≤ 20 s); a call refused because
 // Ollama is not running triggers an automatic start (rate limited) and is
 // retried once when the start succeeds.
+//
+// A model the privacy gate let through as one on this Mac, and that no
+// listing of the last minute showed as local, is listed first: Ollama may
+// run it on its online service under a plain name (ollama cp). When
+// Ollama does not answer that listing, nothing is sent until Ollama has
+// been started (or the start in progress has finished) and listed again;
+// this holds for every request, not only the one that starts Ollama.
 type autoOllama struct {
 	*Ollama
-	m *ollamaManager
+	m    *ollamaManager
+	gate int // how the privacy gate judged the step (stepProvider)
 }
 
-func (o *autoOllama) do(ctx context.Context, f func() error) error {
+const (
+	gateUnknown = iota // not told: judged by what is known now
+	gateLocal          // let through as running on this Mac
+	gateCloud          // let through as leaving this Mac (a Cloud folder)
+)
+
+func (o *autoOllama) do(ctx context.Context, model string, f func() error) error {
+	s := o.m.s
 	o.m.waitIfStarting(ctx)
+	// what the privacy gate decided: a step it judged as on this Mac must
+	// not reach a model a listing has since reported as remote
+	gatedLocal := o.gate == gateLocal
+	if o.gate == gateUnknown {
+		gatedLocal = !isCloudModelName(model) && !s.isRemoteModel(model)
+	}
+	if gatedLocal && (isCloudModelName(model) || s.isRemoteModel(model)) {
+		return ErrOllamaRemote
+	}
+	started := false
+	if gatedLocal && !s.listedLocal(model) {
+		set := s.Settings()
+		if !s.listOllama(ctx, set) {
+			// Ollama did not answer: start it, or wait for the start in
+			// progress, and list the new Ollama before anything is sent
+			if ch, serr := o.m.start(false, "model"); serr == nil && o.m.wait(ctx, ch) && o.m.ok() {
+				started = true
+				s.ollamaHealthCached(ctx, set, true)
+			}
+		}
+		if s.isRemoteModel(model) {
+			return ErrOllamaRemote
+		}
+	}
 	err := f()
-	if err == nil || !isConnRefused(err) || ctx.Err() != nil {
+	if err == nil || !isConnRefused(err) || ctx.Err() != nil || started {
 		return err
 	}
 	ch, serr := o.m.start(false, "model")
 	if serr != nil || !o.m.wait(ctx, ch) || !o.m.ok() {
 		return err
 	}
+	// Ollama was not running, so no listing could tell before whether it
+	// runs this model on its online service: ask now, before the retry
+	if gatedLocal {
+		s.ollamaHealthCached(ctx, s.Settings(), true)
+		if s.isRemoteModel(model) {
+			return ErrOllamaRemote
+		}
+	}
 	return f()
 }
 
+// ErrOllamaRemote: a request was let through as one on this Mac, and the
+// Ollama started for it lists the model as running on its online service.
+var ErrOllamaRemote = fmt.Errorf("%w: Ollama runs this model on its online service", ErrPrivacy)
+
 func (o *autoOllama) Chat(ctx context.Context, req ChatRequest) (ChatResponse, error) {
 	var r ChatResponse
-	err := o.do(ctx, func() (e error) { r, e = o.Ollama.Chat(ctx, req); return })
+	err := o.do(ctx, req.Model, func() (e error) { r, e = o.Ollama.Chat(ctx, req); return })
 	return r, err
 }
 
 func (o *autoOllama) Embed(ctx context.Context, model string, texts []string) ([][]float32, Usage, error) {
 	var v [][]float32
 	var u Usage
-	err := o.do(ctx, func() (e error) { v, u, e = o.Ollama.Embed(ctx, model, texts); return })
+	err := o.do(ctx, model, func() (e error) { v, u, e = o.Ollama.Embed(ctx, model, texts); return })
 	return v, u, err
 }
 

@@ -180,7 +180,7 @@ func TestHistoryOnlyReachesProvidersThatMayHaveIt(t *testing.T) {
 	for i := range cv.Turns {
 		cv.Turns[i].Level = ""
 	}
-	h, dropped := f.m.chatHist.historyFor(cv, 6, levelRank("cloud"))
+	h, dropped := f.m.chatHist.historyFor(cv, 6, levelRank("cloud"), nil)
 	if len(h) != 0 || dropped != 3 {
 		t.Errorf("old turns without level: %d messages, %d dropped", len(h), dropped)
 	}

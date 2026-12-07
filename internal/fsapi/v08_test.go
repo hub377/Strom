@@ -131,7 +131,7 @@ func TestUndoPlainAndErrors(t *testing.T) {
 
 func TestRuleUndoSource(t *testing.T) {
 	f := newFixture(t)
-	f.api.recordRuleUndo("Rule “x”", []ruleUndoStep{{kind: "mkdir", to: "/tmp/x"}, {kind: "move", from: "/a/1", to: "/b/1"}})
+	f.api.recordRuleUndo("x", "Rule “x”", []ruleUndoStep{{kind: "mkdir", to: "/tmp/x"}, {kind: "move", from: "/a/1", to: "/b/1"}})
 	var r undoListResp
 	f.get("/api/undo", nil, &r)
 	if len(r.Items) != 1 || r.Items[0].Source != "rule" || !reflect.DeepEqual(r.Items[0].Paths, []string{"/a/1"}) {

@@ -7,7 +7,8 @@ package fsapi
 // Quick Look, Download, copy) may download.
 //
 // Read sites gated with this file (see also the hand-back):
-//   thumbs.go        thumbHandler (204: type icon + cloud badge)
+//   thumbs.go        thumbHandler (204: type icon + cloud badge; files and
+//                    dataless packages, which are folders)
 //   tools_duplicates dupWalk (skipped, counted)
 //   tools_compare    fileStatus content hashing (skipped, counted) and thus sync plan
 //   tools_checksum   checksum (per-file "not downloaded")

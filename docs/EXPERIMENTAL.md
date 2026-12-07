@@ -56,7 +56,8 @@ API) or OpenAI. API keys are stored in the macOS Keychain.
 | **Cloud** | yes | yes | yes | yes |
 
 "On this Mac" means a model server at `localhost`, or Apple's on-device model; a model server on another computer
-counts as cloud. With a cloud model, Strom may send file names, paths and up to 20 KB of text per file from
+counts as cloud, and so does one of Ollama's cloud models (a tag such as `example:120b-cloud`), which Ollama sends
+on to its online service. With a cloud model, Strom may send file names, paths and up to 20 KB of text per file from
 *Cloud* folders only. Every model request is listed in Settings › Intelligence › **Log**. Details:
 [PRIVACY.md](../PRIVACY.md#strom-mind).
 
@@ -72,7 +73,11 @@ passages that answer the question and cites the files.
 - With a model, the model writes the answer. Without one, Strom lists the most relevant passages.
 - Strom reads PDF, Word, Excel, PowerPoint, OpenDocument, e-mail, HTML, Markdown, RTF and plain text.
   **Settings › Intelligence › Index** shows what is indexed and what could not be read.
-- Chat history is kept by default; clear it or turn it off in the chat panel.
+- Chat history is kept by default; clear it or turn it off in the chat panel. When you set a folder to Off,
+  each conversation loses the first answer that drew on that folder's files and everything after it (a
+  conversation that began with them is deleted), and an earlier answer is sent along with a follow-up only to a
+  model the folders it came from still allow. An answer still being written when you delete its conversation,
+  clear the history, or forget or turn Off a folder it draws on is not saved.
 
 ## Ask, context packs and the gardener
 
