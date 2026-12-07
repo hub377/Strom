@@ -23,16 +23,6 @@ func (e *TargetExistsError) Error() string {
 }
 func (e *TargetExistsError) Unwrap() error { return fs.ErrExist }
 
-// CleanupFailedCopy removes dst after a failed copy, unless the failure was
-// that dst already existed (then dst belongs to someone else).
-func CleanupFailedCopy(dst string, err error) {
-	var te *TargetExistsError
-	if errors.As(err, &te) || errors.Is(err, fs.ErrExist) {
-		return
-	}
-	os.RemoveAll(dst)
-}
-
 // TempSibling returns a hidden, unused name in the folder of path, for
 // writing new content before it replaces path.
 func TempSibling(path string) string {

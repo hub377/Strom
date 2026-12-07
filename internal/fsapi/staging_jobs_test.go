@@ -6,6 +6,7 @@ package fsapi
 // name, so rules, sync and Strom Mind never act on one.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -204,4 +205,109 @@ func TestRuleIgnoresPausedCopyJob(t *testing.T) {
 		fi, err := os.Stat(filepath.Join(f.root, "Backup/movie.mp4"))
 		return err == nil && fi.Size() == int64(len(big))
 	})
+}
+
+// createExcl creates p the way another app does that must not overwrite
+// anything (O_EXCL): it fails when the name is taken.
+func createExcl(t *testing.T, p, content string) {
+	t.Helper()
+	fh, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		t.Fatalf("another app could not create %s: %v", filepath.Base(p), err)
+	}
+	fh.WriteString(content)
+	fh.Close()
+}
+
+// While a copy is staged its final name is free, so another app may take
+// it. A cancelled or failed copy then must neither claim that item (result,
+// undo) nor remove it: nothing of the copy is there.
+func TestStagedCopyNeverTakesAnotherWritersItem(t *testing.T) {
+	for _, how := range []string{"cancel", "fail"} {
+		t.Run(how, func(t *testing.T) {
+			f := newFixture(t)
+			withJobDelay(t, 15*time.Millisecond)
+			src := f.write("src/movie.mp4", strings.Repeat("z", 8<<20))
+			dest := f.mkdir("Downloads")
+			id := f.pausedJob(map[string]any{"kind": "copy", "sources": []string{src}, "dest": dest})
+			final := filepath.Join(dest, "movie.mp4")
+			if exists(final) {
+				t.Fatal("a paused copy shows a partial file under the final name")
+			}
+			createExcl(t, final, "someone else's")
+			if how == "cancel" {
+				f.jobAction(id, "cancel", nil)
+			} else {
+				// the copy fails before it is complete (its temp name is
+				// taken away, as by a drive that dropped it)
+				for _, tmp := range hiddenTemps(t, dest) {
+					os.Remove(filepath.Join(dest, tmp))
+				}
+				f.jobAction(id, "resume", nil)
+			}
+			v := f.waitJob(id, finished)
+			want := map[string]string{"cancel": jobCancelled, "fail": jobFailed}[how]
+			what := map[string]string{"cancel": "cancelled", "fail": "failed"}[how]
+			if v.State != want {
+				t.Fatalf("job %+v", v)
+			}
+			if !exists(final) {
+				t.Fatalf("the %s copy deleted the other app's file", what)
+			}
+			if len(v.Results) > 0 && v.Results[0].Target == final {
+				t.Errorf("the %s copy claims the other app's file: %+v", what, v.Results[0])
+			}
+			if strings.Contains(v.Error+fmt.Sprint(v.Results), ".strom-tmp-") {
+				t.Errorf("the error names the hidden temp: %q %+v", v.Error, v.Results)
+			}
+			for _, l := range f.undoLabels() {
+				if strings.Contains(l, "movie.mp4") {
+					t.Errorf("undo entry for the other app's file: %q", l)
+					f.undo()
+				}
+			}
+			if readFile(t, final) != "someone else's" {
+				t.Fatal("the other app's file was changed or removed")
+			}
+			if tmp := hiddenTemps(t, dest); len(tmp) != 0 {
+				t.Errorf("temp left behind: %v", tmp)
+			}
+		})
+	}
+}
+
+// The same for a sync copy: a cancelled sync never records another app's
+// item at the target as copied, so its undo never trashes it.
+func TestStagedSyncCopyNeverTakesAnotherWritersItem(t *testing.T) {
+	f := newFixture(t)
+	withJobDelay(t, 15*time.Millisecond)
+	left, right := f.mkdir("Work"), f.mkdir("Backup")
+	f.write("Work/movie.mp4", strings.Repeat("z", 8<<20))
+	var st jobStart
+	items := []map[string]string{{"rel": "movie.mp4", "op": "copy-right"}}
+	if c := f.post("/api/sync/run", map[string]any{"left": left, "right": right, "items": items}, &st); c != 202 {
+		t.Fatalf("run %d", c)
+	}
+	f.waitJob(st.ID, func(v JobView) bool { return v.Done.Bytes > 0 })
+	if v, c, _ := f.jobAction(st.ID, "pause", nil); c != 200 || v.State != jobPaused {
+		t.Fatalf("pause %d %+v", c, v)
+	}
+	time.Sleep(50 * time.Millisecond)
+	final := filepath.Join(right, "movie.mp4")
+	if exists(final) {
+		t.Fatal("a paused sync shows a partial file under the final name")
+	}
+	createExcl(t, final, "someone else's")
+	f.jobAction(st.ID, "cancel", nil)
+	if v := f.waitJob(st.ID, finished); v.State != jobCancelled {
+		t.Fatalf("job %+v", v)
+	}
+	for _, l := range f.undoLabels() {
+		if l == "Sync" {
+			f.undo()
+		}
+	}
+	if !exists(final) || readFile(t, final) != "someone else's" {
+		t.Fatal("the cancelled sync's undo removed the other app's file")
+	}
 }

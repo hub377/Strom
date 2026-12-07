@@ -189,3 +189,69 @@ func TestStagingRecoverRules(t *testing.T) {
 		t.Errorf("only the entry on the missing volume should stay: %+v", left)
 	}
 }
+
+// While a copy is staged its final name is free, and another app may take
+// it. A copy that then fails reports that nothing of it is there (Placed is
+// false), leaves that item alone, and names the item being copied in its
+// error, not the hidden temp name.
+func TestStagedCopyFailureLeavesTheNameAlone(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Videos", "movie.mp4")
+	writeSized(t, src, 4<<20, time.Now().Add(-time.Hour))
+	dst := filepath.Join(dir, "Downloads", "movie.mp4")
+	os.MkdirAll(filepath.Dir(dst), 0o755)
+	n := 0
+	ctl := &CopyControl{Wait: func() error {
+		if n++; n == 2 {
+			// another app creates the name; the drive drops the temp name
+			fh, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+			if err != nil {
+				t.Fatalf("the name is held while the copy runs: %v", err)
+			}
+			fh.WriteString("someone else's")
+			fh.Close()
+			des, _ := os.ReadDir(filepath.Dir(dst))
+			for _, de := range des {
+				if IsStagingName(de.Name()) {
+					os.Remove(filepath.Join(filepath.Dir(dst), de.Name()))
+				}
+			}
+		}
+		return nil
+	}}
+	rep, err := CopyTreeCtl(src, dst, ctl)
+	if err == nil || rep.Placed {
+		t.Fatalf("the copy should fail without placing anything: %v %+v", err, rep)
+	}
+	if strings.Contains(err.Error(), StagingPrefix) || !strings.Contains(err.Error(), "movie.mp4") {
+		t.Errorf("the error should name the item, not the temp name: %v", err)
+	}
+	if fread(t, dst) != "someone else's" {
+		t.Fatal("the other app's item was changed")
+	}
+	if des, _ := os.ReadDir(filepath.Dir(dst)); len(des) != 1 {
+		t.Errorf("leftovers: %v", des)
+	}
+}
+
+func TestRetargetErr(t *testing.T) {
+	tmp, dst := "/v/Downloads/.strom-tmp-0123456789ab", "/v/Downloads/Album"
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{&os.PathError{Op: "write", Path: tmp + "/a/b.jpg", Err: errors.New("no space left on device")}, "write /v/Downloads/Album/a/b.jpg: no space left on device"},
+		{&os.PathError{Op: "open", Path: tmp, Err: errors.New("x")}, "open /v/Downloads/Album: x"},
+		{&os.PathError{Op: "open", Path: tmp + "x/b", Err: errors.New("x")}, "open " + tmp + "x/b: x"},
+		{&os.LinkError{Op: "rename", Old: tmp, New: dst, Err: errors.New("x")}, "rename /v/Downloads/Album /v/Downloads/Album: x"},
+		{&TargetExistsError{tmp + "/c"}, (&TargetExistsError{dst + "/c"}).Error()},
+	}
+	for _, c := range cases {
+		if got := RetargetErr(c.err, tmp, dst).Error(); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+	if RetargetErr(nil, tmp, dst) != nil {
+		t.Error("nil")
+	}
+}

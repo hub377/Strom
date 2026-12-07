@@ -303,12 +303,13 @@ func (j *job) place(src, destDir string, pc placeCtx, u *jobUndo) (placeResult, 
 		res.warns = append(res.warns, w)
 	}
 	if err != nil {
-		if isCancel(err) && pathExists(target) {
-			// keep what was completed (the partial file is already gone)
+		if rep.Placed {
+			// cancelled: keep what was completed (the partial file is already gone)
 			u.created = append(u.created, target)
 			return res, err
 		}
-		platform.CleanupFailedCopy(target, err)
+		// nothing of the copy is at target (its temp name is removed): an
+		// item there now is someone else's, never removed or claimed
 		res.target = ""
 		return res, err
 	}

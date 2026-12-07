@@ -42,15 +42,18 @@ func (a *API) replaceInto(src, target string, move bool, ctl *platform.CopyContr
 		var pe *platform.PartialMoveError
 		if err != nil && !errors.As(err, &pe) {
 			platform.StageEnd(tmp) // MovePathCtl removed its own partial copy
-			return res, err
+			return res, platform.RetargetErr(err, tmp, target)
 		}
 		res.moveEr = err
 	} else {
 		rep, err := platform.CopyTreeCtl(src, tmp, ctl)
+		for i := range rep.Failed {
+			rep.Failed[i].Err = platform.RetargetErr(rep.Failed[i].Err, tmp, target)
+		}
 		res.rep = rep
 		if err != nil {
 			platform.RemoveStaging(tmp) // our own temp name
-			return res, err
+			return res, platform.RetargetErr(err, tmp, target)
 		}
 	}
 	rollback := func(cause error) (replaceResult, error) {

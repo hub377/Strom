@@ -844,7 +844,6 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		}
 		if !replaced {
 			if _, err := platform.CopyTreeCtl(cur, target, nil); err != nil {
-				platform.CleanupFailedCopy(target, err)
 				return cur, false, true, err
 			}
 		}

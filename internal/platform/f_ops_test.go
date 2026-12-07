@@ -126,17 +126,16 @@ func TestFCrossDeviceMoveVerifiesAndKeepsMtime(t *testing.T) {
 	}
 }
 
-func TestFCleanupFailedCopyKeepsExisting(t *testing.T) {
+func TestFFailedCopyKeepsExistingTarget(t *testing.T) {
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "a"), filepath.Join(dir, "b")
 	fwrite(t, src, "x")
 	fwrite(t, dst, "PRECIOUS")
-	_, err := CopyTreeCtl(src, dst, nil)
+	rep, err := CopyTreeCtl(src, dst, nil)
 	var te *TargetExistsError
-	if !errors.As(err, &te) {
-		t.Fatalf("got %v", err)
+	if !errors.As(err, &te) || rep.Placed {
+		t.Fatalf("got %v %+v", err, rep)
 	}
-	CleanupFailedCopy(dst, err)
 	if fread(t, dst) != "PRECIOUS" {
 		t.Fatal("existing target removed")
 	}

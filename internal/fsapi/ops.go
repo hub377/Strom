@@ -57,8 +57,7 @@ func copyItem(src, dest string) (string, platform.CopyReport, error) {
 	target := platform.UniquePath(dest, filepath.Base(src), isDir)
 	rep, err := platform.CopyTreeCtl(src, target, nil)
 	if err != nil {
-		platform.CleanupFailedCopy(target, err)
-		return "", none, err
+		return "", none, err // nothing of the copy is at target
 	}
 	return target, rep, nil
 }

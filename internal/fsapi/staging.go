@@ -65,11 +65,12 @@ func (a *API) startStaging() {
 // when write succeeded, so nothing appears under the real name while it is
 // written and a crash leaves only the temp name. keepOnCancel publishes
 // what a cancelled write completed (extraction keeps completed items, DESIGN
-// 10.2); the cancel error is returned with the path.
+// 10.2); the cancel error is returned with the path. Errors name the item
+// (dir/name), not the temp name.
 func stageNew(dir, name string, isDir bool, write func(tmp string) error, keepOnCancel bool) (string, error) {
 	tmp := platform.TempSibling(filepath.Join(dir, name))
 	platform.StageBegin(tmp, "")
-	err := write(tmp)
+	err := platform.RetargetErr(write(tmp), tmp, filepath.Join(dir, name))
 	if err != nil && !(keepOnCancel && isCancel(err) && pathExists(tmp)) {
 		platform.RemoveStaging(tmp)
 		return "", err
@@ -83,9 +84,15 @@ func stageNew(dir, name string, isDir bool, write func(tmp string) error, keepOn
 		}
 		if !errors.Is(rerr, fs.ErrExist) {
 			platform.RemoveStaging(tmp)
-			return "", rerr
+			if err != nil {
+				return "", err // cancelled: the completed items can't be kept
+			}
+			return "", platform.RetargetErr(rerr, tmp, p)
 		}
 	}
 	platform.RemoveStaging(tmp)
+	if err != nil {
+		return "", err
+	}
 	return "", conflict("Couldn't find a free name for %s", name)
 }

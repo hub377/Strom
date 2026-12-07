@@ -166,7 +166,7 @@ func MovePathCtl(src, dst string, c *CopyControl) ([]string, error) {
 	st := &copyState{c: c} // strict: a move never leaves items behind silently
 	if err := copyTree(src, tmp, st, true); err != nil {
 		RemoveStaging(tmp)
-		return nil, unwrapAbort(err)
+		return nil, RetargetErr(unwrapAbort(err), tmp, dst)
 	}
 	if err := verifyCopy(src, tmp); err != nil {
 		RemoveStaging(tmp)
@@ -177,7 +177,7 @@ func MovePathCtl(src, dst string, c *CopyControl) ([]string, error) {
 		if errors.Is(err, fs.ErrExist) {
 			return nil, &TargetExistsError{dst}
 		}
-		return nil, err
+		return nil, RetargetErr(err, tmp, dst)
 	}
 	StageEnd(tmp)
 	if err := os.RemoveAll(src); err != nil {
@@ -322,6 +322,12 @@ type CopyFailure struct {
 type CopyReport struct {
 	Special []string      // skipped FIFOs, sockets, devices
 	Failed  []CopyFailure // unreadable items inside folders (lenient copies)
+	// Placed (CopyTreeCtl) is true when dst now holds this copy: complete,
+	// or after a cancel the completed items of a folder. When it is false
+	// nothing of this copy is at dst, and an item there belongs to someone
+	// else (another app may create the name while the copy is staged): a
+	// caller must neither remove it nor record it as created.
+	Placed bool
 }
 
 // CopyTreeReport is CopyTree that returns the skipped special files.
@@ -343,6 +349,9 @@ func CopyTreeReport(src, dst string) ([]string, error) {
 // waits for a stalled source, and a crash or kill leaves no truncated item
 // there (adverse-storage#1): only the temp name, which the next start
 // removes. A dst that appears meanwhile is never replaced (TargetExistsError).
+// On any error the temp name is already removed, so dst is never Strom's to
+// clean up; CopyReport.Placed says whether a cancelled copy left its
+// completed items at dst. Errors name dst, not the temp name.
 func CopyTreeCtl(src, dst string, c *CopyControl) (CopyReport, error) {
 	st := &copyState{lenient: true, c: c}
 	if _, err := os.Lstat(dst); err == nil {
@@ -353,20 +362,62 @@ func CopyTreeCtl(src, dst string, c *CopyControl) (CopyReport, error) {
 	tmp := TempSibling(dst)
 	StageBegin(tmp, "")
 	err := copyTree(src, tmp, st, true)
+	for i := range st.report.Failed {
+		st.report.Failed[i].Err = RetargetErr(st.report.Failed[i].Err, tmp, dst)
+	}
 	var ae *abortError
 	if err != nil && (!errors.As(err, &ae) || !pathPresent(tmp)) {
 		RemoveStaging(tmp)
-		return st.report, unwrapAbort(err)
+		return st.report, RetargetErr(unwrapAbort(err), tmp, dst)
 	}
 	if rerr := RenameNoReplace(tmp, dst); rerr != nil {
 		RemoveStaging(tmp)
+		if err != nil {
+			// cancelled, and dst was taken meanwhile: the completed items
+			// can't be kept there (the source is untouched)
+			return st.report, unwrapAbort(err)
+		}
 		if errors.Is(rerr, fs.ErrExist) {
 			return st.report, &TargetExistsError{dst}
 		}
-		return st.report, rerr
+		return st.report, RetargetErr(rerr, tmp, dst)
 	}
 	StageEnd(tmp)
+	st.report.Placed = true
 	return st.report, unwrapAbort(err)
+}
+
+// RetargetErr rewrites the paths in err that lie in the hidden temp name
+// tmp to the same place under dst, so that an error of a staged write names
+// the item the user is copying (“Not enough disk space: …/movie.mp4”), not
+// the temp name, which goes away. err is returned (its path fields are
+// changed in place: they belong to errors of this write).
+func RetargetErr(err error, tmp, dst string) error {
+	if err == nil {
+		return nil
+	}
+	fix := func(p string) string {
+		if p == tmp {
+			return dst
+		}
+		if strings.HasPrefix(p, tmp+string(filepath.Separator)) {
+			return dst + p[len(tmp):]
+		}
+		return p
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		pe.Path = fix(pe.Path)
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		le.Old, le.New = fix(le.Old), fix(le.New)
+	}
+	var te *TargetExistsError
+	if errors.As(err, &te) {
+		te.Path = fix(te.Path)
+	}
+	return err
 }
 
 type copyState struct {
