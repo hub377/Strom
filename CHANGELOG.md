@@ -27,7 +27,8 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   the moved-aside file as a fresh install and put every folder, Off ones
   included, at Local. Strom now stays paused across restarts until you
   restore the file or choose Start Over, and a missing file with a good
-  safety copy loads that copy.
+  safety copy loads that copy. Delete Strom Mind Data no longer deletes the
+  privacy file's safety copies, so it can't undo this either.
 * **Fixed: Strom Mind froze when a network share stopped answering.** With a
   privacy level set on a folder on a network share that dropped off without
   being ejected, every privacy check, and with it Strom Mind and chat,

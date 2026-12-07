@@ -238,7 +238,8 @@ safety copy exists, Strom does not guess: Strom Mind stays paused, no model is
 asked anything and agents see nothing until you restore the file or choose
 **Start Over…** in the notice Strom shows (every folder then returns to the
 default level, Local). This holds across restarts: quitting or updating Strom
-does not count as starting over.
+does not count as starting over, and neither does **Delete Strom Mind data**,
+which keeps the privacy file's safety copies.
 
 On Linux the same data lives in `~/.config/Strom/`, `~/.cache/strom/` and
 `~/.local/state/strom/`.

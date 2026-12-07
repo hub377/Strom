@@ -458,6 +458,13 @@ func globEscape(p string) string {
 	return r.Replace(p)
 }
 
+// IsCopyName reports whether name (a base name) is the previous generation
+// (<base>.bak) or a quarantined copy (<base>.corrupt-*) of the store named
+// base.
+func IsCopyName(name, base string) bool {
+	return name == base+".bak" || strings.HasPrefix(name, base+".corrupt-")
+}
+
 // DropCopies deletes a store's previous generation (.bak) and quarantined
 // copies, keeping the store itself: after "Forget this folder" no older
 // copy may bring back what was forgotten when it is restored.

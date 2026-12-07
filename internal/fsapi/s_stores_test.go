@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"strom/internal/ai"
 	"strom/internal/platform"
 	"strom/internal/store"
 )
@@ -88,6 +89,41 @@ func TestPrivacyFailClosedAfterRestartEngine(t *testing.T) {
 	}
 	if !f.api.aiService().Privacy.FailClosed() {
 		t.Fatal("Strom Mind not paused")
+	}
+}
+
+// "Delete Strom Mind data" while privacy fails closed, then a restart: the
+// quarantined copy of privacy.json stays, so the next start still fails
+// closed. Only Start Over may put Off folders back at the default level.
+func TestPrivacyFailClosedSurvivesDeleteAll(t *testing.T) {
+	cfg := t.TempDir()
+	dir := filepath.Join(cfg, "mind")
+	os.MkdirAll(dir, 0o700)
+	pp := filepath.Join(dir, "privacy.json")
+	os.WriteFile(pp, []byte(`{"version":1,"folders":{"/x/Private":"off"`), 0o600)
+	f := newFixtureCfg(t, cfg)
+	if !f.api.aiService().Privacy.FailClosed() {
+		t.Fatal("not failing closed at the start")
+	}
+	if code := f.post("/api/mind/delete-all", map[string]any{"confirm": true}, nil); code != 200 {
+		t.Fatalf("delete-all: %d", code)
+	}
+	if !f.api.aiService().Privacy.FailClosed() {
+		t.Fatal("delete-all ended failing closed")
+	}
+	if q, _ := filepath.Glob(pp + ".corrupt-*"); len(q) == 0 {
+		t.Fatal("delete-all removed the quarantined copy of privacy.json")
+	}
+	// the next start (a new process: no issue in the registry)
+	store.Clear(pp)
+	p := ai.NewPrivacy(pp)
+	if !p.FailClosed() || p.Level("/x/Private/a.txt") != ai.LevelOff {
+		t.Fatalf("after delete-all and a restart: failClosed=%v level=%s", p.FailClosed(), p.Level("/x/Private/a.txt"))
+	}
+	f2 := newFixtureCfg(t, cfg)
+	docs := f2.mkdir("Documents")
+	if pol := f2.api.MCPPolicy(); len(pol.Roots) != 0 || pol.Level(docs) != PrivacyOff {
+		t.Fatalf("agents see something after delete-all and a restart: roots %v level %s", pol.Roots, pol.Level(docs))
 	}
 }
 

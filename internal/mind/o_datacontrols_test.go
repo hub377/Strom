@@ -222,7 +222,11 @@ func TestResetStoreDeletesEverythingButSettings(t *testing.T) {
 	// settings of internal/ai that live in the same folder, a kept copy of an older format, a model log
 	priv := []byte(`{"folders":{"` + f.docs + `/Private":"off"}}`)
 	for name, data := range map[string][]byte{"privacy.json": priv, "ai-settings.json": []byte(`{"useModels":false}`), "ai-usage.json": []byte(`{"month":"2026-12","tokens":5}`),
-		"ai-log.jsonl": []byte(`{"paths":["` + a + `"]}` + "\n"), "graph.json.gz.v0": []byte("old"), ".tmp-privacy.json-1": []byte("{}")} {
+		"ai-log.jsonl": []byte(`{"paths":["` + a + `"]}` + "\n"), "graph.json.gz.v0": []byte("old"), ".tmp-privacy.json-1": []byte("{}"),
+		// privacy.json's previous generation and a quarantined copy stay: they
+		// keep privacy failing closed on the next start (store.Spec.FailClosed)
+		"privacy.json.bak": priv, "privacy.json.corrupt-20261201-101010": []byte(`{"folders":`),
+		"ai-settings.json.bak": []byte(`{}`), "graph.json.gz.corrupt-20261201-101010": []byte("x")} {
 		os.WriteFile(filepath.Join(f.dir, name), data, 0o600)
 	}
 	for _, name := range []string{"graph.json.gz", "vectors.bin", "events.log", "learn.json", "passages", "chats"} {
@@ -241,7 +245,7 @@ func TestResetStoreDeletesEverythingButSettings(t *testing.T) {
 		left = append(left, de.Name())
 	}
 	sort.Strings(left)
-	want := []string{".tmp-privacy.json-1", "ai-settings.json", "ai-usage.json", "privacy.json", "roots.json"}
+	want := []string{".tmp-privacy.json-1", "ai-settings.json", "ai-usage.json", "privacy.json", "privacy.json.bak", "privacy.json.corrupt-20261201-101010", "roots.json"}
 	if strings.Join(left, ",") != strings.Join(want, ",") {
 		t.Errorf("left in the store: %v, want %v", left, want)
 	}
