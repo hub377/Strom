@@ -1029,6 +1029,12 @@ type pdfLexer struct {
 	i int
 }
 
+// maxPDFArrayDepth bounds arrays inside arrays in a content stream. Text
+// arrays (TJ) are flat; deeper nesting is skipped, so a stream of millions
+// of "[" cannot recurse until the stack overflows, which is fatal for the
+// whole engine (recover cannot catch it).
+const maxPDFArrayDepth = 32
+
 func (l *pdfLexer) skipWS() {
 	for l.i < len(l.b) {
 		c := l.b[l.i]
@@ -1057,7 +1063,10 @@ func (l *pdfLexer) skipInlineImage() {
 	l.i = len(l.b)
 }
 
-func (l *pdfLexer) next() (pdfTok, bool) {
+func (l *pdfLexer) next() (pdfTok, bool) { return l.nextIn(0) }
+
+// nextIn reads one token inside depth enclosing arrays.
+func (l *pdfLexer) nextIn(depth int) (pdfTok, bool) {
 	l.skipWS()
 	if l.i >= len(l.b) {
 		return pdfTok{}, false
@@ -1097,6 +1106,10 @@ func (l *pdfLexer) next() (pdfTok, bool) {
 		return pdfTok{kind: 's', str: b}, true
 	case c == '[':
 		l.i++
+		if depth >= maxPDFArrayDepth {
+			l.skipArray()
+			return pdfTok{kind: 'a'}, true
+		}
 		var arr []pdfTok
 		for {
 			l.skipWS()
@@ -1107,7 +1120,7 @@ func (l *pdfLexer) next() (pdfTok, bool) {
 				l.i++
 				break
 			}
-			t, ok := l.next()
+			t, ok := l.nextIn(depth + 1)
 			if !ok {
 				break
 			}
@@ -1146,6 +1159,30 @@ func (l *pdfLexer) next() (pdfTok, bool) {
 		l.i++
 	}
 	return pdfTok{kind: 'o', op: string(l.b[start:l.i])}, true
+}
+
+// skipArray moves past the "]" that closes an array whose "[" was just
+// read, without recursion.
+func (l *pdfLexer) skipArray() {
+	depth := 1
+	for l.i < len(l.b) {
+		switch l.b[l.i] {
+		case '(': // a string may hold brackets
+			l.literal()
+			continue
+		case '%': // so may a comment
+			l.skipWS()
+			continue
+		case '[':
+			depth++
+		case ']':
+			if depth--; depth == 0 {
+				l.i++
+				return
+			}
+		}
+		l.i++
+	}
 }
 
 // literal reads a (string) with escapes and balanced parentheses.

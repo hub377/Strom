@@ -98,6 +98,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: a new rule could vanish in the Rules window.** A rule started from
   a template while the list was still loading is no longer replaced by the
   first saved rule.
+* **Fixed: a small crafted PDF could crash Strom.** A PDF page made of
+  millions of nested brackets ended the engine with a stack overflow when
+  Strom Mind indexed it, and again after every restart. Nesting deeper than 32
+  is now skipped, and the file is read like any other.
 
 ## Unreleased — Documentation
 
