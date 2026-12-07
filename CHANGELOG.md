@@ -36,7 +36,8 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   most 2 seconds for such a folder, keeps its level, and leaves it alone for
   30 seconds before asking again (and never asks again while the first
   question has not been answered). This also holds for the folder check
-  behind Ask and the gardener.
+  behind Ask and the gardener, and for agents' requests, which no longer
+  wait 2 seconds each.
 * **Fixed: a renamed or moved folder lost its privacy level.** Renaming an
   Off or Local folder (in Finder or in Strom), or moving it on the same
   drive, made it inherit the level of its new parent within seconds, so a
