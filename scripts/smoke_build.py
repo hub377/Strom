@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Smoke test of a freshly built Strom, run by build-strom.sh before the app is installed.
 
-    python3 scripts/smoke_build.py --binary dist/Strom.app/Contents/MacOS/strom-server [--experimental] [--no-window] [--report FILE]
+    python3 scripts/smoke_build.py --binary dist/Strom.app/Contents/MacOS/strom-server [--experimental] [--no-window | --require-window] [--report FILE]
 
 It needs nothing but python3 (no Playwright, no browser): it starts the engine of the new build on a PRIVATE
 temporary home and configuration (--test: nothing opens, nothing is trashed, your Strom data is never read or
@@ -19,7 +19,8 @@ written), talks to it the way the window does, and checks what must hold for a b
   * on a Mac: the window's page is opened in the Mac's own web engine by a small test window (scripts/uismoke.swift,
     compiled on the spot with Xcode's tools) and the app tests itself there: the folder list, Tree and Net, search,
     the map that must not move, Related, Sessions, the corrections, the white look. If the test window cannot be
-    compiled this part is reported as SKIPPED: it did not run and is not counted as passed.
+    compiled this part is reported as SKIPPED: it did not run and is not counted as passed. With --require-window
+    (a release, build-strom.sh --all-tests) it is a failure instead.
 
 Exit status 0: every check passed. 1: a check failed (the build must not be installed). 2: the engine did not start.
 """
@@ -59,7 +60,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--binary", required=True)
     ap.add_argument("--experimental", action="store_true", help="the build was made with STROM_EXPERIMENTAL=1")
-    ap.add_argument("--no-window", action="store_true", help="skip the part that opens the window's page in WebKit")
+    win = ap.add_mutually_exclusive_group()
+    win.add_argument("--no-window", action="store_true", help="skip the part that opens the window's page in WebKit")
+    win.add_argument("--require-window", action="store_true", help="fail, instead of skipping, when that part cannot run (a release)")
     ap.add_argument("--report", default="")
     a = ap.parse_args()
     binary = os.path.abspath(a.binary)
@@ -326,18 +329,27 @@ def main():
 
         # ---- the window, in the Mac's own web engine ---------------------------------------------------------------
         here = os.path.dirname(os.path.abspath(__file__))
+
+        def no_window(why):
+            # a release must not go out with this part unrun: there it is a failure, not a skip
+            if a.require_window:
+                results.append(("the window in WebKit", False, why))
+                print("  FAIL  the window in WebKit  [did not run: " + why + "]", flush=True)
+            else:
+                skipped.append("the window in WebKit (" + why + ")")
+
         if a.no_window:
-            skipped.append("the window in WebKit (--no-window)")
+            no_window("--no-window")
         elif sys.platform != "darwin":
-            skipped.append("the window in WebKit (this is not a Mac; scripts/smoke_normal.py does the same in Chrome where Playwright is installed)")
+            no_window("this is not a Mac; scripts/smoke_normal.py does the same in Chrome where Playwright is installed")
         elif subprocess.run(["xcrun", "--find", "swiftc"], capture_output=True).returncode != 0:
-            skipped.append("the window in WebKit (Xcode's command-line tools are missing)")
+            no_window("Xcode's command-line tools are missing")
         else:
             runner = os.path.join(base, "uismoke")
             c = subprocess.run(["xcrun", "swiftc", "-O", "-swift-version", "5", "-o", runner, os.path.join(here, "uismoke.swift"),
                                 "-framework", "Cocoa", "-framework", "WebKit"], capture_output=True, text=True)
             if c.returncode != 0 or not os.path.isfile(runner):
-                skipped.append("the window in WebKit (the test window did not compile: " + " | ".join([l for l in (c.stderr or "").splitlines() if "error" in l][:3]) + ")")
+                no_window("the test window did not compile: " + " | ".join([l for l in (c.stderr or "").splitlines() if "error" in l][:3]))
             else:
                 driver = os.path.join(here, "uismoke-driver.js")
                 if a.experimental:

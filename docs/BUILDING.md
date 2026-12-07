@@ -36,7 +36,10 @@ git clone https://github.com/hub377/Strom.git strom && cd strom
 bash build-strom.sh           # builds, smoke-tests the build, installs into /Applications and starts Strom
 ```
 
-`build-strom.sh` asks before it quits a running Strom. `--no-install` builds without installing.
+`build-strom.sh` asks before it quits a running Strom. `--no-install` builds without installing. The engine's
+tests (`go test`) run the first time a version is built on this Mac; `--all-tests` runs them every time and also
+fails when the window part of the smoke test cannot run, instead of reporting it as skipped (the release script
+uses it).
 
 To build only the app bundle and archives:
 
@@ -169,7 +172,8 @@ STROM_NOTARY_PROFILE=<profile> scripts/release-mac.sh
 
 The script refuses to start unless the tree is clean, the commit is on GitHub, the tag `v<version>` is free, the
 build number is above the published one, and the keychain key matches `macos/sparkle-public-key`. It then runs
-`build-strom.sh --no-install` (tests included) with signing and notarization, checks the result, writes the signed
+`build-strom.sh --no-install --all-tests` with signing and notarization (the engine's tests and the smoke test,
+window part included, on this very commit), checks the result, writes the signed
 `appcast.xml` (`scripts/generate-appcast.py`), uploads `Strom.dmg`, `Strom-mac.zip`, `appcast.xml` and
 `SHA256SUMS` as a draft, checks the uploads, publishes the release as the latest, and checks the feed and archive
 again without a GitHub login, as an installed Strom sees them. `STROM_RELEASE_REPO` publishes elsewhere (default

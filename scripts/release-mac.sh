@@ -14,7 +14,8 @@
 #
 # Order: checks (clean tree, commit on GitHub, tag free, build newer than the
 # published one, signing key in the keychain) → build-strom.sh --no-install
-# (build, sign, notarize, staple; tests included) → checks of the result →
+# --all-tests (build, sign, notarize, staple; the engine's tests and the smoke
+# test with its window part, on this commit) → checks of the result →
 # signed appcast → draft release → assets verified → published as latest →
 # verified again without a GitHub login → Homebrew cask (Casks/strom.rb)
 # committed and pushed to main. If any step before the publish fails, nothing is
@@ -87,7 +88,7 @@ echo "  Releasing Strom $VERSION (build $BUILD) as $TAG on $REPO; published buil
 
 # ------------------------------------------------------------------ build (tests, signing, notarization)
 say "Building, testing, signing and notarizing"
-STROM_REQUIRE_UPDATES=1 STROM_UPDATES=1 bash "$ROOT/build-strom.sh" --no-install
+STROM_REQUIRE_UPDATES=1 STROM_UPDATES=1 bash "$ROOT/build-strom.sh" --no-install --all-tests
 
 APP="$ROOT/dist/Strom.app"
 ZIP="$ROOT/dist/Strom-mac.zip"
