@@ -520,7 +520,7 @@ func (o *actOutput) text(deadline time.Time) string {
 	if truncated {
 		b = b[:o.max]
 	}
-	s := strings.ToValidUTF8(string(b), "�")
+	s := strings.ToValidUTF8(string(b), "\uFFFD")
 	if truncated {
 		s += "\n… (output truncated)"
 	}

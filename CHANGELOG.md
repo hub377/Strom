@@ -103,7 +103,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   first 64 KiB were shown), and a program the script left running in the
   background kept writing into it. Output past 64 KiB is now discarded as it
   arrives and nothing is stored. A background program's output also no longer
-  overwrites the script's own output in the result window.
+  overwrites the script's own output in the result window. What such a
+  program prints is discarded too, and once Strom quits its next attempt to
+  print fails, which stops most programs: send its output to a file
+  (`cmd >log.txt 2>&1 &`) if it should keep running.
 * **Fixed: Quick Look copies of archive items stayed behind.** Showing a
   file from inside an archive in Quick Look left a copy in the temporary
   folder for a day, or until macOS cleaned it up if Strom quit first, and
