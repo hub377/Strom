@@ -12,9 +12,11 @@
 # your folder rules, settings (defaults domain cz.strom.app), pins, workspaces,
 # Strom Mind index, chats, Keychain, Finder favorites, Claude Desktop config or
 # Ollama, never quits your running Strom, and creates no file in Documents,
-# Desktop, Downloads or your home folder. Checks that need the real app window
-# (menu bar, strom:// links, PDFKit/Apple-model bridge) are reported as
-# "skipped" because the app shell cannot yet run with a private configuration.
+# Desktop, Downloads or your home folder. The app itself is started once on a
+# private configuration of its own (STROM_CONFIG: no saved web data, no saved
+# window frame) to check its engine, the handshake and the shutdown; that check
+# is skipped without a window session or with an app shell older than 1.2.0
+# Trust. Menu bar, strom:// links and the bridges remain manual checks.
 #
 # Usage:  scripts/mac-check.sh                build, then check
 #         scripts/mac-check.sh --no-build     check the existing dist/Strom.app
@@ -43,7 +45,7 @@ while [[ $# -gt 0 ]]; do
     --engine)    ENGINE_BIN="${2:-}"; shift ;;
     --config)    CFG_OVERRIDE="${2-}"; CFG_OVERRIDE_SET=1; shift ;;   # internal: tests the guard
     --work)      WORK_GIVEN="${2:-}"; shift ;;   # internal: caller-owned work folder, kept
-    -h|--help)   sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help)   sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
   shift
@@ -463,9 +465,51 @@ if [[ -x "$APP/Contents/MacOS/strom-server" ]]; then SERVER="$APP/Contents/MacOS
 start_engine && api_section
 stop_engine
 
-log "== App window (not run)"
-skip "window, menu bar, strom:// links, Dock, Services" "needs a Swift switch: the app shell starts its server without --test and ignores STROM_CONFIG, and the window frame is saved to the real defaults domain; launching it here would touch your real Strom"
-skip "PDFKit bridge, Apple on-device model registration" "need the running app shell (same reason)"
+# ------------------------------------------------------------------ the app window, on its own private configuration
+# The shell (1.2.0 Trust) honours STROM_CONFIG: its engine inherits it, the window keeps no web data (non-persistent
+# store) and saves no frame. It runs under the same private environment as the server above, with a config folder
+# of its own, and is ended with SIGTERM (only the pid this script started).
+window_section() {
+  local WCFG="$WORK/wcfg" WINST WLOG spid epid hs gone
+  assert_private_config "$WCFG"; mkdir -p "$WCFG"; assert_private_config "$WCFG"
+  WINST="$WCFG/instance.json"; WLOG="$WCFG/Logs/strom.log"
+  "${PENV[@]}" STROM_CONFIG="$WCFG" "$SHELL_BIN" > "$WORK/shell.out" 2>&1 &
+  spid=$!; track_pid "$spid"
+  for _ in $(seq 1 60); do [[ -s "$WINST" ]] && break; kill -0 "$spid" 2>/dev/null || break; sleep 0.5; done
+  if [[ ! -s "$WINST" ]]; then
+    bad "the app starts its engine on the private configuration" "no instance.json in the private config after 30 s"
+    tail -5 "$WORK/shell.out" 2>/dev/null | sed 's/^/        /' | tee -a "$REPORT"
+    return 1
+  fi
+  ok "the app starts its engine on the private configuration (STROM_CONFIG reaches the engine)"
+  epid="$(json 'd["pid"]' < "$WINST")"
+  [[ "$(json 'd.get("headless", False)' < "$WINST")" == "False" ]] && ok "the app's engine is a window engine (not headless)" \
+    || bad "the app's engine says it is headless" "$(cat "$WINST")"
+  hs=0
+  for _ in $(seq 1 20); do grep -q "shell handshake accepted" "$WLOG" 2>/dev/null && { hs=1; break; }; sleep 0.5; done
+  [[ $hs -eq 1 ]] && ok "the engine accepted the app's handshake (own shellToken and launch key on stdin)" \
+    || bad "no accepted shell handshake in the engine log" "$(grep -m1 'shell handshake' "$WLOG" 2>/dev/null)"
+  kill -TERM "$spid" 2>/dev/null
+  for _ in $(seq 1 30); do kill -0 "$spid" 2>/dev/null || break; sleep 0.5; done
+  gone=0
+  for _ in $(seq 1 30); do kill -0 "$epid" 2>/dev/null || { gone=1; break; }; sleep 0.5; done
+  if [[ $gone -eq 1 ]]; then ok "the engine stops when the app goes away"
+  else bad "the engine kept running after the app ended (pid $epid)"; track_pid "$epid"; fi
+  [[ -e "$WINST" ]] && bad "instance.json left behind in the app's private config" || ok "the app's engine removed its instance.json"
+  return 0
+}
+
+log "== App window (private configuration)"
+if [[ ! -x "$SHELL_BIN" ]]; then
+  skip "app window" "this build has no native shell (browser-window variant)"
+elif ! grep -qa "STROM_CONFIG" "$SHELL_BIN"; then
+  skip "app window" "this app shell has no private-configuration switch (built before 1.2.0 Trust); launching it would touch your real Strom"
+elif [[ "$(launchctl managername 2>/dev/null)" != "Aqua" ]]; then
+  skip "app window" "no window session here (e.g. over ssh); run the check in Terminal on the Mac's own screen"
+else
+  window_section
+fi
+skip "menu bar, strom:// links, Dock, Services, PDFKit bridge, quit confirmation, restart dialog" "manual checks (list below)"
 skip "Shortcuts registration, Quick Look panel, Import from iPhone" "manual checks (list below)"
 
 # ------------------------------------------------------------------ MCP server (private config + private home)
@@ -516,6 +560,9 @@ fi
 log ""
 log "== Manual checks (need the real app; please try in the Strom window and note OK / problem):"
 log "   [ ] the app opens with its own window and menu bar (Strom File Edit View Go Tools Window Help)"
+log "   [ ] start a large copy, press ⌘Q → “1 operation is still running. Quit anyway?”; Cancel keeps Strom, Quit quits"
+log "   [ ] open -n dist/Strom.app while Strom runs → the running window comes forward, no error, the second copy quits"
+log "   [ ] kill -9 the strom-server process → Strom restarts it once by itself; a second kill → Restart / Show Log / Quit"
 log "   [ ] strom://open?path=/tmp opens a tab; an invalid strom:// link is ignored"
 log "   [ ] ⌘C on a file in Strom, then ⌘V in Finder → the file is copied there; and the other way round"
 log "   [ ] drag a file from Strom to the Desktop / into a Mail message; from Finder onto a folder in Strom"

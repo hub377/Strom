@@ -952,6 +952,8 @@ body.single-click .row:hover .name, body.single-click .tile:hover .name { text-d
 .cf-ico { position: relative; flex: none; width: 40px; height: 40px; display: grid; place-items: center; }
 .cf-ico svg { width: 34px; height: 34px; }
 .cf-thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px var(--sep); background: var(--content); }
+/* Addresses of the engine's files carry the window's token: none of these may be dragged out of the window. */
+#preview-img, #preview-media, .cf-thumb, img.thumb { -webkit-user-drag: none; }
 .cf-info { min-width: 0; font-size: 12px; }
 .cf-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cf-prop { color: var(--muted); font-variant-numeric: tabular-nums; }

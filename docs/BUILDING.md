@@ -97,7 +97,7 @@ open dist/Strom.app                  # the built app
 | `--no-browser` | do not open a window |
 | `--idle 90s` | exit when no window has sent a heartbeat for this long (`0` = never; default `0` with `--no-browser`) |
 | `--test` | test mode: open, reveal and terminal only log; Trash is `$STROM_TRASH`; all data under `$STROM_CONFIG` |
-| `$STROM_CONFIG` | a private configuration, honoured however the engine starts (also `--shell` from Strom.app): app data, `instance.json`, caches, logs and settings (a JSON file, never the `cz.strom.app` defaults) live in that folder; the engine stays off the stable ports and never hands a path to the installed app |
+| `$STROM_CONFIG` | a private configuration, honoured however the engine starts (also `--shell` from Strom.app): app data, `instance.json`, caches, logs and settings (a JSON file, never the `cz.strom.app` defaults) live in that folder; the engine stays off the stable ports and never hands a path to the installed app; the app shell (1.2.0 Trust) then keeps no web data and saves no window frame |
 | `--version` | print the version |
 | `--reveal`, `[path]` | command-line mode (see the [user guide](USER_GUIDE.md#12-command-line)) |
 

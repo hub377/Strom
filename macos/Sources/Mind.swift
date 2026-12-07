@@ -121,10 +121,17 @@ final class StromNotifier {
 
     private var lastPost: [String: Date] = [:]
     private var deniedLogged = false
+    private let delegate = StromNotificationDelegate()   // UNUserNotificationCenter keeps its delegate weakly
 
     /// UNUserNotificationCenter needs a real app bundle with an identifier.
     private var supported: Bool {
         Bundle.main.bundleIdentifier != nil && Bundle.main.bundleURL.pathExtension == "app"
+    }
+
+    /// Called at launch: notifications show while Strom is active too, and a click brings the window forward.
+    func installDelegate() {
+        guard supported else { return }
+        UNUserNotificationCenter.current().delegate = self.delegate
     }
 
     /// kind: throttle key (one notification per kind per minute); force: also
@@ -153,5 +160,23 @@ final class StromNotifier {
             let request = UNNotificationRequest(identifier: "strom-\(k)-\(UUID().uuidString)", content: content, trigger: nil)
             UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
         }
+    }
+}
+
+/// The notification center's delegate. Without one macOS shows nothing while Strom is the active app, so a
+/// notification posted with force (a picture saved from the iPhone) would be lost; a click on a notification
+/// shows Strom's window.
+final class StromNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        DispatchQueue.main.async {
+            (NSApp.delegate as? AppDelegate)?.showWindow()
+        }
+        completionHandler()
     }
 }

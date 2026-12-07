@@ -110,6 +110,48 @@ final class StromWebView: WKWebView {
         return super.validRequestor(forSendType: sendType, returnType: returnType)
     }
 
+    // MARK: - WebKit's own context menu (AD-1)
+
+    /// WebKit's items that hand an element's address to another app, a file or the pasteboard (identifiers as
+    /// WebKit names them; Copy Image puts the image's address on the pasteboard next to the picture). The
+    /// preview's image, video and PDF addresses carry the page's token (/api/raw?…&t=<token>), valid for the
+    /// engine's whole run; it must stay in the window. ⌘C still copies the selected files.
+    private static let addressMenuItems: Set<String> = [
+        "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierOpenImageInNewWindow",
+        "WKMenuItemIdentifierOpenMediaInNewWindow", "WKMenuItemIdentifierOpenFrameInNewWindow",
+        "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierDownloadImage",
+        "WKMenuItemIdentifierDownloadMedia", "WKMenuItemIdentifierCopyLink", "WKMenuItemIdentifierCopyMediaLink",
+        "WKMenuItemIdentifierCopyImage",
+    ]
+    /// Present when the menu is about a link or a video or audio element: WebKit's Share menu then offers its
+    /// address too (for a plain image it offers only the picture, and for selected text only the text).
+    private static let linkOrMediaMenuItems: Set<String> = [
+        "WKMenuItemIdentifierOpenLinkInNewWindow", "WKMenuItemIdentifierCopyLink",
+        "WKMenuItemIdentifierDownloadLinkedFile", "WKMenuItemIdentifierOpenMediaInNewWindow",
+        "WKMenuItemIdentifierCopyMediaLink", "WKMenuItemIdentifierDownloadMedia",
+    ]
+
+    /// The page's own menus (list, sidebar, tabs) cancel the event; WebKit shows its menu everywhere else, the
+    /// preview's image and video included. Its Open … in New Window would also be refused by
+    /// AppDelegate.openOutside; Copy Image, Copy Video Address, Share and Download would not, so they go here.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        let ids = menu.items.map { $0.identifier?.rawValue ?? "" }
+        let shareShowsAddress = ids.contains { StromWebView.linkOrMediaMenuItems.contains($0) }
+        for item in menu.items {
+            let id = item.identifier?.rawValue ?? ""
+            let isShare = id == "WKMenuItemIdentifierShareMenu"
+            if StromWebView.addressMenuItems.contains(id) || (shareShowsAddress && isShare) { menu.removeItem(item) }
+        }
+        // no separator left at the top, at the bottom or twice in a row
+        var afterSeparator = true
+        for item in menu.items {
+            if item.isSeparatorItem && afterSeparator { menu.removeItem(item) }
+            afterSeparator = item.isSeparatorItem
+        }
+        if let last = menu.items.last, last.isSeparatorItem { menu.removeItem(last) }
+    }
+
     // MARK: - Drag out (NSDraggingSource via FileDragSource)
 
     // MARK: - Title-bar band (DESIGN §22): the page's toolbar sits where the title bar is

@@ -3983,7 +3983,7 @@
   function cfCard(e, role, other, place) {
     const newer = other && e.mtime > other.mtime + 2000, larger = other && !e.isDir && !other.isDir && e.size > other.size;
     const img = !e.isDir && THUMB_EXT_PLAIN.has(String(e.ext || '').toLowerCase()) && !isArchivePath(e.path)
-      ? `<img class="cf-thumb" alt="" src="${esc('/api/thumb?' + new URLSearchParams({ path: e.path, size: 128, t: TOKEN, m: e.mtime || 0 }).toString())}">` : '';
+      ? `<img class="cf-thumb" alt="" draggable="false" src="${esc('/api/thumb?' + new URLSearchParams({ path: e.path, size: 128, t: TOKEN, m: e.mtime || 0 }).toString())}">` : '';
     return `<div class="cf-card" data-role="${role}"><div class="cf-card-h">${esc(place)}</div>` +
       `<div class="cf-card-b"><span class="cf-ico">${I.svg(e.isDir ? 'ft-folder' : I.forEntry(e), 'fi')}${img}</span><div class="cf-info">` +
       `<div class="cf-name" title="${esc(e.path || '')}">${esc(StromText.safe(e.name || ''))}</div>` +
@@ -5527,6 +5527,7 @@
       const img = document.createElement('img');
       img.id = 'preview-img';
       img.alt = e.name;
+      img.draggable = false; // its address carries the window's token: WebKit's image drag would hand it out
       img.decoding = 'async';
       img.addEventListener('load', () => {
         box.classList.add('loaded');
@@ -5560,6 +5561,7 @@
     } else if (kind === 'video' || kind === 'audio') {
       const m = document.createElement(kind);
       m.id = 'preview-media';
+      m.draggable = false; // same as the preview image: the address carries the window's token
       m.controls = true;
       m.preload = 'metadata';
       m.addEventListener('loadedmetadata', () => {
