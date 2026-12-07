@@ -434,13 +434,16 @@ func (j *job) runSync() error {
 			j.syncDone(cum)
 			continue
 		}
-		target, warn, err := j.syncCopy(src, dst, droot, s.Rel, u, listed)
+		target, warn, placed, err := j.syncCopy(src, dst, droot, s.Rel, u, listed)
 		res.Target, res.Warning = target, warn
 		if err != nil {
 			res.Error = errMessage(err)
-			if !pathExists(target) {
-				res.Target = ""
-			}
+		}
+		if !placed {
+			// an item at the target now is the old one (a failed replace) or
+			// another app's (it took the free name while the copy was
+			// staged): never listed as this copy's result
+			res.Target = ""
 		}
 		j.addResult(res)
 		if isCancel(err) {
@@ -582,14 +585,15 @@ func syncOnDisk(dst string, listed map[string]map[string]bool) string {
 // syncCopy copies src to dst (replacing dst via the Trash) and returns the
 // path it wrote: dst, or the existing item's own spelling of it (see
 // syncOnDisk). Missing parent folders are created; the topmost one counts
-// as created for undo.
-func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo, listed map[string]map[string]bool) (string, string, error) {
+// as created for undo. placed says whether that path now holds this copy
+// (complete, or after a cancel the completed items of a folder).
+func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo, listed map[string]map[string]bool) (target, warn string, placed bool, err error) {
 	j.setCurrent(src)
 	if err := syncSafeParents(droot, rel); err != nil {
-		return dst, "", err
+		return dst, "", false, err
 	}
 	if _, err := os.Lstat(src); err != nil {
-		return dst, "", err
+		return dst, "", false, err
 	}
 	parent := filepath.Dir(dst)
 	var warns []string
@@ -599,17 +603,16 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo, listed map[strin
 			top = d
 		}
 		if err := os.MkdirAll(parent, 0o755); err != nil {
-			return dst, "", err
+			return dst, "", false, err
 		}
 		syncAddCreated(u, top)
 		u.changed = append(u.changed, filepath.Dir(top))
 	}
 	_, derr := os.Lstat(dst)
 	if derr != nil && !errors.Is(derr, fs.ErrNotExist) {
-		return dst, "", derr
+		return dst, "", false, derr
 	}
 	var rep platform.CopyReport
-	var err error
 	if derr == nil {
 		dst = syncOnDisk(dst, listed)
 		// A-02: the old item stays until the new content is complete
@@ -630,20 +633,18 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo, listed map[strin
 	}
 	u.changed = append(u.changed, parent)
 	if err != nil {
-		if derr != nil {
-			if rep.Placed { // cancelled: dst holds the completed items
-				syncAddCreated(u, dst)
-				return dst, joinWarnings(warns), err
-			}
+		if derr != nil && rep.Placed { // cancelled: dst holds the completed items
+			syncAddCreated(u, dst)
+			return dst, joinWarnings(warns), true, err
 		}
-		return dst, joinWarnings(warns), err
+		return dst, joinWarnings(warns), false, err
 	}
 	// keep the source's modification time so the next plan sees "same"
 	if fi, err := os.Lstat(src); err == nil && fi.Mode()&os.ModeSymlink == 0 {
 		os.Chtimes(dst, time.Now(), fi.ModTime())
 	}
 	syncAddCreated(u, dst)
-	return dst, joinWarnings(warns), nil
+	return dst, joinWarnings(warns), true, nil
 }
 
 // syncAddCreated records p unless it lies inside an already created item.

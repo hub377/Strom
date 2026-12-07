@@ -261,6 +261,9 @@ func TestStagedCopyNeverTakesAnotherWritersItem(t *testing.T) {
 			if strings.Contains(v.Error+fmt.Sprint(v.Results), ".strom-tmp-") {
 				t.Errorf("the error names the hidden temp: %q %+v", v.Error, v.Results)
 			}
+			if how == "fail" && strings.Contains(v.Error+fmt.Sprint(v.Results), "does not exist") {
+				t.Errorf("the error says the item does not exist, while another app's item is there: %q %+v", v.Error, v.Results)
+			}
 			for _, l := range f.undoLabels() {
 				if strings.Contains(l, "movie.mp4") {
 					t.Errorf("undo entry for the other app's file: %q", l)
@@ -277,39 +280,65 @@ func TestStagedCopyNeverTakesAnotherWritersItem(t *testing.T) {
 	}
 }
 
-// The same for a sync copy: a cancelled sync never records another app's
-// item at the target as copied, so its undo never trashes it.
+// The same for a sync copy: a cancelled or failed sync never lists another
+// app's item at the target as its result, nor records it as copied, so its
+// undo never trashes it.
 func TestStagedSyncCopyNeverTakesAnotherWritersItem(t *testing.T) {
-	f := newFixture(t)
-	withJobDelay(t, 15*time.Millisecond)
-	left, right := f.mkdir("Work"), f.mkdir("Backup")
-	f.write("Work/movie.mp4", strings.Repeat("z", 8<<20))
-	var st jobStart
-	items := []map[string]string{{"rel": "movie.mp4", "op": "copy-right"}}
-	if c := f.post("/api/sync/run", map[string]any{"left": left, "right": right, "items": items}, &st); c != 202 {
-		t.Fatalf("run %d", c)
-	}
-	f.waitJob(st.ID, func(v JobView) bool { return v.Done.Bytes > 0 })
-	if v, c, _ := f.jobAction(st.ID, "pause", nil); c != 200 || v.State != jobPaused {
-		t.Fatalf("pause %d %+v", c, v)
-	}
-	time.Sleep(50 * time.Millisecond)
-	final := filepath.Join(right, "movie.mp4")
-	if exists(final) {
-		t.Fatal("a paused sync shows a partial file under the final name")
-	}
-	createExcl(t, final, "someone else's")
-	f.jobAction(st.ID, "cancel", nil)
-	if v := f.waitJob(st.ID, finished); v.State != jobCancelled {
-		t.Fatalf("job %+v", v)
-	}
-	for _, l := range f.undoLabels() {
-		if l == "Sync" {
-			f.undo()
-		}
-	}
-	if !exists(final) || readFile(t, final) != "someone else's" {
-		t.Fatal("the cancelled sync's undo removed the other app's file")
+	for _, how := range []string{"cancel", "fail"} {
+		t.Run(how, func(t *testing.T) {
+			f := newFixture(t)
+			withJobDelay(t, 15*time.Millisecond)
+			left, right := f.mkdir("Work"), f.mkdir("Backup")
+			f.write("Work/movie.mp4", strings.Repeat("z", 8<<20))
+			var st jobStart
+			items := []map[string]string{{"rel": "movie.mp4", "op": "copy-right"}}
+			if c := f.post("/api/sync/run", map[string]any{"left": left, "right": right, "items": items}, &st); c != 202 {
+				t.Fatalf("run %d", c)
+			}
+			f.waitJob(st.ID, func(v JobView) bool { return v.Done.Bytes > 0 })
+			if v, c, _ := f.jobAction(st.ID, "pause", nil); c != 200 || v.State != jobPaused {
+				t.Fatalf("pause %d %+v", c, v)
+			}
+			time.Sleep(50 * time.Millisecond)
+			final := filepath.Join(right, "movie.mp4")
+			if exists(final) {
+				t.Fatal("a paused sync shows a partial file under the final name")
+			}
+			createExcl(t, final, "someone else's")
+			if how == "cancel" {
+				f.jobAction(st.ID, "cancel", nil)
+			} else {
+				for _, tmp := range hiddenTemps(t, right) {
+					os.Remove(filepath.Join(right, tmp))
+				}
+				f.jobAction(st.ID, "resume", nil)
+			}
+			v := f.waitJob(st.ID, finished)
+			want := map[string]string{"cancel": jobCancelled, "fail": jobFailed}[how]
+			if v.State != want {
+				t.Fatalf("job %+v", v)
+			}
+			if len(v.Results) == 0 || v.Results[0].Error == "" {
+				t.Fatalf("no error result: %+v", v.Results)
+			}
+			if v.Results[0].Target == final {
+				t.Errorf("the %s sync lists the other app's file as its result: %+v", how, v.Results[0])
+			}
+			if strings.Contains(v.Error+fmt.Sprint(v.Results), ".strom-tmp-") {
+				t.Errorf("the error names the hidden temp: %q %+v", v.Error, v.Results)
+			}
+			if how == "fail" && strings.Contains(v.Error+fmt.Sprint(v.Results), "does not exist") {
+				t.Errorf("the error says the item does not exist, while another app's item is there: %q %+v", v.Error, v.Results)
+			}
+			for _, l := range f.undoLabels() {
+				if l == "Sync" {
+					f.undo()
+				}
+			}
+			if !exists(final) || readFile(t, final) != "someone else's" {
+				t.Fatalf("the %s sync's undo removed the other app's file", how)
+			}
+		})
 	}
 }
 

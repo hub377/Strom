@@ -2,11 +2,14 @@ package platform
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -254,6 +257,26 @@ func TestRetargetErr(t *testing.T) {
 	}
 	if RetargetErr(nil, tmp, dst) != nil {
 		t.Error("nil")
+	}
+	// the unfinished copy itself went missing (removed by another app or
+	// the drive): not “does not exist” under dst, where an item may well
+	// exist (another app's), and it names dst, never the temp
+	for _, err := range []error{
+		&os.PathError{Op: "chtimes", Path: tmp, Err: syscall.ENOENT},
+		&os.PathError{Op: "open", Path: tmp + "/a/b.jpg", Err: syscall.ENOENT},
+		&os.LinkError{Op: "rename", Old: tmp, New: dst, Err: syscall.ENOENT},
+		fmt.Errorf("The copy of “Album” is missing: %w", &os.PathError{Op: "lstat", Path: tmp, Err: syscall.ENOENT}),
+	} {
+		got := RetargetErr(err, tmp, dst)
+		if errors.Is(got, fs.ErrNotExist) || strings.Contains(got.Error(), ".strom-tmp-") ||
+			!strings.Contains(got.Error(), "interrupted") || !strings.Contains(got.Error(), "Album") {
+			t.Errorf("lost temp: got %q", got)
+		}
+	}
+	// a missing source item keeps its own error
+	src := &os.PathError{Op: "open", Path: "/v/Photos/a.jpg", Err: syscall.ENOENT}
+	if got := RetargetErr(src, tmp, dst); !errors.Is(got, fs.ErrNotExist) {
+		t.Errorf("source error changed: %q", got)
 	}
 }
 
