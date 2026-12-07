@@ -253,3 +253,20 @@ func TestRulesCrossRuleLoopEngine(t *testing.T) {
 		t.Fatalf("names grew: %v", got)
 	}
 }
+
+// "Downloads older than 30 days → Trash": a file that has just arrived is
+// never old, whatever modification date it brings along (Finder copies,
+// curl -R, unpacked archives; on macOS such a date also moves the birth time
+// back).
+func TestRuleAgeNewArrivalIsNotOld(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	f.write("in/contract.pdf", "old document")
+	f.setMtime("in/contract.pdf", time.Now().AddDate(-2, 0, 0))
+	e := f.api.rulesEngine()
+	r := Rule{ID: "old", Name: "Clean up old downloads", Folder: in, Match: "all", ApplyTo: "all",
+		Conditions: []RuleCondition{{"age", "gt", "30"}}, Actions: []RuleAction{{Type: "trash"}}}
+	if out := e.runRule(r, runAuto); out.processed != 0 || !f.exists("in/contract.pdf") {
+		t.Fatalf("a file that just arrived was trashed as old: %+v", out.results)
+	}
+}

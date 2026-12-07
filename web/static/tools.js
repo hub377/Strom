@@ -2872,7 +2872,7 @@
   // ------------------------------------------------------------------ folder rules (§16.4)
   const RULE_FIELDS = [
     { id: 'name', label: 'Name' }, { id: 'ext', label: 'Extension' }, { id: 'kind', label: 'Kind' },
-    { id: 'size', label: 'Size' }, { id: 'age', label: 'Age (days since modified)' },
+    { id: 'size', label: 'Size' }, { id: 'age', label: 'Age (days since added or changed)' },
     { id: 'added', label: 'Date added' }, { id: 'tag', label: 'Tag' },
     { id: 'taken', label: 'Date taken' }, { id: 'width', label: 'Width (pixels)' }, { id: 'height', label: 'Height (pixels)' },
     { id: 'duration', label: 'Duration' }

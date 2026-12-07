@@ -81,6 +81,25 @@ func (it *ruleItem) ext() string {
 
 func (it *ruleItem) added() time.Time { return ruleDateAdded(it.fi) }
 
+// ageFrom is where the age condition starts counting: the newest of the date
+// added, the modification time and the status change time. Each of the
+// first two can lie far in the past for an item that has just arrived (a
+// Finder copy keeps both dates, curl -R and unpacked archives set an old
+// modification date, which on macOS also moves the birth time back), and an
+// old file edited yesterday is not old. The status change time is set by
+// the arrival itself and by every change, so an item that just arrived or
+// changed is never old, and "Downloads older than 30 days → Trash" never
+// trashes it.
+func (it *ruleItem) ageFrom() time.Time {
+	t := ruleDateAdded(it.fi)
+	for _, u := range []time.Time{it.fi.ModTime(), ruleChangeTime(it.fi)} {
+		if u.After(t) {
+			t = u
+		}
+	}
+	return t
+}
+
 var ruleSizeRe = regexp.MustCompile(`^(?i)\s*([0-9]+(?:\.[0-9]+)?)\s*([kmgt]?i?b?|bytes?)?\s*$`)
 
 // parseRuleSize parses "10", "10 MB", "1.5GB", "500k", "2 MiB" (decimal
@@ -337,7 +356,7 @@ func (c *ruleCond) eval(it *ruleItem, now time.Time) bool {
 		}
 		return ruleNumMatch(c.op, float64(it.fi.Size()), c.num)
 	case "age":
-		days := now.Sub(it.added()).Hours() / 24
+		days := now.Sub(it.ageFrom()).Hours() / 24
 		if c.op == "is" || c.op == "isNot" {
 			days = math.Floor(days)
 		}

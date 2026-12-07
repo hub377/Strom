@@ -121,6 +121,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   to B and one from B to A, kept handling the same file, filling the undo
   history. A rule now leaves alone what another rule made of its own result,
   so each rule acts once.
+* **Fixed: "Clean up old downloads" could trash a file that had just
+  arrived.** The rule condition labelled "days since modified" counted from
+  the file's creation date, which a Finder copy, a download that keeps the
+  server's date or an unpacked archive can set years back; such a file went
+  to the Trash seconds after it arrived, and a file edited yesterday still
+  counted as old. Age now counts from when the item arrived or last changed,
+  whichever is later, and the editor says so ("Age (days since added or
+  changed)").
 
 ## Unreleased — Documentation
 
