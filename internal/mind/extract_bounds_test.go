@@ -85,6 +85,26 @@ func TestPDFDeepArraysDoNotOverflowTheStack(t *testing.T) {
 	mustContain(t, "deep array", segs[0].Text, "after the array", "kept in TJ")
 }
 
+func TestPDFNestedArraysAreBounded(t *testing.T) {
+	// a TJ array of 512 arrays of 4096 numbers each (a 4 MB stream that
+	// compresses to a few KB): every nesting level used to multiply the
+	// 4096 elements an array keeps
+	inner := "[" + strings.Repeat("1 ", 4096) + "]"
+	content := "BT [" + strings.Repeat(inner, 512) + "(after nested) ] TJ [(flat )-300(array)] TJ ET"
+	pdf := buildPDF("<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>", pdfStream("/Filter /FlateDecode", zlibBytes(content)))
+	var segs []Segment
+	var err error
+	n := allocated(func() { segs, err = ExtractPDFBytes(context.Background(), pdf) })
+	if n > 48<<20 {
+		t.Errorf("a %d-byte PDF allocated %d MB", len(pdf), n>>20)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, "nested arrays", segs[0].Text, "after nested", "flat array")
+}
+
 func TestPDFRepeatedContentIsBounded(t *testing.T) {
 	lowerTextLimit(t, 4<<10)
 	content := []byte("BT (" + strings.Repeat("word ", 400) + ") Tj ET")

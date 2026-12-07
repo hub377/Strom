@@ -996,7 +996,7 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 			lineStart = true
 		}
 	}
-	lx := pdfLexer{b: data}
+	lx := pdfLexer{b: data, ctx: d.ctx}
 	count := 0
 	for !d.text.full() { // the document's text budget
 		if count++; count%8192 == 0 && d.ctx.Err() != nil {
@@ -1068,15 +1068,19 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 }
 
 type pdfLexer struct {
-	b []byte
-	i int
+	b   []byte
+	i   int
+	ctx context.Context // nil: no deadline
+	n   int             // array elements read (the deadline is checked every 8192)
 }
 
-// maxPDFArrayDepth bounds arrays inside arrays in a content stream. Text
-// arrays (TJ) are flat; deeper nesting is skipped, so a stream of millions
-// of "[" cannot recurse until the stack overflows, which is fatal for the
-// whole engine (recover cannot catch it).
-const maxPDFArrayDepth = 32
+// maxPDFArrayDepth bounds arrays inside arrays in a content stream. The
+// array operands of content operators (TJ, d) are flat, so an array inside
+// an array is skipped without being read: a stream of millions of "[" cannot
+// recurse until the stack overflows, which is fatal for the whole engine
+// (recover cannot catch it), and nested arrays cannot multiply the elements
+// kept (4096 per array) into millions of tokens.
+const maxPDFArrayDepth = 1
 
 func (l *pdfLexer) skipWS() {
 	for l.i < len(l.b) {
@@ -1161,6 +1165,10 @@ func (l *pdfLexer) nextIn(depth int) (pdfTok, bool) {
 			}
 			if l.b[l.i] == ']' {
 				l.i++
+				break
+			}
+			if l.n++; l.n%8192 == 0 && l.ctx != nil && l.ctx.Err() != nil {
+				l.i = len(l.b) // time is up: end the stream
 				break
 			}
 			t, ok := l.nextIn(depth + 1)
