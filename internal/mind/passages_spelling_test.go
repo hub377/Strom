@@ -241,9 +241,9 @@ func TestMayBeWithinSpellings(t *testing.T) {
 		{"/h/Έγγραφα/a.txt", "/h/Φόροι", false},
 		// and their case and Unicode-form variants still match
 		{"/h/документы/налоги/a.txt", "/h/Документы/Налоги", true},
-		{"/h/Отчёт/a.txt", "/h/Отчёт", true}, // NFD stored, NFC asked
-		{"/h/がい/a.txt", "/h/がい", true},                                     // kana with a voicing mark
-		{"/h/한/a.txt", "/h/한", true},                                            // Hangul jamo vs syllable
+		{"/h/Отчёт/a.txt", "/h/Отчёт", true},     // NFD stored, NFC asked
+		{"/h/がい/a.txt", "/h/がい", true},           // kana with a voicing mark
+		{"/h/한/a.txt", "/h/한", true},            // Hangul jamo vs syllable
 		{"/h/Εγγραφα/a.txt", "/h/έγγραφα", false}, // a different accent
 	} {
 		if got := mayBeWithin(c.p, c.dir); got != c.want {
@@ -275,5 +275,35 @@ func TestPurgeSelReadsFewFolders(t *testing.T) {
 	}
 	if len(sel.listedPre) != 1 {
 		t.Fatalf("looked up %d prefixes for one variant folder", len(sel.listedPre))
+	}
+}
+
+// path-identity#1 review: respelling a chat selection reads each folder
+// once for all its paths, not once per path.
+func TestRespellScopeReadsEachFolderOnce(t *testing.T) {
+	f := newFix(t)
+	dir := filepath.Join(f.docs, "Many")
+	var paths []string
+	for i := 0; i < 200; i++ {
+		paths = append(paths, f.write(filepath.Join("Documents", "Many", "file"+strings.Repeat("x", i%7)+string(rune('a'+i%26))+".txt"), "x", 0))
+	}
+	reads := map[string]int{}
+	orig := readDirNames
+	readDirNames = func(d string) ([]string, error) {
+		reads[d]++
+		return orig(d)
+	}
+	t.Cleanup(func() { readDirNames = orig })
+	sc := f.m.respellScope(ChatScope{Kind: "selection", Paths: paths}, dirNames{})
+	if len(sc.Paths) != len(paths) || sc.Paths[0] != paths[0] {
+		t.Fatalf("respelled paths changed: %v", sc.Paths[:1])
+	}
+	for d, n := range reads {
+		if n > 1 {
+			t.Fatalf("%s read %d times", d, n)
+		}
+	}
+	if reads[dir] != 1 {
+		t.Fatalf("the selection's folder was read %d times", reads[dir])
 	}
 }

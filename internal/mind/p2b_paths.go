@@ -131,25 +131,41 @@ func listedNameIn(dir, name string, fi os.FileInfo, names []string) string {
 	return name
 }
 
-// dirNames caches folder listings for listedPath within one task.
-type dirNames map[string][]string
+// dirNames caches folder listings for listedPath within one task: each
+// folder is read once, and a name is looked up in a set.
+type dirNames map[string]*dirListing
 
-func (c dirNames) names(dir string) ([]string, bool) {
-	if v, ok := c[dir]; ok {
-		return v, v != nil
-	}
+type dirListing struct {
+	names []string // in listing order (listedNameIn)
+	set   map[string]bool
+}
+
+// readDirNames reads a folder's names (a variable for tests that count
+// the folders read).
+var readDirNames = func(dir string) ([]string, error) {
 	f, err := os.Open(dir)
 	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Readdirnames(-1)
+}
+
+func (c dirNames) listing(dir string) *dirListing {
+	if v, ok := c[dir]; ok {
+		return v
+	}
+	names, err := readDirNames(dir)
+	if err != nil && len(names) == 0 {
 		c[dir] = nil
-		return nil, false
+		return nil
 	}
-	names, _ := f.Readdirnames(-1)
-	f.Close()
-	if names == nil {
-		names = []string{}
+	l := &dirListing{names: names, set: make(map[string]bool, len(names))}
+	for _, n := range names {
+		l.set[n] = true
 	}
-	c[dir] = names
-	return names, true
+	c[dir] = l
+	return l
 }
 
 // listedPath returns p with every existing component written the way its
@@ -169,16 +185,16 @@ func listedPath(p string, cache dirNames) string {
 	comps := strings.FieldsFunc(p, func(c rune) bool { return c == '/' })
 	cur := "/"
 	for i, c := range comps {
-		names, ok := cache.names(cur)
-		if ok && containsStr(names, c) {
+		l := cache.listing(cur)
+		if l != nil && l.set[c] {
 			cur = filepath.Join(cur, c)
 			continue
 		}
 		fi, err := os.Lstat(filepath.Join(cur, c))
-		if err != nil || !ok {
+		if err != nil || l == nil {
 			return filepath.Join(append([]string{cur}, comps[i:]...)...)
 		}
-		cur = filepath.Join(cur, listedNameIn(cur, c, fi, names))
+		cur = filepath.Join(cur, listedNameIn(cur, c, fi, l.names))
 	}
 	return cur
 }
@@ -258,13 +274,17 @@ func mayBeWithin(p, dir string) bool {
 // p: its listed spelling (listedPath), written under the watched folder's
 // configured spelling when it lies in one. A folder opened in chat as typed
 // ("~/documents/taxes") is then read and indexed under the spelling the
-// scanner uses, not stored a second time under the typed one.
-func (m *Mind) scopeSpelling(p string) string {
+// scanner uses, not stored a second time under the typed one. cache (may
+// be nil) is shared by the paths of one request, so each folder is read
+// once.
+func (m *Mind) scopeSpelling(p string, cache dirNames) string {
 	p = filepath.Clean(p)
 	if !filepath.IsAbs(p) {
 		return p
 	}
-	cache := dirNames{}
+	if cache == nil {
+		cache = dirNames{}
+	}
 	lp := listedPath(p, cache)
 	for _, r := range m.GetSettings().Roots {
 		if !mayBeWithin(p, r) && !mayBeWithin(lp, r) {
