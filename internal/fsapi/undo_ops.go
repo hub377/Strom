@@ -183,13 +183,20 @@ func (a *API) recordRenameUndo(oldPath, newPath string) {
 		if !pathExists(newPath) {
 			return errGone(newPath)
 		}
+		rename := renameExcl
 		if fi, err := os.Lstat(oldPath); err == nil {
 			ni, _ := os.Lstat(newPath)
 			if ni == nil || !os.SameFile(fi, ni) { // case-only renames are the same file
 				return errOccupied(oldPath)
 			}
+			// a case-only rename back: the old name is this very item, which
+			// an exclusive rename would refuse
+			rename = os.Rename
 		}
-		if err := os.Rename(newPath, oldPath); err != nil {
+		if err := rename(newPath, oldPath); err != nil {
+			if errors.Is(err, fs.ErrExist) { // taken after the check above
+				return errOccupied(oldPath)
+			}
 			return fmt.Errorf("%s", errMessage(err))
 		}
 		a.NotifyChanged(filepath.Dir(oldPath))
@@ -277,6 +284,11 @@ func (a *API) recordTrashUndo(pairs []movePair) {
 		return nil
 	})
 }
+
+// renameExcl renames without ever replacing what is at the target (WP F
+// A-07): another program may take the name between a check and the rename.
+// A seam for tests that race for the name.
+var renameExcl = platform.RenameNoReplace
 
 // undoMovePath moves an item back during undo (a seam for tests).
 var undoMovePath = platform.MovePath

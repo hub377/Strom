@@ -102,6 +102,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   the selection, or on both sides of a compare with "compare contents", kept
   the dialog spinning for good. It is now reported as not a regular file and
   the rest of the result comes back.
+* **Fixed: three renames could still replace a file another program had
+  just created.** Multi-Rename (and its rollback after an error), undoing a
+  rename and Extract Here checked that the name was free and then renamed,
+  so an item another program put there in between was replaced without a
+  trace. They now never replace anything: Extract Here takes the next free
+  name, the others stop with "already exists".
 
 ## Unreleased — Documentation
 

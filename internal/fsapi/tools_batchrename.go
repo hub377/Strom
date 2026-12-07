@@ -12,11 +12,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"strom/internal/platform"
 )
 
 func init() {
@@ -29,8 +32,10 @@ func init() {
 // file systems are case-insensitive). Tests may toggle it.
 var brFoldCase = runtime.GOOS == "darwin"
 
-// brRename performs a single rename step (swappable to inject failures).
-var brRename = os.Rename
+// brRename performs a single rename step (swappable to inject failures). It
+// never replaces an item at the target (WP F A-07): another program may take
+// a name between the checks and the rename.
+var brRename = platform.RenameNoReplace
 
 type brItem struct {
 	Path    string `json:"path"`
@@ -240,10 +245,30 @@ func brTempName(dir string) (string, error) {
 func brExecute(plans []*brPlan) error {
 	type step struct{ from, to string }
 	var done []step
-	rollback := func() {
+	// rollback puts the names back without replacing anything: an old name
+	// that another program took meanwhile stays theirs, the item gets the
+	// next free name instead (or keeps its current one), and the error says
+	// so.
+	rollback := func(err error) error {
+		var stuck []string
 		for i := len(done) - 1; i >= 0; i-- {
-			os.Rename(done[i].to, done[i].from) // best effort
+			s := done[i]
+			if platform.RenameNoReplace(s.to, s.from) == nil {
+				continue
+			}
+			now := s.to
+			if fi, err := os.Lstat(s.to); err == nil {
+				alt := platform.UniquePath(filepath.Dir(s.from), filepath.Base(s.from), fi.IsDir())
+				if platform.RenameNoReplace(s.to, alt) == nil {
+					now = alt
+				}
+			}
+			stuck = append(stuck, "“"+filepath.Base(s.from)+"” is now named “"+filepath.Base(now)+"”")
 		}
+		if len(stuck) > 0 {
+			return &httpError{statusOf(err), errMessage(err) + ". Not all old names could be restored: " + strings.Join(stuck, ", ")}
+		}
+		return err
 	}
 	// phase 1: sources → temp names
 	for _, pl := range plans {
@@ -255,8 +280,7 @@ func brExecute(plans []*brPlan) error {
 			err = brRename(pl.src, tmp)
 		}
 		if err != nil {
-			rollback()
-			return err
+			return rollback(err)
 		}
 		pl.tmp = tmp
 		done = append(done, step{pl.src, tmp})
@@ -266,13 +290,15 @@ func brExecute(plans []*brPlan) error {
 		if pl.noop {
 			continue
 		}
+		taken := errExists("An item named “%s” already exists", filepath.Base(pl.dst))
 		if _, err := os.Lstat(pl.dst); err == nil {
-			rollback()
-			return errExists("An item named “%s” already exists", filepath.Base(pl.dst))
+			return rollback(taken)
 		}
 		if err := brRename(pl.tmp, pl.dst); err != nil {
-			rollback()
-			return err
+			if errors.Is(err, fs.ErrExist) { // taken after the check above
+				err = taken
+			}
+			return rollback(err)
 		}
 		done = append(done, step{pl.tmp, pl.dst})
 	}
