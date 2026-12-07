@@ -169,14 +169,14 @@ a code keeps its meaning (a change bumps `apiVersion`). Constants `fsapi.Code*`.
 
 | Code | Status | Meaning |
 |---|---|---|
-| `invalid` | 400 | malformed request or a value that is not allowed (missing/relative path, bad name, bad JSON) |
+| `invalid` | 400 | malformed request or a value that is not allowed (missing/relative path, bad name, bad JSON, a path through a symbolic link loop) |
 | `auth` | 403 | wrong or missing token, foreign `Host` or `Origin` (Guard) |
 | `forbidden` | 403 | refused for another reason (e.g. a blocked action) |
 | `permission` | 403 | macOS refused the access; the body adds `settingsUrl` (Full Disk Access) |
 | `read_only` | 403 / 400 | read-only volume (403) or a path inside an archive (400 "Archive is read-only") |
 | `scope` | 403 | the route is not open to this client (agents: "Not available to MCP clients", "Not available to agents") |
 | `outside_scope` | 403 | the path is outside what the client may see (agents: privacy; a folder set to Off) |
-| `not_found` | 404 | item, endpoint, job, rule, action or record does not exist |
+| `not_found` | 404 | item, endpoint, job, rule, action or record does not exist (also a path through a file, `report.txt/x`) |
 | `not_in_build` | 404 / 403 | the feature is not part of this build (model routes 404; agents 403 in a normal build) |
 | `method_not_allowed` | 405 | |
 | `conflict` | 409 | the state does not allow it now (job state, undo, stale proposal, folder in use) |

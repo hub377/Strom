@@ -116,6 +116,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   without the space (or nothing), and kept reading the one you chose. A
   watched folder, the last folder and the folder new windows open in lost
   the space the same way. Such paths are now kept exactly as they are.
+* **Fixed: "internal error" for a path through a file.** A path whose parent
+  is a file (`report.txt/x`, for example from an old link or shortcut) gave
+  500 `internal`, and so did a path through a loop of symbolic links. They
+  now give 404 `not_found` and 400 `invalid`, as
+  [docs/DESIGN.md](docs/DESIGN.md) §4 says.
 
 ## Unreleased — Documentation
 
