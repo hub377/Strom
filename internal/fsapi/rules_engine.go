@@ -551,7 +551,9 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	if len(cands) == 0 {
 		return out
 	}
-	// wait until sizes are stable (downloads in progress)
+	// wait until sizes are stable (downloads in progress); folders by
+	// their whole tree (rules_settle.go)
+	sigs := folderSigs(ctx, cands)
 	if e.stableWait > 0 {
 		select {
 		case <-ctx.Done():
@@ -565,7 +567,8 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 		if err != nil {
 			continue
 		}
-		if !it.fi.IsDir() && (fi.Size() != it.fi.Size() || !fi.ModTime().Equal(it.fi.ModTime())) {
+		if it.fi.IsDir() && !folderSettled(it.path, sigs[it.path], it.fi, fi) ||
+			!it.fi.IsDir() && (fi.Size() != it.fi.Size() || !fi.ModTime().Equal(it.fi.ModTime())) {
 			out.again = true
 			continue
 		}

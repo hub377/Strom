@@ -66,6 +66,14 @@ const (
 // jobTestDelay slows every pause/cancel checkpoint down (tests only).
 var jobTestDelay time.Duration
 
+// jobStopGrace is how long a cancelled job's worker may take to reach its
+// next checkpoint before the job is shown as cancelled and its slot goes
+// to the next job (adverse-storage#4). A system call on a volume that
+// stopped answering (a NAS gone offline) blocks without a checkpoint until
+// the mount times out; two such jobs held both slots and every later copy,
+// move, trash, extract and compress stayed queued.
+var jobStopGrace = 3 * time.Second
+
 // errJobCancelled is returned by checkpoints once a job was cancelled.
 var errJobCancelled = errors.New("Cancelled")
 
@@ -174,6 +182,8 @@ type job struct {
 	policyFromAll bool // policy came from "apply to all" (ask again when replace is impossible)
 	conflictsKnow int
 	conflictsSeen int
+
+	slotFreed bool // guarded by jobManager.mu: the running slot was given back
 }
 
 type jobManager struct {
@@ -378,13 +388,53 @@ func (m *jobManager) schedule() {
 }
 
 func (m *jobManager) runJob(j *job) {
-	defer func() { // also after a panic (goSafe logs it): free the slot
-		m.mu.Lock()
-		m.running--
-		m.mu.Unlock()
-		m.schedule()
-	}()
+	defer m.freeSlot(j) // also after a panic (goSafe logs it)
 	j.execute()
+}
+
+// freeSlot gives j's running slot back, once: either when its worker ends
+// or earlier, when a cancelled worker is stuck (abandon).
+func (m *jobManager) freeSlot(j *job) {
+	m.mu.Lock()
+	first := !j.slotFreed
+	if first {
+		j.slotFreed = true
+		m.running--
+	}
+	m.mu.Unlock()
+	if first {
+		m.schedule()
+	}
+}
+
+// abandon runs jobStopGrace after a running job was cancelled. If its
+// worker has not ended by then it is blocked in a call that doesn't return
+// (a volume that stopped answering): the job is shown as cancelled and its
+// slot is freed. The worker ends in the background once the call returns;
+// it stops at its next checkpoint, removes a partially written file and
+// records undo for what it completed, as after any cancel.
+func (m *jobManager) abandon(j *job) {
+	select {
+	case <-j.doneCh:
+		return
+	default:
+	}
+	if j.a.closing.Load() {
+		return // shutting down: Shutdown waits for the workers itself
+	}
+	j.mu.Lock()
+	if j.isFinishedLocked() {
+		j.mu.Unlock()
+		return
+	}
+	j.state = jobCancelled
+	j.endedAt = time.Now()
+	j.current = ""
+	j.conflict = nil
+	j.speed = 0
+	j.mu.Unlock()
+	j.emit(true)
+	m.freeSlot(j)
 }
 
 func (m *jobManager) dequeue(j *job) bool {
@@ -453,7 +503,9 @@ func (m *jobManager) cancelJob(j *job) {
 		j.mu.Unlock()
 		close(j.doneCh)
 		j.emit(true)
+		return
 	}
+	time.AfterFunc(jobStopGrace, func() { m.abandon(j) })
 }
 
 // ---------------------------------------------------------------- job state

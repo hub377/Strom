@@ -225,6 +225,7 @@ time in System Settings › Privacy & Security.
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
 | Log (at most 3 files of 1 MB: operations and errors with file paths, never file contents or tokens) | `~/Library/Logs/Strom/` |
+| The paths of copies, moves, archives and extractions still being written (`staging.jsonl`, so that the next start can clean up after a crash: it exists while one runs, after a crash until the next start, and for one on a disk that is not connected until that disk is back, at most 30 days) | `~/Library/Application Support/Strom/` (readable only by you) |
 | Window preferences (sidebar state, column widths) | the app's web view storage: `~/Library/WebKit/cz.strom.app/`, `~/Library/HTTPStorages/cz.strom.app/` |
 | Only if you used "Connect Claude Desktop": one `strom` entry | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 

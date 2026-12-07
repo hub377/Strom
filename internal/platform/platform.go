@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -161,26 +162,50 @@ func MovePathCtl(src, dst string, c *CopyControl) ([]string, error) {
 		return nil, err
 	}
 	tmp := TempSibling(dst)
+	// a crash leaves a partial copy there: removed at the next start
+	StageBegin(tmp, "")
 	st := &copyState{c: c} // strict: a move never leaves items behind silently
 	if err := copyTree(src, tmp, st, true); err != nil {
-		os.RemoveAll(tmp)
-		return nil, unwrapAbort(err)
+		RemoveStaging(tmp)
+		return nil, RetargetErr(unwrapAbort(err), tmp, dst)
 	}
 	if err := verifyCopy(src, tmp); err != nil {
-		os.RemoveAll(tmp)
+		RemoveStaging(tmp)
 		return nil, err
 	}
 	if err := RenameNoReplace(tmp, dst); err != nil {
-		os.RemoveAll(tmp)
+		RemoveStaging(tmp)
 		if errors.Is(err, fs.ErrExist) {
 			return nil, &TargetExistsError{dst}
 		}
-		return nil, err
+		return nil, RetargetErr(err, tmp, dst)
 	}
-	if err := os.RemoveAll(src); err != nil {
+	StageEnd(tmp)
+	rm := os.RemoveAll
+	if f := testRemoveMovedSource.Load(); f != nil {
+		rm = *f
+	}
+	if err := rm(src); err != nil {
 		return st.report.Special, &PartialMoveError{err}
 	}
 	return st.report.Special, nil
+}
+
+// testRemoveMovedSource replaces the removal of a cross-device move's
+// source (tests: a removal that fails half-way gives a PartialMoveError).
+var testRemoveMovedSource atomic.Pointer[func(path string) error]
+
+// SetTestRemoveMovedSource installs f as the removal of the source of a
+// move across volumes (tests). Pass nil to remove it. It returns a function
+// that restores the previous hook.
+func SetTestRemoveMovedSource(f func(path string) error) (restore func()) {
+	prev := testRemoveMovedSource.Load()
+	if f == nil {
+		testRemoveMovedSource.Store(nil)
+	} else {
+		testRemoveMovedSource.Store(&f)
+	}
+	return func() { testRemoveMovedSource.Store(prev) }
 }
 
 // mtimeSlack is the modification-time difference tolerated when verifying
@@ -319,6 +344,12 @@ type CopyFailure struct {
 type CopyReport struct {
 	Special []string      // skipped FIFOs, sockets, devices
 	Failed  []CopyFailure // unreadable items inside folders (lenient copies)
+	// Placed (CopyTreeCtl) is true when dst now holds this copy: complete,
+	// or after a cancel the completed items of a folder. When it is false
+	// nothing of this copy is at dst, and an item there belongs to someone
+	// else (another app may create the name while the copy is staged): a
+	// caller must neither remove it nor record it as created.
+	Placed bool
 }
 
 // CopyTreeReport is CopyTree that returns the skipped special files.
@@ -333,10 +364,82 @@ func CopyTreeReport(src, dst string) ([]string, error) {
 // (permission denied, ...) is reported in CopyReport.Failed and the rest is
 // still copied (QA2-23). Failing on src itself, or a cancel, returns an
 // error; then a partially written file is removed and completed items stay.
+//
+// The copy is written under a hidden temp name next to dst and renamed to
+// dst when it is complete (or, on cancel, holds the completed items of a
+// folder), so nothing appears under dst while the copy runs, is paused or
+// waits for a stalled source, and a crash or kill leaves no truncated item
+// there (adverse-storage#1): only the temp name, which the next start
+// removes. A dst that appears meanwhile is never replaced (TargetExistsError).
+// On any error the temp name is already removed, so dst is never Strom's to
+// clean up; CopyReport.Placed says whether a cancelled copy left its
+// completed items at dst. Errors name dst, not the temp name.
 func CopyTreeCtl(src, dst string, c *CopyControl) (CopyReport, error) {
 	st := &copyState{lenient: true, c: c}
-	err := copyTree(src, dst, st, true)
+	if _, err := os.Lstat(dst); err == nil {
+		return st.report, &TargetExistsError{dst}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return st.report, err
+	}
+	tmp := TempSibling(dst)
+	StageBegin(tmp, "")
+	err := copyTree(src, tmp, st, true)
+	for i := range st.report.Failed {
+		st.report.Failed[i].Err = RetargetErr(st.report.Failed[i].Err, tmp, dst)
+	}
+	var ae *abortError
+	if err != nil && (!errors.As(err, &ae) || !pathPresent(tmp)) {
+		RemoveStaging(tmp)
+		return st.report, RetargetErr(unwrapAbort(err), tmp, dst)
+	}
+	if rerr := RenameNoReplace(tmp, dst); rerr != nil {
+		RemoveStaging(tmp)
+		if err != nil {
+			// cancelled, and dst was taken meanwhile: the completed items
+			// can't be kept there (the source is untouched)
+			return st.report, unwrapAbort(err)
+		}
+		if errors.Is(rerr, fs.ErrExist) {
+			return st.report, &TargetExistsError{dst}
+		}
+		return st.report, RetargetErr(rerr, tmp, dst)
+	}
+	StageEnd(tmp)
+	st.report.Placed = true
 	return st.report, unwrapAbort(err)
+}
+
+// RetargetErr rewrites the paths in err that lie in the hidden temp name
+// tmp to the same place under dst, so that an error of a staged write names
+// the item the user is copying (“Not enough disk space: …/movie.mp4”), not
+// the temp name, which goes away. err is returned (its path fields are
+// changed in place: they belong to errors of this write).
+func RetargetErr(err error, tmp, dst string) error {
+	if err == nil {
+		return nil
+	}
+	fix := func(p string) string {
+		if p == tmp {
+			return dst
+		}
+		if strings.HasPrefix(p, tmp+string(filepath.Separator)) {
+			return dst + p[len(tmp):]
+		}
+		return p
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		pe.Path = fix(pe.Path)
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		le.Old, le.New = fix(le.Old), fix(le.New)
+	}
+	var te *TargetExistsError
+	if errors.As(err, &te) {
+		te.Path = fix(te.Path)
+	}
+	return err
 }
 
 type copyState struct {

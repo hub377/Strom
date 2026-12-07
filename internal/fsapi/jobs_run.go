@@ -314,12 +314,13 @@ func (j *job) place(src, destDir string, pc placeCtx, u *jobUndo) (placeResult, 
 		res.warns = append(res.warns, w)
 	}
 	if err != nil {
-		if isCancel(err) && pathExists(target) {
-			// keep what was completed (the partial file is already gone)
+		if rep.Placed {
+			// cancelled: keep what was completed (the partial file is already gone)
 			u.created = append(u.created, target)
 			return res, err
 		}
-		platform.CleanupFailedCopy(target, err)
+		// nothing of the copy is at target (its temp name is removed): an
+		// item there now is someone else's, never removed or claimed
 		res.target = ""
 		return res, err
 	}
@@ -504,11 +505,11 @@ func (j *job) placeFromArchive(vsrc, dest string, u *jobUndo) (placeResult, erro
 	if n == ix.root {
 		name = archiveBaseName(ix.ref.Archive)
 	}
-	tmp, err := os.MkdirTemp(dest, ".strom-x-")
+	tmp, err := platform.MkdirStaging(dest)
 	if err != nil {
 		return res, err
 	}
-	defer os.RemoveAll(tmp)
+	defer platform.RemoveStaging(tmp)
 	staged := filepath.Join(tmp, name)
 	_, warns, err := ix.extractNodeCtl(n, staged, j.ctl())
 	if err != nil {
@@ -589,25 +590,37 @@ func (j *job) runExtract() error {
 
 	if j.req.Mode == "folder" {
 		j.setTotal(JobCounts{bytes, items + 1})
-		target, err := createUnique(dest, archiveBaseName(arch), true)
-		if err != nil {
+		// extracted under a hidden temp name, renamed into place when done
+		// (adverse-storage#1): no partial folder that looks complete
+		name := archiveBaseName(arch)
+		j.mu.Lock()
+		j.path = platform.UniquePath(dest, name, true)
+		j.mu.Unlock()
+		j.addItem(name)
+		var warns []string
+		target, err := stageNew(dest, name, true, func(tmp string) error {
+			if err := os.Mkdir(tmp, 0o755); err != nil {
+				return err
+			}
+			var err error
+			_, warns, err = ix.extractNodeCtl(ix.root, tmp, j.ctl())
 			return err
-		}
+		}, true)
 		j.mu.Lock()
 		j.path = target
 		j.mu.Unlock()
-		j.addItem(target)
-		_, warns, err := ix.extractNodeCtl(ix.root, target, j.ctl())
 		res := JobResult{Source: arch, Target: target, Warning: strings.Join(warns, "; ")}
 		if err != nil {
 			if !isCancel(err) {
-				os.RemoveAll(target)
-				res.Target = ""
 				res.Error = errMessage(errArchive(err))
 				j.addResult(res)
 				return errArchive(err)
 			}
 			res.Error = errJobCancelled.Error()
+		}
+		if target == "" { // cancelled before anything was written
+			j.addResult(res)
+			return errJobCancelled
 		}
 		u.created = append(u.created, target)
 		j.addResult(res)
@@ -631,11 +644,11 @@ func (j *job) runExtract() error {
 		}
 	}
 	j.setKnownConflicts(known)
-	tmp, err := os.MkdirTemp(dest, ".strom-x-")
+	tmp, err := platform.MkdirStaging(dest)
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer platform.RemoveStaging(tmp)
 	_, warns, err := ix.extractNodeCtl(ix.root, tmp, j.ctl())
 	if err != nil {
 		if isCancel(err) {
@@ -728,19 +741,23 @@ func (j *job) runCompress() error {
 	if j.ctx.Err() != nil {
 		return errJobCancelled
 	}
-	created, err := createUnique(j.req.Dest, j.req.Name, false)
-	if err != nil {
-		return err
-	}
+	// written under a hidden temp name, renamed into place when complete
+	// (adverse-storage#1): never a partial archive under the real name
+	want := platform.UniquePath(j.req.Dest, j.req.Name, false)
+	j.mu.Lock()
+	j.path = want
+	j.label = "Compressing “" + filepath.Base(want) + "”"
+	j.mu.Unlock()
+	created, err := stageNew(j.req.Dest, j.req.Name, false, func(tmp string) error {
+		return writeZipNew(tmp, j.req.Sources, commonParent(j.req.Sources), j.ctl())
+	}, false)
 	j.mu.Lock()
 	j.path = created
-	j.label = "Compressing “" + filepath.Base(created) + "”"
+	if created != "" {
+		j.label = "Compressing “" + filepath.Base(created) + "”"
+	}
 	j.mu.Unlock()
-	if err := writeZipCtl(created, j.req.Sources, commonParent(j.req.Sources), j.ctl()); err != nil {
-		os.Remove(created)
-		j.mu.Lock()
-		j.path = ""
-		j.mu.Unlock()
+	if err != nil {
 		if isCancel(err) {
 			return errJobCancelled
 		}

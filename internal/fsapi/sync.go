@@ -631,11 +631,10 @@ func (j *job) syncCopy(src, dst, droot, rel string, u *jobUndo, listed map[strin
 	u.changed = append(u.changed, parent)
 	if err != nil {
 		if derr != nil {
-			if isCancel(err) && pathExists(dst) {
+			if rep.Placed { // cancelled: dst holds the completed items
 				syncAddCreated(u, dst)
 				return dst, joinWarnings(warns), err
 			}
-			platform.CleanupFailedCopy(dst, err)
 		}
 		return dst, joinWarnings(warns), err
 	}

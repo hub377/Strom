@@ -77,8 +77,16 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 ## 3. Working with files
 
 - **Copy, move, duplicate, rename, new folder (F7), Move to Trash (⌦ or F8).** Large operations run as
-  background jobs with progress. Name conflicts ask whether to replace, keep both or skip.
-- **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**.
+  background jobs with progress. Name conflicts ask whether to replace, keep both or skip. A copy, a new
+  archive or an extracted folder appears under its name only when it is complete (until then it is a hidden
+  `.strom-…` item), so a paused job or a crash never leaves a half-written file that looks finished; after a
+  crash Strom removes such leftovers at the next start. Cancelling a folder copy keeps the files already copied.
+  Not covered yet: the new folder a folder rule's extract action creates.
+- **Trash through Finder.** Items moved to the Trash can be restored with Finder's **Put Back**. If Finder can't
+  do it (Strom may not control Finder, or Finder doesn't answer), Strom moves the item into the Trash of its own
+  disk itself. An item on a disk without a Trash (a network share) stays where it is, with Finder's error; Strom
+  never copies it to your Mac's disk instead. Pressing Cancel in Finder's "delete immediately" question leaves the
+  item too.
 - **Undo.** Every operation can be undone with ⌘Z. The history (⋯ › History) lists past operations.
   Undoing a copy (or anything else Strom created) moves it to the Trash only if it is unchanged. A folder
   with more than 20,000 items is too large to check, so undo leaves it where it is and says so.

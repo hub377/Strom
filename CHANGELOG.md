@@ -273,6 +273,43 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Agents now see a link only when at least two files they can see support it,
   with confidence worked out from those files, and no longer see new names
   that others wrote.
+* **Fixed: Move to Trash copied items from other disks onto your Mac.** When
+  Finder could not move an item to the Trash (no permission to control
+  Finder, no answer, or Cancel in its "delete immediately" question), Strom
+  copied the item into the Trash on your Mac's disk, with no progress and no
+  way to stop it, which could fill the disk. Now Strom only renames the item
+  into the Trash of its own disk; on a disk without a Trash (a network share)
+  and after Cancel in Finder the item stays where it is.
+* **Fixed: jobs stuck behind a disk that stopped answering.** When a network
+  volume went offline during two copies, Cancel left both jobs running and
+  every later copy, move, trash, extraction or compression waited forever.
+  Now a cancelled job that can't stop within 3 seconds is shown as cancelled
+  and the next job starts; it finishes stopping when the disk answers again.
+* **Fixed: hidden leftovers after a crash.** A move to another disk, a
+  replace or an extraction that was cut off by a crash, a forced quit or a
+  power cut left a hidden `.strom-…` copy in the destination folder that took
+  space for good. Strom now notes these while they exist and cleans up at the
+  next start; an item that was being moved goes back where it came from.
+* **Fixed: half-written copies looked finished.** A copy, a new archive or an
+  extracted folder was written under its final name, so a paused job, a crash
+  or a pulled drive left a truncated file that looked complete. Folder rules
+  and sync acted on it, and because it was dated "now", sync rated it newer
+  than the original: "update" kept the broken backup for good and "two-way"
+  copied it back over the good original. Now these items are written under a
+  hidden name and appear only when complete (not yet the folder a folder
+  rule's Extract action creates); Compare and sync never list Strom's own
+  temporary items, even with hidden items shown.
+* **Fixed: folder rules moved folders that were still being filled.** A rule
+  for folders (for example "kind is folder → move") waited for files to stop
+  growing but not for folders, so it moved a folder that Finder, an unzip or a
+  sync app was still copying into, and the rest of the files went nowhere.
+  Now a rule leaves a folder alone until nothing in it has changed for a
+  moment, and handles it on its next run.
+* **Fixed: a failed replace by moving to another disk could lose files.**
+  If the original folder could only partly be removed and the item being
+  replaced could not go to the Trash, Strom deleted the moved copy, and the
+  files already gone from the original were lost. Now the moved copy is kept
+  next to the old item (for example as "Photos 2") and the message says so.
 
 ## Unreleased — Documentation
 
