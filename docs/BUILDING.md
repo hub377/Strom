@@ -39,7 +39,7 @@ bash build-strom.sh           # builds, smoke-tests the build, installs into /Ap
 `build-strom.sh` asks before it quits a running Strom. `--no-install` builds without installing. The engine's
 tests (`go test`) run the first time a version is built on this Mac; `--all-tests` runs them every time and also
 fails when the window part of the smoke test cannot run, instead of reporting it as skipped (the release script
-uses it).
+uses it). The full build log is `dist/build.log`.
 
 To build only the app bundle and archives:
 

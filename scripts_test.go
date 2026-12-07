@@ -142,6 +142,41 @@ func TestReleaseBuildRunsEveryTest(t *testing.T) {
 	}
 }
 
+// TestBuildLogStaysInDist: build-strom.sh keeps the build log in the
+// source folder's dist/, never at a fixed name in the shared /tmp (another
+// account could plant a link there), and shows the note that the updater
+// was left out.
+func TestBuildLogStaysInDist(t *testing.T) {
+	log := "dist/build.log"
+	bt := newBuildTree(t, appBuild+`echo "    (in-app updates left out: Sparkle could not be downloaded (offline?))"
+`)
+	out, err := bt.run(t, `bash "$ROOT/build-strom.sh" --no-install --skip-tests`)
+	if err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "in-app updates left out") {
+		t.Errorf("the note that the updater was left out is hidden:\n%s", out)
+	}
+	if !strings.Contains(readOr(filepath.Join(bt.root, log)), "in-app updates left out") {
+		t.Errorf("no full log in %s", log)
+	}
+
+	bt = newBuildTree(t, `echo "==> building"
+echo "detail line 7f3a"
+exit 3
+`)
+	out, err = bt.run(t, `bash "$ROOT/build-strom.sh" --no-install`)
+	if err == nil {
+		t.Fatalf("a failed build was reported as done:\n%s", out)
+	}
+	if strings.Contains(out, "/tmp/strom-build.log") {
+		t.Errorf("the build log is at a fixed name in /tmp:\n%s", out)
+	}
+	if !strings.Contains(readOr(filepath.Join(bt.root, log)), "detail line 7f3a") || !strings.Contains(out, log) {
+		t.Errorf("the full log is not in %s (log %q):\n%s", log, readOr(filepath.Join(bt.root, log)), out)
+	}
+}
+
 // TestSmokeBuildRequireWindow: with --require-window (a release) a window
 // part that cannot run fails the smoke test instead of being SKIPPED. Off a
 // Mac the window part never runs, so this runs the real smoke test there,

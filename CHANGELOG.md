@@ -102,6 +102,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   `strom` command that install-cli.sh and Homebrew install opened the New
   windows folder (or a browser window) instead of the folder you were in. It
   now opens the current folder, as `strom .` does; `--start` still wins.
+* **Fixed: build log in the shared /tmp.** `build-strom.sh` wrote its log to
+  `/tmp/strom-build.log`, a fixed name that another account on the same Mac
+  could point elsewhere. The log is now `dist/build.log` in the source
+  folder, and the build shows when the updater was left out.
 
 ## Unreleased — Documentation
 

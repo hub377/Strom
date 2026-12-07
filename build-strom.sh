@@ -16,7 +16,7 @@
 # off). The first time a version is built here, the engine's own tests (go
 # test) run too; with --all-tests they run every time. If anything fails,
 # nothing is installed and the Strom in /Applications stays as it is; the
-# report is dist/smoke-build.txt. All of it
+# report is dist/smoke-build.txt and the build log dist/build.log. All of it
 # needs only Xcode's command-line tools, Go and the python3 that comes with
 # them, and never touches your files or your Strom data.
 #
@@ -87,11 +87,15 @@ chmod +x scripts/*.sh 2>/dev/null || true
 
 # ------------------------------------------------------------------ build
 say "Building Strom (this takes a minute the first time)"
+# The log stays in this source folder (dist/ is not tracked): a fixed name in
+# the shared /tmp could be a link planted by another account.
+mkdir -p "$ROOT/dist"
+LOG="$ROOT/dist/build.log"
 set +e
-scripts/build-mac.sh 2>&1 | tee /tmp/strom-build.log | grep --line-buffered -E '^==>|error:|native shell:'
+scripts/build-mac.sh 2>&1 | tee "$LOG" | grep --line-buffered -E '^==>|error:|native shell:|in-app updates left out'
 rc=${PIPESTATUS[0]}
 set -e
-[[ $rc -eq 0 ]] || { echo; tail -30 /tmp/strom-build.log; die "Build failed — the full log is in /tmp/strom-build.log (send me the lines above)"; }
+[[ $rc -eq 0 ]] || { echo; tail -30 "$LOG"; die "Build failed — the full log is in dist/build.log (send me the lines above)"; }
 APP="$ROOT/dist/Strom.app"
 [[ -d "$APP" ]] || die "Build finished but dist/Strom.app is missing."
 if [[ -x "$APP/Contents/MacOS/Strom" ]]; then
