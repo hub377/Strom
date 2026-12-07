@@ -584,6 +584,51 @@ echo started
 	}
 }
 
+// TestActionsVariablesDocumented: every STROM_* variable an action gets,
+// with a small and with a large selection, is named in the README written
+// into the actions folder, the user guide and DESIGN §9.4, so a script
+// written from them does not miss the selection when it is large.
+func TestActionsVariablesDocumented(t *testing.T) {
+	f := bxNew(t)
+	oldSel := actSelEnvMax
+	defer func() { actSelEnvMax = oldSel }()
+	f.script("vars.sh", "env | sed -n 's/^\\(STROM_[A-Z_]*\\)=.*/\\1/p'\n", 0o755)
+	p := f.write("d/one.txt", "")
+	names := map[string]bool{}
+	for _, max := range []int{256 << 10, 1} { // fits, then too large for the environment
+		actSelEnvMax = max
+		var res bxRun
+		f.do("POST", "/api/actions/run", map[string]any{"id": "script:vars.sh", "paths": []string{p}, "cwd": f.root}, &res)
+		if !res.OK {
+			t.Fatalf("%+v", res)
+		}
+		for _, n := range strings.Fields(res.Stdout) {
+			names[n] = true
+		}
+	}
+	if !names["STROM_SELECTION"] || !names["STROM_SELECTION_FILE"] {
+		t.Fatalf("variables %v", names)
+	}
+	read := func(rel string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	guide := read("docs/USER_GUIDE.md")
+	design := read("docs/DESIGN.md")
+	design = design[strings.Index(design, "### 9.4 Actions"):]
+	design = design[:strings.Index(design, "\n### ")]
+	for n := range names {
+		for doc, text := range map[string]string{"actions README": actReadme, "USER_GUIDE.md": guide, "DESIGN.md §9.4": design} {
+			if !strings.Contains(text, "`"+n+"`") {
+				t.Errorf("%s does not name %s", doc, n)
+			}
+		}
+	}
+}
+
 func TestActionsLargeSelection(t *testing.T) {
 	f := bxNew(t)
 	oldSel, oldArg := actSelEnvMax, actArgMax
