@@ -182,3 +182,28 @@ func TestAgentProposalTopicEvidenceFromVisibleFiles(t *testing.T) {
 		t.Fatalf("topic evidence for the agent: %v %q", ok, ev)
 	}
 }
+
+// A pack made from a folder lists no file; agents do not see it, whatever
+// the folder.
+func TestAgentPackWithoutFilesIsNotShown(t *testing.T) {
+	f := newFix(t)
+	f.write("Documents/Hiddenword notes/a.txt", "a", 0)
+	v := f.write("Documents/Shared/b.txt", "b", 0)
+	f.index()
+	all := func(string) bool { return true }
+	empty, err := f.m.MakePack(PackRequest{Paths: []string{filepath.Join(f.docs, "Hiddenword notes")}, Name: "Hiddenword notes"})
+	if err != nil || empty.Files != 0 || empty.Path == "" {
+		t.Fatalf("pack of a folder: %v %+v", err, empty)
+	}
+	full, err := f.m.MakePack(PackRequest{Paths: []string{v}, Name: "Visible"})
+	if err != nil || full.Files != 1 {
+		t.Fatalf("pack of a file: %v %+v", err, full)
+	}
+	names := f.m.AgentPackNames(all)
+	if len(names) != 1 || names[0] != filepath.Base(full.Path) {
+		t.Fatalf("packs an agent sees: %v", names)
+	}
+	if _, err := f.m.AgentPackMarkdown(filepath.Base(empty.Path), all); err != ErrNotFound {
+		t.Fatalf("empty pack markdown: %v", err)
+	}
+}

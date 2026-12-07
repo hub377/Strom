@@ -30,19 +30,20 @@ func testHome(t *testing.T) (home, cfg string) {
 	t.Helper()
 	base := t.TempDir()
 	home, cfg = filepath.Join(base, "home"), filepath.Join(base, "cfg")
+	// the pack lists a visible file: agents see only packs that list files
 	for rel, body := range map[string]string{
 		"Documents/proj/contract.txt":                                 "Contract between Examplecorp and Strom.\nSecond line.",
 		"Documents/proj/photo.jpg":                                    "\xff\xd8\xff\xe0 not really",
 		"Documents/Off/secret-contract.txt":                           "secret",
 		"Private/contract-private.txt":                                "private",
 		"Documents/Strom Context Packs/Examplecorp 2026/CONTEXT.md":   "# Examplecorp\n\nFiles: contract.txt\n",
-		"Documents/Strom Context Packs/Examplecorp 2026/context.json": `{"format":"strom-context-pack/1","name":"Examplecorp","files":[]}`,
+		"Documents/Strom Context Packs/Examplecorp 2026/context.json": `{"format":"strom-context-pack/1","name":"Examplecorp","files":[{"path":"HOME/Documents/proj/contract.txt","name":"contract.txt"}]}`,
 	} {
 		p := filepath.Join(home, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(strings.ReplaceAll(body, "HOME/", home+"/")), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

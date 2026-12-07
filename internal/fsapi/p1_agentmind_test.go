@@ -6,6 +6,8 @@ package fsapi
 
 import (
 	"encoding/json"
+	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -152,6 +154,39 @@ func TestP1AgentLinkEvidenceNamesVisibleFilesOnly(t *testing.T) {
 	}
 	if code, b := a.do("GET", "/api/mind/proposals/"+id, nil, nil); code != 200 || !strings.Contains(string(b), "Budget PRJ-4711 alpha.txt") {
 		t.Errorf("agent GET proposal: %d %s", code, b)
+	}
+	a.noLeaks()
+}
+
+// A pack that lists no file at all (made from a folder) is not shown to
+// agents: its name and purpose come from what the user selected, which may
+// be a folder agents may not see.
+func TestP1AgentEmptyPackIsHidden(t *testing.T) {
+	f := newCanaryFix(t)
+	a := &p1Agent{t: t, f: f}
+	var pk mind.PackResult
+	if c := f.do("POST", "/api/mind/pack", map[string]any{"paths": []string{filepath.Join(f.home, "Documents", "Off", canary+" notes")}, "name": canary + " notes"}, &pk); c != 200 || pk.Path == "" || pk.Files != 0 {
+		t.Fatalf("user pack of a folder: %d %+v", c, pk)
+	}
+	empty := filepath.Base(pk.Path)
+	var sc struct {
+		Packs []string `json:"packs"`
+	}
+	_, b := a.do("GET", "/api/mcp/scope", nil, nil)
+	json.Unmarshal(b, &sc)
+	for _, n := range sc.Packs {
+		if n == empty {
+			t.Errorf("the empty pack is in the agent's scope: %v", sc.Packs)
+		}
+	}
+	if c, _ := a.do("GET", "/api/mind/pack", p1q("name", empty), nil); c == 200 {
+		t.Error("the agent reads the empty pack")
+	}
+	s := newP1Session(t, a)
+	list := string(s.call("resources/list", nil))
+	s.call("resources/read", map[string]any{"uri": "strom://pack/" + url.PathEscape(empty)})
+	if !strings.Contains(list, url.PathEscape(f.visiblePack)) {
+		t.Errorf("resources/list lost the visible pack: %s", list)
 	}
 	a.noLeaks()
 }

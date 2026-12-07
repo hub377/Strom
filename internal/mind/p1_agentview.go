@@ -639,8 +639,8 @@ func containsAnyFold(s string, subs []string) bool {
 
 // ------------------------------------------------------------- packs
 
-// AgentPackNames lists the packs an agent may see: every file listed in the
-// pack is visible now.
+// AgentPackNames lists the packs an agent may see: the pack lists files and
+// every one of them is visible now.
 func (m *Mind) AgentPackNames(vis Visible) []string {
 	out := []string{}
 	for _, p := range m.Packs() {
@@ -652,7 +652,10 @@ func (m *Mind) AgentPackNames(vis Visible) []string {
 }
 
 // AgentPackShown reports whether the pack called name lists only files the
-// client can see (a pack that cannot be read is not shown).
+// client can see (a pack that cannot be read is not shown). A pack that
+// lists no file is not shown either: its name and purpose come from what
+// the user selected (a folder is skipped, not expanded), which may be a
+// folder the client cannot see.
 func (m *Mind) AgentPackShown(name string, vis Visible) bool {
 	files, err := m.PackFiles(name)
 	if err != nil {
@@ -660,6 +663,9 @@ func (m *Mind) AgentPackShown(name string, vis Visible) bool {
 	}
 	if vis == nil {
 		return true
+	}
+	if len(files) == 0 {
+		return false
 	}
 	for _, f := range files {
 		if !vis(f) {

@@ -111,6 +111,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   together with a shared one. Agents now read only the related files they can
   see, and the counts and group names of a suggested topic come from those
   files, too.
+* **Fixed: agents saw context packs made from a hidden folder.** A context
+  pack made from a folder lists no files, and agents saw such a pack, with the
+  folder's name and your purpose text, even when the folder was not shared
+  with them. Agents now see only packs that list files, all of which they may
+  see.
 
 ## Unreleased — Documentation
 
