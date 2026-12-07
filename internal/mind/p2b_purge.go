@@ -8,6 +8,8 @@ package mind
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -44,14 +46,23 @@ import (
 // since earlier exchanges are sent along as history); a conversation left
 // empty is deleted.
 func (m *Mind) PurgeDerived(root string) (files int) {
+	return m.purgeDerived(root, true)
+}
+
+// purgeDerived is PurgeDerived; emit false sends no event (the start-up
+// sweeps: Start may run while the caller holds the lock its event handler
+// takes).
+func (m *Mind) purgeDerived(root string, emit bool) (files int) {
 	root = filepath.Clean(root)
 	if !filepath.IsAbs(root) {
 		return 0
 	}
 	sel := m.newPurgeSel(root, true) // before any lock is taken
-	n := m.purgeWith(sel.node, sel.passage, sel)
+	// the chat history first: purgeWith saves the graph last, so a crash
+	// before that leaves the derived data the start-up sweep looks for, and
+	// the sweep cuts the conversations again
 	m.chatHist.dropFrom(sel.passage)
-	return n
+	return m.purgeWith(sel.node, sel.passage, sel, emit)
 }
 
 // purgeWith removes the stored data of the paths node and pass select (see
@@ -59,7 +70,7 @@ func (m *Mind) PurgeDerived(root string) (files int) {
 // suggestions, statistics, "never" folders; learn.json), their lines in
 // events.log and their copies in context packs, and saves. Returns the
 // number of files purged.
-func (m *Mind) purgeWith(node, pass func(string) bool, sel *purgeSel) int {
+func (m *Mind) purgeWith(node, pass func(string) bool, sel *purgeSel, emit bool) int {
 	set := m.purgeMatching(node, pass, sel)
 	m.purgeLearn(node, sel)
 	m.purgeEventsLog(node)
@@ -70,7 +81,9 @@ func (m *Mind) purgeWith(node, pass func(string) bool, sel *purgeSel) int {
 	if err := m.Save(); err != nil {
 		logf("mind: purge: save: %v", err)
 	}
-	m.emitIndex()
+	if emit {
+		m.emitIndex()
+	}
 	return set
 }
 
@@ -675,11 +688,15 @@ func (m *Mind) sweepOffDerived() {
 	if len(off) == 0 {
 		return
 	}
-	// the folders of those files that are Off themselves: everything Off
-	// inside them goes, as in PurgeDerived
+	// the topmost Off folder above each of those files: everything Off
+	// inside it goes, as in PurgeDerived of that folder
 	for p := range off {
-		if d := filepath.Dir(p); !containsStr(sel.forms, d) && sel.isOff(d) {
-			sel.forms = append(sel.forms, d)
+		top := ""
+		for d := filepath.Dir(p); d != filepath.Dir(d) && sel.isOff(d); d = filepath.Dir(d) {
+			top = d
+		}
+		if top != "" && !sel.inside(top) {
+			sel.forms = append(sel.forms, top)
 		}
 	}
 	m.mu.RLock()
@@ -694,9 +711,128 @@ func (m *Mind) sweepOffDerived() {
 		sel.isOff(p)
 	}
 	match := func(p string) bool { return off[p] || sel.node(p) }
-	n := m.purgeWith(match, func(p string) bool { return off[p] }, sel)
-	m.chatHist.dropFrom(match)
+	pass := func(p string) bool { return off[p] || sel.passage(p) } // failed and unread entries too
+	m.chatHist.dropFrom(pass)
+	n := m.purgeWith(match, pass, sel, false)
 	if n > 0 {
 		logf("mind: purged derived data of %d files in folders set to Off", n)
+	}
+}
+
+// OffLister is implemented by a Models that can list the folders the owner
+// set to Off (internal/ai: the explicit Off settings).
+type OffLister interface {
+	OffFolders() []string
+}
+
+// offSweptFile records, as hashes, the Off folders sweepOffFoldersIn has
+// purged; its absence means data written by an older version may be left.
+const offSweptFile = "off-swept.json"
+
+type offSwept struct {
+	V   int      `json:"v"`
+	Off []string `json:"off"` // sha256 of each folder path
+}
+
+// offSweptRecord reads the record of sweepOffFoldersIn; nil when there is
+// none yet (the first start of this version, or after Delete Strom Mind
+// Data).
+func (m *Mind) offSweptRecord() *offSwept {
+	var rec offSwept
+	b, err := os.ReadFile(filepath.Join(m.opts.Dir, offSweptFile))
+	if err != nil || json.Unmarshal(b, &rec) != nil || rec.V != 2 {
+		return nil
+	}
+	return &rec
+}
+
+// sweepOffFoldersIn runs PurgeDerived, at start, for every folder set to Off
+// that it has not purged before: Off set while Strom Mind was not running,
+// a purge cut short by a crash or a quit (PurgeDerived saves last), and
+// what an older version left behind (conversations citing the folder, its
+// lines in events.log, pack copies, learned keys). Once per folder: a
+// folder Off again later is purged by the privacy hook. The first time
+// (no record yet) it also compacts the passage index, which may still hold
+// the words of files an older version purged or forgot. prev is the record
+// read at start (offSweptRecord).
+func (m *Mind) sweepOffFoldersIn(prev *offSwept) {
+	var folders []string
+	if ol, ok := m.getModels().(OffLister); ok {
+		folders = ol.OffFolders()
+	}
+	file := filepath.Join(m.opts.Dir, offSweptFile)
+	first := prev == nil
+	var rec offSwept
+	if prev != nil {
+		rec = *prev
+	}
+	done := map[string]bool{}
+	for _, h := range rec.Off {
+		done[h] = true
+	}
+	now := []string{}
+	for _, f := range folders {
+		f = filepath.Clean(f)
+		if !filepath.IsAbs(f) {
+			continue
+		}
+		h := hashHex(f)
+		now = append(now, h)
+		if !first && done[h] {
+			continue
+		}
+		if n := m.purgeDerived(f, false); n > 0 {
+			logf("mind: purged derived data of %d files in a folder set to Off", n)
+		}
+	}
+	if first {
+		ps := m.passages()
+		ps.mu.Lock()
+		compacted := len(ps.bm.Docs) > ps.bm.LiveN
+		if compacted {
+			ps.bm.compact()
+			ps.dirty = true
+		}
+		ps.mu.Unlock()
+		if compacted {
+			if err := ps.save(true); err != nil {
+				logf("mind: sweep: passages: %v", err)
+			}
+		}
+	}
+	sort.Strings(now)
+	if !first && strings.Join(now, ",") == strings.Join(rec.Off, ",") {
+		return
+	}
+	nb, _ := json.Marshal(offSwept{V: 2, Off: now})
+	if err := writeFileAtomic(file, nb, 0o600); err != nil {
+		logf("mind: sweep: %v", err)
+	}
+}
+
+func hashHex(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
+}
+
+// relabelAcceptedEntities gives an entity that an older version created by
+// accepting a suggestion of the gardener, a model, an agent or the rules the
+// origin of that suggestion (entityOrigin) instead of "user": it was not
+// typed by the owner, so Off and Forget remove it with the files it came
+// from. Only entities whose accept still has its undo record can be told
+// apart; the record of an older accept is gone (Expired).
+func (m *Mind) relabelAcceptedEntities() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.props {
+		u := p.Undo
+		if p.Status != StatusAccepted || u == nil || u.Expired || u.Undone != 0 || !u.Created || u.Node == "" {
+			continue
+		}
+		o := entityOrigin(p.CreatedBy)
+		if n := m.g.Nodes[u.Node]; n != nil && n.Kind == KindEntity && n.Origin == "user" && o != "user" {
+			n.Origin = o
+			m.dirty = true
+		}
 	}
 }

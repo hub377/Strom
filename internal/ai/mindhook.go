@@ -120,6 +120,17 @@ func (x *MindModels) Allowed(path string) (bool, bool) {
 	return true, false
 }
 
+// OffFolders implements mind.OffLister: the folders explicitly set to Off.
+func (x *MindModels) OffFolders() []string {
+	var out []string
+	for _, fl := range x.S.Privacy.List() {
+		if fl.Level == LevelOff {
+			out = append(out, fl.Path)
+		}
+	}
+	return out
+}
+
 // pathGate decides, per path, whether the destination of a graph-wide
 // prompt may see it (level not Off) and remembers the answers for one
 // build. The level of the request itself follows from the paths of what

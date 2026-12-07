@@ -238,7 +238,12 @@ func (m *Mind) Start() {
 		m.purgeOutOfScopeLocked() // folders watched by default before the owner had to choose: forget what was read
 	}
 	m.mu.Unlock()
+	swept := m.offSweptRecord()
+	if swept == nil {
+		m.relabelAcceptedEntities() // before any sweep, which may remove the accept
+	}
 	m.sweepOffDerived()
+	m.sweepOffFoldersIn(swept)
 	if m.opts.NoWatch {
 		return
 	}

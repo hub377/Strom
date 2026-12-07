@@ -251,3 +251,26 @@ func TestConfirmedEntityOfOffFolderNeverReachesCloud(t *testing.T) {
 		t.Errorf("the gardener digest names an entity of the Off folder: %s", raw)
 	}
 }
+
+// Strom Mind's start-up sweep learns the folders set to Off from the
+// explicit settings (mind.OffLister), so a folder set to Off while Strom
+// Mind was not running, or by an older version, is purged at the next start.
+func TestMindModelsListsOffFolders(t *testing.T) {
+	s := newTestService(t)
+	root := t.TempDir()
+	off, cloud := filepath.Join(root, "Vault"), filepath.Join(root, "Vault", "Keep")
+	if err := s.Privacy.Set(off, LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Privacy.Set(cloud, LevelCloud); err != nil {
+		t.Fatal(err)
+	}
+	var mm mind.Models = &MindModels{S: s}
+	ol, ok := mm.(mind.OffLister)
+	if !ok {
+		t.Fatal("MindModels does not list its Off folders")
+	}
+	if got := ol.OffFolders(); len(got) != 1 || got[0] != off {
+		t.Errorf("OffFolders = %q, want [%s]", got, off)
+	}
+}
