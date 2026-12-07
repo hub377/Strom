@@ -64,6 +64,10 @@ var (
 	rulesScanInterval = 5 * time.Minute
 	rulesStableWait   = 1 * time.Second
 	rulesLoopGuard    = 60 * time.Second
+	// rulesArmWait is how long a save waits for its arm before it answers;
+	// the arm goes on in the background (a rule folder on a share that
+	// stopped answering)
+	rulesArmWait = 2 * time.Second
 	// rulesShortcutHook replaces the Shortcuts runner (tests).
 	rulesShortcutHook func(ctx context.Context, name string, paths []string, cwd string) actRun
 )
@@ -161,7 +165,11 @@ type rulesEngine struct {
 	ctx                                        context.Context
 	cancel                                     context.CancelFunc
 
-	saveMu sync.Mutex // serialises save+arm
+	saveMu sync.Mutex // serialises saves (validate, store, memo reset)
+	// armMu serialises the end of an arm (applying its result and the
+	// watcher subscription); the slow part, listing the folders, runs
+	// outside every lock but mu's short sections
+	armMu sync.Mutex
 	// memoSaveMu serialises writes of rules-memo.json (taken before mu).
 	memoSaveMu sync.Mutex
 	// memoStopped (under memoSaveMu): close wrote the memo for the last
@@ -180,6 +188,10 @@ type rulesEngine struct {
 	ticking   bool
 	stopTick  chan struct{}
 	watching  bool
+	// armGen counts saves: an arm started for an older set of rules (the
+	// first arm still waiting for a share that stopped answering) drops its
+	// result
+	armGen uint64
 
 	runMu sync.Mutex // one rule run at a time
 	wg    sync.WaitGroup
@@ -219,8 +231,6 @@ func (e *rulesEngine) start() {
 	e.loadMemo(rules)
 	safego.Detached("rules.arm", func() {
 		defer close(e.armed)
-		e.saveMu.Lock()
-		defer e.saveMu.Unlock()
 		e.arm()
 		e.flushMemo()
 	})
@@ -365,15 +375,21 @@ func (e *rulesEngine) find(id string) (Rule, bool) {
 }
 
 // save validates, stores and re-arms the rules.
+//
+// saveMu is not held while the rules are armed: arming lists the rule
+// folders, and one on a share that stopped answering would otherwise hold
+// up every later save, including the one that turns that rule off. A newer
+// save makes an arm still running for older rules drop its result.
 func (e *rulesEngine) save(in []Rule) ([]Rule, error) {
 	e.saveMu.Lock()
-	defer e.saveMu.Unlock()
 	prev := e.snapshot()
 	rules, err := e.a.validateRules(in, prev, time.Now())
 	if err != nil {
+		e.saveMu.Unlock()
 		return nil, err
 	}
 	if err := e.a.saveRules(rules); err != nil {
+		e.saveMu.Unlock()
 		return nil, err
 	}
 	old := map[string]Rule{}
@@ -390,20 +406,36 @@ func (e *rulesEngine) save(in []Rule) ([]Rule, error) {
 			}
 		}
 	}
+	e.armGen++
 	e.mu.Unlock()
-	e.arm()
-	e.flushMemo()
+	e.saveMu.Unlock()
+	done := make(chan struct{})
+	// detached (DESIGN §12.4): a blocked file system call can't be
+	// cancelled, and shutdown does not wait for it
+	safego.Detached("rules.arm", func() {
+		defer close(done)
+		e.arm()
+		e.flushMemo()
+	})
+	select {
+	case <-done:
+	case <-time.After(rulesArmWait):
+		appLog("rules: arming goes on in the background (a rule folder does not answer)")
+	}
 	return rules, nil
 }
 
 // arm rebuilds baselines, watcher subscriptions and the periodic scan,
-// and schedules a run of every enabled folder. Caller holds saveMu.
+// and schedules a run of every enabled folder, for the rules as they are
+// when it starts. If the rules are saved again before it ends, it drops its
+// result: the arm of that save applies the newer rules.
 func (e *rulesEngine) arm() {
 	e.mu.Lock()
 	if e.closed {
 		e.mu.Unlock()
 		return
 	}
+	gen := e.armGen
 	var enabled []Rule
 	exists := map[string]bool{}
 	for _, r := range e.rules {
@@ -477,8 +509,10 @@ func (e *rulesEngine) arm() {
 		}
 	}
 
+	e.armMu.Lock()
+	defer e.armMu.Unlock()
 	e.mu.Lock()
-	if e.closed {
+	if e.closed || e.armGen != gen {
 		e.mu.Unlock()
 		return
 	}
