@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -685,5 +686,130 @@ func TestPrivacyViewOfFile(t *testing.T) {
 	wantLevel(t, v, "/Docs/Medical 2025/x.pdf", LevelOff)
 	if after, _ := os.ReadFile(pp); string(after) != string(before) {
 		t.Error("a view wrote privacy.json")
+	}
+}
+
+// A stat of a folder on a share that stopped answering may never return.
+// While it hangs, later refreshes (once the stall memory has passed, and a
+// Set) wait for that stat instead of starting another one each time: each
+// would hold a thread blocked in the kernel.
+func TestPrivacyHungFolderStatNotRepeated(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Private", "/Users", "/Users/me"} {
+		f.add(d, true)
+	}
+	f.add("/Users/me/a.txt", false)
+	f.add("/Volumes/NAS/Private/x.txt", false)
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasStats atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	stat := ops.stat
+	ops.stat = func(p string) (os.FileInfo, error) {
+		if p == "/Volumes/NAS/Private" && hung.Load() {
+			nasStats.Add(1)
+			<-release
+		}
+		return stat(p)
+	}
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 50 * time.Millisecond
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	if err := p.Set("/Volumes/NAS/Private", LevelOff); err != nil {
+		t.Fatal(err)
+	}
+	hung.Store(true)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 4; i++ {
+			f.advance(privacyStallMemory + identityTTL)
+			wantLevel(t, p, "/Users/me/a.txt", LevelLocal)
+		}
+		if err := p.Set("/Users/me", LevelCloud); err != nil {
+			t.Error(err)
+		}
+		f.advance(privacyStallMemory + identityTTL)
+		wantLevel(t, p, "/Users/me/a.txt", LevelCloud)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("privacy checks blocked behind a folder that does not answer")
+	}
+	if n := nasStats.Load(); n != 1 {
+		t.Errorf("the hung folder was asked %d times while its first stat had not returned, want 1", n)
+	}
+	// once the share answers, the folder is asked again and keeps its level
+	unhang()
+	f.advance(privacyStallMemory + identityTTL)
+	wantLevel(t, p, "/Volumes/NAS/Private/x.txt", LevelOff)
+}
+
+// ScopePaths (Ask vocabulary, gardener digest) looks at every Local folder.
+// One on a share that stopped answering must not hold the request up: it
+// counts as inside the roots (the request stays local) and is not asked
+// again while it does not answer.
+func TestPrivacyScopePathsHungLocalFolder(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Volumes", "/Volumes/NAS", "/Volumes/NAS/Work", "/Users", "/Users/me", "/Users/me/Documents", "/Users/me/Documents/Mine"} {
+		f.add(d, true)
+	}
+	ops := f.ops()
+	var hung atomic.Bool
+	var nasCalls atomic.Int32
+	release := make(chan struct{})
+	var once sync.Once
+	unhang := func() { once.Do(func() { hung.Store(false); close(release) }) }
+	defer unhang()
+	wait := func(p string) {
+		if hung.Load() && strings.HasPrefix(p, "/Volumes/NAS") {
+			nasCalls.Add(1)
+			<-release
+		}
+	}
+	stat, ev := ops.stat, ops.evalSymlinks
+	ops.stat = func(p string) (os.FileInfo, error) { wait(p); return stat(p) }
+	ops.evalSymlinks = func(p string) (string, error) { wait(p); return ev(p) }
+	defer func(d time.Duration) { privacyStatTimeout = d }(privacyStatTimeout)
+	privacyStatTimeout = 50 * time.Millisecond
+	p := newPrivacy(filepath.Join(t.TempDir(), "privacy.json"), ops)
+	for _, s := range [][2]string{{"/Users/me/Documents", LevelCloud}, {"/Users/me/Documents/Mine", LevelLocal}, {"/Volumes/NAS/Work", LevelLocal}} {
+		if err := p.Set(s[0], s[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scope := func() []string {
+		t.Helper()
+		ch := make(chan []string, 1)
+		go func() { ch <- p.ScopePaths([]string{"/Users/me/Documents"}) }()
+		select {
+		case v := <-ch:
+			sort.Strings(v)
+			return v
+		case <-time.After(2 * time.Second):
+			t.Fatal("ScopePaths blocked by a Local folder on a share that does not answer")
+		}
+		return nil
+	}
+	if got := strings.Join(scope(), ","); got != "/Users/me/Documents,/Users/me/Documents/Mine" {
+		t.Fatalf("before the share hangs: %s", got)
+	}
+	hung.Store(true)
+	for i := 0; i < 3; i++ {
+		if got := strings.Join(scope(), ","); got != "/Users/me/Documents,/Users/me/Documents/Mine,/Volumes/NAS/Work" {
+			t.Fatalf("while the share hangs: %s (the folder that does not answer counts as inside)", got)
+		}
+	}
+	if n := nasCalls.Load(); n != 1 {
+		t.Errorf("the hung share was asked %d times, want 1", n)
+	}
+	unhang()
+	f.advance(privacyStallMemory + identityTTL)
+	if got := strings.Join(scope(), ","); got != "/Users/me/Documents,/Users/me/Documents/Mine" {
+		t.Errorf("once the share answers again: %s", got)
 	}
 }

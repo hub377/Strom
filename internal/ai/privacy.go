@@ -140,13 +140,24 @@ type Privacy struct {
 	// and Set is refused until ResetFailClosed.
 	failClosed atomic.Bool
 
-	stallMu sync.Mutex
-	stalled map[string]time.Time // configured folder → when its stat did not return
+	stallMu  sync.Mutex
+	stalled  map[string]time.Time // configured folder → when its stat did not return
+	inflight map[string]*statCall // configured folder → its stat that has not returned yet
+	scoping  map[string]bool      // configured folder → ScopePaths' check of it has not returned yet
 
 	cmu    sync.Mutex
 	cache  map[string]*list.Element
 	lru    *list.List
 	cacheG uint64
+}
+
+// statCall is one stat of a configured folder; fi is set before done is
+// closed. Every refresh that needs the folder meanwhile waits for this one
+// instead of starting another: a stat on a share that stopped answering
+// can block in the kernel for ever, and each would hold a thread.
+type statCall struct {
+	done chan struct{}
+	fi   os.FileInfo
 }
 
 type parentEntry struct {
@@ -167,7 +178,8 @@ type match struct {
 func NewPrivacy(path string) *Privacy { return newPrivacy(path, osFS()) }
 
 func newPrivacy(path string, ops fsOps) *Privacy {
-	p := &Privacy{path: path, fs: ops, cache: map[string]*list.Element{}, lru: list.New(), stalled: map[string]time.Time{}}
+	p := &Privacy{path: path, fs: ops}
+	p.init()
 	var f privacyDoc
 	if _, err := store.LoadJSON(path, privacySpec, &f); err != nil {
 		// AD-3: privacy settings that can't be read (damaged with no usable
@@ -186,6 +198,11 @@ func newPrivacy(path string, ops fsOps) *Privacy {
 		_ = p.save(sn) // best effort; a read-only (newer) file is never written
 	}
 	return p
+}
+
+func (p *Privacy) init() {
+	p.cache, p.lru = map[string]*list.Element{}, list.New()
+	p.stalled, p.inflight, p.scoping = map[string]time.Time{}, map[string]*statCall{}, map[string]bool{}
 }
 
 // cleanSettings keeps the valid settings of privacy.json: absolute folders
@@ -220,7 +237,8 @@ func NewPrivacyView(folders map[string]string, ids map[string][]FileKey) *Privac
 }
 
 func newPrivacyView(folders map[string]string, ids map[string][]fileKey, ops fsOps) *Privacy {
-	p := &Privacy{fs: ops, cache: map[string]*list.Element{}, lru: list.New(), stalled: map[string]time.Time{}}
+	p := &Privacy{fs: ops}
+	p.init()
 	f, k := cleanSettings(folders, ids)
 	sn, _ := p.buildSnap(f, k, nil)
 	p.snap.Store(sn)
@@ -334,11 +352,14 @@ func (sn *privSnap) identity(folder string) os.FileInfo {
 // statFolders stats the configured folders side by side and waits at most
 // privacyStatTimeout for all of them. A folder that does not answer in
 // time, or did not answer within privacyStallMemory, keeps its identity
-// from prev: forgetting it would let the evaluator fall back to names.
+// from prev: forgetting it would let the evaluator fall back to names. A
+// folder whose earlier stat has not returned yet is not asked again: this
+// call waits for that stat (statCall).
 func (p *Privacy) statFolders(folders map[string]string, prev *privSnap) map[string]os.FileInfo {
 	out := make(map[string]os.FileInfo, len(folders))
 	now := p.fs.now()
-	pending := map[string]bool{}
+	calls := map[string]*statCall{}
+	var start []string
 	p.stallMu.Lock()
 	for k := range folders {
 		if t, ok := p.stalled[k]; ok && now.Sub(t) < privacyStallMemory {
@@ -346,42 +367,62 @@ func (p *Privacy) statFolders(folders map[string]string, prev *privSnap) map[str
 			continue
 		}
 		delete(p.stalled, k)
-		pending[k] = true
+		c := p.inflight[k]
+		if c == nil {
+			c = &statCall{done: make(chan struct{})}
+			p.inflight[k] = c
+			start = append(start, k)
+		}
+		calls[k] = c
 	}
 	p.stallMu.Unlock()
-	if len(pending) == 0 {
-		return out
-	}
-	type result struct {
-		path string
-		fi   os.FileInfo
-	}
-	ch := make(chan result, len(pending)) // buffered: a late answer never blocks its goroutine
-	for k := range pending {
+	for _, k := range start {
+		c := calls[k]
 		safego.Detached("privacy.stat", func() {
 			fi, err := p.fs.stat(k)
 			if err != nil {
 				fi = nil
 			}
-			ch <- result{k, fi}
+			c.fi = fi
+			p.stallMu.Lock()
+			if p.inflight[k] == c {
+				delete(p.inflight, k)
+			}
+			p.stallMu.Unlock()
+			close(c.done)
 		})
+	}
+	if len(calls) == 0 {
+		return out
 	}
 	timer := time.NewTimer(privacyStatTimeout)
 	defer timer.Stop()
-	for len(pending) > 0 {
-		select {
-		case r := <-ch:
-			delete(pending, r.path)
-			out[r.path] = r.fi
-		case <-timer.C:
-			p.stallMu.Lock()
-			for k := range pending {
-				p.stalled[k] = now
-				out[k] = prev.identity(k)
+	expired := false
+	var late []string
+	for k, c := range calls {
+		if !expired {
+			select {
+			case <-c.done:
+				out[k] = c.fi
+				continue
+			case <-timer.C:
+				expired = true
 			}
-			p.stallMu.Unlock()
-			return out
 		}
+		select {
+		case <-c.done:
+			out[k] = c.fi
+		default:
+			late = append(late, k)
+		}
+	}
+	if len(late) > 0 {
+		p.stallMu.Lock()
+		for _, k := range late {
+			p.stalled[k] = now
+			out[k] = prev.identity(k)
+		}
+		p.stallMu.Unlock()
 	}
 	return out
 }
@@ -829,17 +870,57 @@ func (p *Privacy) ScopePaths(roots []string) []string {
 		return roots // everything off → no model at all
 	}
 	for _, f := range p.List() {
-		if f.Level != LevelLocal {
-			continue
-		}
-		for _, r := range roots {
-			if p.Within(f.Path, r) {
-				out = append(out, f.Path)
-				break
-			}
+		if f.Level == LevelLocal && p.scopeWithin(f.Path, roots) {
+			out = append(out, f.Path)
 		}
 	}
 	return out
+}
+
+// scopeWithin is Within(folder, root) for any of roots, for ScopePaths. It
+// waits at most privacyStatTimeout: a configured folder on a share that
+// stopped answering counts as inside, so the request stays as strict as
+// that folder, and it is not asked again while it does not answer
+// (privacyStallMemory, and never while the earlier check still runs).
+func (p *Privacy) scopeWithin(folder string, roots []string) bool {
+	for _, r := range roots {
+		if underFold(filepath.Clean(folder), filepath.Clean(r)) {
+			return true
+		}
+	}
+	now := p.fs.now()
+	p.stallMu.Lock()
+	if t, ok := p.stalled[folder]; (ok && now.Sub(t) < privacyStallMemory) || p.scoping[folder] {
+		p.stallMu.Unlock()
+		return true
+	}
+	p.scoping[folder] = true
+	p.stallMu.Unlock()
+	done := make(chan bool, 1) // buffered: a late answer never blocks its goroutine
+	safego.Detached("privacy.within", func() {
+		in := false
+		for _, r := range roots {
+			if p.Within(folder, r) {
+				in = true
+				break
+			}
+		}
+		p.stallMu.Lock()
+		delete(p.scoping, folder)
+		p.stallMu.Unlock()
+		done <- in
+	})
+	timer := time.NewTimer(privacyStatTimeout)
+	defer timer.Stop()
+	select {
+	case in := <-done:
+		return in
+	case <-timer.C:
+		p.stallMu.Lock()
+		p.stalled[folder] = now
+		p.stallMu.Unlock()
+		return true
+	}
 }
 
 // privacySpec is privacy.json as a versioned store (AD-3). Its previous
