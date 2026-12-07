@@ -3,6 +3,7 @@ package fsapi
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -93,7 +94,8 @@ func TestActionsList(t *testing.T) {
 	if p := bxFind(res.Actions, "script:Plain.sh"); p.Name != "Plain" || p.Applies != "any" {
 		t.Errorf("Plain %+v", p)
 	}
-	for _, id := range []string{"builtin:quarantine", "builtin:jpeg", "builtin:resize", "builtin:vscode", "builtin:gitstatus", "builtin:copy-tree"} {
+	// the examples (vscode, gitstatus) are off by default, see TestActionsExampleBuiltinsOffByDefault
+	for _, id := range []string{"builtin:quarantine", "builtin:jpeg", "builtin:resize", "builtin:copy-tree"} {
 		a := bxFind(res.Actions, id)
 		if a == nil || a.Source != "builtin" || a.Name == "" {
 			t.Errorf("builtin %s: %+v", id, a)
@@ -237,8 +239,18 @@ func TestActionsBuiltinCopyTree(t *testing.T) {
 	}
 }
 
+// bxExampleActions turns the example built-ins (Open in VS Code, Git
+// status) on, as the Settings › Advanced checkbox does.
+func (f *bxFix) bxExampleActions(on bool) {
+	f.t.Helper()
+	if code := f.do("POST", "/api/settings", map[string]any{"settings": map[string]any{"exampleActions": on}}, nil); code != 200 {
+		f.t.Fatalf("exampleActions: %d", code)
+	}
+}
+
 func TestActionsBuiltinGitStatus(t *testing.T) {
 	f := bxNew(t)
+	f.bxExampleActions(true)
 	a := bxFind(f.api.builtinActions(), "builtin:gitstatus")
 	if !a.Available {
 		t.Skip("git not installed")
@@ -247,6 +259,82 @@ func TestActionsBuiltinGitStatus(t *testing.T) {
 	f.do("POST", "/api/actions/run", map[string]any{"id": "builtin:gitstatus", "cwd": f.root}, &res)
 	if res.OK || !strings.Contains(strings.ToLower(res.Stderr), "git") {
 		t.Errorf("non-repo should fail with git message: %+v", res)
+	}
+}
+
+// Open in VS Code and Git status are examples that are off by default
+// (owner decision C-09/E-16): with default settings they are neither
+// listed nor runnable, and the setting brings them back.
+func TestActionsExampleBuiltinsOffByDefault(t *testing.T) {
+	f := bxNew(t)
+	examples := []string{"builtin:vscode", "builtin:gitstatus"}
+	var res bxActions
+	f.do("GET", "/api/actions", nil, &res)
+	for _, id := range examples {
+		if a := bxFind(res.Actions, id); a != nil {
+			t.Errorf("%s listed with default settings: %+v", id, a)
+		}
+	}
+	var run bxRun
+	if code := f.do("POST", "/api/actions/run", map[string]any{"id": "builtin:gitstatus", "cwd": f.root}, &run); code != 404 {
+		t.Errorf("Git status ran with default settings: %d %+v", code, run)
+	}
+	f.bxExampleActions(true)
+	f.do("GET", "/api/actions", nil, &res)
+	for _, id := range examples {
+		if a := bxFind(res.Actions, id); a == nil || a.Source != "builtin" {
+			t.Errorf("%s not listed with exampleActions on: %+v", id, a)
+		}
+	}
+}
+
+// Git status must not run commands that the folder's own repository
+// configuration names (core.fsmonitor, hooks): a .git folder from an
+// archive or a shared drive is not the user's configuration.
+func TestActionsGitStatusIgnoresRepoHelpers(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not installed")
+	}
+	f := bxNew(t)
+	f.bxExampleActions(true)
+	if a := bxFind(f.api.builtinActions(), "builtin:gitstatus"); a == nil || !a.Available {
+		t.Skip("git not available to actions")
+	}
+	proj := filepath.Join(f.root, "Downloads", "project")
+	f.write("Downloads/project/sub/readme.txt", "one")
+	marker := filepath.Join(t.TempDir(), "ran")
+	gitIn := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command(git, append([]string{"-C", proj}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	gitIn("init", "-q")
+	gitIn("add", "sub/readme.txt")
+	gitIn("config", "core.fsmonitor", "echo fsmonitor >> '"+marker+"'; false")
+	hook := filepath.Join(proj, ".git", "hooks", "post-index-change")
+	os.MkdirAll(filepath.Dir(hook), 0o755)
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho hook >> '"+marker+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, cwd := range []string{proj, filepath.Join(proj, "sub")} {
+		// a changed file makes status refresh (and normally rewrite) the index
+		f.write("Downloads/project/sub/readme.txt", "changed "+cwd)
+		later := time.Now().Add(2 * time.Second)
+		os.Chtimes(filepath.Join(proj, "sub", "readme.txt"), later, later)
+		var res bxRun
+		if code := f.do("POST", "/api/actions/run", map[string]any{"id": "builtin:gitstatus", "paths": []string{}, "cwd": cwd}, &res); code != 200 {
+			t.Fatalf("run in %s: %d %+v", cwd, code, res)
+		}
+		if !res.OK || !strings.Contains(res.Stdout, "readme.txt") {
+			t.Errorf("status in %s: %+v", cwd, res)
+		}
+		if b, err := os.ReadFile(marker); err == nil {
+			t.Fatalf("Git status in %s ran a command from the repository's config: %q", cwd, b)
+		}
 	}
 }
 
@@ -466,15 +554,20 @@ case "$last" in *clean*) echo "xattr: $last: No such xattr: com.apple.quarantine
 
 func TestActionsEnglishNames(t *testing.T) {
 	f := bxNew(t)
+	f.bxExampleActions(true)
 	want := map[string]string{
 		"builtin:quarantine": "Remove quarantine", "builtin:jpeg": "Convert to JPEG",
 		"builtin:resize": "Resize images to 1600 px", "builtin:vscode": "Open in VS Code",
 		"builtin:gitstatus": "Git status", "builtin:copy-tree": "Copy folder tree as text",
 	}
-	for _, a := range f.api.builtinActions() {
+	got := f.api.builtinActions()
+	for _, a := range got {
 		if want[a.ID] != a.Name {
 			t.Errorf("%s: %q", a.ID, a.Name)
 		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d built-ins listed, want %d", len(got), len(want))
 	}
 }
 

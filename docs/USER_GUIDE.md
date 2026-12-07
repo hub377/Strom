@@ -323,7 +323,10 @@ reason; fix it with `chmod go-w`. Strom never downloads or installs code. **Remo
 confirmation.
 
 Built-in actions: Remove quarantine, Convert to JPEG and Resize images to 1600 px. Open in VS Code and Git status
-are included as examples, off by default.
+are included as examples, off by default; turn them on in Settings › Advanced (**Show the example actions**). Git
+status runs git with the folder's own repository settings, as typing `git status` in Terminal would (Strom turns off
+the file-system monitor and hooks such a folder can name, but not every helper), so use it only in repositories you
+trust.
 
 ### Apple Shortcuts
 
@@ -363,8 +366,9 @@ Files with Mask and the others) for that.
 
 - Copy and paste, and drag and drop of files, with Finder and every other app; ⌥-drag copies instead of moving.
 - **Quick Look** (⌘Y), **Open With**, **Share** (AirDrop, Mail and more), **Eject** (⌘E), **Connect to
-  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`), iCloud Drive status, and live refresh when files
-  change outside Strom.
+  Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`; a password typed into the address is used for that
+  connection only and is not kept in the recent servers), iCloud Drive status, and live refresh when files change
+  outside Strom.
 - Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
   The preview shows a **Download** button instead.
 - Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›

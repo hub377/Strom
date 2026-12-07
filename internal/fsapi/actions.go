@@ -66,8 +66,9 @@ type Action struct {
 	// request (Remove quarantine).
 	Confirm bool `json:"confirm,omitempty"`
 
-	file string                                                       // script path
-	run  func(ctx context.Context, paths []string, cwd string) actRun // builtin
+	file    string                                                       // script path
+	run     func(ctx context.Context, paths []string, cwd string) actRun // builtin
+	example bool                                                         // builtin listed only with the exampleActions setting
 }
 
 // ActionsDir is <ConfigDir>/actions.
