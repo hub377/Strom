@@ -649,6 +649,7 @@ type ruleExec struct {
 	produced []string // items created or moved by the run (loop guard)
 	planned  map[string]bool
 	dry      bool
+	origin   string // dry runs: the item being planned (its later paths don't exist yet)
 	// cloudSkipped: items skipped because they are cloud-only (AD-6).
 	cloudSkipped map[string]bool
 }
@@ -676,8 +677,18 @@ func (x *ruleExec) mkdirAll(dir string) error {
 	return nil
 }
 
+// metaOf reads the metadata of the item that is at cur. A dry run plans
+// paths that don't exist (after a planned move or rename), so the metadata
+// comes from the item itself: Test shows the date taken that Run Now uses.
+func (x *ruleExec) metaOf(cur string) metaData {
+	if x.dry && x.origin != "" {
+		return x.a.metaOne(x.origin)
+	}
+	return x.a.metaOne(cur)
+}
+
 func (x *ruleExec) dest(to, cur string, fi os.FileInfo) (string, error) {
-	p, err := x.a.cleanPath(expandRuleTokensMeta(to, cur, fi, x.a.metaOne))
+	p, err := x.a.cleanPath(expandRuleTokensMeta(to, cur, fi, x.metaOf))
 	if err != nil {
 		return "", err
 	}
@@ -835,6 +846,9 @@ func (x *ruleExec) apply(p string) ([]RuleResult, bool) {
 			break
 		}
 		if x.dry {
+			if dryFi == nil {
+				x.origin = cur
+			}
 			dryFi = fi
 		}
 		res := RuleResult{Path: cur, Action: ac.Type}
@@ -924,10 +938,10 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		return cur, true, false, nil
 
 	case "rename":
-		mask := expandRuleTokensMask(ruleRenameMask(ac.Mask), cur, fi, x.a.metaOne)
+		mask := expandRuleTokensMask(ruleRenameMask(ac.Mask), cur, fi, x.metaOf)
 		me := maskEntry{Path: cur, Name: filepath.Base(cur), IsDir: isDir && !isPackageName(filepath.Base(cur)), Mtime: fi.ModTime()}
 		if maskNeedsMeta(&MaskOptions{Mask: &mask}) {
-			m := x.a.metaOne(cur)
+			m := x.metaOf(cur)
 			me.Meta = &m
 		}
 		name, err := x.ruleMaskName(me, mask)

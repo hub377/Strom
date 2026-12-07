@@ -1,11 +1,13 @@
 package fsapi
 
 import (
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // Folder-rule rename: the mask is the name without the extension; the
@@ -155,5 +157,42 @@ func TestRuleRenameNameWithBracketsStaysAsItIs(t *testing.T) {
 		if len(m.Actions) != 1 || m.Actions[0].Target != want[m.Path] {
 			t.Errorf("%s: plan %+v, want %s", m.Path, m.Actions, want[m.Path])
 		}
+	}
+}
+
+// Test reads metadata (date taken) from the item itself, not from the path
+// an earlier move would give it, so it shows what Run Now does.
+func TestRuleTestReadsMetadataFromTheItemAfterAPlannedMove(t *testing.T) {
+	f := newRulesFix(t)
+	t.Setenv("STROM_MDLS", "")
+	tiff := buildTIFF(binary.LittleEndian, []tiffTag{{0x0110, 2, "Cam A"}}, []tiffTag{{0x9003, 2, "2019:03:04 10:00:00"}})
+	p := filepath.Join(f.root, "in", "photo.jpg")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, exifJPEG(t, 3, 2, tiff), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mt := time.Date(2025, 11, 20, 12, 0, 0, 0, time.Local)
+	os.Chtimes(p, mt, mt)
+	rule := map[string]any{"id": "ph", "name": "Photos", "enabled": false, "folder": filepath.Join(f.root, "in"),
+		"conditions": []any{cond("ext", "is", "jpg")},
+		"actions": []any{
+			map[string]any{"type": "move", "to": "~/out/{TY}"},
+			map[string]any{"type": "rename", "mask": "[T] {T} [N]"},
+		}}
+	rules := f.saveRules(rule)
+	want := filepath.Join(f.root, "out", "2019", "2019-03-04 2019-03-04 photo.jpg")
+	var plan ruleTestResp
+	if code := f.do("POST", "/api/rules/test", map[string]any{"rule": rule}, &plan); code != 200 {
+		t.Fatalf("test %d %s", code, plan.Error)
+	}
+	if len(plan.Matches) != 1 || len(plan.Matches[0].Actions) != 2 || plan.Matches[0].Actions[1].Target != want {
+		t.Fatalf("plan %+v, want %s", plan.Matches, want)
+	}
+	var out ruleRunResp
+	if code := f.do("POST", "/api/rules/run", map[string]any{"id": rules[0].ID}, &out); code != 200 {
+		t.Fatalf("run %d %s", code, out.Error)
+	}
+	if !exists(want) {
+		t.Fatalf("run did not produce %s: %+v", want, out.Results)
 	}
 }

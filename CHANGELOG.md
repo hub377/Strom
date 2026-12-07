@@ -120,6 +120,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Fixed: folder rules read brackets in file names as rename tokens.**
   `{name} done` renamed `T-Shirt [M].pdf` to `T-Shirt 12 done.pdf` (12 being
   the month). A file's own name is now kept as it is.
+* **Fixed: a rule's Test showed other dates than Run Now.** After a planned
+  move, Test looked for the date taken, picture size or camera at the path the
+  file would get, found nothing and used the modification date, while Run Now
+  used the photo's date taken. Test now reads them from the file itself.
 
 ## Unreleased — Documentation
 
