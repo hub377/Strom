@@ -1,7 +1,6 @@
 package fsapi
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -160,6 +159,15 @@ func TestRuleTagUndoAfterMoveAcrossVolumes(t *testing.T) {
 		t.Skip("/dev/shm is not a second volume with user attributes")
 	}
 	a := f.write("in/a.pdf", "a")
+	// Hold the original open: its inode then stays allocated after the move
+	// away, so the copy back cannot be given the same number and the item
+	// is certain to come back with a new identity.
+	held, err := os.Open(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	origIno := inodeOf(t, a)
 	rules := f.saveRules(map[string]any{"id": "mark", "name": "Mark", "enabled": false, "folder": filepath.Join(f.root, "in"),
 		"conditions": []any{cond("ext", "is", "pdf")},
 		"actions":    []any{map[string]any{"type": "tag", "tags": []string{"Red"}}, map[string]any{"type": "move", "to": other}}})
@@ -175,17 +183,28 @@ func TestRuleTagUndoAfterMoveAcrossVolumes(t *testing.T) {
 	if pathExists(a) || !pathExists(filepath.Join(other, "a.pdf")) {
 		t.Fatal("not moved")
 	}
-	// Take the freed inode numbers, so the copy back cannot reuse the
-	// original's and the item comes back with a new identity.
-	for i := 0; i < 8; i++ {
-		f.write(fmt.Sprintf("fill/%d.txt", i), "x")
-	}
 	if code := f.do("POST", "/api/undo", nil, nil); code != 200 {
 		t.Fatalf("undo %d", code)
+	}
+	if inodeOf(t, a) == origIno {
+		t.Fatal("the item came back with its old inode; the test proves nothing")
 	}
 	if got := mustTags(t, a); len(got) != 0 {
 		t.Fatalf("tags after undo: %v", got)
 	}
+}
+
+func inodeOf(t *testing.T, p string) uint64 {
+	t.Helper()
+	fi, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Skip("no inode numbers here")
+	}
+	return uint64(st.Ino)
 }
 
 func platformXattrs(dir string) bool {
