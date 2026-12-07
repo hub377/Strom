@@ -84,10 +84,12 @@ Every folder has a privacy level; subfolders inherit it.
   drive, because its other names cannot be seen from one path: a hard link
   in a Cloud folder never sends a file of an Off or Local folder anywhere.
 * A folder you rename or move on the same drive keeps its level, in Finder
-  or in Strom, also after Strom restarts: Strom remembers which folder it
-  is, not only its name. Such a remembered level can only make the new
-  place stricter, never more open; the setting stays listed under the old
-  name until you change or remove it there. A folder copied to another
+  or in Strom, also after Strom restarts, for Strom Mind, models and agents
+  alike: Strom remembers which folder it is, not only its name. Such a
+  remembered level can only make the new place stricter, never more open
+  (a renamed Cloud folder inside a Local folder is Local), and a level you
+  set at the new place wins; the setting stays listed under the old name
+  until you change or remove it there. A folder copied to another
   drive (a move between drives is a copy) is a new folder and gets the
   level of its new place.
 * "On this Mac" means a model server at `localhost` / `127.0.0.1`, or Apple's

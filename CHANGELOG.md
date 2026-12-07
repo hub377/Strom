@@ -39,8 +39,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Off or Local folder (in Finder or in Strom), or moving it on the same
   drive, made it inherit the level of its new parent within seconds, so a
   Cloud parent could let Strom Mind read it and send its text to a cloud
-  model. The folder now keeps its level, also after a restart; a remembered
-  level only ever makes the new place stricter.
+  model, and let agents list and read it. The folder now keeps its level
+  for Strom Mind, models and agents, also after a restart; a remembered
+  level only ever makes the new place stricter. Agents are now judged by
+  the same identity rules as Strom Mind, so a hard link in a Cloud folder
+  to a file of an Off folder is hidden from them too.
 * **Fixed: Ollama's cloud models counted as "on this Mac".** A model such as
   `example:120b-cloud` runs through the Ollama on your Mac, but Ollama sends
   the request on to its online service. Strom treated it as a local model,

@@ -168,8 +168,6 @@ func NewPrivacy(path string) *Privacy { return newPrivacy(path, osFS()) }
 
 func newPrivacy(path string, ops fsOps) *Privacy {
 	p := &Privacy{path: path, fs: ops, cache: map[string]*list.Element{}, lru: list.New(), stalled: map[string]time.Time{}}
-	folders := map[string]string{}
-	keys := map[string][]fileKey{}
 	var f privacyDoc
 	if _, err := store.LoadJSON(path, privacySpec, &f); err != nil {
 		// AD-3: privacy settings that can't be read (damaged with no usable
@@ -181,22 +179,68 @@ func newPrivacy(path string, ops fsOps) *Privacy {
 			Message: "Strom Mind is paused and agents see nothing: the privacy settings (privacy.json) could not be read. " +
 				"Restore the file from a backup, or start over with every folder at the default level (Local)."})
 	}
-	for k, v := range f.Folders {
-		if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
-			folders[filepath.Clean(k)] = v
-		}
-	}
-	for k, ks := range f.IDs {
-		if k = filepath.Clean(k); folders[k] != "" && len(ks) > 0 {
-			keys[k] = ks[max(0, len(ks)-maxFolderKeys):]
-		}
-	}
+	folders, keys := cleanSettings(f.Folders, f.IDs)
 	sn, learned := p.buildSnap(folders, keys, nil)
 	p.snap.Store(sn)
 	if learned && !p.failClosed.Load() {
 		_ = p.save(sn) // best effort; a read-only (newer) file is never written
 	}
 	return p
+}
+
+// cleanSettings keeps the valid settings of privacy.json: absolute folders
+// with a known level, and the remembered identities of those folders (at
+// most maxFolderKeys, the newest).
+func cleanSettings(fs map[string]string, ids map[string][]fileKey) (folders map[string]string, keys map[string][]fileKey) {
+	folders, keys = map[string]string{}, map[string][]fileKey{}
+	for k, v := range fs {
+		if filepath.IsAbs(k) && (v == LevelOff || v == LevelLocal || v == LevelCloud) {
+			folders[filepath.Clean(k)] = v
+		}
+	}
+	for k, ks := range ids {
+		if k = filepath.Clean(k); folders[k] != "" && len(ks) > 0 {
+			keys[k] = ks[max(0, len(ks)-maxFolderKeys):]
+		}
+	}
+	return folders, keys
+}
+
+// FileKey is a folder identity as privacy.json keeps it under "ids".
+type FileKey = fileKey
+
+// NewPrivacyView is an evaluator over settings read elsewhere (folders:
+// path → level; ids: their remembered identities, as privacy.json keeps
+// them) that no file backs: Set refuses and nothing is written. The agents'
+// filter uses one when privacy.json no longer says what the engine's
+// evaluator holds (the file was changed outside it), so agents are judged
+// by the file with the same identity rules as Strom Mind (AD-5).
+func NewPrivacyView(folders map[string]string, ids map[string][]FileKey) *Privacy {
+	return newPrivacyView(folders, ids, osFS())
+}
+
+func newPrivacyView(folders map[string]string, ids map[string][]fileKey, ops fsOps) *Privacy {
+	p := &Privacy{fs: ops, cache: map[string]*list.Element{}, lru: list.New(), stalled: map[string]time.Time{}}
+	f, k := cleanSettings(folders, ids)
+	sn, _ := p.buildSnap(f, k, nil)
+	p.snap.Store(sn)
+	return p
+}
+
+// SameSettings reports whether folders (path → level, as privacy.json
+// lists them) are the explicit settings p holds.
+func (p *Privacy) SameSettings(folders map[string]string) bool {
+	f, _ := cleanSettings(folders, nil)
+	cur := p.snap.Load().folders
+	if len(f) != len(cur) {
+		return false
+	}
+	for k, v := range f {
+		if cur[k] != v {
+			return false
+		}
+	}
+	return true
 }
 
 // buildSnap looks up the identities of folders (keys: their remembered
@@ -368,7 +412,7 @@ func (p *Privacy) snapshot() *privSnap {
 // saveLearned writes identities a refresh found, so a rename while Strom is
 // not running is still followed after the next start.
 func (p *Privacy) saveLearned(sn *privSnap) {
-	if p.FailClosed() {
+	if p.FailClosed() || p.path == "" {
 		return
 	}
 	p.wmu.Lock()
@@ -704,6 +748,9 @@ func (p *Privacy) Set(path, level string) error {
 	}
 	if p.FailClosed() {
 		return fmt.Errorf("the privacy settings could not be read; restore privacy.json or start over first")
+	}
+	if p.path == "" {
+		return fmt.Errorf("this view of the privacy settings cannot change them")
 	}
 	old := p.Level(path)
 	p.wmu.Lock()

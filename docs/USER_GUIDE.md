@@ -208,8 +208,10 @@ adds a folder by itself and never suggests system, hidden, app or cache folders.
 
 Every folder has a privacy level that its subfolders inherit. **Off** makes the folder invisible to Strom Mind:
 its file names never reach search by meaning, the Tree or Net, and anything already derived from it is deleted at
-once. The file manager still lists the files as usual. A folder keeps its level when you rename it or move it on
-the same drive. Details: [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
+once. The file manager still lists the files as usual. When you rename a folder or move it on the same drive, its
+level goes with it as far as it is stricter than its new place: an Off or Local folder never becomes more open, but
+a Cloud folder moved into a Local one is Local until you set it again. Details:
+[PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
 
 ### Forget a folder, delete Strom Mind data
 

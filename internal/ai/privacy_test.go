@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"strom/internal/store"
 )
 
 // ---------------------------------------------------------------- fake volume
@@ -645,4 +647,43 @@ func TestPrivacyRealDiskRenameKeepsLevel(t *testing.T) {
 	cmu.Unlock()
 	wantLevel(t, p, filepath.Join(renamed, "x.pdf"), LevelOff)
 	wantLevel(t, NewPrivacy(pp), filepath.Join(renamed, "x.pdf"), LevelOff)
+}
+
+// The agents' filter judges a privacy.json the engine has not read (changed
+// outside it) with a view: the same identity rules, the remembered
+// identities included, and no writes.
+func TestPrivacyViewOfFile(t *testing.T) {
+	f := newFakeFS(strings.ToLower)
+	for _, d := range []string{"/Docs", "/Docs/Medical"} {
+		f.add(d, true)
+	}
+	f.add("/Docs/Medical/x.pdf", false)
+	pp := filepath.Join(t.TempDir(), "privacy.json")
+	p := newPrivacy(pp, f.ops())
+	p.Set("/Docs", LevelCloud)
+	p.Set("/Docs/Medical", LevelOff)
+	var doc privacyDoc
+	if _, err := store.LoadJSON(pp, privacySpec, &doc); err != nil || len(doc.IDs["/Docs/Medical"]) == 0 {
+		t.Fatalf("privacy.json: %+v %v", doc, err)
+	}
+	if !p.SameSettings(doc.Folders) || p.SameSettings(map[string]string{"/Docs": LevelCloud}) {
+		t.Error("SameSettings")
+	}
+	f.rename("/Docs/Medical", "/Docs/Medical 2025")
+	v := newPrivacyView(doc.Folders, doc.IDs, f.ops())
+	wantLevel(t, v, "/Docs/Medical 2025/x.pdf", LevelOff)
+	wantLevel(t, v, "/DOCS/medical 2025/x.pdf", LevelOff)
+	wantLevel(t, v, "/Docs/other.txt", LevelCloud)
+	// without the identities the renamed folder can't be known (the old rule)
+	wantLevel(t, newPrivacyView(doc.Folders, nil, f.ops()), "/Docs/Medical 2025/x.pdf", LevelCloud)
+	if err := v.Set("/Docs", LevelOff); err == nil {
+		t.Error("a view accepted Set")
+	}
+	before, _ := os.ReadFile(pp)
+	f.add("/Docs/New", true)
+	f.advance(2 * identityTTL) // a refresh that learns nothing new must not write either
+	wantLevel(t, v, "/Docs/Medical 2025/x.pdf", LevelOff)
+	if after, _ := os.ReadFile(pp); string(after) != string(before) {
+		t.Error("a view wrote privacy.json")
+	}
 }
