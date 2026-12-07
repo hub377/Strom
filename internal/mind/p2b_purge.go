@@ -157,7 +157,7 @@ func (s *purgeSel) passage(p string) bool {
 // names a path the purge selects.
 func (s *purgeSel) names(key string) bool {
 	for _, p := range namedPaths(key, s.forms) {
-		if s.isOff(p) {
+		if s.inside(p) && s.isOff(p) { // not a sibling "<root>,old"
 			return true
 		}
 	}
@@ -270,6 +270,9 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool, sel
 	// typed himself (an entity he created, a cluster he named) stays; it
 	// derives from no folder.
 	sort.Strings(entities)
+	// names (as "<type>:<aliasKey>") of the entities removed here: learned
+	// keys spell an entity by its name, not by its id
+	goneNames := map[string]bool{}
 	for i, eid := range entities {
 		if i > 0 && entities[i-1] == eid {
 			continue
@@ -279,6 +282,13 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool, sel
 			continue
 		}
 		if (e.Kind == KindEntity && e.Origin != "user") || (e.Kind == KindCluster && !e.UserLabel) {
+			if e.Kind == KindEntity {
+				for _, nm := range append([]string{e.Name}, e.Aliases...) {
+					if k := aliasKey(nm); k != "" {
+						goneNames[e.Type+":"+k] = true
+					}
+				}
+			}
 			m.g.remove(eid)
 			m.dirty = true
 			ids = append(ids, eid)
@@ -288,7 +298,7 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool, sel
 	for _, id := range ids {
 		gone[id] = true
 	}
-	m.purgeLearnedLocked(node, sel, gone)
+	m.purgeLearnedLocked(node, sel, gone, goneNames)
 	// recent changes of those files
 	kept := m.changes[:0:0]
 	for _, c := range m.changes {
@@ -369,9 +379,10 @@ func (m *Mind) purgeMatching(node func(string) bool, pass func(string) bool, sel
 //     itself (see purgeLearn).
 //
 // The caller holds m.mu.
-func (m *Mind) purgeLearnedLocked(node func(string) bool, sel *purgeSel, gone map[string]bool) {
+func (m *Mind) purgeLearnedLocked(node func(string) bool, sel *purgeSel, gone, goneNames map[string]bool) {
 	path := func(p string) bool { return p != "" && filepath.IsAbs(p) && node(filepath.Clean(p)) }
 	keptProps := m.props[:0:0]
+	var dropped []*Proposal
 	for _, pr := range m.props {
 		drop := gone[pr.To] || path(pr.Dest) || path(pr.Folder)
 		for _, t := range pr.Targets {
@@ -381,6 +392,7 @@ func (m *Mind) purgeLearnedLocked(node func(string) bool, sel *purgeSel, gone ma
 			drop = gone[t] || path(t)
 		}
 		if drop {
+			dropped = append(dropped, pr)
 			m.dirty = true
 			continue
 		}
@@ -391,15 +403,48 @@ func (m *Mind) purgeLearnedLocked(node func(string) bool, sel *purgeSel, gone ma
 		keptProps = append(keptProps, pr)
 	}
 	m.props = keptProps
+	// A dropped proposal's signature and the names it suggested were learned
+	// from the purged files: a rejected entity suggestion ("entity|person:
+	// <name>") holds no path, and its entity never existed. They go unless a
+	// kept proposal carries the same signature, or the name is still that of
+	// an entity in the graph (found elsewhere too).
+	keptSig, keptFeat := map[string]bool{}, map[string]bool{}
+	for _, pr := range keptProps {
+		keptSig[pr.Sig] = true
+		for _, f := range pr.Features {
+			keptFeat[f] = true
+		}
+	}
+	for _, pr := range dropped {
+		if pr.Sig != "" && !keptSig[pr.Sig] {
+			if _, ok := m.rejected[pr.Sig]; ok {
+				delete(m.rejected, pr.Sig)
+				m.dirty = true
+			}
+		}
+		for _, f := range pr.Features {
+			if keptFeat[f] {
+				continue
+			}
+			tn, ok := strings.CutPrefix(f, "entity:")
+			if !ok || strings.HasPrefix(tn, "e:") {
+				continue // an entity id is handled by gone
+			}
+			if t, nm, ok := strings.Cut(tn, ":"); ok && t != "" && m.g.lookupEntity(nm) == nil {
+				goneNames[tn] = true
+			}
+		}
+	}
 	// keys: "p:<path>", "folder:<path>", "dest:<path>", bare paths, node ids
-	// ("e:<type>:<name>" names the entity), "<type>:<name>" of an entity
+	// ("e:<type>:<name>" names the entity), "<type>:<aliasKey>" of an entity
+	// name (a signature, a feature "entity:<type>:<aliasKey>")
 	names := func(k string) bool {
 		if sel != nil && sel.names(k) {
 			return true
 		}
 		for _, tok := range strings.FieldsFunc(k, func(r rune) bool { return r == '|' || r == ',' }) {
 			tok = strings.TrimPrefix(strings.TrimPrefix(tok, "entity:"), "to:")
-			if gone[tok] || gone["e:"+tok] {
+			if gone[tok] || gone["e:"+tok] || goneNames[tok] {
 				return true
 			}
 		}

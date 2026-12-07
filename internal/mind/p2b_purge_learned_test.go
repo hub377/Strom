@@ -149,3 +149,96 @@ func TestNamedPaths(t *testing.T) {
 		}
 	}
 }
+
+// A name the gardener suggested for a file of the purged folder (a person's
+// name has several words) leaves no trace in learned data: neither when it
+// was rejected (the signature and the statistics feature spell the name, and
+// no entity ever existed) nor when it was accepted and its entity went with
+// the file.
+func TestPurgeLeavesNoEntityNamesInLearnedData(t *testing.T) {
+	for _, accept := range []bool{false, true} {
+		for _, forget := range []bool{false, true} {
+			name := map[bool]string{false: "rejected", true: "accepted"}[accept] + "-" + map[bool]string{false: "off", true: "forget"}[forget]
+			t.Run(name, func(t *testing.T) {
+				f := newFix(t)
+				f.m.Close()
+				vault := filepath.Join(f.docs, "Vault")
+				tm := &testModels{}
+				f.open()
+				f.m.SetModels(tm)
+				f.m.SetOSText(nil)
+				a := f.write("Documents/Vault/a.txt", "A letter.", 0)
+				y := f.write("Documents/Other/y.txt", "Plain text.", 0)
+				f.index()
+				ps, err := f.m.AddProposals([]Proposal{
+					{Kind: PropEntity, Targets: []string{a}, Entity: &EntityRef{Name: "Zorbulon Quaxley", Type: TypePerson}, Confidence: 0.9},
+					{Kind: PropEntity, Targets: []string{y}, Entity: &EntityRef{Name: "Person Keptname", Type: TypePerson}, Confidence: 0.9},
+				}, "gardener")
+				if err != nil || len(ps) != 2 {
+					t.Fatalf("setup: %v %+v", err, ps)
+				}
+				for _, p := range ps {
+					if accept {
+						_, err = f.m.Accept(p.ID)
+					} else {
+						_, err = f.m.Reject(p.ID, RejectOptions{})
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if g := strings.ToLower(f.savedGraph()); !strings.Contains(g, "zorbulon") {
+					t.Fatal("setup: name not in graph")
+				}
+				if forget {
+					if _, err := f.m.ForgetFolder(vault); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					tm.off = []string{vault}
+					f.m.PurgeDerived(vault)
+				}
+				g := strings.ToLower(f.savedGraph())
+				if i := strings.Index(g, "zorbulon"); i >= 0 {
+					t.Errorf("graph.json.gz still names the suggestion: ...%s...", g[max(0, i-120):min(len(g), i+60)])
+				}
+				// what was learned about the other folder stays
+				if !strings.Contains(g, "keptname") {
+					t.Errorf("the decision about the other folder's name was removed too")
+				}
+			})
+		}
+	}
+}
+
+// Forget keeps what was learned about a sibling folder whose name starts
+// with the forgotten folder's name and a comma ("Vault,old").
+func TestForgetKeepsLearnedDataOfCommaSibling(t *testing.T) {
+	f := newFix(t)
+	vault := filepath.Join(f.docs, "Vault")
+	f.write("Documents/Vault/a.txt", "A letter.", 0)
+	b := f.write("Documents/Vault,old/b.txt", "An old letter.", 0)
+	f.index()
+	ps, err := f.m.AddProposals([]Proposal{{Kind: PropName, Targets: []string{b}, NewName: "2026-01-01 b.txt", Confidence: 0.9}}, "gardener")
+	if err != nil || len(ps) != 1 {
+		t.Fatalf("setup: %v %+v", err, ps)
+	}
+	if _, err := f.m.Reject(ps[0].ID, RejectOptions{Never: "folder"}); err != nil {
+		t.Fatal(err)
+	}
+	key := PropName + "|" + filepath.Dir(b)
+	never := func() bool {
+		f.m.mu.RLock()
+		defer f.m.mu.RUnlock()
+		return f.m.never[key]
+	}
+	if !never() {
+		t.Fatal("setup: no \"never\" decision about the sibling folder")
+	}
+	if _, err := f.m.ForgetFolder(vault); err != nil {
+		t.Fatal(err)
+	}
+	if !never() {
+		t.Errorf("Forget removed the \"never\" decision about the sibling folder Vault,old")
+	}
+}
