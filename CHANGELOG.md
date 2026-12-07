@@ -102,6 +102,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   millions of nested brackets ended the engine with a stack overflow when
   Strom Mind indexed it, and again after every restart. Nesting deeper than 32
   is now skipped, and the file is read like any other.
+* **Fixed: small crafted PDFs could use gigabytes of memory.** A content
+  stream listed thousands of times on a page, overlapping object-stream
+  entries or a ToUnicode CMap whose few lines stand for millions of codes are
+  now read within fixed limits. A CMap range with a one-byte destination no
+  longer makes the whole PDF unreadable.
 
 ## Unreleased — Documentation
 

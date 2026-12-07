@@ -32,7 +32,9 @@ type pdfDoc struct {
 	objs     map[int]*pdfObj
 	fonts    map[int]*pdfFont
 	ctx      context.Context
-	inflated int64 // bytes inflated so far (bounded by MaxDecompressed, g_bounds.go)
+	inflated int64       // bytes inflated so far (bounded by MaxDecompressed, g_bounds.go)
+	text     *textBudget // text still to gather (g_bounds.go)
+	cmapLeft int         // what the ToUnicode maps may still hold (maxCMapBytes)
 }
 
 var (
@@ -53,7 +55,7 @@ func ExtractPDFBytes(ctx context.Context, b []byte) ([]Segment, error) {
 	if !bytes.HasPrefix(bytes.TrimLeft(b[:min(len(b), 1024)], "\x00\r\n\t "), []byte("%PDF")) && !bytes.Contains(b[:min(len(b), 1024)], []byte("%PDF-")) {
 		return nil, errors.New("not a PDF file")
 	}
-	d := &pdfDoc{objs: map[int]*pdfObj{}, fonts: map[int]*pdfFont{}, ctx: ctx}
+	d := &pdfDoc{objs: map[int]*pdfObj{}, fonts: map[int]*pdfFont{}, ctx: ctx, text: newTextBudget(), cmapLeft: maxCMapBytes}
 	d.scan(b)
 	if len(d.objs) == 0 {
 		return nil, errors.New("no PDF objects found")
@@ -71,6 +73,9 @@ func ExtractPDFBytes(ctx context.Context, b []byte) ([]Segment, error) {
 		for i, pg := range pages {
 			if ctx.Err() != nil {
 				return segs, ctx.Err()
+			}
+			if d.text.full() {
+				break // enough text gathered; the rest would not be kept
 			}
 			t := d.pageText(pg)
 			segs = append(segs, Segment{Loc: "page:" + strconv.Itoa(i+1), Text: t})
@@ -93,7 +98,7 @@ func ExtractPDFBytes(ctx context.Context, b []byte) ([]Segment, error) {
 		}
 		sb.WriteString(d.contentText(data, nil))
 		sb.WriteString("\n\n")
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || d.text.full() {
 			break
 		}
 	}
@@ -229,6 +234,10 @@ func (d *pdfDoc) expandObjStreams() {
 			}
 			ents = append(ents, ent{a, b})
 		}
+		// Each object runs to the next offset. Offsets increase in a valid
+		// stream; sorted, the objects never overlap, so together they copy
+		// the stream at most once however the offsets repeat or alternate.
+		sort.SliceStable(ents, func(i, j int) bool { return ents[i].off < ents[j].off })
 		for i, e := range ents {
 			s := first + e.off
 			end := len(data)
@@ -606,7 +615,17 @@ func (d *pdfDoc) pages(b []byte) []pdfPage {
 func (d *pdfDoc) pageText(pg pdfPage) string {
 	fonts := d.fontsOf(pg.resources)
 	var all []byte
+	seen := map[int]bool{}
 	for _, n := range pg.contents {
+		if d.ctx.Err() != nil {
+			break
+		}
+		// a stream listed again on the same page is read once: a crafted
+		// /Contents can repeat one stream thousands of times
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
 		o := d.objs[n]
 		if o == nil || o.stream == nil {
 			continue
@@ -665,7 +684,7 @@ func (d *pdfDoc) buildFont(dict string) *pdfFont {
 	if tu := dictValue(dict, "ToUnicode"); tu != "" {
 		if _, o := d.resolve(tu); o != nil {
 			if data := d.decodeStream(o); data != nil {
-				f.cmap, f.lens = parseCMap(data)
+				f.cmap, f.lens = d.parseCMap(data)
 			}
 		}
 	}
@@ -706,8 +725,12 @@ var (
 	cmapHexRe     = regexp.MustCompile(`<([0-9A-Fa-f\s]*)>`)
 )
 
-// parseCMap reads bfchar/bfrange mappings of a ToUnicode CMap.
-func parseCMap(b []byte) (map[string]string, map[int]bool) {
+// parseCMap reads bfchar/bfrange mappings of a ToUnicode CMap. One
+// bfrange line stands for up to 65 536 entries, so the maps of one document
+// share d.cmapLeft (maxCMapBytes): a few KB of crafted ranges, or many
+// fonts, cannot build millions of entries. Reading stops when it is spent
+// or the extraction's time is up.
+func (d *pdfDoc) parseCMap(b []byte) (map[string]string, map[int]bool) {
 	s := string(b)
 	m := map[string]string{}
 	lens := map[int]bool{}
@@ -719,11 +742,24 @@ func parseCMap(b []byte) (map[string]string, map[int]bool) {
 		v, _ := hex.DecodeString(h)
 		return v
 	}
+	n := 0
+	add := func(code []byte, text string) bool {
+		cost := len(code) + len(text) + cmapEntryCost
+		if n++; d.cmapLeft < cost || n%4096 == 0 && d.ctx.Err() != nil {
+			d.cmapLeft = 0
+			return false
+		}
+		d.cmapLeft -= cost
+		m[string(code)] = text
+		return true
+	}
 	for _, blk := range cmapBfcharRe.FindAllStringSubmatch(s, -1) {
 		hs := cmapHexRe.FindAllStringSubmatch(blk[1], -1)
 		for i := 0; i+1 < len(hs); i += 2 {
 			src := hexb(hs[i][1])
-			m[string(src)] = utf16BE(hexb(hs[i+1][1]))
+			if !add(src, utf16BE(hexb(hs[i+1][1]))) {
+				return m, lens
+			}
 			lens[len(src)] = true
 		}
 	}
@@ -746,7 +782,9 @@ func parseCMap(b []byte) (map[string]string, map[int]bool) {
 					if l+i > h {
 						break
 					}
-					m[string(intBE(l+i, len(lo)))] = utf16BE(hexb(dd[1]))
+					if !add(intBE(l+i, len(lo)), utf16BE(hexb(dd[1]))) {
+						return m, lens
+					}
 				}
 				continue
 			}
@@ -756,15 +794,17 @@ func parseCMap(b []byte) (map[string]string, map[int]bool) {
 			}
 			for c := l; c <= h; c++ {
 				dd := append([]byte(nil), dst...)
-				// increment the last byte(s) by the offset
+				// increment the last byte(s) by the offset (some tools
+				// write a one-byte destination)
 				off := c - l
-				v := beInt(dd[len(dd)-2:]) + off
 				if len(dd) >= 2 {
-					copy(dd[len(dd)-2:], intBE(v, 2))
+					copy(dd[len(dd)-2:], intBE(beInt(dd[len(dd)-2:])+off, 2))
 				} else {
 					dd[0] += byte(off)
 				}
-				m[string(intBE(c, len(lo)))] = utf16BE(dd)
+				if !add(intBE(c, len(lo)), utf16BE(dd)) {
+					return m, lens
+				}
 			}
 		}
 	}
@@ -865,8 +905,10 @@ func init() {
 	}
 }
 
-// decode converts a shown string's bytes to text.
-func (f *pdfFont) decode(b []byte) string {
+// decode converts a shown string's bytes to at most about limit bytes of
+// text (a CMap can map each code to a long text, so one string could
+// otherwise stand for gigabytes).
+func (f *pdfFont) decode(b []byte, limit int) string {
 	if f == nil {
 		if len(b) >= 2 && b[0] == 0xFE && b[1] == 0xFF {
 			return utf16BE(b[2:])
@@ -879,7 +921,7 @@ func (f *pdfFont) decode(b []byte) string {
 	}
 	var sb strings.Builder
 	if len(f.cmap) > 0 {
-		for i := 0; i < len(b); {
+		for i := 0; i < len(b) && sb.Len() < limit; {
 			matched := false
 			for _, n := range []int{1, 2, 3, 4} {
 				if !f.lens[n] || i+n > len(b) {
@@ -934,6 +976,7 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 	lineStart := true
 	lastSpace := false
 	write := func(s string) {
+		s = s[:d.text.fit(len(s))] // a cut rune is dropped by normalizeText
 		if s == "" {
 			return
 		}
@@ -955,7 +998,7 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 	}
 	lx := pdfLexer{b: data}
 	count := 0
-	for {
+	for !d.text.full() { // the document's text budget
 		if count++; count%8192 == 0 && d.ctx.Err() != nil {
 			break
 		}
@@ -979,18 +1022,18 @@ func (d *pdfDoc) contentText(data []byte, fonts map[string]*pdfFont) string {
 			}
 		case "Tj":
 			if len(stack) >= 1 && stack[len(stack)-1].kind == 's' {
-				write(font.decode(stack[len(stack)-1].str))
+				write(font.decode(stack[len(stack)-1].str, d.text.room()))
 			}
 		case "'", "\"":
 			newline()
 			if len(stack) >= 1 && stack[len(stack)-1].kind == 's' {
-				write(font.decode(stack[len(stack)-1].str))
+				write(font.decode(stack[len(stack)-1].str, d.text.room()))
 			}
 		case "TJ":
 			if len(stack) >= 1 && stack[len(stack)-1].kind == 'a' {
 				for _, e := range stack[len(stack)-1].arr {
 					if e.kind == 's' {
-						write(font.decode(e.str))
+						write(font.decode(e.str, d.text.room()))
 					} else if e.kind == 'n' && e.num < -180 {
 						space()
 					}

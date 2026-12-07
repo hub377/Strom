@@ -8,6 +8,13 @@ package mind
 // streams. At most maxGoExtractors pure-Go extractions run at once, also
 // counting ones that were abandoned at their timeout and have not stopped
 // yet, so timed-out work cannot pile up.
+//
+// What an extractor builds from that input is bounded too, because a small
+// file can multiply its text without expanding much: a PDF content stream
+// listed thousands of times, a CMap line that stands for 65 536 entries.
+// Every extraction gathers at most extractTextFactor times MaxExtractText
+// bytes of text (textBudget) and then stops reading, and the ToUnicode maps
+// of one PDF hold at most maxCMapBytes.
 
 import (
 	"archive/zip"
@@ -26,7 +33,35 @@ var (
 	maxZipEntries          = 20000
 	maxInflateStream       = 64 << 20 // one PDF stream
 	maxGoExtractors        = 2
+	maxCMapBytes           = 16 << 20 // ToUnicode map entries of one PDF (keys, values and cmapEntryCost each)
 )
+
+// cmapEntryCost is roughly what one map entry costs beyond its key and value.
+const cmapEntryCost = 64
+
+// extractTextFactor: an extraction stops gathering text at this many times
+// MaxExtractText. normalizeSegments keeps MaxExtractText bytes after it has
+// collapsed white space, so the margin leaves what it keeps unchanged.
+const extractTextFactor = 4
+
+// textBudget is the text one extraction may still gather.
+type textBudget struct{ left int }
+
+func newTextBudget() *textBudget { return &textBudget{left: extractTextFactor * MaxExtractText} }
+
+// fit counts n more bytes and returns how many of them fit. The caller
+// keeps that many; once fewer than n fit, the budget is spent.
+func (b *textBudget) fit(n int) int {
+	k := max(min(n, b.left), 0)
+	b.left -= k
+	return k
+}
+
+// full reports whether nothing more fits.
+func (b *textBudget) full() bool { return b.left <= 0 }
+
+// room is how many bytes still fit.
+func (b *textBudget) room() int { return max(b.left, 0) }
 
 // goExtractSlots bounds the pure-Go extractions that run at once.
 var goExtractSlots = make(chan struct{}, maxGoExtractors)
