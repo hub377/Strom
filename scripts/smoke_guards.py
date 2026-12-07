@@ -9,6 +9,7 @@ On a private temporary home and config, through the real page:
   * a drop whose drag data names files (application/x-strom-paths) but didn't start in Strom's list moves nothing
     and attaches nothing to Chat; a real drag of a row still moves it
   * a reveal from the CLI or an agent while the user works keeps their tab, folder and selection
+  * turning on a folder rule that applies to all items asks first and says how many items match
 
 Without --binary it builds the experimental engine (Chat is part of it). Exit status 0 = all passed.
 """
@@ -210,6 +211,45 @@ def main():
                 page.locator("#toast .t-action").click()   # "Show" goes to the item
                 wait_for(f"window.strom.selection().map((e) => e.path).join() === {json.dumps(str(other / 'plan.txt'))}")
             check("a reveal from the CLI or an agent keeps the user's tab and selection", t_remote_reveal)
+
+            def t_rule_all_items():
+                rule = {"name": "Clean up", "enabled": False, "folder": str(old), "recursive": False, "match": "all", "applyTo": "all",
+                        "conditions": [{"field": "name", "op": "startsWith", "value": "old-"}], "actions": [{"type": "trash"}]}
+                api("POST", "/api/rules", {"rules": [rule]})
+                page.evaluate("StromTools.open('rules')")
+                page.wait_for_selector(".rule-toggle", timeout=5000)
+                page.wait_for_timeout(300)
+                page.locator(".rule-toggle").first.click()
+                wait_for("!document.getElementById('confirm').hidden")
+                text = page.inner_text("#confirm-text")
+                assert "3 items" in text and "already in the folder" in text, text
+                page.click("#confirm-cancel")
+                page.wait_for_timeout(300)
+                assert api("GET", "/api/rules")["rules"][0]["enabled"] is False, "Cancel turned the rule on"
+                assert not page.locator(".rule-toggle").first.is_checked()
+                page.wait_for_timeout(3000)            # a turned-on rule would have run by now (2 s debounce)
+                assert len(list(old.iterdir())) == 3, "the files were handled"
+                page.locator(".rule-toggle").first.click()
+                wait_for("!document.getElementById('confirm').hidden")
+                page.click("#confirm-ok")
+                wait_for("window.strom.api('GET', '/api/rules').then((r) => r.rules[0].enabled)")
+                assert "existing ones" in status(), status()
+                close_tools()
+                # an enabled rule switched from New items to All items asks before it is saved
+                api("POST", "/api/rules", {"rules": [dict(rule, name="Tidy", folder=str(other), applyTo="new", enabled=True,
+                                                          conditions=[{"field": "name", "op": "is", "value": "plan.txt"}])]})
+                page.evaluate("StromTools.open('rules')")
+                page.wait_for_selector("#rule-applyto", timeout=5000)
+                page.select_option("#rule-applyto", "all")
+                page.click("#rule-save")
+                wait_for("!document.getElementById('confirm').hidden")
+                assert "1 item" in page.inner_text("#confirm-text")
+                page.click("#confirm-cancel")
+                page.wait_for_timeout(300)
+                assert api("GET", "/api/rules")["rules"][0]["applyTo"] == "new", "saved without asking"
+                api("POST", "/api/rules", {"rules": []})
+                close_tools()
+            check("turning on a rule for all items asks first and says how many items match", t_rule_all_items)
 
             def t_no_errors():
                 assert not errors, "; ".join(errors[:3])

@@ -115,6 +115,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   and selection of the tab you were using, so your next key press could act on
   that file. The file now opens in a new tab; while you are working in the
   window, the tab opens in the background and a toast offers Show.
+* **Fixed: turning on a folder rule for all items acted without asking.** A
+  rule set to "All items, also existing ones" handled every matching item
+  already in the folder as soon as its switch was turned on, while the status
+  said it applied to new items only. Turning it on, or saving an enabled rule
+  switched to all items, now asks first and says how many items match; the
+  status says it includes existing ones.
 
 ## Unreleased — Documentation
 
