@@ -109,6 +109,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   it moved a copy you had edited since to the Trash. Undo now leaves such a
   copy where it is and says it is too large to check. The same applies to
   folders created by copy jobs, Sync and folder rules.
+* **Fixed: content search found nothing in a folder typed in another
+  case.** A folder opened as `~/documents` instead of `~/Documents` (typed in
+  the path bar, or as a smart folder's scope) dropped every Spotlight hit, so
+  content searches and smart folders that search contents stayed empty. Hits
+  are now matched to the folder itself, whatever its spelling.
 
 ## Unreleased — Documentation
 

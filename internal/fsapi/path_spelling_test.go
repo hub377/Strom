@@ -2,11 +2,51 @@ package fsapi
 
 import (
 	"fmt"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// caseFoldingDir returns a folder on a file system that finds a name under
+// another spelling (macOS volumes are case-insensitive by default; on Linux
+// a ciopfs mount when ciopfs and FUSE are available), or skips the test.
+// Call it before newFixture, so the mount goes away after the API closed.
+func caseFoldingDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	probe := filepath.Join(dir, "Probe")
+	if err := os.Mkdir(probe, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := os.Stat(filepath.Join(dir, "PROBE"))
+	os.Remove(probe)
+	if err == nil {
+		return dir
+	}
+	bin, err := exec.LookPath("ciopfs")
+	if err != nil {
+		t.Skip("needs a case-insensitive file system or ciopfs")
+	}
+	src, mnt := filepath.Join(dir, "src"), filepath.Join(dir, "mnt")
+	os.Mkdir(src, 0o755)
+	os.Mkdir(mnt, 0o755)
+	// use_ino: one item has one inode number under every spelling
+	if out, err := exec.Command(bin, "-o", "use_ino", src, mnt).CombinedOutput(); err != nil {
+		t.Skipf("ciopfs: %v %s", err, out)
+	}
+	t.Cleanup(func() {
+		if exec.Command("fusermount", "-u", mnt).Run() != nil && exec.Command("umount", mnt).Run() != nil {
+			exec.Command("umount", "-l", mnt).Run()
+		}
+	})
+	if _, err := os.Stat(filepath.Join(mnt, ".")); err != nil {
+		t.Skipf("ciopfs mount: %v", err)
+	}
+	return mnt
+}
 
 // A folder name with a control character must not reach the defaults
 // domain: `defaults export` writes such characters as they are, the XML
@@ -81,5 +121,52 @@ func TestUndoCopyOfLargeTreeNeverTrashesUnverifiedChanges(t *testing.T) {
 	}
 	if b, err := os.ReadFile(notes); err != nil || string(b) != "draft and an afternoon of work" {
 		t.Fatalf("the edited copy was moved: %v", err)
+	}
+}
+
+// Spotlight reports a hit under the spelling it indexed. A folder opened
+// under another letter case (~/documents for ~/Documents) dropped every
+// hit, and content searches and smart folders with Contents showed nothing.
+func TestSpotlightHitsUnderAnotherCaseOfTheRoot(t *testing.T) {
+	ci := caseFoldingDir(t)
+	f := newFixture(t)
+	stored := filepath.Join(ci, "Documents")
+	if err := os.MkdirAll(stored, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stored, "budget.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	typed := filepath.Join(ci, "documents")
+	fakeMdfind(t, []string{filepath.Join(stored, "budget.txt")}, "")
+	code, res := f.search(url.Values{"path": {typed}, "q": {"budget"}, "content": {"1"}})
+	if code != 200 || res.Engine != "spotlight" || len(res.Entries) != 1 || res.Entries[0].Path != filepath.Join(typed, "budget.txt") {
+		t.Fatalf("search: %d %+v", code, res)
+	}
+	var r smartResp
+	body := map[string]any{"smart": []any{map[string]any{"id": "s", "name": "S", "scope": typed, "query": "budget", "contents": true}}}
+	if c := f.post("/api/smart", body, &r); c != 200 {
+		t.Fatalf("%d %+v", c, r)
+	}
+	var s searchResp
+	if c := f.get("/api/smart/run", url.Values{"id": {"s"}}, &s); c != 200 || len(s.Entries) != 1 || s.Entries[0].Path != filepath.Join(typed, "budget.txt") {
+		t.Fatalf("smart folder: %d %+v", c, s)
+	}
+}
+
+// The same on any file system: a hit reported through a link to the root
+// is under the root, a hit in a sibling folder at the same depth is not.
+func TestSpotlightHitsUnderALinkToTheRoot(t *testing.T) {
+	f := newFixture(t)
+	f.write("docs/budget.txt", "x")
+	f.write("other/budget.txt", "x")
+	if err := os.Symlink(filepath.Join(f.root, "docs"), filepath.Join(f.root, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	fakeMdfind(t, []string{f.root + "/alias/budget.txt", f.root + "/other/budget.txt", f.root + "/alias"}, "")
+	root := filepath.Join(f.root, "docs")
+	code, res := f.search(url.Values{"path": {root}, "q": {"budget"}, "content": {"1"}})
+	if code != 200 || res.Engine != "spotlight" || relNames(root, res.Entries) != "budget.txt" {
+		t.Fatalf("%d %+v", code, res)
 	}
 }
