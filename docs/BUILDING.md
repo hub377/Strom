@@ -24,7 +24,9 @@ experimental), `mcp` (agents, experimental), `finder`, `platform`, `cli`, `appdi
 
 ## Requirements
 
-- Go 1.24 or later (`brew install go`); no network access is needed to build
+- Go 1.24 or later (`brew install go`). The first build of the Mac app downloads the pinned Sparkle release for
+  the updater once (see [Updates](#updates-sparkle)); offline, the updater is left out and the build says so.
+  `STROM_UPDATES=0` builds without the updater and without any network access
 - On a Mac: the Command Line Tools (`xcode-select --install`). Full Xcode is optional for your own builds; it
   adds the Shortcuts actions (App Intents) and an Intel build of the app window. Publishing a release needs it
 - For the browser smoke tests: Python 3 with Playwright (`pip3 install playwright`) and Chrome or WebKit
@@ -48,7 +50,8 @@ scripts/build-mac.sh          # → dist/Strom.app, dist/Strom.dmg, dist/Strom-m
                               #   dist/strom-linux-amd64, dist/SHA256SUMS
 ```
 
-`Strom.app` contains the engine for Apple silicon and Intel, and a small launcher picks the right one. The version
+`Strom.app` contains the engine as one universal binary (`strom-server`: Apple silicon and Intel merged with
+`lipo`, or `scripts/fatmerge` off a Mac); macOS runs the part for its processor. The version
 comes from `main.go`; the build number (`CFBundleVersion`) comes from `$STROM_BUILD` or
 `git rev-list --count HEAD`. The bundle includes the `Info.plist` privacy purpose strings and
 `Contents/Resources/PrivacyInfo.xcprivacy`.
@@ -125,8 +128,12 @@ Run the build on a Mac to sign it:
 | plus `STROM_NOTARY_PROFILE=<profile>` | zipped, submitted with `xcrun notarytool submit --keychain-profile <profile> --wait`, stapled, and zipped again |
 
 Create the notary profile once with
-`xcrun notarytool store-credentials <profile> --apple-id … --team-id …`. No entitlements are needed (no JIT, no
-sandbox exceptions). On Linux the script builds everything but skips signing.
+`xcrun notarytool store-credentials <profile> --apple-id … --team-id …`. The Developer ID signature carries one
+entitlement, `com.apple.security.automation.apple-events`: the hardened runtime blocks Apple Events without it,
+and Strom sends them to Finder (Move to Trash with Put Back, Finder favorites). An experimental build also gets
+`com.apple.security.device.camera` (the Pilot). There is no JIT and no sandbox; Sparkle's helpers keep their own
+entitlements. Re-sign by hand only with the same entitlements. The ad-hoc signature has none. On Linux the script
+builds everything but skips signing.
 
 Verify a download with `shasum -a 256 -c SHA256SUMS`.
 
