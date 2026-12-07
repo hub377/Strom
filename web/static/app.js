@@ -5812,9 +5812,19 @@
   // Return answers the dialog only with a new press. A Return that was already down when the dialog
   // opened (it pressed the button that asks) and its auto-repeat would otherwise confirm at once,
   // before the question could be read.
+  // A keydown of Return that is not a repeat while the dialog is open is a new press, so whatever was held
+  // before has been released, even if its keyup never arrived (macOS drops the keyup of a key released while
+  // ⌘ is down); a ⌘ keyup also clears it. This listener runs before the dialog's own, so the press that
+  // opens a dialog (no dialog yet) still counts as held.
   let enterDown = false;
-  window.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterDown = true; }, true);
-  window.addEventListener('keyup', (e) => { if (e.key === 'Enter') { enterDown = false; if (confirmState) confirmState.enterHeld = false; } }, true);
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (!e.repeat && confirmState) confirmState.enterHeld = false;
+    enterDown = true;
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Enter' || e.key === 'Meta') { enterDown = false; if (confirmState) confirmState.enterHeld = false; }
+  }, true);
   window.addEventListener('blur', () => { enterDown = false; if (confirmState) confirmState.enterHeld = false; });   // its keyup goes elsewhere
   function strConfirm(o = {}) {
     if (confirmState) confirmState.resolve(false);

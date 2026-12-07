@@ -162,6 +162,22 @@ def main():
                 wait_for("document.getElementById('confirm').hidden")
                 page.wait_for_timeout(300)
                 assert api("GET", "/api/rules")["rules"] == [], "a new Return didn't confirm"
+                # a Return whose keyup never came (released while ⌘ was down, macOS) doesn't swallow the first
+                # deliberate press of the next question
+                api("POST", "/api/rules", {"rules": [{"name": "Rule A", "enabled": False, "folder": str(other), "recursive": False, "match": "all",
+                                                      "applyTo": "new", "conditions": [{"field": "name", "op": "contains", "value": "zzz"}],
+                                                      "actions": [{"type": "trash"}]}]})
+                close_tools()
+                page.evaluate("StromTools.open('rules')")
+                page.wait_for_selector("#rule-delete:not([disabled])", timeout=5000)
+                page.wait_for_timeout(300)
+                page.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))")   # down, no keyup
+                page.click("#rule-delete")
+                wait_for("!document.getElementById('confirm').hidden")
+                page.keyboard.press("Enter")
+                wait_for("document.getElementById('confirm').hidden")
+                page.wait_for_timeout(300)
+                assert api("GET", "/api/rules")["rules"] == [], "the first press after a lost keyup didn't confirm"
                 close_tools()
             check("a held Return doesn't answer the question its press opened; a new press does", t_held_return)
 
