@@ -1119,9 +1119,9 @@ func (a *API) ruleTag(name string) finder.Tag {
 	return finder.Tag{Name: name, Color: "none"}
 }
 
-// skipCloudOnly reports whether a compress or extract of cur must be skipped
-// because it would read cloud-only content (AD-6); the reason goes into the
-// rule log. The chain stops for the item, so a later action (for example
+// skipCloudOnly reports whether a compress, extract or propose-place of cur
+// must be skipped because it would read cloud-only content (AD-6); the
+// reason goes into the rule log. The chain stops for the item, so a later action (for example
 // trashing the archive after extracting it) never runs on it.
 func (x *ruleExec) skipCloudOnly(cur string, fi os.FileInfo, res *RuleResult) (bool, error) {
 	n, err := ruleCloudOnly(x.ctx, cur, fi)
@@ -1173,6 +1173,13 @@ func (a *API) ruleExtract(arch, dest string) (string, error) {
 func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *RuleResult) (string, bool, bool, error) {
 	if fi.IsDir() {
 		return cur, false, true, badRequest("Only files can be placed: %s", filepath.Base(cur))
+	}
+	// A cloud-only file (AD-6) would reach Strom Mind as a placeholder whose
+	// content can't be read, so the place would be guessed from the name, or
+	// not found and the file marked as handled for good. It is skipped like
+	// extract and compress do, and handled once it has been downloaded.
+	if skip, err := x.skipCloudOnly(cur, fi, res); skip || err != nil {
+		return cur, false, true, err
 	}
 	m := x.a.Mind()
 	if m == nil {

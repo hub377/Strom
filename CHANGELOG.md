@@ -109,6 +109,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Strom now remembers what each rule has handled (`rules-memo.json`) and only
   handles an item again when it changes or when the rule's folder,
   conditions or actions change.
+* **Fixed: iPhone Inbox files that arrived in the cloud got no proposal.** A
+  file still only in iCloud was handed to Strom Mind as a placeholder it
+  can't read, so the place was guessed from the name or not found, and the
+  file was never looked at again after it downloaded. The rule now skips such
+  a file, says so in the Log, and proposes a place once it has been
+  downloaded.
 
 ## Unreleased — Documentation
 
