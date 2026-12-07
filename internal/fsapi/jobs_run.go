@@ -530,10 +530,11 @@ func (j *job) placeFromArchive(vsrc, dest string, u *jobUndo) (placeResult, erro
 func (j *job) runTrash() error {
 	j.setTotal(JobCounts{Items: int64(len(j.req.Sources))})
 	var restorable []movePair
+	var ids []os.FileInfo // what each item is in the Trash, taken right after it went there
 	var changed []string
 	defer func() {
 		j.a.NotifyChanged(changed...)
-		j.a.recordTrashUndo(restorable)
+		j.a.recordTrashUndoIDs(restorable, ids)
 	}()
 	for i, s := range j.req.Sources {
 		if err := j.wait(); err != nil {
@@ -555,6 +556,7 @@ func (j *job) runTrash() error {
 						changed = append(changed, filepath.Dir(p))
 						if tr.Restorable && tr.Target != "" {
 							restorable = append(restorable, movePair{p, tr.Target})
+							ids = append(ids, itemID(tr.Target))
 						}
 					}
 				}
