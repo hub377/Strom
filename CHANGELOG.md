@@ -113,6 +113,10 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   without the extension, which the file keeps; a mask that ends in `.{ext}`
   no longer adds it twice. The editor and the guide now show
   `{YYYY}-{MM}-{DD} {name}`.
+* **Fixed: `[C]` in a folder rule's rename was always 1.** Every file got the
+  same name (`Scan 1`, `Scan 1 2`, …), and with "Replace" each new file sent
+  the previous one to the Trash. `[C]` is now the first number that gives a
+  free name: `Scan 1`, `Scan 2`, `Scan 3`.
 
 ## Unreleased — Documentation
 

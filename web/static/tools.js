@@ -3209,7 +3209,7 @@
         h('div', { class: 'rule-section' },
           h('div', { class: 'rule-section-head' }, h('span', { text: 'Do the following:' })),
           acts, addAct,
-          h('p', { class: 'rule-hint', text: 'In folders and names you can use {YYYY} {MM} {DD} (date added), {T} {TY} {TM} {TD} (date taken, or modified when unknown), {name} and {ext}. Rename sets the name without the extension (the extension is kept) and also accepts the Multi-Rename tokens like [N], [C], [T] and [W]x[H].' })));
+          h('p', { class: 'rule-hint', text: 'In folders and names you can use {YYYY} {MM} {DD} (date added), {T} {TY} {TM} {TD} (date taken, or modified when unknown), {name} and {ext}. Rename sets the name without the extension (the extension is kept) and also accepts the Multi-Rename tokens like [N], [T] and [W]x[H]; [C] is the first number that gives a free name.' })));
     }
 
     // ---- buttons

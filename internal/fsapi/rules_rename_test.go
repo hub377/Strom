@@ -72,3 +72,62 @@ func TestRuleRenameDocumentedMaskKeepsOneExtension(t *testing.T) {
 		}
 	}
 }
+
+// [C] in a rule rename counts up to the first free number instead of
+// giving every item the name of the first one (and with "Replace", trashing
+// the previous item).
+func TestRuleRenameCounterIsTheNextFreeNumber(t *testing.T) {
+	f := newRulesFix(t)
+	f.write("in/doc-a.pdf", "A")
+	f.write("in/doc-b.pdf", "B")
+	f.write("in/doc-c.pdf", "C")
+	f.write("in/Scan 1.pdf", "OLD") // not handled by the rule, holds number 1
+	rule := map[string]any{"id": "scan", "name": "Scans", "enabled": false, "folder": filepath.Join(f.root, "in"),
+		"conditions": []any{cond("name", "startsWith", "doc-")},
+		"actions":    []any{map[string]any{"type": "rename", "mask": "Scan [C]", "conflict": "replace"}}}
+	rules := f.saveRules(rule)
+
+	// Test plans the same names the run gives
+	var plan ruleTestResp
+	if code := f.do("POST", "/api/rules/test", map[string]any{"rule": rule}, &plan); code != 200 {
+		t.Fatalf("test %d %s", code, plan.Error)
+	}
+	var planned []string
+	for _, m := range plan.Matches {
+		for _, a := range m.Actions {
+			planned = append(planned, filepath.Base(a.Target))
+		}
+	}
+	sort.Strings(planned)
+	if len(planned) != 3 || planned[0] != "Scan 2.pdf" || planned[1] != "Scan 3.pdf" || planned[2] != "Scan 4.pdf" {
+		t.Fatalf("planned %q", planned)
+	}
+
+	var out ruleRunResp
+	if code := f.do("POST", "/api/rules/run", map[string]any{"id": rules[0].ID}, &out); code != 200 {
+		t.Fatalf("run %d %s", code, out.Error)
+	}
+	got := dirNames(t, filepath.Join(f.root, "in"))
+	want := []string{"Scan 1.pdf", "Scan 2.pdf", "Scan 3.pdf", "Scan 4.pdf"}
+	if len(got) != len(want) {
+		t.Fatalf("names %q", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("names %q", got)
+		}
+	}
+	if f.read("in/Scan 1.pdf") != "OLD" {
+		t.Fatal("the existing Scan 1.pdf was replaced")
+	}
+	contents := map[string]bool{}
+	for _, n := range want[1:] {
+		contents[f.read("in/"+n)] = true
+	}
+	if !contents["A"] || !contents["B"] || !contents["C"] {
+		t.Fatalf("an item was lost: %v", contents)
+	}
+	if left := dirNames(t, f.trash); len(left) != 0 {
+		t.Fatalf("items went to the Trash: %q", left)
+	}
+}

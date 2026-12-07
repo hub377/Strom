@@ -744,6 +744,49 @@ func ruleRenameMask(m string) string {
 	return m
 }
 
+// ruleMaskCounterMax bounds the search for a free [C] number.
+const ruleMaskCounterMax = 10000
+
+// ruleMaskName is the name the rename mask gives the item at me.Path. A
+// rule renames one item at a time, so [C] can't count the items of a
+// selection as in Multi-Rename: it is the first number from 1 that gives a
+// name not taken in the folder (nor planned earlier in this run). With a
+// fixed number every item would get the first item's name, and "Replace"
+// would send each earlier one to the Trash.
+func (x *ruleExec) ruleMaskName(me maskEntry, mask string) (string, error) {
+	nth := func(n int) (string, error) {
+		return maskRenameEntry(me, &MaskOptions{Mask: &mask, Start: jsNum{text: strconv.Itoa(n), isNum: true, num: float64(n)}})
+	}
+	name, err := nth(1)
+	if err != nil || !strings.Contains(mask, "[C]") {
+		return name, err
+	}
+	if second, err := nth(2); err != nil || second == name {
+		return name, err // "[C]" is not a counter token here (written as text)
+	}
+	dir := filepath.Dir(me.Path)
+	ci, _ := os.Lstat(me.Path)
+	for n := 1; n <= ruleMaskCounterMax; n++ {
+		if n > 1 {
+			if name, err = nth(n); err != nil {
+				return "", err
+			}
+		}
+		target := filepath.Join(dir, name)
+		if target == me.Path {
+			return name, nil // it has that name already
+		}
+		if x.planned[target] {
+			continue
+		}
+		ti, err := os.Lstat(target)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && ci != nil && os.SameFile(ci, ti) {
+			return name, nil
+		}
+	}
+	return name, nil // all taken: the rule's conflict policy decides
+}
+
 // renameKeepingOthers renames cur to target; an existing, different item
 // at target is never overwritten (a case-only rename of the same file is
 // fine).
@@ -873,7 +916,7 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			m := x.a.metaOne(cur)
 			me.Meta = &m
 		}
-		name, err := maskRenameEntry(me, &MaskOptions{Mask: &mask})
+		name, err := x.ruleMaskName(me, mask)
 		if err != nil {
 			return cur, false, true, err
 		}
