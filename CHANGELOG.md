@@ -107,7 +107,7 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   rename and Extract Here checked that the name was free and then renamed,
   so an item another program put there in between was replaced without a
   trace. They now never replace anything: Extract Here takes the next free
-  name, the others stop with "already exists".
+  name, the others stop and say that the name is already taken.
 * **Fixed: Undo could put back the wrong item from the Trash.** After the
   Trash was emptied and another item with the same name was trashed, undoing
   an older "Move to Trash" (or a copy, sync or rule that replaced an item)
