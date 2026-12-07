@@ -37,7 +37,8 @@ package fsapi
 // baseline, so without it every launch would handle them again. It is reset
 // for a rule when its definition changes (folder, conditions, actions,
 // applyTo), never for a new title or for turning the rule off and on, and
-// dropped when the rule is deleted.
+// dropped when the rule is deleted. Items whose actions failed without
+// changing anything are memoized in memory only (ruleSig.failed).
 //
 // The log (last rulesLogMax entries) is kept in memory only.
 
@@ -117,6 +118,10 @@ type ruleSig struct {
 	dir   bool
 	// cloudSkip: the run skipped the item because it was cloud-only (AD-6).
 	cloudSkip bool
+	// failed: the actions failed without changing anything. Such an entry
+	// is not saved, so the item is tried again after a restart (the cause,
+	// say an unmounted destination, may be gone), not every 5 minutes.
+	failed bool
 }
 
 func ruleSigOf(fi os.FileInfo) ruleSig {
@@ -129,8 +134,7 @@ func ruleSigOf(fi os.FileInfo) ruleSig {
 // need not change size or date).
 func (s ruleSig) unchanged(fi os.FileInfo) bool {
 	cur := ruleSigOf(fi)
-	cur.cloudSkip = s.cloudSkip
-	if cur != s {
+	if cur.size != s.size || cur.mtime != s.mtime || cur.dir != s.dir {
 		return false
 	}
 	return !s.cloudSkip || fi.IsDir() || platform.IsDataless(fi)
@@ -259,6 +263,9 @@ func (e *rulesEngine) flushMemo() {
 		}
 		m := make(map[string][3]int64, len(memo))
 		for p, s := range memo {
+			if s.failed {
+				continue
+			}
 			var fl int64
 			if s.dir {
 				fl |= memoDir
@@ -268,7 +275,9 @@ func (e *rulesEngine) flushMemo() {
 			}
 			m[p] = [3]int64{s.size, s.mtime, fl}
 		}
-		doc.Rules[id] = m
+		if len(m) > 0 {
+			doc.Rules[id] = m
+		}
 	}
 	e.mu.Unlock()
 	if err := store.SaveJSON(e.memoPath(), rulesMemoSpec, doc); err != nil {
@@ -738,6 +747,7 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	x := &ruleExec{a: e.a, e: e, ctx: ctx, rule: cr, planned: map[string]bool{}}
 	var finals []string
 	var changes []ruleChange
+	failed := map[string]bool{}
 	for _, it := range stable {
 		if ctx.Err() != nil {
 			break
@@ -763,6 +773,9 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 			break
 		}
 		finals = append(finals, final)
+		if !changed && !x.cloudSkipped[it.path] && ruleFailed(results) {
+			failed[final] = true
+		}
 		if changed || len(x.produced) > nProduced {
 			changes = append(changes, ruleChange{src: it.path, final: final, produced: append([]string(nil), x.produced[nProduced:]...)})
 		}
@@ -786,7 +799,7 @@ func (e *rulesEngine) runRuleLocked(r Rule, mode runMode) ruleRunOut {
 	total := e.memoTotalLocked()
 	for _, p := range append(append([]string(nil), x.produced...), finals...) {
 		e.guard[e.guardKey(r.ID, p)] = now.Add(e.loopGuard)
-		e.memoNoteLocked(memo, p, x.cloudSkipped[p], &total)
+		e.memoNoteLocked(memo, p, ruleSig{cloudSkip: x.cloudSkipped[p], failed: failed[p]}, &total)
 	}
 	e.followLocked(r.ID, changes, now, &total)
 	e.mu.Unlock()
@@ -803,15 +816,25 @@ type ruleChange struct {
 	produced   []string
 }
 
-// memoNoteLocked stores p's current size and date in memo. Caller holds mu;
-// total counts the entries of all rules.
-func (e *rulesEngine) memoNoteLocked(memo map[string]ruleSig, p string, cloudSkip bool, total *int) {
+// ruleFailed reports whether one of the results is an error.
+func ruleFailed(results []RuleResult) bool {
+	for _, res := range results {
+		if res.Error != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// memoNoteLocked stores p's current size and date in memo, with the flags
+// of flags. Caller holds mu; total counts the entries of all rules.
+func (e *rulesEngine) memoNoteLocked(memo map[string]ruleSig, p string, flags ruleSig, total *int) {
 	fi, err := os.Lstat(p)
 	if err != nil {
 		return
 	}
 	sig := ruleSigOf(fi)
-	sig.cloudSkip = cloudSkip
+	sig.cloudSkip, sig.failed = flags.cloudSkip, flags.failed
 	if old, ok := memo[p]; ok {
 		if old != sig {
 			memo[p] = sig
@@ -860,10 +883,10 @@ func (e *rulesEngine) followLocked(id string, changes []ruleChange, now time.Tim
 			old, ok := memo[c.src]
 			cloud := ok && old.cloudSkip
 			e.guard[e.guardKey(rid, c.final)] = now.Add(e.loopGuard)
-			e.memoNoteLocked(memo, c.final, cloud, total)
+			e.memoNoteLocked(memo, c.final, ruleSig{cloudSkip: cloud}, total)
 			for _, p := range c.produced {
 				e.guard[e.guardKey(rid, p)] = now.Add(e.loopGuard)
-				e.memoNoteLocked(memo, p, false, total)
+				e.memoNoteLocked(memo, p, ruleSig{}, total)
 			}
 		}
 	}

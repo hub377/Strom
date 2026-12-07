@@ -270,3 +270,35 @@ func TestRuleAgeNewArrivalIsNotOld(t *testing.T) {
 		t.Fatalf("a file that just arrived was trashed as old: %+v", out.results)
 	}
 }
+
+// An item whose actions failed without changing anything is not retried
+// while Strom runs (no error every 5 minutes), but is tried again after a
+// restart, as before the memo was saved: the cause may be gone by then.
+func TestRulesFailedItemRetriedAfterRestart(t *testing.T) {
+	f := newRulesFix(t)
+	in := f.mkdirB("in")
+	f.write("blocked", "a file where the destination folder should be")
+	p := f.write("in/a.pdf", "a")
+	e := f.api.rulesEngine()
+	r := f.saveRules(map[string]any{"id": "mv", "name": "Move", "enabled": false, "folder": in, "applyTo": "all",
+		"conditions": []any{cond("ext", "is", "pdf")},
+		"actions":    []any{map[string]any{"type": "move", "to": "~/blocked/PDFs"}}})[0]
+	if out := e.runRule(r, runAuto); len(out.results) != 1 || out.results[0].Error == "" {
+		t.Fatalf("move did not fail: %+v", out.results)
+	}
+	e.mu.Lock()
+	e.guard = map[string]time.Time{}
+	e.mu.Unlock()
+	if out := e.runRule(r, runAuto); len(out.results) != 0 {
+		t.Fatalf("retried while running: %+v", out.results)
+	}
+	f.api.Close()
+	g := newRulesFixIn(t, f.root, f.cfg)
+	ge := g.api.rulesEngine()
+	ge.mu.Lock()
+	_, kept := ge.memo["mv"][p]
+	ge.mu.Unlock()
+	if kept {
+		t.Fatal("the failed item is still marked as handled after a restart")
+	}
+}
