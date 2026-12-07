@@ -98,6 +98,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   Address and Copy Image put it on the clipboard. The Strom app now opens no
   address on this Mac outside its window and no longer offers those items
   (nor Download, or Share for a video).
+* **Fixed: opening a file when Strom was not running.** `strom report.pdf`,
+  `strom --reveal invoice.pdf`, a Quick Action or a `strom://open` link for a
+  file started Strom in the home folder or the saved tabs, with nothing
+  selected. It now opens the file's folder with the file selected, as when
+  Strom is already running, and a folder opened this way gets its own tab.
 
 ## Unreleased — Documentation
 

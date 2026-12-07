@@ -259,11 +259,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         process.executableURL = exe
         process.qualityOfService = .utility   // AD-8: the engine works in the background of the window
         var args = ["--shell"]
-        // a folder/file the app was opened with becomes the start folder
-        if let i = pendingCommands.firstIndex(where: { $0.id == "open-path" && $0.arg != nil }),
-           let first = pendingCommands[i].arg {
-            args += ["--start", first]
-            pendingCommands.remove(at: i)
+        // The first folder or file the app was opened with: the engine starts in that folder (for a file, the
+        // file's folder; --start takes only a folder) and hands it to a Strom that already runs on this data
+        // folder (AD-2). The command stays queued: the page shows the start folder only when it has no saved
+        // tabs, so its open-path (a new tab; for a file, its folder with the file selected, as when Strom
+        // already runs) is what brings the folder or file into view.
+        if let first = pendingCommands.first(where: { $0.id == "open-path" && $0.arg != nil })?.arg {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: first, isDirectory: &isDir) {
+                args += ["--start", isDir.boolValue ? first : (first as NSString).deletingLastPathComponent]
+            }
         }
         process.arguments = args
 
