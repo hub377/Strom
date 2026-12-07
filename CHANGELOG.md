@@ -622,6 +622,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   later saves and the save at quit wrote nothing, and the next start read
   every file again. Strom Mind now tries again at the next save and at quit,
   and a banner says when its index could not be saved.
+* **Fixed: Strom Mind mixed up folders after a batch rename.** When
+  Multi-Rename shifted or swapped folder names (Chapter 1 → Chapter 2,
+  Chapter 2 → Chapter 3, or Archive → Archive 2023 and Current → Archive),
+  Strom Mind listed some files in the wrong folder until its next full scan,
+  and after 10 minutes forgot files it wrongly thought were gone, along with
+  the links you had made to them. Each folder's files now follow that folder.
 
 ## Unreleased — Documentation
 
