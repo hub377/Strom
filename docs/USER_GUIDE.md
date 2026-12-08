@@ -107,6 +107,34 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 
 ![The command palette filtered to commands about folders](images/command-palette.png)
 
+### Collect, Tidy Folder and topic tags
+
+Each of these shows first what it will do, and nothing changes until you confirm. Collect and Tidy run as one
+background job, and **one ⌘Z takes all of it back**: copies and aliases go to the Trash, moved files return to
+where they were, and a folder Strom made for them goes to the Trash once it is empty again (a folder you have put
+something new into stays). Nothing is ever replaced: a name that is taken gets a number ("Report 2.pdf").
+
+- **Collect into Folder…** gathers files into one folder: the selection (context menu), or what a view lists
+  (search results, an entity, a topic or Ask results: right-click the empty area, or **Collect** in the Strom
+  Mind bar; an entity or a topic in the sidebar has it too). Choose where, an optional new folder, and whether
+  Strom makes **Copies**, **Moves** them or makes **Aliases** (links to the originals; deleting a link never
+  touches its file). The list shows every item, the number a taken name gets, what is left out and why, and
+  which files are in iCloud only (copying them downloads them).
+- **Tidy Folder…** (context menu of a folder, or of the empty area of the folder you are in) proposes folders
+  for the loose files in a messy folder: by topic (what Strom Mind already knows, such as a customer or a
+  project), by kind (Images, PDFs, Documents…) or by year. The proposal is shown whole: rename a folder, switch
+  a folder or a single file off, then **Tidy**. Only files lying directly in the folder move, and only into
+  folders inside it; subfolders, links and hidden items stay. Planning never opens a file, so files in iCloud
+  only are sorted by their names and are not downloaded.
+- **Write as Finder Tag…** (an entity or a topic in the sidebar, or **Tag** in the Strom Mind bar) adds the
+  topic's name as a Finder tag to its files, so Finder, Spotlight and other apps see it too. The list shows
+  which files already have the tag (they are left as they are). ⌘Z removes the tag again.
+- **Save as Smart Folder…** (the **Save** button in the Strom Mind bar, the empty area's context menu or the
+  command palette) keeps an Ask result, an entity or a topic as a Smart Folder that asks Strom Mind again each
+  time you open it. From the tree, see [Tree and Net](#9-tree-and-net).
+
+Files in folders whose privacy is Off never appear in what Strom Mind offers here.
+
 ---
 
 ## 4. Archives
@@ -278,6 +306,10 @@ when nothing else is open, returns to Folders.
   animation.
 
 ![Net: the most used files nearest the centre, files opened together linked](images/net.png)
+
+- **Save as Smart Folder.** When you have narrowed the tree (a branch in front, or words typed into Search),
+  **Save…** at the bottom keeps it as a Smart Folder in Folders: it shows the files of that branch that contain
+  your words, as the tree finds them, every time you open it.
 
 The tree never changes files: it opens them and shows them in Folders. What it learns stays on your Mac, and
 **Forget what I did here** deletes it.

@@ -5,6 +5,20 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: Collect into Folder.** Gather the selection, search results, an
+  entity, a topic or Ask results into one folder as copies, moves or aliases.
+  A preview shows every item, numbered names for taken ones and what is left
+  out; it runs as one job and one ⌘Z takes it all back. Nothing is replaced.
+* **New: Tidy Folder.** Strom proposes folders for the loose files of a messy
+  folder (by topic, kind or year), shown whole; rename or switch off what you
+  like, then one job moves them, and one ⌘Z puts everything back. Only the
+  folder's own files move, only into folders inside it; planning reads no file.
+* **New: topics as Finder tags.** Write an entity's or a topic's name as a
+  Finder tag onto its files, with a preview; ⌘Z removes it again.
+* **New: Smart Folders from meaning.** Save an Ask result, an entity, a topic
+  or a narrowed Tree/Net view (a branch, typed words) as a Smart Folder that
+  shows the current files each time it opens.
+
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,

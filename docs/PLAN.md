@@ -286,8 +286,8 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 ## 4. Extensions that fit the philosophy
 
 Build in 1.3.0 (completions of what exists):
-E1 search by meaning in the search box (results are normal file rows) · E2 Find Similar · E3 Collect results, an
-entity or a cluster into a folder as copies, moves or aliases, with preview and one undo · E4 Czech/German/English
+E1 search by meaning in the search box (results are normal file rows) · E2 Find Similar · ~~E3 Collect results, an
+entity or a cluster into a folder as copies, moves or aliases, with preview and one undo~~ (done, DESIGN §22) · E4 Czech/German/English
 word forms and compounds in the model-free engine (B2-12) · E5 Strom health panel and redacted diagnostics ·
 E6 export/import of the owner's configuration (rules, pins, workspaces, smart folders, settings) · E7 "Forget this
 folder" and "Delete Strom Mind data" · E8 SharePoint through OneDrive (AD-10) · E9 **Tree and Net** (owner requests of 2026-11-27 and 28; replaces the
@@ -318,9 +318,9 @@ more it will be shown at the beginning as a highway to most used files and favor
   folders never appear, cloud-only files appear by name only. Files are real files (preview, Quick Look, drag out,
   context menu, Collect).
 
-Accepted by the owner on 2026-11-28 (to be placed in releases): **Tidy Folder** (a proposed structure for a messy
-folder, shown whole, undone in one step) · **topics written as Finder tags** · **⌘P jump by meaning** · **save a
-narrowed tree as a smart folder** · **hands in front of the camera** as an experiment (an optional switch, off by
+Accepted by the owner on 2026-11-28 (to be placed in releases): ~~**Tidy Folder** (a proposed structure for a messy
+folder, shown whole, undone in one step)~~ (done in 1.3.0, DESIGN §22) · ~~**topics written as Finder tags**~~ (done in
+1.3.0) · **⌘P jump by meaning** · ~~**save a narrowed tree as a smart folder**~~ (done in 1.3.0, also for a meaning search) · **hands in front of the camera** as an experiment (an optional switch, off by
 default, on-device hand pose, nothing stored; after the tree is in the app; needs full Xcode) · local connections
 (1.4.0, accepted 2026-11-26). Declined: folders by example · per-client approval list of agents.
 
