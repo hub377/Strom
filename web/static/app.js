@@ -1571,6 +1571,7 @@
     el.search.placeholder = searchScope === 'ask' ? 'Ask about your files…' : S.cur ? `${searchScope === 'contents' ? 'Search contents of' : 'Search'} ${displayName(S.cur)}` : 'Search';
     el.search.setAttribute('aria-label', searchScope === 'ask' ? 'Ask' : 'Search');
     renderAskMode();
+    if (el.bc && !S.search && el.address.classList.contains('scoped')) collapseBreadcrumb();   // Ask adds buttons beside the path
   }
   // §20.5 Ask mode: "Answer" (Chat with sources) vs "Find files" (virtual folder of matches); shown with Ask when Chat exists
   let askMode = store.get('askMode', 'find') === 'answer' ? 'answer' : 'find';
@@ -1613,7 +1614,10 @@
     const a = document.activeElement;
     const am = $('#ask-mode');
     const focused = a === el.search || sc.contains(a) || !!(am && am.contains(a));
-    el.address.classList.toggle('scoped', !!((S.search && !S.search.tag && !S.search.virtual && !S.search.smart) || focused || el.search.value));
+    const scoped = !!((S.search && !S.search.tag && !S.search.virtual && !S.search.smart) || focused || el.search.value);
+    if (el.address.classList.contains('scoped') === scoped) return;
+    el.address.classList.toggle('scoped', scoped);
+    if (!S.search) collapseBreadcrumb();      // the scope buttons take room from the path: fold it again instead of cutting a crumb in half
   }
   const askAvailable = () => { const b = $('#search-scope .scope-opt[data-scope="ask"]'); return !!(b && !b.hidden && window.StromMind); };
   function setSearchScope(v) {
