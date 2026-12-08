@@ -5,28 +5,6 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
-* **New: Tidy Folder can organise a messy folder with Finder tags.** Choose
-  Folders, Tags or Folders and Tags. Each file gets a few tags from what Strom
-  already knows about it (a project or customer, its kind, its year), without
-  any language model; forms of one word become one tag, and tags you already
-  have are reused rather than made again. The preview shows every tag and
-  every file with its tags: rename or drop a tag, give it a colour, switch a
-  file off. One ⌘Z removes exactly the tags it added (and moves files back),
-  and the new tags show in the sidebar's Tags section.
-* **Fixed: a search by meaning could not be saved as a Smart Folder.** The
-  Save button in the bar above the results only said "Open an Ask result…",
-  and in a version without language models there is no Ask. A search by
-  meaning is now saved and, when the Smart Folder opens, searched again by
-  meaning, so it shows what the search showed. Save is no longer offered
-  for Find Similar, which has no saved form.
-* **Fixed: search by meaning missed files.** Next to other words, a kind of
-  document ("smlouvy pokuta", "contracts penalty") narrowed the search to
-  files of that kind and dropped the word, so notes that mention both words
-  were not found; it is now one more word, matched by the text or by the kind
-  of the file. On its own ("invoices") it still lists the files of that kind.
-  The text of documents is now also searched in other forms of each word
-  (pokuta and pokuty, Rechnung and Rechnungen), and "its text mentions" names
-  the word you typed.
 * **New: the Edit menu works in every text field, and menus show what applies.**
   Cut, Copy, Paste, Select All, Undo and Redo act on the text field that has
   the focus, also in open panels and sheets and in the Tree's search box,
@@ -42,23 +20,6 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   settles on a branch.
 * **New: Strom Mind follows Low Power Mode and heat.** In the app, indexing
   slows down in Low Power Mode as on battery and waits while the Mac is hot.
-
-* **Fixed: the first start after updating to 1.3.0 no longer reads every
-  file again.** Strom Mind now updates what it knows about each file from what
-  it already has (names, folders and the stored text passages), without
-  opening the files. Only files whose text it does not have yet, and, once,
-  your mail, calendar, contact and transcript files (so they become
-  connections, also in the experimental build), are read again, one at a time,
-  only when the Mac is idle and on power. Settings › Health shows the progress.
-* **Fixed: rebuilding the word index no longer blocks search.** After the
-  update, the word index is rebuilt in the background; search by meaning, Chat
-  and Find Similar answer at once meanwhile and say that matches in the text
-  of documents may be missing for a moment, and setting a folder to Off or
-  forgetting it never waits for the rebuild (nothing of those files ends up
-  in the rebuilt index). An index whose files gave no text no longer rebuilds
-  at every start.
-* **New: Health shows storage checks that took too long** (a slow cloud
-  provider or network volume), as a count.
 * **Fixed: smaller glitches in the window and its dialogs.** A disabled
   default button (Save, Copy to Right, Save and Show) showed as an empty grey
   capsule in the Mac look; it now reads like any disabled button. A long alert
@@ -107,11 +68,13 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   storage.
 * **New: Strom Health.** Settings › Health shows how Strom is doing: version
   and uptime, data folder size, Strom Mind's index (files, passages, files
-  not read because they are only in the cloud, last scan), store problems,
-  engine parts that stopped, the file watcher, volumes that stopped
-  answering, folder rules and jobs. **Copy Diagnostics** and **Save
-  Diagnostics…** give a report without file or folder names, paths, keys or
-  settings values; the pane lists exactly what it holds.
+  not read because they are only in the cloud, last scan), connections (which
+  kinds are on, how many people, threads and meetings, numbers only), store
+  problems, engine parts that stopped, the file watcher, volumes that stopped
+  answering, storage checks that took too long, folder rules, jobs, and the
+  progress of the one-time work after the update. **Copy Diagnostics** and
+  **Save Diagnostics…** give a report without file or folder names, paths,
+  keys or settings values; the pane lists exactly what it holds.
 * **New: export and import your configuration.** Settings › Advanced ›
   Configuration saves rules, pins, workspaces, smart folders and settings in
   one versioned file (privacy levels only when you tick the box; never API
@@ -119,23 +82,32 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   folders that don't exist there. Imported rules arrive turned off, an import
   never makes a folder less private unless you tick a second box, and the
   configuration you had is saved first, so Undo puts it back.
-* **New: word forms in Czech, German and English.** Chat, the Ask search,
+* **New: word forms in Czech, German and English.** Search by meaning, Chat,
   file names and entity names find the other forms of a word without any
   model: "smlouvy" and "smlouvě" for "smlouva" (with or without háčky and
   čárky), "Verträge" for "Vertrag", "invoices" for "invoice"; German compound
   words are split ("Rechnungsnummer" also finds "Rechnung" and "Nummer",
   "Rechnung" finds "Stromrechnung"). Exact words still come first, and the
-  highlighted words are the ones written in the source. The passage index
-  moves to format 2: the first start rebuilds its word index from the stored
-  passages and keeps a copy of the old index until the new one is saved.
+  highlighted words are the ones written in the source. The first start after
+  the update converts the index in place, without reading your files again:
+  Strom Mind updates what it knows about each file from what it already has,
+  and rebuilds its word index from the stored passages in the background
+  (search answers at once meanwhile and says that matches in the text of
+  documents may be missing for a moment; setting a folder to Off or forgetting
+  it never waits). Only files whose text it does not have yet, and, once, your
+  mail, calendar, contact and transcript files, are read again, one at a time,
+  only when the Mac is idle and on power. A copy of the old index is kept until
+  the new one is saved, and Settings › Health shows the progress.
 * **New: search by meaning.** The search field has a third choice, **Meaning**,
   next to Names and Contents. It searches every folder Strom reads as you type
   and finds files by their names, the people, projects and topics in them and
-  the words in their text. Results are normal file rows, and each says why it
-  matched (the words it matched, what it is about, its cluster). It works
-  without any language model. Settings › Intelligence › Index can also add
-  matches by meaning below a name search. In a build without models, Ask
-  (⌘⇧Space) now opens Meaning.
+  the words in their text, in other forms of each word too. Results are normal
+  file rows, and each says why it matched (the words it matched, what it is
+  about, its cluster). A kind of document on its own ("invoices") lists the
+  files of that kind; next to other words ("contracts penalty") it is one more
+  word to look for. It works without any language model. Settings ›
+  Intelligence › Index can also add matches by meaning below a name search. In
+  a build without models, ⌘⇧Space opens Meaning.
 * **New: Find Similar.** Right-click a file (or use the command palette) to
   list the files most like it, with why: similar words, the people, projects
   and topics they share, the same cluster, files you linked or used together.
@@ -151,28 +123,32 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   entity, a topic or Ask results into one folder as copies, moves or aliases.
   A preview shows every item, numbered names for taken ones and what is left
   out; it runs as one job and one ⌘Z takes it all back. Nothing is replaced.
-* **New: Tidy Folder.** Strom proposes folders for the loose files of a messy
-  folder (by topic, kind or year), shown whole; rename or switch off what you
-  like, then one job moves them, and one ⌘Z puts everything back. Only the
-  folder's own files move, only into folders inside it; planning reads no file.
+* **New: Tidy Folder.** Strom proposes how to organise the loose files of a
+  messy folder (by topic, kind or year), shown whole. Choose **Folders** (the
+  files move into new folders inside it), **Tags** (nothing moves: each file
+  gets a few Finder tags from what Strom already knows about it, such as a
+  project or customer, its kind and its year) or **Folders and Tags**. Forms of
+  one word become one tag, and tags you already have are reused rather than
+  made again. Rename or switch off what you like, give a tag a colour, then one
+  job does it and one ⌘Z puts everything back (it removes exactly the tags it
+  added). Only the folder's own files move, only into folders inside it;
+  planning reads no file; new tags show in the sidebar's Tags section.
 * **New: topics as Finder tags.** Write an entity's or a topic's name as a
   Finder tag onto its files, with a preview; ⌘Z removes it again.
-* **New: Smart Folders from meaning.** Save an Ask result, an entity, a topic
-  or a narrowed Tree/Net view (a branch, typed words) as a Smart Folder that
-  shows the current files each time it opens.
+* **New: Smart Folders from meaning.** Save a search by meaning, an entity, a
+  topic or a narrowed Tree/Net view (a branch, typed words) as a Smart Folder
+  that shows the current files each time it opens; a search by meaning is
+  searched again by meaning, so it shows what the search showed. Find Similar
+  results have no saved form (collect them into a folder instead). In an
+  experimental build an Ask result can be saved too.
 * **New: mail, calendars, contacts and transcripts as people, threads and meetings.** Strom Mind reads
   `.eml`, Outlook `.msg`, `.ics`, `.vcf` and `.vtt` files in the folders it reads (no account, no network) and
   shows people (one per e-mail address, never matched by name alone), threads and meetings in the sidebar, each
   with its own page. Settings › Intelligence › Connections turns each kind on or off and detects such files in a
-  folder you choose; Meetings by Date lists meetings by month. Their text is searchable too.
-* **Fixed: agents could read e-mail addresses and names from mail they may not see.** A file saved from a mail
-  told an agent the sender's address and the thread's subject, and people, threads and meetings showed agents
-  names and addresses from mail, calendar and contact files outside the agent's folders. An agent now sees a
-  person, thread or meeting only when it may see one of the files it comes from, named only from those files
-  (a person without a name there is an "Unnamed person"), never with an address, an attendee list or a place, and
-  under an id that spells no name. Your own views are unchanged.
-* **New: connections in Strom Health.** Settings › Health and the diagnostics report show which connection kinds
-  are on and how many people, threads and meetings Strom Mind knows (numbers only, no names).
+  folder you choose; Meetings by Date lists meetings by month. Their text is searchable too. In an experimental
+  build, an agent sees a person, thread or meeting only when it may see one of the files it comes from, named only
+  from those files (a person without a name there is an "Unnamed person"), never with an e-mail address, an
+  attendee list or a place, never linked to a file saved from a mail, and under an id that spells no name.
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
@@ -241,7 +217,6 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   the last minute, it asks Ollama for that list, also when Ollama is just
   starting (for this request, another one or Strom Mind) and sends
   nothing until the started Ollama has answered.
-
 * **The access token no longer reaches other programs.** The window's token
   is only in the page when it was opened with a launch key: the app's own
   link, or the `STROM_URL=…?k=` link the engine prints in the terminal. A
@@ -846,12 +821,17 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **Corrected.** The documentation now separates what a normal build has from
   what only an experimental build (`STROM_EXPERIMENTAL=1`) has: language
   models, Chat, the gardener and agents (MCP). Claims that 1.2.0 fixed the
-  token limitation and keys in the process list are corrected; both fixes are
-  still planned. The MCP guide no longer says that Documents, Desktop and
+  token limitation and keys in the process list are corrected; both fixes ship
+  in this release instead (see above). The MCP guide no longer says that Documents, Desktop and
   Downloads are read by default.
 * **Screenshots are generated.** `scripts/docs_screenshots.py` builds a normal
   engine, creates a demo home folder with made-up names and photographs the
-  main views into `docs/images/`.
+  main views into `docs/images/`, now also search by meaning, Tidy Folder with
+  tags and Strom Health.
+* **Documentation for 1.3.0.** The README says what is new, the user guide has
+  the new features in its structure (Cloud storage and SharePoint, word forms,
+  the first start after the update, Health, configuration export) with an
+  index of what is new, and PRIVACY.md lists every new file Strom keeps.
 
 ## 1.2.0 — Date sorting, dark mode, native look, updates, quieter in the background
 
