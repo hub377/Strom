@@ -113,3 +113,24 @@ Folder works; Strom › Check for Updates… opens Sparkle (when built with upda
 script can switch to `--options runtime` for ad-hoc builds and stop giving the engine the shell's entitlements
 (PLAN 1.2.0, WP A). Report what failed, with the line of `log stream --predicate 'subsystem == "com.apple.securityd"'`
 or the crash report, if anything.
+
+## 6. Tidy Folder with tags on cloud-only files (DESIGN §22.5)
+
+Writing a Finder tag is an extended attribute; whether a file provider downloads a dataless file for it, or refuses
+it, can only be seen on a Mac. Try it in iCloud Drive and in one other provider (OneDrive or Dropbox), each with a
+folder of at least six loose files of two kinds, most of them set to "Remove Download" (cloud-only).
+
+1. Before: `ls -lO` in the folder shows `dataless` for the cloud-only files; note the free disk space.
+2. Tidy Folder… › Organise with **Tags**: the preview lists the cloud-only files with an "iCloud" badge and gives
+   them kind and year tags (and topic tags only if Strom Mind knew the files already). Planning downloads nothing:
+   `ls -lO` still shows `dataless`.
+3. **Tag N Files**: the job finishes without errors (no "Operation not permitted", EPERM, in the toast or in the
+   jobs panel). Afterwards the files are still `dataless`, the provider shows no download, and the free space is
+   unchanged. `mdls -name kMDItemUserTags <file>` (or Get Info in Finder) shows the new tags.
+4. The new tags appear in Strom's sidebar Tags section at once and, after Finder has seen the files, in Finder's
+   sidebar; clicking one in Strom lists exactly the tagged files.
+5. ⌘Z in Strom: one step removes exactly the tags the job added; a tag set on one of the files in Finder before the
+   undo stays, and so does any tag a file had before. The files stay `dataless`. Strom's sidebar no longer lists the
+   new tags.
+6. Repeat with **Folders and Tags** in the second provider: the files move into the new folders without downloading
+   (moving inside one provider is a rename), carry their tags, and one ⌘Z moves them back and removes the tags.
