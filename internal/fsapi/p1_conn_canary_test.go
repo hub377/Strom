@@ -11,6 +11,8 @@ package fsapi
 import (
 	"encoding/json"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -118,6 +120,18 @@ func TestP1ConnCanary(t *testing.T) {
 	}
 	a.do("GET", "/api/mind/proposals", p1q("status", "all"), nil)
 	a.do("POST", "/api/mind/pack", nil, map[string]any{"paths": []string{budget, visMail}})
+	// a pack the owner made, in the owner's view, read back by the agent
+	var pk mind.PackResult
+	if code := f.do("POST", "/api/mind/pack", map[string]any{"paths": []string{budget, visMail}, "name": "Owner pack", "mode": "none"}, &pk); code != 200 || pk.Path == "" {
+		t.Fatalf("owner pack: %d %+v", code, pk)
+	}
+	if own, _ := os.ReadFile(filepath.Join(pk.Path, "context.json")); !strings.Contains(string(own), "Qzhid") {
+		t.Fatalf("the owner's pack holds no hidden name, the probe proves nothing: %s", own)
+	}
+	ownerPack := filepath.Base(pk.Path)
+	if code, b := a.do("GET", "/api/mind/pack", p1q("name", ownerPack), nil); code != 200 || !strings.Contains(string(b), "Visthread plan") {
+		t.Errorf("agent reading the owner's pack: %d %.300s", code, b)
+	}
 	for _, e := range ents.Entities {
 		a.do("POST", "/api/mind/pack", nil, map[string]any{"entity": e.ID})
 		a.do("POST", "/api/mind/chat", nil, map[string]any{"question": "plan", "stream": false, "scope": map[string]any{"kind": "entity", "value": e.ID}})
@@ -144,6 +158,7 @@ func TestP1ConnCanary(t *testing.T) {
 		s.tool("strom_ask", map[string]any{"question": q})
 	}
 	s.tool("strom_clusters", map[string]any{})
+	s.call("resources/read", map[string]any{"uri": "strom://pack/" + url.PathEscape(ownerPack)})
 
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -3,6 +3,8 @@ package mind
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
@@ -258,5 +260,35 @@ func TestConnAgentEdgesWithoutAddresses(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("the owner lost the addresses: %+v", uv.Edges)
+	}
+}
+
+// A pack the owner made (in the owner's view) is read back by an agent:
+// the entities of each file are those the agent sees, by the names it
+// knows them by (B1-a of the final review).
+func TestConnCanaryOwnerPackForAgent(t *testing.T) {
+	f := newConnCanaryFix(t)
+	packs := t.TempDir()
+	if _, err := f.m.UpdateSettings(SettingsPatch{PackDir: &packs}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.m.MakePack(PackRequest{Paths: []string{f.budget, f.visMail}, Name: "Alpha pack", Mode: "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, _ := os.ReadFile(filepath.Join(res.Path, "context.json"))
+	if !strings.Contains(string(own), "Qzhid") {
+		t.Fatalf("the owner's pack lacks the hidden names, the probe proves nothing: %s", own)
+	}
+	md, err := f.m.AgentPackMarkdown(filepath.Base(res.Path), f.vis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	low := strings.ToLower(md)
+	if strings.Contains(low, connCanary) || strings.Contains(low, "@vis.example.com") {
+		t.Errorf("agent pack leaks:\n%s", md)
+	}
+	if !strings.Contains(md, "Visthread plan") || !strings.Contains(md, "Unnamed person") {
+		t.Errorf("agent pack lacks what the visible mail says:\n%s", md)
 	}
 }
