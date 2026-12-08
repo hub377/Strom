@@ -5,6 +5,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: word forms in Czech, German and English.** Chat, the Ask search,
+  file names and entity names find the other forms of a word without any
+  model: "smlouvy" and "smlouvě" for "smlouva" (with or without háčky and
+  čárky), "Verträge" for "Vertrag", "invoices" for "invoice"; German compound
+  words are split ("Rechnungsnummer" also finds "Rechnung" and "Nummer",
+  "Rechnung" finds "Stromrechnung"). Exact words still come first, and the
+  highlighted words are the ones written in the source. The passage index
+  moves to format 2: the first start rebuilds its word index from the stored
+  passages and keeps a copy of the old index until the new one is saved.
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
