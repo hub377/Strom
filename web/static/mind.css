@@ -8,11 +8,11 @@
 }
 
 /* ---------- sidebar: Meaning section ---------- */
-.mind-node { padding-left: calc(8px + var(--mind-depth, 0) * 14px); gap: 4px; }
-.mind-node .mind-toggle { flex: none; width: 14px; height: 16px; display: grid; place-items: center; color: var(--muted); }
-.mind-node .mind-toggle svg { width: 10px; height: 10px; transition: transform .12s ease; }
+.mind-node { padding-left: calc(8px + var(--mind-depth, 0) * var(--sb-indent, 16px)); gap: 4px; }
+.mind-node .mind-toggle { flex: none; width: calc(var(--sb-toggle, 16px) - 2px); height: var(--sb-toggle, 16px); display: grid; place-items: center; color: var(--muted); }
+.mind-node .mind-toggle svg { width: var(--sb-chev, 10px); height: var(--sb-chev, 10px); transition: transform .12s ease; }
 .mind-node.expanded > .mind-toggle svg { transform: rotate(90deg); }
-.mind-node .tree-icon svg.i { width: 15px; height: 15px; color: var(--accent); }
+.mind-node .tree-icon svg.i { width: var(--sb-file, 20px); height: var(--sb-file, 20px); color: var(--accent); }
 .mind-node.mk-cluster .tree-icon svg.i { color: #8F7AD8; }
 .mind-node.virtual .nav-label { font-style: italic; }
 .mind-node.is-hidden { opacity: .55; }

@@ -121,9 +121,10 @@ button, input { font-family: inherit; }
 .cats { display: flex; flex-direction: column; min-height: 0; padding: 12px 10px 10px; gap: 4px; flex: 1; }
 .cats .jn-switch { align-self: stretch; }
 .cats .jn-switch button { flex: 1 1 0; padding: 0 4px; font-size: 12px; }
-.sb-head, .nav h4 { margin: 12px 8px 4px; font: 600 11px/14px var(--font-text); color: rgb(var(--rgb-secondary)); }
+/* sizes: System Settings › Appearance › Sidebar icon size (../sidebarsize.js sets --sb-*; fallbacks = Medium) */
+.sb-head, .nav h4 { margin: 12px 8px 4px; font: 600 var(--sb-head, 11px)/14px var(--font-text); color: rgb(var(--rgb-secondary)); }
 .values { flex: 0 1 auto; min-height: 0; overflow: auto; }
-.val, .nav-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border-radius: 6px; cursor: default; }
+.val, .nav-item { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; height: var(--sb-row, 32px); padding: 0 8px; border-radius: 6px; cursor: default; font-size: var(--sb-font, 13px); }
 .val { justify-content: space-between; }
 .val span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .val span:last-child { color: rgb(var(--rgb-secondary)); font-variant-numeric: tabular-nums; font-size: 12px; }
@@ -137,7 +138,7 @@ button, input { font-family: inherit; }
 .nav-item .ni-n { color: rgb(var(--rgb-secondary)); font-size: 12px; font-variant-numeric: tabular-nums; }
 .nav-item .ni-tog { flex: none; width: 12px; display: inline-flex; justify-content: center; color: rgb(var(--rgb-secondary)); transition: transform 0.15s; }
 .nav-item[aria-expanded="true"] .ni-tog { transform: rotate(90deg); }
-.nav-item.child { padding-left: 28px; }
+.nav-item.child { padding-left: calc(12px + var(--sb-toggle, 16px)); }
 .nav-item.child .ni-icon { color: rgb(var(--rgb-secondary)); }
 
 /* ---- content ------------------------------------------------------------------------------------------------ */

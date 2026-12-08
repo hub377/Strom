@@ -145,16 +145,18 @@ html[data-glass="liquid"] #app::before {       /* the part of the window under t
   content: none;
 }
 .nav-section {
-  height: 24px; margin: 14px 0 2px; padding: 0 8px;
-  font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--sidebar-head);
+  height: var(--sb-head-row, 28px); margin: 14px 0 2px; padding: 0 8px;
+  font-size: var(--sb-head, 11px); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--sidebar-head);
 }
 .nav-section:first-child { margin-top: 0; }
 .nav-section svg { opacity: 0; }
 .nav-section:hover svg { opacity: .8; }
-.nav-item, .tree-node { height: 28px; border-radius: 8px; gap: 7px; color: var(--sidebar-text); }
+/* Finder's metrics for the Sidebar icon size in System Settings › Appearance and the macOS version (sidebarsize.js,
+   DESIGN §11.2); the fallbacks are Medium on macOS 26+: rows 32 pt, text 13 pt, symbols in a 24 pt box */
+.nav-item, .tree-node { height: var(--sb-row, 32px); border-radius: var(--sb-radius-item, 10px); gap: 7px; color: var(--sidebar-text); }
 .nav-item { padding-left: 10px; }
-#nav .tree-icon { color: var(--accent); width: 18px; }
-#nav .tree-icon svg { width: 16px; height: 16px; }
+#nav .tree-icon { color: var(--accent); width: var(--sb-icon, 24px); }
+#nav .tree-icon svg, #nav .tree-icon svg.fi { width: var(--sb-glyph, 24px); height: var(--sb-glyph, 24px); }
 #nav .tree-node .tree-icon { color: var(--accent); }
 .nav-item:hover, .tree-node:hover { background: var(--hover); }
 .tree-node.current, .nav-item.current, .nav-item.current:hover, .tree-node.current:hover { background: var(--side-sel); }
