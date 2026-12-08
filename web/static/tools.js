@@ -2496,7 +2496,9 @@
       const out = [
         row('Full Disk Access:', h('div', { class: 'set-inline' }, statusBadge(fda, ['Allowed', 'Not allowed', 'Unknown']), h('span', { id: 'set-fda-status', class: 'tl-sr', text: fda === true ? 'granted' : (fda === false ? 'denied' : 'unknown') }))),
         row('', note(fdaHelp)),
-        row('', h('div', { class: 'set-inline' }, openURLButton('Open System Settings', FDA_URL, 'set-open-fda'))),
+        row('', h('div', { class: 'set-inline' }, openURLButton('Open System Settings', FDA_URL, 'set-open-fda'),
+          // WP N: the steps in a native sheet with "Reveal Strom in Finder", for when the link opens only the first page
+          window.stromNative && fda !== true ? pushBtn('Show Steps…', { id: 'set-fda-steps', onClick: () => window.stromNative.post({ cmd: 'fda-help' }) }) : null)),
         row('', copyable(FDA_URL, 'set-fda-url'))
       ];
       if (auto !== undefined) {

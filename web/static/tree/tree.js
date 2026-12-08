@@ -302,6 +302,12 @@
   var R = { most: [], favs: [] }, pulses = [], fitTimer = 0, freeR = [0, 0, 1, 1];
   var done = { turn: false, climb: false, zoom: false, go: false }, moved = { x: 0, y: 0 };
   var camAnim = null, growAnim = null, lastT = 0, dirty = false, flowUntil = 0, flow = 0, haptics = [];
+  // E9: the trackpad's haptics, played by the macOS shell (the window's StromSpaceCam, spacecam.js); haptics keeps
+  // what was asked for the tests
+  function haptic(kind) {
+    haptics.push(kind);
+    try { var up = window.parent; if (up && up !== window && up.StromSpaceCam && up.StromSpaceCam.haptic) up.StromSpaceCam.haptic(kind); } catch (e) { /* not our window */ }
+  }
   var ringY = 700, lock = null, glide = { x: 0, y: 0, z: 0, zx: 0, zy: 0 }, contentList = null;
   var stageRect = { left: 0, top: 0 }, shownNames = [], tagHits = [], q = { x: 0, y: 0, s: 0, z: 0 }, q2 = { x: 0, y: 0, s: 0, z: 0 }, perf = { n: 0, sum: 0, max: 0 };
 
@@ -1043,7 +1049,8 @@
     },
     smart: function (x, y) { this.dbl(x, y); },
     quick: function (x, y) { var l = leafAt(x, y); if (l) hold(l.f.id); },
-    swipe: function () {},
+    // a swipe turns to the other face, Tree or Net (only from the macOS shell: a page never sees a swipe)
+    swipe: function () { if (S.view === 'folders' || S.related) return; setView(S.face === 'net' ? 'tree' : 'net'); haptic('level'); },
     context: function (x, y) { var l = leafAt(x, y); if (!l) return; hold(l.f.id); var r = canvas.getBoundingClientRect(); if (window.StromClassic) StromClassic.leafMenu(l.f.id, r.left + x, r.top + y); },
     claim: function (x, y, type) {
       var tg = tagAt(x, y);
@@ -1071,6 +1078,15 @@
     // pinches and swipes over the panels and the bar steer the tree too; the lists keep scrolling; the browser never zooms the page
     route: { from: document, scrollable: '.scrolls', active: function () { return S.view === 'tree'; } }
   });
+  // E9: what the macOS shell forwards (smart zoom, force click, swipe; pinch and twist where there are no gesture
+  // events) comes through the window's StromSpaceCam (spacecam.js); x, y are px of this frame
+  window.StromSpaceCam = {
+    gesture: function (kind, x, y, value, phase) {
+      if (S.view === 'folders') return false;
+      hands.gesture(kind, x, y, value, phase);
+      return true;
+    }
+  };
 
   // ---- version 2: act where you are -----------------------------------------------------------------------------------
   var shiftDown = false;
@@ -1252,7 +1268,7 @@
   // what VoiceOver says while the arrows walk the tree: the branch, then the file
   function say(text) { var l = $('tree-live'); if (!l || S.view === 'folders') return; l.textContent = ''; setTimeout(function () { l.textContent = text; }, 30); }
   function focusTopic(tp, go) {
-    if (tp && tp !== S.focus) { var nl = tp.leaves ? tp.leaves.filter(function (l) { return l.outT === 0; }).length : tp.files.length; say('Branch ' + tp.name + ', ' + nl + (nl === 1 ? ' file' : ' files') + '. Down arrow walks its files.'); }
+    if (tp && tp !== S.focus) { haptic('tick'); var nl = tp.leaves ? tp.leaves.filter(function (l) { return l.outT === 0; }).length : tp.files.length; say('Branch ' + tp.name + ', ' + nl + (nl === 1 ? ' file' : ' files') + '. Down arrow walks its files.'); }
     S.focus = tp;
     if (S.held != null && tp && byId[S.held].tp !== tp) hold(null);
     if (tp && go) frameTopic(tp);
@@ -1262,7 +1278,7 @@
     tp.pruned = true;
     if (S.focus === tp) S.focus = null;
     if (S.held != null && byId[S.held].tp === tp) hold(null);
-    haptics.push('thud'); updateTray(); rank(); renderValues(); findContent(); invalidate();
+    haptic('thud'); updateTray(); rank(); renderValues(); findContent(); invalidate();
   }
   // the storage marks of Folders, drawn small: cloud outline (synced), cloud with an arrow (online only), network drive
   function storageMark(kind, x, y, r, col) {

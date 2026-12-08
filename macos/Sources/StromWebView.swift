@@ -235,6 +235,53 @@ final class StromWebView: WKWebView {
         }
     }
 
+    // MARK: - Trackpad bridge for the Tree (E9, PLAN 1.3.0; Trackpad.swift)
+    // AppKit's smart zoom, force click and swipe never reach a web page; while the tree is open they go to
+    // StromSpaceCam.gesture (spacecam.js) instead of WebKit, and so do pinch and twist when the page asked for them
+    // (no gesture events of its own). With the tree closed WebKit gets everything as before.
+
+    /// The tree is open (the page's {cmd:'spacecam', active}); false again for every new page.
+    var spaceCamActive = false
+    /// The page wants pinch and twist from the shell too ({cmd:'spacecam', pinch}).
+    var spaceCamPinch = false
+
+    override func smartMagnify(with event: NSEvent) {
+        guard spaceCamActive else { super.smartMagnify(with: event); return }
+        sendGesture("smartMagnify", event, value: 0, phase: "end")
+    }
+
+    override func quickLook(with event: NSEvent) {
+        guard spaceCamActive else { super.quickLook(with: event); return }
+        sendGesture("quickLook", event, value: 0, phase: "end")
+    }
+
+    override func swipe(with event: NSEvent) {
+        // AppKit: deltaX 1 is a swipe to the left; the page counts left as -1
+        guard spaceCamActive, event.deltaX != 0 else { super.swipe(with: event); return }
+        sendGesture("swipe", event, value: event.deltaX > 0 ? -1 : 1, phase: "end")
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard spaceCamActive, spaceCamPinch else { super.magnify(with: event); return }
+        sendGesture("magnify", event, value: Double(event.magnification), phase: Trackpad.phase(event))
+    }
+
+    override func rotate(with event: NSEvent) {
+        // AppKit: degrees counterclockwise; the page counts clockwise
+        guard spaceCamActive, spaceCamPinch else { super.rotate(with: event); return }
+        sendGesture("rotate", event, value: -Double(event.rotation), phase: Trackpad.phase(event))
+    }
+
+    private func sendGesture(_ kind: String, _ event: NSEvent, value: Double, phase: String) {
+        let p = convert(event.locationInWindow, from: nil)
+        let zoom = pageZoom > 0 ? pageZoom : 1
+        let x = Double(p.x / zoom)
+        let y = Double((isFlipped ? p.y : bounds.height - p.y) / zoom)
+        guard x.isFinite, y.isFinite, value.isFinite else { return }
+        let script = "window.StromSpaceCam && window.StromSpaceCam.gesture ? window.StromSpaceCam.gesture('\(kind)', \(x), \(y), \(value), '\(phase)') : false"
+        evaluateJavaScript(script, completionHandler: nil)
+    }
+
     // MARK: - Drop in (NSDraggingDestination)
 
     /// File paths on the dragging pasteboard (cached per drag), [] for other drags.
