@@ -191,8 +191,8 @@ func (w *fseventsWatcher) set(dirs []string) {
 	byReal := map[string][]string{}
 	var paths []string
 	for _, d := range dirs {
-		if d == w.volumes {
-			continue // mounts only: kqueue covers it, and FSEvents would see every volume
+		if d == w.volumes || isCloudStorageRoot(d) {
+			continue // mounts / providers only: kqueue covers it, and FSEvents would see every volume or provider
 		}
 		real := d
 		if r, err := filepath.EvalSymlinks(d); err == nil {

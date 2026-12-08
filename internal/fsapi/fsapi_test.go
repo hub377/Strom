@@ -502,19 +502,22 @@ func TestPlacesAndPing(t *testing.T) {
 		Sections []section `json:"sections"`
 	}
 	f.get("/api/places", nil, &r)
-	if r.Home != f.root || len(r.Sections) != 3 {
+	if r.Home != f.root || len(r.Sections) != 4 {
 		t.Fatalf("places %+v", r)
 	}
 	q := r.Sections[0]
 	if q.ID != "quick" || len(q.Items) < 2 || q.Items[0].Name != "Desktop" || q.Items[0].Icon != "desktop" || q.Items[1].Name != "Documents" {
 		t.Errorf("quick %+v", q)
 	}
-	m := r.Sections[1]
+	if c := r.Sections[1]; c.ID != "cloud" || c.Items == nil || len(c.Items) != 0 {
+		t.Errorf("cloud %+v", c)
+	}
+	m := r.Sections[2]
 	if m.ID != "mac" || m.Items[0].Path != "/" || m.Items[1].Path != f.root || m.Items[1].Icon != "home" {
 		t.Errorf("mac %+v", m)
 	}
-	if r.Sections[2].ID != "volumes" || r.Sections[2].Items == nil {
-		t.Errorf("volumes %+v", r.Sections[2])
+	if r.Sections[3].ID != "volumes" || r.Sections[3].Items == nil {
+		t.Errorf("volumes %+v", r.Sections[3])
 	}
 }
 

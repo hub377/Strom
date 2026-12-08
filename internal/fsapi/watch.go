@@ -18,8 +18,9 @@ package fsapi
 //   {"type":"changed","dir":D,"external":true}
 // debounced watchDebounce (250 ms) per folder. When a watched folder is
 // deleted or moved away, "changed" is sent for it and for its parent.
-// On macOS /Volumes is always watched (while the watcher runs) and a change
-// there sends {"type":"places"} (also debounced).
+// On macOS /Volumes and ~/Library/CloudStorage are always watched (while the
+// watcher runs) and a change there (a volume mounted, a cloud provider added
+// or removed) sends {"type":"places"} (also debounced).
 //
 // The watcher starts with the first POST and is stopped by API.Close.
 //
@@ -45,7 +46,8 @@ var (
 	watchDebounce      = 250 * time.Millisecond
 	watchSweepInterval = 5 * time.Second
 	watchPollInterval  = 2 * time.Second
-	// watchVolumes enables the always-on volumesRoot watch (→ SSE places).
+	// watchVolumes enables the always-on volumesRoot and CloudStorage
+	// watches (→ SSE places).
 	watchVolumes = runtime.GOOS == "darwin"
 	// watchBackendFactory creates the OS backend (tests may swap it).
 	watchBackendFactory = newWatchBackend
@@ -108,6 +110,7 @@ type watchHub struct {
 	intDirs  map[string]bool // folders watched for internal subscriptions
 	timers   map[string]*time.Timer
 	volumes  string // watched volumes root ("" = off)
+	cloud    string // watched ~/Library/CloudStorage ("" = off)
 	closed   bool
 	// activeCh is closed when a page starts watching again (see activity).
 	activeCh chan struct{}
@@ -136,6 +139,9 @@ func (a *API) watchHub() *watchHub {
 			timers: map[string]*time.Timer{}, stop: make(chan struct{}), done: make(chan struct{})}
 		if _, _, vol := watchTunables(); vol {
 			h.volumes = filepath.Clean(volumesRoot)
+			if a.opts.Home != "" {
+				h.cloud = filepath.Clean(cloudStorageDir(a.opts.Home))
+			}
 		}
 		h.backend = watchBackendFactory(h.emit)
 		l.group.Go("watch.sweeper", h.sweeper)
@@ -210,7 +216,7 @@ func (h *watchHub) setPage(id string, dirs []string, now time.Time) int {
 }
 
 // recomputeLocked drops expired pages, rebuilds the union and returns the
-// folders the backend must watch (the union plus the volumes root).
+// folders the backend must watch (the union plus the places roots).
 func (h *watchHub) recomputeLocked(now time.Time) []string {
 	ids := make([]string, 0, len(h.pages))
 	for id, p := range h.pages {
@@ -250,8 +256,10 @@ func (h *watchHub) recomputeLocked(now time.Time) []string {
 		close(h.activeCh)
 		h.activeCh = nil
 	}
-	if h.volumes != "" && !union[h.volumes] {
-		set = append(set, h.volumes)
+	for _, d := range []string{h.volumes, h.cloud} {
+		if d != "" && !union[d] {
+			set = append(set, d) // a missing CloudStorage is retried like any folder
+		}
 	}
 	// internal subscriptions, in id order for determinism
 	intDirs := map[string]bool{}
@@ -269,7 +277,7 @@ func (h *watchHub) recomputeLocked(now time.Time) []string {
 				continue
 			}
 			intDirs[d] = true
-			if !union[d] && d != h.volumes {
+			if !union[d] && !h.isPlacesRoot(d) {
 				set = append(set, d)
 			}
 		}
@@ -391,7 +399,7 @@ func (h *watchHub) emit(dir string) {
 		}
 	}
 	switch {
-	case h.volumes != "" && dir == h.volumes:
+	case h.isPlacesRoot(dir):
 		h.scheduleLocked(watchPlacesKey, map[string]any{"type": "places"})
 		if h.union[dir] {
 			h.scheduleLocked(dir, map[string]any{"type": "changed", "dir": dir, "external": true})
@@ -405,6 +413,12 @@ func (h *watchHub) emit(dir string) {
 	for _, fn := range fns {
 		fn(dir)
 	}
+}
+
+// isPlacesRoot reports whether d is a folder whose changes alter the
+// sidebar places (/Volumes, ~/Library/CloudStorage).
+func (h *watchHub) isPlacesRoot(d string) bool {
+	return d != "" && (d == h.volumes || d == h.cloud)
 }
 
 // scheduleLocked broadcasts ev watchDebounce after the first change of key;
