@@ -29,7 +29,7 @@ If the compile fails, the error names the file. What each changed file does:
 
 1. Open Strom, select a file, open the Edit menu: Copy, Cut and Move to Trash (File menu) are enabled. Click an empty
    part of the list so nothing is selected and open the menus again: Copy, Cut, Duplicate, Rename, Move to Trash,
-   Get Info's neighbours that need a selection (Quick Look, Compress to ZIP) are dimmed.
+   Quick Look and Compress to ZIP are dimmed.
 2. Undo: dimmed after launch (nothing to undo); after renaming a file it is enabled and undoes the rename.
 3. Redo: dimmed in the file list; enabled while typing in a text field that has something to redo.
 4. In a read-only folder (`/System`): New Folder, Paste, Cut and Move to Trash are dimmed.
