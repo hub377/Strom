@@ -452,86 +452,16 @@ func (m *Mind) Clusters(includeHidden bool, scope ...Visible) []ClusterInfo {
 // "about" (to = id or name; an unknown name with typ creates the entity) or
 // file→cluster "belongs".
 func (m *Mind) Link(from, to, label, typ string) (EdgeView, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f := m.resolveTargetLocked(from)
-	if f == nil || f.Kind != KindFile {
-		return EdgeView{}, errBad("from must be a known file")
-	}
-	t := m.resolveTargetLocked(to)
-	now := m.nowMs()
-	if t == nil && typ != "" && !filepath.IsAbs(to) {
-		if !validEntityType(typ) {
-			return EdgeView{}, errBad("type must be one of %s", strings.Join(EntityTypes, ", "))
-		}
-		t = m.g.ensureEntity(typ, to, "user", now)
-	}
-	if t == nil {
-		return EdgeView{}, errBad("to must be a known file, entity or cluster (or give type to create an entity)")
-	}
-	if len(label) > 200 {
-		label = label[:200]
-	}
-	kind := EdgeLinked
-	switch t.Kind {
-	case KindEntity:
-		kind = EdgeAbout
-		t.Confirmed = true
-	case KindCluster:
-		kind = EdgeBelongs
-	case KindFile:
-	default:
-		return EdgeView{}, errBad("cannot link to a folder")
-	}
-	delete(m.never, "block|"+f.ID+"|"+t.ID)
-	text := "you linked it on " + m.now().Format("2 Jan")
-	e := m.g.setEdge(kind, f.ID, t.ID, 1, SrcUser, now, Evidence{Kind: EvUser, Text: text, Time: now})
-	if e == nil {
-		return EdgeView{}, errBad("cannot link an item to itself")
-	}
-	if label != "" {
-		e.Label = label
-	}
-	m.recordChangeLocked(Change{Time: now, Op: "linked", Path: f.Path, ID: f.ID})
-	m.dirty = true
-	safego.Detached("mind.emit", func() { m.emit("graph", nil) })
-	return EdgeView{Kind: e.Kind, From: e.From, To: e.To, Other: m.briefLocked(t), Outgoing: true, Weight: e.Weight, Source: e.Source,
-		Label: e.Label, Updated: e.Updated, Why: m.whyEdgeLocked(e, f.ID), Evidence: cloneEvidence(e.Evidence)}, nil
+	ev, _, err := m.LinkUndoable(from, to, label, typ)
+	return ev, err
 }
 
 // Unlink removes edges between from and to (of kind, or the user-facing
 // kinds linked/about/belongs). Machine-made about/belongs edges are blocked
 // so rules and clustering don't recreate them. Returns the number removed.
 func (m *Mind) Unlink(from, to, kind string) (int, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f := m.resolveTargetLocked(from)
-	t := m.resolveTargetLocked(to)
-	if f == nil || t == nil {
-		return 0, ErrNotFound
-	}
-	n := 0
-	for _, e := range m.g.edgesOf(f.ID) {
-		if e.Other(f.ID) != t.ID {
-			continue
-		}
-		if kind != "" && e.Kind != kind {
-			continue
-		}
-		if kind == "" && e.Kind != EdgeLinked && e.Kind != EdgeAbout && e.Kind != EdgeBelongs && e.Kind != EdgeSimilar {
-			continue
-		}
-		if e.Kind == EdgeAbout || e.Kind == EdgeBelongs {
-			m.never["block|"+e.From+"|"+e.To] = true
-		}
-		m.g.removeEdgeKey(edgeKey(e.Kind, e.From, e.To))
-		n++
-	}
-	if n > 0 {
-		m.dirty = true
-		safego.Detached("mind.emit", func() { m.emit("graph", nil) })
-	}
-	return n, nil
+	n, _, err := m.UnlinkUndoable(from, to, kind)
+	return n, err
 }
 
 // SetPinned pins (freezes) or unpins a cluster or entity.
@@ -664,7 +594,21 @@ func parseDate(s string, end bool) (time.Time, error) {
 
 // Query runs a structured query over live files.
 func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
-	vis := firstVis(scope)
+	return m.query(q, queryOpts{}, firstVis(scope))
+}
+
+// queryOpts are the options of search by meaning (meaning.go) on top of
+// Query: lexOnly never asks a model for the query vector (search as you
+// type, and a build without models), content adds the files whose text
+// matches (BM25 over the passages) as candidates, and clusters names the
+// cluster of each hit in its "why".
+type queryOpts struct {
+	lexOnly  bool
+	content  map[string]contentHit // by path
+	clusters bool
+}
+
+func (m *Mind) query(q StructuredQuery, o queryOpts, vis Visible) ([]Result, error) {
 	limit := q.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -685,7 +629,12 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 	// query vector (semantic part): computed before taking the lock
 	var qv *Vec
 	if len(textToks) > 0 {
-		vs, model, err := m.getModels().Embed(bg(), "", []string{q.Text})
+		var vs [][]float32
+		var model string
+		err := ErrNoModel
+		if !o.lexOnly {
+			vs, model, err = m.getModels().Embed(bg(), "", []string{q.Text})
+		}
 		if err != nil || len(vs) != 1 {
 			vs, model, _ = Lexical{}.Embed(bg(), "", []string{q.Text})
 		}
@@ -772,23 +721,33 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 					}
 				}
 			}
-			hits := 0
+			var matched []string
 			for _, t := range textToks {
-				if hay[t] {
-					hits++
+				if hay[t] && !containsStr(matched, t) {
+					matched = append(matched, t)
 				}
 			}
+			hits := len(matched)
 			sem := 0.0
 			if v, ok := m.vecs[id]; ok && qv != nil && v.Model == qv.Model {
 				sem = Cosine(v.V, qv.V)
 			}
-			frac := float64(hits) / float64(len(textToks))
-			if frac < 0.5 && sem < 0.35 {
+			ch, inText := o.content[n.Path]
+			frac := float64(hits) / float64(len(dedupe(textToks)))
+			if frac < 0.5 && sem < 0.35 && !inText {
 				continue
 			}
 			score = frac*2 + sem
 			if hits > 0 {
-				why[id] = append(why[id], sprintf("matches %d of %d words", hits, len(textToks)))
+				why[id] = append(why[id], "matches "+quoteList(matched, 4))
+			}
+			if inText {
+				score += ch.Score
+				if t := without(ch.Terms, matched); len(t) > 0 {
+					why[id] = append(why[id], "its text mentions "+quoteList(t, 4))
+				} else if hits == 0 {
+					why[id] = append(why[id], "its text matches")
+				}
 			}
 			if sem >= 0.35 {
 				why[id] = append(why[id], sprintf("similar meaning (%d %%)", int(sem*100+0.5)))
@@ -805,6 +764,11 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 		for _, e := range m.g.edgesOf(id, EdgeAbout) {
 			if en := m.g.Nodes[e.To]; en != nil && e.From == id && en.Type != TypeDoctype && len(r.Entities) < 6 {
 				r.Entities = append(r.Entities, en.Name)
+			}
+		}
+		if o.clusters && vis == nil {
+			if c := m.clusterOfLocked(id); c != nil {
+				r.Why = joinWhy(r.Why, "in “"+c.DisplayName()+"”")
 			}
 		}
 		out = append(out, r)
