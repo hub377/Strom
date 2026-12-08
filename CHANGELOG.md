@@ -5,6 +5,20 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Fixed: a search by meaning could not be saved as a Smart Folder.** The
+  Save button in the bar above the results only said "Open an Ask result…",
+  and in a version without language models there is no Ask. A search by
+  meaning is now saved and, when the Smart Folder opens, searched again by
+  meaning, so it shows what the search showed. Save is no longer offered
+  for Find Similar, which has no saved form.
+* **Fixed: search by meaning missed files.** Next to other words, a kind of
+  document ("smlouvy pokuta", "contracts penalty") narrowed the search to
+  files of that kind and dropped the word, so notes that mention both words
+  were not found; it is now one more word, matched by the text or by the kind
+  of the file. On its own ("invoices") it still lists the files of that kind.
+  The text of documents is now also searched in other forms of each word
+  (pokuta and pokuty, Rechnung and Rechnungen), and "its text mentions" names
+  the word you typed.
 * **Fixed: smaller glitches in the window and its dialogs.** A disabled
   default button (Save, Copy to Right, Save and Show) showed as an empty grey
   capsule in the Mac look; it now reads like any disabled button. A long alert

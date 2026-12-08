@@ -73,6 +73,8 @@
   function meaningSmart(v) {
     if (!v) return null;
     if (v.kind === 'ask' && v.q) return { name: String(v.q).slice(0, 80), meaning: { q: v.q } };
+    // a search by meaning (the Meaning scope) is run again as one, not as Ask (Find Similar has no saved form)
+    if (v.kind === 'meaning' && v.q) return { name: String(v.q).slice(0, 80), meaning: { q: v.q, by: 'search' } };
     if (v.kind === 'entity') { const id = v.info && v.info.id; return { name: String(v.name || v.entityName).slice(0, 80), meaning: { entity: id || v.entityName } }; }
     if (v.kind === 'cluster' && v.clusterId) return { name: String(v.name || 'Cluster').slice(0, 80), meaning: { cluster: v.clusterId } };
     return null;
@@ -451,7 +453,7 @@
     if (!ctx) return;
     const name = h('input', { type: 'text', id: 'org-smart-name', class: 'tl-input', value: sf.name, maxlength: '80', spellcheck: 'false', autocomplete: 'off', 'data-autofocus': 'select' });
     const m = sf.meaning || {}, t = sf.tree || {};
-    const desc = sf.tree ? `From the tree: ${t.branch ? 'branch ' + quote(t.branch) : 'every branch'}${t.words ? ', with ' + quote(t.words) : ''}` : m.q ? `Meaning search: ${quote(m.q)}` : m.entity ? `Everything about ${quote(m.entity)}` : `A topic of Strom Mind`;
+    const desc = sf.tree ? `From the tree: ${t.branch ? 'branch ' + quote(t.branch) : 'every branch'}${t.words ? ', with ' + quote(t.words) : ''}` : m.q ? `${m.by === 'search' ? 'Search by meaning' : 'Question'}: ${quote(m.q)}` : m.entity ? `Everything about ${quote(m.entity)}` : `A topic of Strom Mind`;
     const status = h('p', { class: 'org-sum', role: 'status', 'aria-live': 'polite' });
     ctx.body.classList.add('org-body');
     ctx.body.append(h('p', { class: 'org-what' }, kit.icon('smart'), h('span', { text: desc })), kit.field('Name', name), status);
@@ -513,8 +515,8 @@
   }
   function saveView() {
     const sf = meaningSmart(view().v);
-    if (!sf) { toast('Open an Ask result, an entity or a topic first'); return; }
-    openSaveSmart(sf, view().v.kind === 'ask' ? `Meaning search ${quote(view().v.q)}` : view().v.kind === 'entity' ? `Everything about ${quote(view().v.name)}` : `The topic ${quote(view().v.name)}`);
+    if (!sf) { toast('Open a search by meaning, an entity or a topic first'); return; }
+    openSaveSmart(sf, view().v.kind === 'ask' ? `Question ${quote(view().v.q)}` : view().v.kind === 'meaning' ? `Search by meaning ${quote(view().v.q)}` : view().v.kind === 'entity' ? `Everything about ${quote(view().v.name)}` : `The topic ${quote(view().v.name)}`);
   }
   function tagView() {
     const v = view().v;

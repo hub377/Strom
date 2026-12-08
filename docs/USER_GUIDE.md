@@ -155,8 +155,9 @@ something new into stays). Nothing is ever replaced: a name that is taken gets a
   topic's name as a Finder tag to its files, so Finder, Spotlight and other apps see it too. The list shows
   which files already have the tag (they are left as they are). ⌘Z removes the tag again.
 - **Save as Smart Folder…** (the **Save** button in the Strom Mind bar, the empty area's context menu or the
-  command palette) keeps an Ask result, an entity or a topic as a Smart Folder that asks Strom Mind again each
-  time you open it. From the tree, see [Tree and Net](#9-tree-and-net).
+  command palette) keeps a search by meaning, an Ask result, an entity or a topic as a Smart Folder that asks
+  Strom Mind again each time you open it; a search by meaning is searched again the same way. Find Similar
+  results can't be saved (collect them into a folder instead). From the tree, see [Tree and Net](#9-tree-and-net).
 
 Files in folders whose privacy is Off never appear in what Strom Mind offers here.
 
@@ -265,7 +266,10 @@ timeline and filters by document type.
 Choose **Meaning** in the search field (next to Names and Contents), or press ⌘⇧Space in a version of Strom
 without language models. Strom Mind then searches every folder it reads while you type, and finds files by their
 names, by the people, projects and topics they are about and by the words in their text. Words like "last year"
-or "invoices" narrow the search to a time or a kind of document. The results are ordinary files: open them, drag
+narrow the search to a time. A kind of document on its own ("invoices") lists the files of that kind; next to
+other words ("contracts penalty") it is one more word to look for, so notes that mention both are found as well
+as contracts that mention a penalty. Other forms of a word count too (contract and contracts, smlouva and
+smlouvy, Rechnung and Rechnungen), also inside the text of documents. The results are ordinary files: open them, drag
 them, use their context menu. Next to each name Strom says **why** it matched, for example *matches “harbour”,
 “budget” · in “Notes”*. Esc closes the results. A folder set to Off never appears, not even by name.
 

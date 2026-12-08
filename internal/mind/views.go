@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -614,11 +615,15 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 // Query: lexOnly never asks a model for the query vector (search as you
 // type, and a build without models), content adds the files whose text
 // matches (BM25 over the passages) as candidates, and clusters names the
-// cluster of each hit in its "why".
+// cluster of each hit in its "why". softDoctypes are document types named
+// by words of a search that asks more than the type: such a word is not a
+// filter but a word of the text that a file of that type also matches
+// (doctype → the folded words; meaning.go).
 type queryOpts struct {
-	lexOnly  bool
-	content  map[string]contentHit // by path
-	clusters bool
+	lexOnly      bool
+	content      map[string]contentHit // by path
+	clusters     bool
+	softDoctypes map[string][]string
 }
 
 func (m *Mind) query(q StructuredQuery, o queryOpts, vis Visible) ([]Result, error) {
@@ -704,15 +709,17 @@ func (m *Mind) query(q StructuredQuery, o queryOpts, vis Visible) ([]Result, err
 				continue
 			}
 		}
+		isType := func(d string) bool {
+			if strings.EqualFold(n.Doctype, d) {
+				return true
+			}
+			e := m.g.lookupEntity(d)
+			return e != nil && e.Type == TypeDoctype && m.g.edge(EdgeAbout, id, e.ID) != nil
+		}
 		if len(q.Doctypes) > 0 {
 			ok := false
 			for _, d := range q.Doctypes {
-				if strings.EqualFold(n.Doctype, d) {
-					ok = true
-				}
-				if e := m.g.lookupEntity(d); e != nil && e.Type == TypeDoctype && m.g.edge(EdgeAbout, id, e.ID) != nil {
-					ok = true
-				}
+				ok = ok || isType(d)
 			}
 			if !ok {
 				continue
@@ -755,6 +762,23 @@ func (m *Mind) query(q StructuredQuery, o queryOpts, vis Visible) ([]Result, err
 						break
 					}
 				}
+			}
+			// a word that names a document type is matched by a file of
+			// that type, whatever its text says
+			for d, words := range o.softDoctypes {
+				if !isType(d) {
+					continue
+				}
+				for _, w := range words {
+					if containsStr(textToks, w) && !containsStr(matched, w) {
+						matched = append(matched, w)
+					}
+				}
+			}
+			if len(o.softDoctypes) > 0 { // in the order of the search
+				sort.SliceStable(matched, func(i, j int) bool {
+					return slices.Index(textToks, matched[i]) < slices.Index(textToks, matched[j])
+				})
 			}
 			hits := len(matched)
 			sem := 0.0
@@ -840,7 +864,16 @@ func (m *Mind) KeywordQuery(q string) StructuredQuery { return m.keywordQuery(q,
 // keywordQuery is KeywordQuery for a client: for a scoped client (vis set)
 // entity names only, never aliases.
 func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
+	sq, _ := m.keywordQueryWords(q, vis)
+	return sq
+}
+
+// keywordQueryWords is keywordQuery that also returns the words of q it
+// took as each document type (doctype → folded tokens), so that search by
+// meaning can treat them as words again (softDoctypes).
+func (m *Mind) keywordQueryWords(q string, vis Visible) (StructuredQuery, map[string][]string) {
 	var sq StructuredQuery
+	docWords := map[string][]string{}
 	toks := Tokens(q)
 	used := make([]bool, len(toks))
 	now := m.now()
@@ -881,7 +914,10 @@ func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 					continue
 				}
 				if e.Type == TypeDoctype {
-					sq.Doctypes = append(sq.Doctypes, e.Name)
+					if !containsFold(sq.Doctypes, e.Name) {
+						sq.Doctypes = append(sq.Doctypes, e.Name)
+					}
+					docWords[e.Name] = append(docWords[e.Name], toks[i:j]...)
 				} else if e.Type == TypeYear {
 					sq.From, sq.To = e.Name, e.Name
 				} else {
@@ -908,6 +944,7 @@ func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 			if !containsFold(sq.Doctypes, d) {
 				sq.Doctypes = append(sq.Doctypes, d)
 			}
+			docWords[d] = append(docWords[d], t)
 			continue
 		}
 		if askFiller[t] || stopWords[t] || len(t) < 2 {
@@ -916,7 +953,7 @@ func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 		rest = append(rest, t)
 	}
 	sq.Text = strings.Join(rest, " ")
-	return sq
+	return sq, docWords
 }
 
 // Ask converts q (model converter if installed, else keywords) and runs it.

@@ -121,3 +121,49 @@ func TestSmartFolderFromMeaning(t *testing.T) {
 		}
 	}
 }
+
+// A search by meaning saved as a Smart Folder runs search by meaning again
+// (with the text of documents), not Ask: it shows what the search showed.
+func TestSmartFolderFromMeaningSearch(t *testing.T) {
+	f := newMindFix(t)
+	var filler strings.Builder
+	for _, a := range "bcdfghjk" {
+		for _, c := range "lmnpr" {
+			w := "harb" + string(a) + "o" + string(c) + "ur "
+			filler.WriteString(strings.Repeat(w, 8))
+		}
+	}
+	notes := f.write("Documents/Notes/Trip 4.txt", filler.String()+" the lighthouse keeper "+filler.String())
+	f.m.Scan()
+	f.m.ProcessAll()
+	f.drainPassages()
+
+	var search struct {
+		Results []struct {
+			Path string `json:"path"`
+		} `json:"results"`
+	}
+	if code := f.do("POST", "/api/mind/search", map[string]any{"q": "lighthouse", "limit": 100}, &search); code != 200 || len(search.Results) != 1 || search.Results[0].Path != notes {
+		t.Fatalf("search %d %+v", code, search)
+	}
+	var saved struct {
+		Smart []SmartFolder `json:"smart"`
+		Error string        `json:"error"`
+	}
+	list := []map[string]any{{"name": "Lighthouse", "meaning": map[string]any{"q": "lighthouse", "by": "search"}}}
+	if code := f.do("POST", "/api/smart", map[string]any{"smart": list}, &saved); code != 200 || saved.Smart[0].Meaning == nil || saved.Smart[0].Meaning.By != "search" {
+		t.Fatalf("save %d %+v", code, saved)
+	}
+	var r smartRunResp
+	if code := f.do("GET", "/api/smart/run?id="+saved.Smart[0].ID, nil, &r); code != 200 || len(r.Entries) != 1 || r.Entries[0].Path != notes {
+		t.Fatalf("run %d %+v", code, r)
+	}
+	for _, bad := range []map[string]any{
+		{"name": "x", "meaning": map[string]any{"q": "a", "by": "magic"}},
+		{"name": "x", "meaning": map[string]any{"entity": "e:project:pych-12", "by": "search"}},
+	} {
+		if code := f.do("POST", "/api/smart", map[string]any{"smart": []any{bad}}, nil); code != 400 {
+			t.Errorf("%v: %d", bad, code)
+		}
+	}
+}

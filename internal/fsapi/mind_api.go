@@ -216,12 +216,29 @@ func (a *API) entriesFor(r *http.Request, paths []string) []Entry {
 }
 
 func (a *API) entryFor(p string) any {
-	if _, err := os.Lstat(p); err != nil {
-		return nil
+	return a.entriesAt([]string{p})[0]
+}
+
+// entriesAt builds the /api/list entry of each path (nil where it no longer
+// exists) in one batch: one markCloud, so one storage classifier resolves
+// each linked parent folder once for all rows (a meaning search answers up
+// to 200 rows on every key).
+func (a *API) entriesAt(paths []string) []any {
+	out := make([]any, len(paths))
+	es := make([]Entry, 0, len(paths))
+	at := make([]int, 0, len(paths))
+	for i, p := range paths {
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		es = append(es, makeEntry(filepath.Dir(p), filepath.Base(p)))
+		at = append(at, i)
 	}
-	es := []Entry{makeEntry(filepath.Dir(p), filepath.Base(p))}
 	a.markCloud(es)
-	return es[0]
+	for k, i := range at {
+		out[i] = es[k]
+	}
+	return out
 }
 
 // mindTarget reads id= or path= (path cleaned/expanded).
@@ -381,16 +398,20 @@ func (a *API) mindRelated(w http.ResponseWriter, r *http.Request) {
 	}
 	vis := a.MCPVisibleFunc(r)
 	fill := func(items []mind.RelItem) []mind.RelItem {
-		out := make([]mind.RelItem, 0, len(items))
+		shown := make([]mind.RelItem, 0, len(items))
+		paths := make([]string, 0, len(items))
 		for _, it := range items {
-			if !vis(it.Path) {
-				continue
+			if vis(it.Path) {
+				shown = append(shown, it)
+				paths = append(paths, it.Path)
 			}
-			it.Entry = a.entryFor(it.Path)
-			if it.Entry == nil {
-				continue
+		}
+		out := make([]mind.RelItem, 0, len(shown))
+		for i, e := range a.entriesAt(paths) {
+			if e != nil {
+				shown[i].Entry = e
+				out = append(out, shown[i])
 			}
-			out = append(out, it)
 		}
 		return out
 	}
@@ -876,16 +897,20 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) fillResults(r *http.Request, rs []mind.Result) []mind.Result {
 	vis := a.MCPVisibleFunc(r)
-	out := make([]mind.Result, 0, len(rs))
+	shown := make([]mind.Result, 0, len(rs))
+	paths := make([]string, 0, len(rs))
 	for _, x := range rs {
-		if !vis(x.Path) {
-			continue
+		if vis(x.Path) {
+			shown = append(shown, x)
+			paths = append(paths, x.Path)
 		}
-		x.Entry = a.entryFor(x.Path)
-		if x.Entry == nil {
-			continue
+	}
+	out := make([]mind.Result, 0, len(shown))
+	for i, e := range a.entriesAt(paths) {
+		if e != nil {
+			shown[i].Entry = e
+			out = append(out, shown[i])
 		}
-		out = append(out, x)
 	}
 	return out
 }

@@ -75,7 +75,26 @@ func (m *Mind) SearchMeaning(q string, o MeaningOptions, scope ...Visible) (Mean
 		limit = meaningDefLimit
 	}
 	limit = min(limit, MeaningMaxLimit)
-	sq := m.keywordQuery(q, vis)
+	sq, docWords := m.keywordQueryWords(q, vis)
+	// A document-type word is a filter only when the search asks nothing
+	// else ("smlouvy", "invoices 2024": the files of that type). Next to
+	// other words or a person it is a word again ("smlouvy pokuta"): a file
+	// matches it by its type or by its text, so notes that mention a
+	// contract and a penalty are not dropped for not being a contract.
+	var soft map[string][]string
+	if len(sq.Doctypes) > 0 && (sq.Text != "" || len(sq.Entities) > 0) {
+		soft = docWords
+		var words []string
+		for _, d := range sq.Doctypes {
+			for _, w := range docWords[d] {
+				if !containsStr(words, w) {
+					words = append(words, w)
+				}
+			}
+		}
+		sq.Text = strings.TrimSpace(strings.Join(words, " ") + " " + sq.Text)
+		sq.Doctypes = nil
+	}
 	folder := ""
 	if o.Folder != "" {
 		x, err := m.expand(o.Folder)
@@ -86,8 +105,8 @@ func (m *Mind) SearchMeaning(q string, o MeaningOptions, scope ...Visible) (Mean
 		sq.Folders = []string{x}
 	}
 	sq.Limit = min(limit*2, 500) // the privacy filter below may drop some
-	content := m.contentHits(QueryTerms(sq.Text), folder, vis)
-	rs, err := m.query(sq, queryOpts{lexOnly: true, content: content, clusters: true}, vis)
+	content := m.contentHits(sq.Text, nil, folder, vis)
+	rs, err := m.query(sq, queryOpts{lexOnly: true, content: content, clusters: true, softDoctypes: soft}, vis)
 	if err != nil {
 		return MeaningResult{}, err
 	}
@@ -106,10 +125,12 @@ func (m *Mind) SearchMeaning(q string, o MeaningOptions, scope ...Visible) (Mean
 	return MeaningResult{Q: q, Query: sq, Results: rs}, nil
 }
 
-// contentHits are the files whose passages match terms (BM25), with the
-// terms found in each, best file = 1.
-func (m *Mind) contentHits(terms []string, folder string, vis Visible) map[string]contentHit {
-	if len(terms) == 0 {
+// contentHits are the files whose passages match a search (BM25 over the
+// word forms of its words, E4, like Ask and chat), best file = 1, with the
+// words of the search found in each. exact, when set, are terms matched as
+// they are instead (Find Similar: a file's own tokens).
+func (m *Mind) contentHits(q string, exact []string, folder string, vis Visible) map[string]contentHit {
+	if strings.TrimSpace(q) == "" && len(exact) == 0 {
 		return nil
 	}
 	ps := m.passages()
@@ -124,7 +145,19 @@ func (m *Mind) contentHits(terms []string, folder string, vis Visible) map[strin
 	}
 	ps.mu.RLock()
 	defer ps.mu.RUnlock()
-	hits := ps.bm.Search(terms, contentDepth, keep)
+	var groups []queryGroup
+	if exact != nil {
+		seen := map[string]bool{}
+		for _, t := range exact {
+			if !seen[t] {
+				seen[t] = true
+				groups = append(groups, queryGroup{{t, 1}})
+			}
+		}
+	} else {
+		groups, _ = ps.bm.queryGroups(q)
+	}
+	hits := ps.bm.SearchGroups(groups, contentDepth, keep)
 	if len(hits) == 0 {
 		return nil
 	}
@@ -142,17 +175,25 @@ func (m *Mind) contentHits(terms []string, folder string, vis Visible) map[strin
 	for f, s := range best {
 		out[f] = contentHit{Score: round3(s / top)}
 	}
-	// which terms each file's matching passages hold
-	for _, t := range terms {
-		for _, p := range ps.bm.Post[t] {
-			d := ps.bm.Docs[p.Doc]
-			if !d.Live || !docs[d.File][int(d.Idx)] {
-				continue
-			}
-			h := out[d.File]
-			if !containsStr(h.Terms, t) {
-				h.Terms = append(h.Terms, t)
-				out[d.File] = h
+	// which words of the search each file's matching passages hold, in any
+	// of their forms (a group stands for one word; compound parts, weighted
+	// below 1, are not words of the search)
+	for _, g := range groups {
+		if len(g) == 0 || g[0].w < 1 {
+			continue
+		}
+		word := g[0].term
+		for _, qt := range g {
+			for _, p := range ps.bm.Post[qt.term] {
+				d := ps.bm.Docs[p.Doc]
+				if !d.Live || !docs[d.File][int(d.Idx)] {
+					continue
+				}
+				h := out[d.File]
+				if !containsStr(h.Terms, word) {
+					h.Terms = append(h.Terms, word)
+					out[d.File] = h
+				}
 			}
 		}
 	}
@@ -227,7 +268,7 @@ func (m *Mind) Similar(idOrPath string, limit int, scope ...Visible) (SimilarRes
 	if len(terms) > 16 {
 		terms = terms[:16]
 	}
-	content := m.contentHits(terms, "", vis)
+	content := m.contentHits("", terms, "", vis)
 	delete(content, selfPath)
 
 	m.mu.RLock()

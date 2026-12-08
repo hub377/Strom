@@ -36,6 +36,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"strom/internal/platform"
@@ -206,7 +207,11 @@ type storageClassifier struct {
 	resolved map[string]string
 }
 
+// storageClassifiersMade counts classifiers (tests: one per answer, not per row).
+var storageClassifiersMade atomic.Int64
+
 func (a *API) newStorageClassifier() *storageClassifier {
+	storageClassifiersMade.Add(1)
 	return &storageClassifier{a: a, ix: a.storageIndexNow(), resolved: map[string]string{}}
 }
 

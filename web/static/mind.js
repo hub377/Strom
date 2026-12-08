@@ -1008,7 +1008,7 @@
       const ob = (id, icon, label, title, cmd) => { const b = h('button', { type: 'button', class: 'mind-btn', id, title }, sv(icon), h('span', { text: label })); b.addEventListener('click', () => StromOrganize.command(cmd)); return b; };
       end.appendChild(ob('mind-bar-collect', 'i-folder-line', 'Collect', 'Collect these files into a folder (copies, moved or aliases)', 'organize-collect'));
       if (spec.kind === 'entity' || spec.kind === 'cluster') end.appendChild(ob('mind-bar-tag', 'i-tag', 'Tag', 'Write this topic as a Finder tag onto its files', 'organize-tag'));
-      end.appendChild(ob('mind-bar-smart', 'i-smart', 'Save', 'Save as a Smart Folder that always shows the current files', 'organize-save-smart'));
+      if (StromOrganize.meaningSmart && StromOrganize.meaningSmart(spec)) end.appendChild(ob('mind-bar-smart', 'i-smart', 'Save', 'Save as a Smart Folder that always shows the current files', 'organize-save-smart'));   // only views that have a saved form (not Find Similar)
     }
     if (modelsOn() && spec.kind !== 'meaning' && spec.kind !== 'similar') end.appendChild(packBtn);
     if (end.childNodes.length) bar.appendChild(end);
