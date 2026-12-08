@@ -1,6 +1,6 @@
 package mind
 
-// Agents and local connections (DESIGN §19.21 "Agents", PRIVACY.md).
+// Agents and local connections (DESIGN §19.20 "Agents", PRIVACY.md).
 //
 // People, threads and meetings come from mail, calendar, contact and
 // transcript files; their names, addresses, places and attendee lists are

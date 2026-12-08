@@ -248,10 +248,18 @@ Done in code besides the four items: engine `qualityOfService = .utility`; bridg
 frame on the engine's origin; external URLs were already limited to `http`, `https`, `mailto` and
 `x-apple.systempreferences`; `applicationSupportsSecureRestorableState`; privacy manifest declares SystemBootTime
 (35F9.1); the Apple Events usage text no longer claims the sidebar favorites; a notification-center delegate.
+*Update 2026-12-08 (branch `claude/v13-swift`, DESIGN §15.8):* done in code, waiting for the Mac test in
+`docs/MAC-CHECKLIST.md` — the Edit menu reaches native text fields (and the Tree's search box), menu validation from
+the page (`stromNative.menuState()`), Full Disk Access steps in a sheet with Reveal Strom in Finder (Help › Full
+Disk Access…, Settings › Security › Show Steps…). Still open: Hardened Runtime on every build and the signature
+gates, no entitlements on the Go binary (the steps to try them by hand are checklist §5; the build script is
+unchanged until they pass on a Mac); the iPhone import menu.
 
 ### 1.3.0 — Native services and search by meaning
 
-AD-7 services (trash, keychain, power, thumbnails, eject, iCloud); FSEvents instead of polling (G2-17);
+AD-7 services (trash, keychain, power, thumbnails, eject, iCloud) — `power` done and `caps` in the handshake
+(2026-12-08, DESIGN §15.8); the job channel for trash, eject and thumb is designed there, not built; FSEvents instead
+of polling (G2-17);
 `fsapi` typed state and test mode (H-07); the extensions E1–E7 below; SharePoint through OneDrive (AD-10, E8).
 
 * **Storage marks** (owner request: "make also some distinction (colour/graphic) for objects that are internet …
@@ -268,15 +276,19 @@ Trackpad bridge (Swift, for E9): the shell forwards what a web page never sees, 
 `StromSpaceCam.gesture(kind, x, y, value)`; and it plays the trackpad's haptics (`NSHapticFeedbackManager`) when
 the Map asks (a tick on settling on an aisle and on each sort step). No new permission. Static review like every
 Swift change, and a trackpad checklist printed by `check-strom.sh --full`, because nothing here can press a trackpad.
+**Done in code (2026-12-08, `claude/v13-swift`, DESIGN §15.8), waiting for the trackpad:** `spacecam.js` and the
+overrides in `StromWebView.swift`; magnify and rotate only where the page has no gesture events (WebKit has them);
+haptics tick on a branch, thud on prune, level on a face change; a swipe turns Tree ↔ Net. The checklist is
+`docs/MAC-CHECKLIST.md` §2, printed by `check-strom.sh --full`.
 
 ### 1.4.0 — Connections
 
 * **SharePoint online** (decided 2026-11-26): AD-10, second part. Settings › Connections lists linked libraries
-  with Sign out.
+  with Sign out. Design written (DESIGN §15.8, 2026-12-08); building it needs a Microsoft 365 account to test.
 * **Local connections** — done in 1.3.0 (moved by the owner; DESIGN §19.20): `.eml`, `.msg`, `.vtt`, `.ics`,
   `.vcf` as indexed items (people, threads, meetings in the graph); Settings › Intelligence › Connections with
   Detect. No accounts, no network. Agents (review blocker B1, done): people, threads and meetings only through a
-  connection file the agent can see, named from those files, opaque ids, no addresses (DESIGN §19.21 "Agents").
+  connection file the agent can see, named from those files, opaque ids, no addresses (DESIGN §19.20 "Agents").
 
 ## 3. Unfinished parts: finish or remove
 

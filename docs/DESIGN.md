@@ -799,6 +799,91 @@ Where it is filled: every list that goes through `markCloud` (folder list, walk 
 
 Tests: `internal/fsapi/storage_test.go` (synced roots and look-alike names, home through a link and an alias folder, dataless through `SetTestDatalessInfo`, network/external through an injected `volumeLocality`, one statfs per volume, places, search, branch, Tree leaves), `volumes_darwin_test.go` (whole-disk parsing), `web/jstest/storage.test.js` (marks, tooltips, escaping, VoiceOver text, chip, Get Info text, filter, legend, sidebar decoration).
 
+### 15.8 The shell in 1.3.0: Edit menu, menu validation, trackpad bridge, native services (AD-7)
+
+Written without a Mac; `docs/MAC-CHECKLIST.md` is what the owner tries by hand, and `check-strom.sh` type-checks the
+Swift and fails when a file in `macos/Sources` is missing from the Xcode project.
+
+**Edit menu** (`EditMenu.swift`). The items stay page commands (`MenuCommand` with a `nativeFallback` selector:
+`undo:`, `redo:`, `cut:`, `copy:`, `paste:`, `selectAll:`). `menuCommand` first asks `nativeTextResponder()`: the key
+window's first responder when it is an `NSText` (the field editor of every `NSTextField`/`NSSearchField`, an
+`NSTextView`) outside the web view. Then the standard action goes down the responder chain
+(`NSApp.sendAction(sel, to: nil)`) and the page is not asked, so ⌘C in an open panel's search field copies text, not
+the selected files. In the page nothing changed: `stromNative.run` answers `"native"` for the page's text fields and
+open Tools dialogs and the shell sends the same action to WebKit. `editable()` in `native.js` now looks into a
+same-origin frame's `activeElement`, so the Tree's search box counts as a text field.
+
+**Menu validation.** `stromNative.menuState()` → `{edit: Bool, disabled: [command ids]}` (ids of `strom.commands()`
+whose `enabled()` is false; `edit` as above). Every menu of the menu bar has the app delegate as `NSMenuDelegate`;
+`menuWillOpen` asks the page, and the answer updates the open menus (`NSMenu.update()`). `validatePageItem`: in a
+native text field the responder chain decides (validated with a probe item carrying the standard action, since
+`NSTextView` looks at the item's action); before the page is ready everything else is off; a key equivalent is never
+refused on the cached state (the page decides, `run` answers `"disabled"`); Edit items while `edit` is true are
+WebKit's; Redo is otherwise off (the page has no redo, §3 of PLAN); Close Tab is always on (it closes the window on
+the last tab); every other item is off while its id is in `disabled`. The state is reset on every new page.
+
+**Full Disk Access guidance** (`FullDiskAccess.swift`, AD-8). Help › Full Disk Access… and Settings › Security ›
+Show Steps… (`{cmd:'fda-help'}`, only in the app and only while access is not granted) open a sheet with the three
+steps (the pane named for macOS 13+ or 12), "Open System Settings" (the deep link; when `NSWorkspace.open` refuses
+it, System Settings itself by bundle id `com.apple.systempreferences`) and "Reveal Strom in Finder"
+(`activateFileViewerSelecting` of the bundle, to drag into the list).
+
+**Trackpad bridge for the Tree** (E9; `StromWebView.swift`, `Trackpad.swift`, `web/static/spacecam.js`, `tree.js`).
+`treeview.js` calls `StromSpaceCam.setActive(open)` → `{cmd:'spacecam', active, pinch}`; `pinch` is true only where
+the page has no `GestureEvent` (WebKit on macOS has it, so pinch and twist keep coming from WebKit). While active the
+web view overrides `smartMagnify(with:)`, `quickLook(with:)`, `swipe(with:)` (sideways only) and, with `pinch`,
+`magnify(with:)`/`rotate(with:)`, and does not call super; otherwise every override calls super. It evaluates
+`StromSpaceCam.gesture(kind, x, y, value, phase)`: x, y CSS px of the window (`pageZoom` applied), value swipe −1
+left / 1 right (AppKit's `deltaX` 1 is left), magnify `event.magnification`, rotate degrees clockwise
+(−`event.rotation`), phase from `NSEvent.phase` (`begin` | `change` | `end`; one-shot gestures send `end`).
+`spacecam.js` drops unknown kinds and non-numbers, bounds value (swipe ±1, magnify ±0.5, rotate ±45°), and calls the
+frame's own `StromSpaceCam.gesture` (tree.js) with the point moved into the frame; that one feeds
+`StromGestures.attach(…).gesture` (strom-gestures.js: smart → the same as a double click, quick → hold the leaf,
+swipe → Tree ↔ Net, magnify/rotate → pinch/twist with phases). The page is reset (`spaceCamActive = false`) on every
+navigation commit. Haptics: the tree calls `parent.StromSpaceCam.haptic(kind)` — `tick` on settling on a branch,
+`thud` on pruning one, `level` on a face change — → `{cmd:'haptic', kind}` (unknown kinds become `tick`, at most one
+per 40 ms on both sides) → `NSHapticFeedbackManager.defaultPerformer.perform(.alignment | .levelChange, .now)`. No
+permission; a Mac without Force Touch or with force click off feels nothing. `window.__tree.haptics` keeps what was
+asked, for the tests.
+
+**Native services behind capabilities (AD-7).** The handshake line gains `caps` (`{"v":1,"shellToken":…,
+"launchKey":…,"caps":["power"]}`); `Credentials.ApplyHandshake` keeps up to 16 names matching
+`[a-z][a-z0-9-]{0,31}` and drops other names without refusing the handshake (`ShellCaps()`; the engine log names
+them). Routes under `/api/native` are `RouteShell` (shellToken only; closed to agents, `p1DeniedRoutes`).
+
+* `power` (built, `Power.swift`, `fsapi/native_services.go`, `ai/power_native.go`): `POST /api/native/power
+  {lowPower, thermal}` (`thermal` ∈ nominal, fair, serious, critical; anything else 400) on every
+  `NSProcessInfoPowerStateDidChange` / `thermalStateDidChangeNotification` and every 60 s. `ai.ShellPower` keeps the
+  last report for 3 minutes and `SystemPower.State()` merges it into `PowerState.lowPower` / `.thermal`. The load
+  policy (§19.3, mode power-idle): thermal serious or critical → nothing runs; Low Power Mode → the battery rules
+  (new files only, one per 5 s, the battery threshold, nothing on Intel). Modes `always` and `paused` are unchanged.
+* `trash`, `eject`, `thumb`, `keychain`, `icloud` (designed, not built): jobs the shell long-polls for on
+  `GET /api/native/next?wait=25` → `{id, op, …}` and answers on `POST /api/native/result {id, ok, error?, …}`, the
+  shape of the PDF bridge (§20.8). The engine calls a service only when its name is in `ShellCaps()` and the shell
+  polled in the last 90 s; otherwise, or when the job is not picked up within 3 s (it is then withdrawn from the
+  queue), the command-line way runs as today. Once a job was handed out the engine never falls back (the shell may
+  have acted): it waits for the result up to the op's limit and reports a timeout as an error. `eject` →
+  `FileManager.unmountVolume(at:options: .allPartitionsAndEjectDisk)` (asynchronous, error text from macOS);
+  `thumb` → `QLThumbnailGenerator` at the requested pixel size, PNG bytes base64 in the result, behind the same
+  read gate as today (AD-6: never a dataless file); `trash` → `NSWorkspace.recycle` only after a Mac test shows that
+  Finder's Put Back is offered for items it moved (today's Finder Apple Event keeps Put Back and returns the Trash
+  path, so the undo journal already has it); `keychain`, `icloud` as AD-7 lists them.
+
+**SharePoint online** (AD-10, second part; PLAN 1.4.0; design only, nothing built). A Swift `SharePointSessions`
+owns one `WKWebsiteDataStore(forIdentifier:)` (macOS 14+; on 13 a non-persistent store, so a sign-in lasts one run)
+per SharePoint host, never the window's store. Link Library…: a sheet with a `WKWebView` on that store shows the
+host's own sign-in (Microsoft's page; Strom sees no password and registers no app); the session counts as signed in
+when the web view reaches `https://<host>/_api/web/currentuser` with HTTP 200. Listing runs inside that web view
+(`callAsyncJavaScript` of a `fetch` to `/_api/web/GetFolderByServerRelativeUrl('…')/Files` and `/Folders` with
+`Accept: application/json;odata=nometadata`), so cookies never leave WebKit. The engine reaches it as the native
+service `sharepoint` (`caps`, jobs `list {host, path}` → `{items:[{name, size, modified, isFolder}]}` and
+`fetch {host, path, maxBytes}` → a file in a private cache folder that is emptied on quit). Linked libraries are
+virtual read-only folders `sharepoint://<host>/<path>` (names, sizes, dates); Open hands the web URL to the browser
+or Office; Copy to this Mac is a normal job from the cache. Strom Mind never indexes them (level Off, not
+changeable) and agents never see them. Sign Out removes the host's data store
+(`WKWebsiteDataStore.remove(forIdentifier:)`). A tenant whose conditional access refuses an embedded browser gets a
+message and the browser fallback (Open in SharePoint). Needs a real Microsoft 365 account to build and test.
+
 ## 16. v0.7 — Automation: Shortcuts, Finder Services, URL scheme, folder rules
 
 **Decision (user, 2026-11-21):** implement the recommended order once v0.6 is done: (1) `strom://` URL scheme + Finder Service, (2) Shortcuts actions via App Intents (native shell built with `xcodebuild`), (3) folder rules, (4) Dock menu + global hotkey; plus better Shortcut/script actions. File-level automation only.
@@ -1745,7 +1830,7 @@ Eleven reviews of 1.1.2 (`docs/review/`, plan in `docs/PLAN.md`) found the probl
 * Share roots: a visible folder under a non-visible root (`MCPPolicy.Folders`, `shareRoots`). No totals, settings or `packsDir` for agents; limits after the filter; `/api/info` counts visible entries.
 * Agent packs: reference list only (`mode none` forced), at most 10, 7-day expiry (`agent-packs.json`). `/api/remote` for agents: reveal/open of visible paths, 6 per minute.
 * MCP process: single-flight connect; after any connection error, or a 403 `auth` answer (Strom restarted on the same port with a new token), the engine is dropped, so the next call re-reads instance.json (and starts a headless engine if none answers); the failed request is repeated only when it cannot have run (connection refused, or token refused) or it is a GET or a keyed POST; duplicate in-flight ids and a second `initialize` refused, 16 concurrent requests.
-* People, threads and meetings from local connections: shown only through a connection file the agent can see, named only from those files, with opaque ids and no addresses (§19.21 "Agents").
+* People, threads and meetings from local connections: shown only through a connection file the agent can see, named only from those files, with opaque ids and no addresses (§19.20 "Agents").
 * `TestP1AgentCanary`: Off and non-shared folders with a canary in folder names, file names, content, an entity, a cluster label, a proposal and a pack; every tool, resource template and allow-listed route incl. id probes; the canary never comes back and the visible marker does.
 
 ### 21.5 Proposal safety (internal/mind proposals, m_*.go)

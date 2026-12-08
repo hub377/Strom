@@ -53,6 +53,7 @@ enum MainMenu {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             let menu = NSMenu(title: title)
             items.forEach { menu.addItem($0) }
+            menu.delegate = target   // menuWillOpen: the page's menu state (EditMenu.swift), the File menu's import
             item.submenu = menu
             main.addItem(item)
             return item
@@ -85,7 +86,7 @@ enum MainMenu {
         ])
 
         // File
-        let fileItem = submenu("File", [
+        _ = submenu("File", [
             cmd("New Tab", "new-tab", "t"),
             cmd("New Folder", "new-folder", "n", [.command, .shift]),
             cmd("New Text Document", "new-file-txt"),
@@ -110,8 +111,6 @@ enum MainMenu {
             cmd("Show in Finder", "reveal"),
             cmd("Open in Terminal", "terminal"),
         ])
-        // an import chosen in the File menu goes to the current folder (Mind.swift)
-        fileItem.submenu?.delegate = target
 
         // Edit
         _ = submenu("Edit", [
@@ -213,9 +212,14 @@ enum MainMenu {
         ])
         NSApp.windowsMenu = windowItem.submenu
 
+        // Help › Full Disk Access…: the steps in a sheet, not only the System Settings link (FullDiskAccess.swift)
+        let fullDiskAccess = NSMenuItem(title: "Full Disk Access…", action: #selector(AppDelegate.showFullDiskAccessHelp(_:)), keyEquivalent: "")
+        fullDiskAccess.target = target
+
         // Help
         let helpItem = submenu("Help", [
             cmd("Keyboard Shortcuts", "help", f1, []),
+            fullDiskAccess,
             sep(),
             cmd("Export Diagnostics…", "export-diagnostics", "", []),
         ])

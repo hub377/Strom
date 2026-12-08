@@ -109,7 +109,7 @@ type HealthMind struct {
 	LastScan   int64          `json:"lastScan"` // Unix ms, 0 = never
 	LastIndex  int64          `json:"lastIndex"`
 	// Connections: kinds on and counts of people, threads and meetings
-	// (§19.21); nil while Strom Mind is not running
+	// (§19.20); nil while Strom Mind is not running
 	Connections *mind.ConnSummary `json:"connections,omitempty"`
 }
 

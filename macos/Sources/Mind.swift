@@ -87,10 +87,12 @@ extension AppDelegate: NSMenuDelegate {
         alert.runModal()
     }
 
-    // NSMenuDelegate of the File menu: an import chosen there goes to the
-    // current folder, not to a folder armed earlier by the context menu.
+    // NSMenuDelegate of the menu bar's menus. File: an import chosen there goes
+    // to the current folder, not to a folder armed earlier by the context menu.
+    // Every menu: the page says which of its commands apply now (EditMenu.swift).
     func menuWillOpen(_ menu: NSMenu) {
         if menu.title == "File" { continuity.disarm() }
+        refreshMenuState()
     }
 
     // MARK: - Dock badge (open proposals)
