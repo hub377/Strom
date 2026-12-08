@@ -69,6 +69,7 @@ func (a *API) mindForget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.treeForget(p)
+	a.forgetStromTags(p) // Tidy's tag names written in it
 	// the model request log is the service Strom Mind uses (registered when Mind started)
 	ai.ForDir(a.aiDir()).Log.ForgetUnder(p)
 	appLog("mind: forgot %d files in a folder", res.Files)

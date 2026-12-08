@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"strom/internal/finder"
@@ -211,7 +212,7 @@ func (a *API) tidyTagPlan(dir, by string, files []TidyItem, folders map[string]s
 			if tidyTopicsTest != nil {
 				ft, topics = tidyTopicsTest(paths), true
 			} else if m := a.Mind(); m != nil {
-				ft, topics = m.FileTopics(paths), true
+				ft, topics = m.TagTopics(paths), true // no mail threads, addresses or where-from links as tags
 			}
 		}
 		if topics {
@@ -600,7 +601,7 @@ func findTagName(list []finder.Tag, name string) (finder.Tag, bool) {
 // each was, and takes the tags it listed off Strom's list. Items that could
 // not be reverted but are still there stay undoable in an entry of their
 // own (like recordTagUndo).
-func (a *API) undoOrganizeTags(label string, edits []tagEdit, listed []string, dirs *[]string) error {
+func (a *API) undoOrganizeTags(label string, edits []tagEdit, listed string, dirs *[]string) error {
 	var failed []tagEdit
 	var first error
 	for _, e := range edits {
@@ -615,7 +616,7 @@ func (a *API) undoOrganizeTags(label string, edits []tagEdit, listed []string, d
 		}
 		*dirs = append(*dirs, filepath.Dir(e.path))
 	}
-	a.removeStromTags(listed)
+	a.removeStromTagRefs(listed)
 	if len(failed) > 0 {
 		a.recordTagUndo(label, failed)
 	}
@@ -636,23 +637,42 @@ func (a *API) orgTagList() *orgTagList {
 
 func (a *API) orgTagsPath() string { return filepath.Join(a.opts.ConfigDir, "organize-tags.json") }
 
-func (a *API) readStromTags() []finder.Tag {
+// stromTagEntry is a tag in Strom's list with the jobs that wrote it and
+// the folder each wrote it in: undo of one job takes off only its own
+// reference (another job's files may carry the tag too), and a folder set
+// to Off or forgotten takes off the references in it.
+type stromTagEntry struct {
+	Name  string        `json:"name"`
+	Color string        `json:"color"`
+	Refs  []stromTagRef `json:"refs,omitempty"`
+}
+
+type stromTagRef struct {
+	Job string `json:"job"`
+	Dir string `json:"dir"`
+}
+
+var stromTagJobSeq atomic.Int64
+
+func (a *API) readStromTags() []stromTagEntry {
 	var f struct {
-		Tags []finder.Tag `json:"tags"`
+		Tags []stromTagEntry `json:"tags"`
 	}
 	readJSONFile(a.orgTagsPath(), &f)
-	var out []finder.Tag
-	for _, t := range f.Tags {
-		if t = finder.NormalizeTag(t); t.Name != "" && len(out) < orgMaxListTags {
-			out = append(out, t)
+	var out []stromTagEntry
+	for _, e := range f.Tags {
+		t := finder.NormalizeTag(finder.Tag{Name: e.Name, Color: e.Color})
+		if t.Name != "" && len(out) < orgMaxListTags {
+			e.Name, e.Color = t.Name, t.Color
+			out = append(out, e)
 		}
 	}
 	return out
 }
 
-func (a *API) writeStromTags(tags []finder.Tag) error {
+func (a *API) writeStromTags(tags []stromTagEntry) error {
 	if tags == nil {
-		tags = []finder.Tag{}
+		tags = []stromTagEntry{}
 	}
 	data, err := json.MarshalIndent(map[string]any{"tags": tags}, "", "  ")
 	if err != nil {
@@ -669,14 +689,19 @@ func (a *API) stromTags() []finder.Tag {
 	l := a.orgTagList()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return a.readStromTags()
+	var out []finder.Tag
+	for _, e := range a.readStromTags() {
+		out = append(out, finder.Tag{Name: e.Name, Color: e.Color})
+	}
+	return out
 }
 
 // addStromTags lists the tags of want that the edits actually added to a
-// file and that are not listed yet; it returns their names (for undo).
-func (a *API) addStromTags(want []finder.Tag, edits []tagEdit) []string {
+// file, with a reference for this job and its folder dir; it returns the
+// job's token for undo ("" when it listed nothing).
+func (a *API) addStromTags(want []finder.Tag, edits []tagEdit, dir string) string {
 	if len(want) == 0 || len(edits) == 0 {
-		return nil
+		return ""
 	}
 	// the tags as they were written (the first file's spelling and colour)
 	var used []finder.Tag
@@ -693,50 +718,98 @@ func (a *API) addStromTags(want []finder.Tag, edits []tagEdit) []string {
 			}
 		}
 	}
+	if len(used) == 0 {
+		return ""
+	}
+	job := strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatInt(stromTagJobSeq.Add(1), 36)
+	ref := stromTagRef{Job: job, Dir: dir}
 	l := a.orgTagList()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	cur := a.readStromTags()
-	var added []string
+	refs, added := 0, 0
 	for _, t := range used {
-		if len(cur) >= orgMaxListTags {
-			break
+		i := -1
+		for k := range cur {
+			if strings.EqualFold(cur[k].Name, t.Name) {
+				i = k
+				break
+			}
 		}
-		if _, there := findTagName(cur, t.Name); there {
-			continue
+		if i < 0 {
+			if len(cur) >= orgMaxListTags {
+				continue
+			}
+			t = finder.NormalizeTag(t)
+			cur = append(cur, stromTagEntry{Name: t.Name, Color: t.Color})
+			i = len(cur) - 1
+			added++
 		}
-		cur = append(cur, finder.NormalizeTag(t))
-		added = append(added, t.Name)
+		cur[i].Refs = append(cur[i].Refs, ref)
+		refs++
 	}
-	if len(added) == 0 || a.writeStromTags(cur) != nil {
-		return nil
+	if refs == 0 || a.writeStromTags(cur) != nil {
+		return ""
 	}
-	a.finderBroadcast()
-	return added
-}
-
-// removeStromTags takes names off Strom's list.
-func (a *API) removeStromTags(names []string) {
-	if len(names) == 0 {
-		return
-	}
-	l := a.orgTagList()
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	cur := a.readStromTags()
-	next := cur[:0]
-	for _, t := range cur {
-		drop := false
-		for _, n := range names {
-			drop = drop || strings.EqualFold(n, t.Name)
-		}
-		if !drop {
-			next = append(next, t)
-		}
-	}
-	if len(next) != len(cur) && a.writeStromTags(next) == nil {
+	if added > 0 {
 		a.finderBroadcast()
 	}
+	return job
+}
+
+// dropStromTagRefs takes off the references gone selects; a tag that loses
+// its last reference leaves the list (one with no references, from before
+// they were kept, stays).
+func (a *API) dropStromTagRefs(gone func(stromTagRef) bool) {
+	l := a.orgTagList()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cur := a.readStromTags()
+	next := make([]stromTagEntry, 0, len(cur))
+	changed, removed := false, false
+	for _, e := range cur {
+		if len(e.Refs) == 0 {
+			next = append(next, e)
+			continue
+		}
+		keep := e.Refs[:0:0]
+		for _, r := range e.Refs {
+			if gone(r) {
+				changed = true
+			} else {
+				keep = append(keep, r)
+			}
+		}
+		if len(keep) == 0 {
+			removed = true
+			continue
+		}
+		e.Refs = keep
+		next = append(next, e)
+	}
+	if changed && a.writeStromTags(next) == nil && removed {
+		a.finderBroadcast()
+	}
+}
+
+// removeStromTagRefs takes off a job's references (its undo).
+func (a *API) removeStromTagRefs(job string) {
+	if job == "" {
+		return
+	}
+	a.dropStromTagRefs(func(r stromTagRef) bool { return r.Job == job })
+}
+
+// purgeStromTags takes off the references in folders off reports (a
+// folder set to Off: Off folders forget names too).
+func (a *API) purgeStromTags(off func(string) bool) {
+	a.dropStromTagRefs(func(r stromTagRef) bool { return r.Dir != "" && off(r.Dir) })
+}
+
+// forgetStromTags takes off the references in dir and below ("Forget this
+// folder").
+func (a *API) forgetStromTags(dir string) {
+	a.purgeStromTags(func(x string) bool { return x == dir || strings.HasPrefix(x, dir+"/") })
 }
 
 // withStromTags adds Strom's listed tags to Finder's (for GET /api/finder):

@@ -75,6 +75,7 @@ type orgSpec struct {
 	steps    []orgStep
 	tags     []orgTagStep // Finder tags to add first (Tidy with tags)
 	listTags []finder.Tag // tags to list in the sidebar (not known to Finder)
+	dir      string       // the folder tidied (Strom's tag list keeps it per job)
 }
 
 func (a *API) startOrganize(spec *orgSpec, title, dest string) *job {
@@ -92,7 +93,7 @@ func (j *job) runOrganize() error {
 	var made []madeDir
 	var edits []tagEdit
 	defer func() {
-		listed := j.a.addStromTags(sp.listTags, edits)
+		listed := j.a.addStromTags(sp.listTags, edits, sp.dir)
 		j.a.NotifyChanged(u.changed...)
 		var targets []string
 		for _, mv := range u.moves {
@@ -228,7 +229,7 @@ type madeDir struct {
 // holds something else now stays. Last, the tags the job added are removed
 // as the change they were (tagEdit.undo: tags set since stay, an old list
 // is never written back) and the tags it listed in the sidebar go again.
-func (a *API) recordOrganizeUndo(label string, u *jobUndo, made []madeDir, edits []tagEdit, listed []string) {
+func (a *API) recordOrganizeUndo(label string, u *jobUndo, made []madeDir, edits []tagEdit, listed string) {
 	if u.empty() && len(made) == 0 && len(edits) == 0 {
 		return
 	}
@@ -959,7 +960,7 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 	case len(spec.tags) > 0:
 		label, title = "Tag the files in “"+filepath.Base(dir)+"”", "Tagging the files in “"+filepath.Base(dir)+"”"
 	}
-	spec.label = label
+	spec.label, spec.dir = label, dir
 	j := a.startOrganize(spec, title, dir)
 	writeJSON(w, http.StatusAccepted, map[string]any{"id": j.id, "job": j.view()})
 }
