@@ -88,7 +88,7 @@ test('the Collect summary says what happens, what is left out, renamed and downl
   assert.match(O.collectSummary({ mode: 'move', count: 0, items: [] }), /Nothing can be collected/);
 });
 
-// ---- Tidy with Finder tags (DESIGN §22.4)
+// ---- Tidy with Finder tags (DESIGN §22.5)
 const tagging = {
   tags: [
     { name: 'Project Alpha', color: 'none', reason: 'topic', count: 3, add: 3 },

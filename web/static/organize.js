@@ -55,7 +55,7 @@
     for (const m of moves) { const k = m.folder.toLowerCase(); if (!seen.has(k)) seen.set(k, m.folder); }
     return [...seen.values()];
   }
-  // ---- Tidy with Finder tags (DESIGN §22.4). edit adds: offTags: Set(index), tagNames: { index: name },
+  // ---- Tidy with Finder tags (DESIGN §22.5). edit adds: offTags: Set(index), tagNames: { index: name },
   // colors: { index: colour }; offItems (shared with the folder half) switches a file off for both halves.
   const TAG_MAX = 255;
   // a reason the typed tag name can't be used, or ''

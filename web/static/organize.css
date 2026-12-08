@@ -52,7 +52,7 @@
 #modal-root .org-disc:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #modal-root .org-stays-l { color: var(--muted); font-size: 12px; font-weight: 600; }
 #modal-root .org-segs .tl-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* Tidy with Finder tags (DESIGN §22.4) */
+/* Tidy with Finder tags (DESIGN §22.5) */
 #modal-root .org-tags { flex: none; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 #modal-root .org-tags[hidden] { display: none; }
 #modal-root .org-tags-h { display: flex; align-items: center; gap: 8px; }

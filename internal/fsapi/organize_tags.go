@@ -1,6 +1,6 @@
 package fsapi
 
-// Tidy Folder with Finder tags (DESIGN §22.4): a messy folder is organised
+// Tidy Folder with Finder tags (DESIGN §22.5): a messy folder is organised
 // with tags instead of, or as well as, subfolders. The tags come from the
 // same grouping as the folder plan (Strom Mind's topics, kinds, years),
 // model-free. The plan keeps the tag set small and readable: a few tags per
