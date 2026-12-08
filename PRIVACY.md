@@ -77,7 +77,16 @@ From mail, calendar, contact and transcript files (`.eml`, `.msg`, `.ics`,
 addresses and names of senders, recipients, attendees and contacts, message
 ids and subjects, and meeting times and places (Settings › Intelligence ›
 Connections turns each kind off). It connects to no mail or calendar account.
-Agents never get the addresses, attendee lists or message lists.
+Agents never get the addresses, attendee lists, places or message lists. An
+agent sees a person, thread or meeting only when it may see at least one of
+the mail, calendar, contact or transcript files it comes from, and then only
+what those files say: a person by a name one of them gives (never by an
+address; "Unnamed person" when none gives a name), a thread by the subject of
+its newest mail the agent may see, a meeting by the title in a calendar or
+transcript file it may see. These have ids that spell no name, subject or
+address, and an agent cannot look them up by a name. A file saved from a mail
+is never linked to its sender or thread for an agent, and Strom gives agents
+no "where from" of a file.
 
 Every folder has a privacy level; subfolders inherit it.
 

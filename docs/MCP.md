@@ -78,4 +78,9 @@ The rules for agents:
 
 Agents can also read these resources: `strom://entity/<name>`, `strom://cluster/<id>` and `strom://pack/<name>`.
 
+People, threads and meetings that Strom Mind made from mail, calendar, contact and transcript files reach an agent
+only when it may see at least one of those files, named only from them, without e-mail addresses, attendees or
+places, and under an id such as `e:person:~3f9a…` (never by a name). A person those files name only by address is
+an "Unnamed person".
+
 Strom never sends anything to an agent on its own. Agents get only the answers to their own requests, and only about the folders you shared.
