@@ -160,6 +160,9 @@ name (`pkill`).
   the one step in the browser (Sync / Add shortcut to My files). "Copy SharePoint link" and "Open in SharePoint" for
   items in synced libraries. Sidebar section "SharePoint". No sign-in in Strom, nothing leaves the Mac, cloud-only
   files are never read in the background (AD-6).
+  **Done (2026-12-08, branch `claude/v13-sharepoint`; DESIGN §15.3):** settings map, link parser, Go › Open SharePoint
+  Link…, context menu, sidebar labels. Decision: no separate "SharePoint" sidebar section — the libraries are the same
+  folders the Cloud section roots, so known libraries are labelled there with site and address instead.
 * *Online (remote, read-only, 1.4.0; needs AD-1).* A signed-in web session owned by the Swift shell: Microsoft's own
   sign-in page in a web view with a separate data store per SharePoint host; no app registration, no password seen or
   stored by Strom. Listing through SharePoint's REST interface inside that session, exposed to the engine as a
@@ -295,7 +298,7 @@ E1 search by meaning in the search box (results are normal file rows) **(done: t
 entity or a cluster into a folder as copies, moves or aliases, with preview and one undo~~ (done, DESIGN §22) · E4 Czech/German/English
 word forms and compounds in the model-free engine (B2-12; done: per-language keys, German compounds against the index vocabulary, passage index format 2) · E5 Strom health panel and redacted diagnostics (done: Settings › Health, DESIGN §12.6) ·
 E6 export/import of the owner's configuration (rules, pins, workspaces, smart folders, settings) (done: DESIGN §12.7) · E7 "Forget this
-folder" and "Delete Strom Mind data" · E8 SharePoint through OneDrive (AD-10) · E9 **Tree and Net** (owner requests of 2026-11-27 and 28; replaces the
+folder" and "Delete Strom Mind data" · E8 SharePoint through OneDrive (AD-10; done) · E9 **Tree and Net** (owner requests of 2026-11-27 and 28; replaces the
 aisles and floors studied on the way): the second face of E1, turned, climbed and entered with the trackpad. His
 words: trackpad use is "absolutely imperative", "Minority report style", "something that does not exist yet", "space
 and time and topics like in a 3/4d space", and "it should be like a brain - the more you work with something the

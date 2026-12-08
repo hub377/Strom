@@ -149,6 +149,10 @@ Every folder has a privacy level; subfolders inherit it.
 * A watched folder on a drive that is unplugged, or a network share that is
   not connected, is kept as it was until the drive is back; what Strom Mind
   knows about it is forgotten only when the folder itself is removed.
+* SharePoint links (Open SharePoint Link, Copy SharePoint Link) are worked
+  out on your Mac from OneDrive's own settings files and folder names, read
+  only. Strom does not sign in to SharePoint and sends nothing; agents (MCP)
+  cannot ask for these addresses.
 * Files that exist only in the cloud (iCloud or OneDrive placeholders) are
   not downloaded by Strom Mind, thumbnails, Duplicates, Compare, checksums or
   preview. They are read when you open or download them yourself.

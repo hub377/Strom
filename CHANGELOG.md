@@ -30,6 +30,18 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   path bar label) explains the marks, and “Show Only Items on This Mac” hides
   online-only and network items in a window. Strom only looks at paths and the
   flags it already reads, so nothing is downloaded to tell.
+* **New: SharePoint through OneDrive.** **Go › Open SharePoint Link…** (also in
+  the command palette) takes a SharePoint or Teams link — a plain address, a
+  sharing link with the path in it (`/:f:/r/…`, `/:w:/r/…`), a library view
+  (`AllItems.aspx?id=…`) or a Teams file link — and opens the folder OneDrive
+  syncs it to, with the file selected. A library that is not synced gets the
+  one step to do in the browser (Sync, or Add shortcut to My files) and a
+  button that opens the link there. Right-click an item in a synced library
+  for **Copy SharePoint Link** and **Open in SharePoint**; synced libraries in
+  the Cloud section show their site and address. Strom learns which library
+  sits where from OneDrive's own settings on your Mac; when only a folder name
+  matches, it says so and offers no address. No sign-in, nothing leaves your
+  Mac, cloud-only files are never read, and agents never see these addresses.
 * **New: Cloud in the sidebar.** Like Finder, the sidebar shows your cloud
   storage in its own section: iCloud Drive (moved there from Quick access) and
   every provider macOS keeps in `~/Library/CloudStorage` — OneDrive, synced

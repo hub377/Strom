@@ -1,0 +1,25 @@
+/* sharepoint.js: Open SharePoint Link dialog and the site label of synced libraries in the sidebar (AD-10). */
+#modal-root .sp-result {
+  margin-top: 4px; padding: 10px 12px; border-radius: var(--radius); background: var(--card);
+  border: 1px solid var(--sep); border-left-width: 3px; font-size: 12.5px; line-height: 1.45; color: var(--text);
+}
+#modal-root .sp-result.tone-warn { border-left-color: #C98A04; }
+#modal-root .sp-result.tone-info { border-left-color: var(--accent); }
+#modal-root .sp-result.tone-error { border-left-color: var(--error); }
+#modal-root .sp-result.tone-error .sp-title { color: var(--error); }
+#modal-root .sp-title { font-weight: 600; }
+#modal-root .sp-text { margin: 4px 0 0; color: var(--text-2); }
+#modal-root .sp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+#modal-root .sp-actions .tl-btn { max-width: 100%; }
+#modal-root .sp-actions .tl-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .sp-known { margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #modal-root .sp-result.tone-warn { border-left-color: #E8B339; }
+}
+:root[data-theme="dark"] #modal-root .sp-result.tone-warn { border-left-color: #E8B339; }
+
+/* the site a library shortcut in OneDrive comes from, after its name in the sidebar */
+#nav .sp-site {
+  flex: none; margin-left: 6px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; color: var(--muted);
+}
