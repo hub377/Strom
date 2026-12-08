@@ -6,7 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const I = window.StromIcons;
-  const SS = window.StromStorage;   // where an item's data lives: marks, path bar chip, legend (storage.js, §15.4)
+  const SS = window.StromStorage;   // where an item's data lives: marks, path bar chip, legend (storage.js, §15.7)
   const meta = (n) => { const m = document.querySelector(`meta[name="${n}"]`); return m ? (m.getAttribute('content') || '') : ''; };
   const TOKEN = meta('strom-token');
   const START = meta('strom-start');
@@ -604,7 +604,7 @@
     return dot > 0 && e.name.slice(dot + 1).toLowerCase() === String(e.ext).toLowerCase() ? e.name.slice(0, dot) : e.name;
   }
 
-  // where the item lives: synced / online only / network share (§15.4, storage.js)
+  // where the item lives: synced / online only / network share (§15.7, storage.js)
   const cloudBadge = (e) => SS.badgeHtml(e);
   function rowHtml(e) {
     let cls = 'row';
@@ -679,7 +679,7 @@
     const t0 = performance.now();
     cancelRename(true);
     let base = S.search && typeof S.search.vfilter === 'function' ? S.entries.filter(S.search.vfilter) : S.entries;   // §19.5 entity page filters
-    if (SS.filterMode() === 'local') base = base.filter((e) => SS.passes(e, 'local'));   // "Only on this Mac" (§15.4)
+    if (SS.filterMode() === 'local') base = base.filter((e) => SS.passes(e, 'local'));   // "Only on this Mac" (§15.7)
     S.view = sortEntries(S.filter ? base.filter(filterFn(S.filter)) : base);
     const index = new Map();
     for (let i = 0; i < S.view.length; i++) index.set(S.view[i].path, i);
@@ -4177,7 +4177,7 @@
       `<div class="cf-foot"><span></span><button class="btn primary inf-ok" type="button">Done</button></div></div>`;
     $('#inf-title', back).textContent = multi ? `${itemsText(ents.length)}` : StromText.safe(e.name);
     $('.inf-kind', back).textContent = multi ? 'Multiple items' : (e.kind || (e.isDir ? 'Folder' : 'File'));
-    const storedDd = $('dd[data-k="Stored"]', back);   // where the data lives (§15.4); the engine's answer below names the service
+    const storedDd = $('dd[data-k="Stored"]', back);   // where the data lives (§15.7); the engine's answer below names the service
     const showStored = (k, name) => { if (storedDd) storedDd.innerHTML = SS.storedHtml(k, name); };
     if (storedDd && SS.commonKind(ents) !== null) showStored(SS.commonKind(ents), SS.whereName(e.path));
     if (tags.length) {

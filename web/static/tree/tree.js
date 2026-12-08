@@ -1281,7 +1281,7 @@
     var d = Math.floor((now - (now % SD.DAY) - (ms - (ms % SD.DAY))) / SD.DAY);
     return d <= 0 ? 'today' : (d === 1 ? 'yesterday' : (d < 14 ? d + ' days ago' : (d < 70 ? Math.round(d / 7) + ' weeks ago' : Math.round(d / 30.4) + ' months ago')));
   }
-  // where the file's data lives (DESIGN §15.4; the engine's treeFile.storage)
+  // where the file's data lives (DESIGN §15.7; the engine's treeFile.storage)
   var STORED = { synced: 'On this Mac and online (synced)', online: 'Online only, not downloaded — Strom Mind skips it', network: 'On a network share — not on this Mac', external: 'On another disk connected to this Mac' };
   function fillCard(f) {
     $('pane-name').textContent = SD.fullName(f);

@@ -1,6 +1,6 @@
 package fsapi
 
-// Where an item's data lives (DESIGN §15.4, "Where your files are").
+// Where an item's data lives (DESIGN §15.7, "Where your files are").
 //
 // Entry "storage" (omitted = on this Mac's own disk, the normal case):
 //

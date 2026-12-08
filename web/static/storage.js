@@ -1,5 +1,5 @@
 /* Strom — "Where your files are": marks that tell at a glance where an item's data lives
-   (DESIGN §15.4). window.StromStorage in the page, module.exports for node --test
+   (DESIGN §15.7). window.StromStorage in the page, module.exports for node --test
    (web/jstest/storage.test.js). The engine sends entry.storage:
      (none)     on this Mac's own disk          no mark: the normal case stays clean
      synced     on this Mac and online          cloud outline (iCloud Drive, OneDrive, SharePoint, Google Drive, Dropbox, Box)

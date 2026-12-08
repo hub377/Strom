@@ -1,6 +1,6 @@
-/* Strom — "Where your files are" (storage.js, DESIGN §15.4).
+/* Strom — "Where your files are" (storage.js, DESIGN §15.7).
    Blue = cloud (synced / online only), amber = network share, grey = another disk.
-   Blue and amber stay apart for every common colour-vision deficiency; the shape of each
+   Blue and amber stay apart with red-green colour blindness (the common kinds); the shape of each
    mark, its tooltip and its VoiceOver text carry the meaning on their own. */
 :root {
   --st-synced: #4A7DB8;

@@ -29,7 +29,7 @@ type Entry struct {
 	Cloud string `json:"cloud,omitempty"`
 	// Storage says where the item's data lives: "synced", "online",
 	// "network" or "external"; omitted on this Mac's own disk (storage.go,
-	// DESIGN §15.4). Filled in by API.markStorage (via markCloud).
+	// DESIGN §15.7). Filled in by API.markStorage (via markCloud).
 	Storage string `json:"storage,omitempty"`
 }
 

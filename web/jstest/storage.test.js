@@ -1,4 +1,4 @@
-// node --test web/jstest/storage.test.js   "Where your files are" (storage.js, DESIGN §15.4): which mark an item gets,
+// node --test web/jstest/storage.test.js   "Where your files are" (storage.js, DESIGN §15.7): which mark an item gets,
 // its tooltip and VoiceOver text, the path bar chip, the Get Info line, the sidebar decoration and the "Only on this Mac" filter.
 'use strict';
 const test = require('node:test');

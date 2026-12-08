@@ -72,6 +72,31 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 
 ![Icons view with image thumbnails](images/icons-view.png)
 
+### Where your files are
+
+Strom shows at a glance whether an item is only on this Mac, also online, only online, or on another computer.
+The mark sits right after the name, in every view, in search results, in the sidebar and in Tree and Net:
+
+| Mark | Means |
+|---|---|
+| no mark | **On this Mac.** Stored only on this Mac's own disk, not synced anywhere. |
+| cloud outline (blue) | **Synced.** A copy is on this Mac, and the same item is also stored online: iCloud Drive (including Desktop and Documents when iCloud keeps them), OneDrive, SharePoint, Google Drive, Dropbox, Box. |
+| cloud with an arrow (blue), dimmed icon | **Online only.** The content is not on this Mac. Opening or copying it downloads it (or choose **Download Now**). Strom Mind skips files that are not on this Mac, and their preview and thumbnail wait until they are downloaded. |
+| network drive (amber) | **Network share.** Stored on another computer (a server or NAS), not on this Mac. |
+| no mark, disk named in the path bar | **Another disk.** A USB or Thunderbolt disk, SD card or disk image connected to this Mac: local, not online. |
+
+- **Path bar.** At the end of the path a small label says where the folder you are in lives, for example
+  “OneDrive – ExampleOrg”, “Network: Example Share” or “Disk: Example USB”. Click it for the explanation.
+- **Get Info and the preview pane** have a **Stored** line: “On this Mac”, “On this Mac and online — synced with
+  OneDrive – ExampleOrg”, “Online only, not downloaded”, “On a network share — not on this Mac”.
+- **Hold the pointer** over a mark for the full sentence; VoiceOver reads it as part of the item.
+- The colours repeat the shapes; nothing relies on colour alone.
+- **Show Only Items on This Mac** (command palette, ⌘⇧P) hides online-only items and network shares in this window
+  until you turn it off; a label “Only on this Mac ×” in the path bar reminds you and turns it off.
+- The same explanation: command palette › **Where Your Files Are**, or Settings › General › Storage marks.
+
+![A synced OneDrive folder: a cloud outline marks synced items, a cloud with an arrow and a dimmed icon marks items that are online only](images/storage-marks.png)
+
 ---
 
 ## 3. Working with files

@@ -145,6 +145,13 @@ Every folder has a privacy level; subfolders inherit it.
 * Files that exist only in the cloud (iCloud or OneDrive placeholders) are
   not downloaded by Strom Mind, thumbnails, Duplicates, Compare, checksums or
   preview. They are read when you open or download them yourself.
+* Strom shows where every item's data lives: no mark for items only on this
+  Mac, a cloud outline for items synced with a cloud service, a cloud with an
+  arrow for items that are online only, a network drive for items on a
+  network share (Get Info says the same in words). To tell, Strom only looks
+  at the item's path, the flags of the listing it already made and the
+  volume's mount flags; it never opens or downloads anything for it, and
+  nothing about it leaves your Mac.
 * With a cloud model, or a model server on another computer, Strom may send
   file names, paths and up to 20 KB of text per file from *Cloud* folders,
   and nothing from other folders. Earlier chat answers that came from
