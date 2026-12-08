@@ -5,6 +5,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Fixed: search by meaning missed files.** Next to other words, a kind of
+  document ("smlouvy pokuta", "contracts penalty") narrowed the search to
+  files of that kind and dropped the word, so notes that mention both words
+  were not found; it is now one more word, matched by the text or by the kind
+  of the file. On its own ("invoices") it still lists the files of that kind.
+  The text of documents is now also searched in other forms of each word
+  (pokuta and pokuty, Rechnung and Rechnungen), and "its text mentions" names
+  the word you typed.
 * **Fixed: smaller glitches in the window and its dialogs.** A disabled
   default button (Save, Copy to Right, Save and Show) showed as an empty grey
   capsule in the Mac look; it now reads like any disabled button. A long alert

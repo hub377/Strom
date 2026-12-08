@@ -265,7 +265,10 @@ timeline and filters by document type.
 Choose **Meaning** in the search field (next to Names and Contents), or press ⌘⇧Space in a version of Strom
 without language models. Strom Mind then searches every folder it reads while you type, and finds files by their
 names, by the people, projects and topics they are about and by the words in their text. Words like "last year"
-or "invoices" narrow the search to a time or a kind of document. The results are ordinary files: open them, drag
+narrow the search to a time. A kind of document on its own ("invoices") lists the files of that kind; next to
+other words ("contracts penalty") it is one more word to look for, so notes that mention both are found as well
+as contracts that mention a penalty. Other forms of a word count too (contract and contracts, smlouva and
+smlouvy, Rechnung and Rechnungen), also inside the text of documents. The results are ordinary files: open them, drag
 them, use their context menu. Next to each name Strom says **why** it matched, for example *matches “harbour”,
 “budget” · in “Notes”*. Esc closes the results. A folder set to Off never appears, not even by name.
 
