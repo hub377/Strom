@@ -121,7 +121,7 @@ it, can only be seen on a Mac. Try it in iCloud Drive and in one other provider 
 folder of at least six loose files of two kinds, most of them set to "Remove Download" (cloud-only).
 
 1. Before: `ls -lO` in the folder shows `dataless` for the cloud-only files; note the free disk space.
-2. Tidy Folder… › Organise with **Tags**: the preview lists the cloud-only files with an "iCloud" badge and gives
+2. Tidy Folder… › Organise with **Tags**: the preview lists the cloud-only files with the cloud badge (it reads "iCloud" for every provider) and gives
    them kind and year tags (and topic tags only if Strom Mind knew the files already). Planning downloads nothing:
    `ls -lO` still shows `dataless`.
 3. **Tag N Files**: the job finishes without errors (no "Operation not permitted", EPERM, in the toast or in the
