@@ -98,6 +98,7 @@ var settingSpecs = map[string]settingSpec{
 	// Sidebar
 	"showFinderFavorites": {kind: kindBool, def: constDef(true)},
 	"showVolumes":         {kind: kindBool, def: constDef(true)},
+	"showCloud":           {kind: kindBool, def: constDef(true)},
 	"showTags":            {kind: kindBool, def: constDef(true)},
 	// Advanced
 	"extensionWarning":   {kind: kindBool, def: constDef(true)},

@@ -399,6 +399,31 @@ func TestWatchVolumesPlaces(t *testing.T) {
 	}
 }
 
+// A cloud provider added to or removed from ~/Library/CloudStorage refreshes
+// the sidebar like a volume does (missing CloudStorage: retried).
+func TestWatchCloudStoragePlaces(t *testing.T) {
+	w := newWatchTest(t)
+	volumesRoot = t.TempDir()
+	watchTunablesMu.Lock()
+	watchVolumes = true
+	watchTunablesMu.Unlock()
+	cs := cloudStorageDir(w.root)
+	if err := os.MkdirAll(cs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w.mustWatch("p", 0) // starts the watcher
+	os.Mkdir(filepath.Join(cs, "Dropbox"), 0o755)
+	evs := w.collect(900 * time.Millisecond)
+	if countType(evs, "places") != 1 || changedFor(evs, cs) != 0 {
+		t.Errorf("provider added: %v (want one places, no changed)", evs)
+	}
+	os.Remove(filepath.Join(cs, "Dropbox"))
+	evs = w.collect(900 * time.Millisecond)
+	if countType(evs, "places") != 1 {
+		t.Errorf("provider removed: %v", evs)
+	}
+}
+
 // Pages release their folders while their window is hidden; activity tells
 // the window-only pollers (Finder favorites) when to wait.
 func TestWatchActivity(t *testing.T) {

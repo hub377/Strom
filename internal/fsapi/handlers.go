@@ -61,12 +61,13 @@ func (a *API) places(w http.ResponseWriter, r *http.Request) {
 		{Name: "Music", Path: filepath.Join(home, "Music"), Icon: "music"},
 		{Name: "Movies", Path: filepath.Join(home, "Movies"), Icon: "movies"},
 		{Name: "Applications", Path: "/Applications", Icon: "apps"},
-		{Name: "iCloud Drive", Path: filepath.Join(home, "Library", "Mobile Documents", "com~apple~CloudDocs"), Icon: "cloud"},
 	} {
 		if fi, err := os.Stat(q.Path); err == nil && fi.IsDir() {
 			quick = append(quick, q)
 		}
 	}
+	cloudCh := make(chan []place, 1) // listed while the pins are probed
+	safego.Detached("places.cloud", func() { cloudCh <- listCloud(r.Context(), home) })
 	pins := a.loadPins()
 	pinned := make([]place, len(pins))
 	var pwg sync.WaitGroup
@@ -93,6 +94,7 @@ func (a *API) places(w http.ResponseWriter, r *http.Request) {
 		"home": home,
 		"sections": []section{
 			{"quick", "Quick access", quick},
+			{"cloud", "Cloud", <-cloudCh}, // iCloud Drive + ~/Library/CloudStorage
 			{"mac", "This Mac", mac},
 			{"volumes", "Volumes", listVolumes(volumesRoot)},
 		},

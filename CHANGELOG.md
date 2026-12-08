@@ -5,6 +5,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: Cloud in the sidebar.** Like Finder, the sidebar shows your cloud
+  storage in its own section: iCloud Drive (moved there from Quick access) and
+  every provider macOS keeps in `~/Library/CloudStorage` — OneDrive, synced
+  SharePoint libraries, Google Drive, Dropbox, Box — with readable names such
+  as “OneDrive – ExampleOrg”. A provider you add or remove shows up at once.
+  Strom only looks at the folder names, so nothing is downloaded, and a
+  provider that does not answer never holds up the sidebar. Collapse or hide
+  the section like the others, or turn it off in Settings › Sidebar › Cloud
+  storage.
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
