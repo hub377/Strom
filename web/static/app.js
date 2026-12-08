@@ -3330,7 +3330,7 @@
         else toast('Strom Mind isn’t available', 'error');
         break;
       }
-      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': case 'mind-forget': {
+      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': case 'mind-forget': case 'mind-meetings': {
         const M = window.StromMind;
         if (M && typeof M.command === 'function') M.command(action.slice(5), Object.assign({ entries: ctx.entries || selectedEntries() }, ctx));
         else toast('Strom Mind isn’t available', 'error');
@@ -6222,6 +6222,7 @@
         c('mind-garden', 'Run Gardener Now', '', 'i-mind', R('mind-garden'))
       ] : []),
       c('mind-why', 'Why Is This Here?', '', 'i-info', R('mind-why'), () => sel().length > 0),
+      c('mind-meetings', 'Meetings by Date…', '', 'i-mind', R('mind-meetings')),   // §19.21 local connections
       c('mind-reindex', 'Reindex Meaning', '', 'i-refresh', R('mind-reindex')),
       c('mind-settings', 'Intelligence Settings…', '', 'i-gear', R('mind-settings')),
       c('palette', 'Command palette', '⌘⇧P', 'i-command', R('tool-palette')),

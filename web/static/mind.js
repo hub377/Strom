@@ -193,7 +193,7 @@
       return true;
     } catch (err) { toast(notAvail(err) ? 'Undo isn’t available' : errText(err), 'error'); return false; }
   }
-  const TYPE_LABEL = { customer: 'Customer', project: 'Project', person: 'Person', topic: 'Topic', year: 'Year', doctype: 'Document type' };
+  const TYPE_LABEL = { customer: 'Customer', project: 'Project', person: 'Person', topic: 'Topic', year: 'Year', doctype: 'Document type', thread: 'Thread', meeting: 'Meeting' };
   function normProposal(p) {
     if (!p || !p.id) return null;
     return {
@@ -851,6 +851,7 @@
         this.groups = arr(L.groups);
         if (!this.doctype || !this.doctypes) this.doctypes = arr(L.doctypes);
         this.related = arr(d && d.related);
+        this.conn = (d && d.conn) || null;   // §19.21 person, thread or meeting (connections.js)
         const t = this.info && (this.info.type || this.info.entityType);
         this.crumb = name + (t ? ' · ' + (TYPE_LABEL[t] || t) : '') + (this.doctype ? ' · ' + this.doctype : '');
         return { entries: entriesOf(d), truncated: !!(d && d.truncated) };
@@ -926,7 +927,7 @@
       const t = spec.info && (spec.info.type || spec.info.entityType);
       lead.append(sv('i-entity'), h('strong', { text: spec.name }), t ? h('span', { class: 'mind-chip static', text: TYPE_LABEL[t] || t }) : null);
       const al = spec.info && arr(spec.info.aliases);
-      if (al.length) lead.appendChild(h('span', { class: 'mind-bar-dim', text: 'also ' + al.slice(0, 3).join(', ') }));
+      if (al.length && !spec.conn) lead.appendChild(h('span', { class: 'mind-bar-dim', text: 'also ' + al.slice(0, 3).join(', ') }));   // a person's addresses: in the connection part
     } else if (spec.kind === 'ask') {
       lead.append(sv('i-sparkle'), h('span', { class: 'mind-bar-dim', text: spec.engine ? 'Understood by ' + spec.engine + ':' : 'Understood as:' }));
       const qy = spec.query || {};
@@ -944,6 +945,7 @@
       lead.append(sv('i-cluster'), h('strong', { text: spec.name }), h('span', { class: 'mind-chip static', text: 'Cluster' }));
     }
     bar.appendChild(lead);
+    if (spec.kind === 'entity' && spec.conn && window.StromConnections) window.StromConnections.barExtra(spec, bar);   // §19.21
     if (spec.kind === 'entity' || spec.kind === 'cluster') {
       // timeline grouping by month (newest first) — click a month to show only it
       const months = new Map();
@@ -1514,8 +1516,8 @@
   function settingsPane(f) {
     const { row, note, sep, labelFor, copyable, pushBtn, flashSaved, isActive, rebuild } = f;
     // a build without language models has no models, tasks, agents or model log to set up
-    const SUBS = st.noModels ? [['privacy', 'Privacy & Load'], ['index', 'Index']]
-      : [['models', 'Models'], ['routing', 'Tasks'], ['privacy', 'Privacy & Load'], ['index', 'Index'], ['agents', 'Agents'], ['log', 'Log']];
+    const SUBS = st.noModels ? [['privacy', 'Privacy & Load'], ['index', 'Index'], ['connections', 'Connections']]
+      : [['models', 'Models'], ['routing', 'Tasks'], ['privacy', 'Privacy & Load'], ['index', 'Index'], ['connections', 'Connections'], ['agents', 'Agents'], ['log', 'Log']];
     if (!SUBS.some((s) => s[0] === setSub)) setSub = SUBS[0][0];
     const out = [];
     const tabs = h('div', { class: 'mind-subtabs', role: 'tablist', 'aria-label': 'Intelligence sections' });
@@ -1559,6 +1561,7 @@
     const fill = (els) => { if (!isActive()) return; holder.textContent = ''; for (const e of els.flat()) if (e) holder.appendChild(e); };
     const kit = { row, note, sep, labelFor, copyable, pushBtn, flashSaved, isActive, rebuild, fill };
     const builders = { models: subModels, routing: subRouting, privacy: subPrivacy, agents: subAgents, log: subLog,
+      connections: (k) => (window.StromConnections ? window.StromConnections.pane(k) : [k.row('', k.note('Connections aren’t available.'))]),   // §19.21 (connections.js)
       index: async (k) => {   // §20.5 (chat.js), then the data controls (WP O), which are in every build
         let base;
         try { base = window.StromChat && window.StromChat.indexPane ? await window.StromChat.indexPane(k, { saveAIWith, aiSettings, statusBadge }) : [k.row('', k.note('The passage index isn’t available.'))]; }
@@ -2042,6 +2045,7 @@
       case 'reindex': reindex(); break;
       case 'forget': { const e = (ctx.entries || [])[0]; const p = ctx.path || (e && e.isDir ? e.path : ''); if (p) forgetFolder(p); break; }
       case 'delete-data': deleteAllData(); break;
+      case 'meetings': if (window.StromConnections) window.StromConnections.openMeetings(); break;   // §19.21
       default: break;
     }
   }
