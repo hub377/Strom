@@ -11,7 +11,10 @@ package mind
 //   - an entity whose id matches its name (never renamed) keeps its id;
 //   - a renamed entity gets entityID(type, current name), with "~2", "~3" …
 //     added when another node already has that id ("~" never occurs in an
-//     engine id).
+//     engine id);
+//   - a person, thread or meeting from local connections gets an opaque id,
+//     "e:<type>:~" and a keyed hash (p1_agentconn.go), and is never found by
+//     a name.
 //
 // The agent views (every function that takes a Visible and answers an agent)
 // write these ids into the id fields they fill from the graph (agentIDLocked):
@@ -53,6 +56,13 @@ func renamedLocked(n *Node) bool {
 	return n.Kind == KindEntity && entityID(n.Type, n.Name) != n.ID
 }
 
+// agentMappedLocked reports whether agents know entity n by another id than
+// its engine id: a renamed entity, and every person, thread and meeting
+// from local connections (an opaque id, p1_agentconn.go).
+func agentMappedLocked(n *Node) bool {
+	return renamedLocked(n) || isConnEntity(n)
+}
+
 // agentIDsLocked returns the agent ids of the renamed entities (m.mu held,
 // for reading or writing). The graph changes only under the write lock, and
 // every change of a node's id, name or presence goes through indexNode,
@@ -76,7 +86,11 @@ func (m *Mind) computeAgentIDsLocked() agentIDMap {
 	}
 	var cs []cand
 	for _, n := range m.g.Nodes {
-		if renamedLocked(n) {
+		switch {
+		case isConnEntity(n):
+			aid := m.agentConnID(n)
+			ids.out[n.ID], ids.in[aid] = aid, n.ID
+		case renamedLocked(n):
 			cs = append(cs, cand{n, entityID(n.Type, n.Name)})
 		}
 	}
@@ -148,7 +162,7 @@ func (m *Mind) AgentID(id string) string {
 // agent may not use: the engine id of a renamed entity.
 func (m *Mind) agentByIDLocked(s string) (n *Node, ok bool) {
 	if x := m.g.Nodes[s]; x != nil {
-		if renamedLocked(x) {
+		if agentMappedLocked(x) {
 			return nil, true
 		}
 		return x, true
@@ -171,7 +185,10 @@ func (m *Mind) agentRefLocked(t string) *Node {
 	if filepath.IsAbs(t) {
 		return m.g.byPathNode(filepath.Clean(t))
 	}
-	return m.g.lookupEntityByName(t)
+	if n := m.g.lookupEntityByName(t); n != nil && !isConnEntity(n) {
+		return n // people, threads and meetings: by their agent id only
+	}
+	return nil
 }
 
 // agentEntityLocked is entityForLocked for what a client sent: a scoped

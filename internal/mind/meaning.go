@@ -344,16 +344,19 @@ func (m *Mind) Similar(idOrPath string, limit int, scope ...Visible) (SimilarRes
 	// 2. shared entities (not years or document types: too broad)
 	for _, e := range m.g.edgesOf(self, EdgeAbout) {
 		en := m.g.Nodes[e.To]
-		if e.From != self || en == nil || en.Type == TypeYear || en.Type == TypeDoctype {
+		if e.From != self || en == nil || en.Type == TypeYear || en.Type == TypeDoctype || !m.agentLinkShownLocked(e, m.g.Nodes[self], en, vis) {
 			continue
 		}
 		fs := m.g.filesOf(en.ID, 0)
 		if len(fs) > similarMaxGeneric {
 			continue
 		}
+		if vis != nil {
+			fs = m.filesV(en.ID, 0, vis) // the files a scoped client sees it through
+		}
 		w := 0.5 / math.Log2(2+float64(len(fs))/10)
 		for _, f := range fs {
-			add(f, w, "also about "+en.DisplayName())
+			add(f, w, "also about "+m.agentEntityNameLocked(en, vis))
 		}
 	}
 	// 3. the same cluster (named for the owner only: a machine label may come from hidden files)
@@ -402,8 +405,8 @@ func (m *Mind) Similar(idOrPath string, limit int, scope ...Visible) (SimilarRes
 		r := Result{ID: id, Path: o.Path, Name: o.Name, Score: round3(s), Why: strings.Join(why[id], " · "), Summary: o.Summary,
 			Doctype: o.Doctype, Mtime: o.Mtime, Size: o.Size, Entities: []string{}}
 		for _, e := range m.g.edgesOf(id, EdgeAbout) {
-			if en := m.g.Nodes[e.To]; en != nil && e.From == id && en.Type != TypeDoctype && len(r.Entities) < 6 {
-				r.Entities = append(r.Entities, en.Name)
+			if en := m.g.Nodes[e.To]; en != nil && e.From == id && en.Type != TypeDoctype && len(r.Entities) < 6 && m.agentLinkShownLocked(e, o, en, vis) {
+				r.Entities = append(r.Entities, m.agentEntityNameLocked(en, vis))
 			}
 		}
 		out = append(out, r)

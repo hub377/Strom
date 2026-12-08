@@ -154,7 +154,7 @@ func (m *Mind) scopeFilter(ctx context.Context, sc ChatScope, vis Visible) (func
 			return nil, 0, ErrNotFound
 		}
 		set := map[string]bool{}
-		for _, f := range m.g.filesOf(n.ID, 0) {
+		for _, f := range m.filesV(n.ID, 0, vis) { // an agent's: the files it sees the entity through
 			if fn := m.g.Nodes[f]; fn != nil {
 				set[fn.Path] = true
 			}
@@ -540,7 +540,7 @@ func (m *Mind) graphBoostSets(question string, vis Visible) (map[string]bool, ma
 				continue
 			}
 			if id, _, ok := m.g.entityByForm(toks[i:j], vis != nil); ok { // also in another form (E4)
-				if e := m.g.Nodes[id]; e != nil && e.Type != TypeDoctype && e.Type != TypeYear {
+				if e := m.g.Nodes[id]; e != nil && e.Type != TypeDoctype && e.Type != TypeYear && (vis == nil || !isConnEntity(e)) {
 					ents[id] = true
 					i = j - 1
 					break

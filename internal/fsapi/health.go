@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"strom/internal/appdirs"
+	"strom/internal/mind"
 	"strom/internal/safego"
 	"strom/internal/store"
 )
@@ -54,6 +55,7 @@ var healthContains = []string{
 	"macOS version, processor type and count, memory used by the engine",
 	"size and number of files of the data folder (no names)",
 	"Strom Mind: running, paused or scanning; number of watched folders, files, passages, folders, entities, topics; files not read and why (for example \"in the cloud - not downloaded\"); number of files that failed; time of the last scan",
+	"Strom Mind connections: which kinds (eml, msg, ics, vcf, vtt) are on, and how many people, threads and meetings there are (no names or addresses)",
 	"stores: the name of each Strom store with a problem, the kind of problem and its format version",
 	"parts of the engine that failed or restarted (their names, how often, the error with paths replaced)",
 	"file watcher: the kind (FSEvents, kqueue, inotify, polling) and how many folders it watches",
@@ -106,6 +108,9 @@ type HealthMind struct {
 	Failed     int            `json:"failed"`
 	LastScan   int64          `json:"lastScan"` // Unix ms, 0 = never
 	LastIndex  int64          `json:"lastIndex"`
+	// Connections: kinds on and counts of people, threads and meetings
+	// (§19.21); nil while Strom Mind is not running
+	Connections *mind.ConnSummary `json:"connections,omitempty"`
 }
 
 // HealthPart is a part of the engine that failed (safego).
@@ -240,6 +245,8 @@ func (a *API) healthMind() HealthMind {
 	for k, n := range ix.Unreadable {
 		hm.Unreadable[k] = n
 	}
+	cs := ms.m.ConnSummary()
+	hm.Connections = &cs
 	return hm
 }
 
@@ -543,6 +550,9 @@ func (a *API) healthReport(now time.Time) string {
 		}
 		p("last scan   %s", healthTime(m.LastScan))
 		p("last read   %s", healthTime(m.LastIndex))
+		if c := m.Connections; c != nil {
+			p("connections %s on; %d people, %d threads, %d meetings", healthConnKinds(c.Kinds), c.People, c.Threads, c.Meetings)
+		}
 	}
 	p("")
 	p("[Stores]")
@@ -605,6 +615,20 @@ func (a *API) healthReport(now time.Time) string {
 	p("pins %d, workspaces %d, smart folders %d, folders with a privacy level %d",
 		h.Config["pins"], h.Config["workspaces"], h.Config["smartFolders"], h.Config["privacyFolders"])
 	return b.String()
+}
+
+// healthConnKinds lists the connection kinds that are on ("none").
+func healthConnKinds(kinds map[string]bool) string {
+	var on []string
+	for _, k := range mind.ConnKinds {
+		if kinds[k] {
+			on = append(on, k)
+		}
+	}
+	if len(on) == 0 {
+		return "none"
+	}
+	return strings.Join(on, ", ")
 }
 
 func healthTime(ms int64) string {

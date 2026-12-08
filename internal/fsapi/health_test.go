@@ -1,12 +1,14 @@
 package fsapi
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"strom/internal/mind"
 	"strom/internal/safego"
 )
 
@@ -127,5 +129,51 @@ func TestHealthMindStarted(t *testing.T) {
 	f.do("GET", "/api/health/report", nil, &r)
 	if !strings.Contains(r.Text, "index       ") {
 		t.Fatal(r.Text)
+	}
+}
+
+// Health shows connections as counts only: the kinds that are on and how
+// many people, threads and meetings there are, never a name or an address.
+func TestHealthConnectionsCountsOnly(t *testing.T) {
+	f := newCfgFix(t)
+	m := f.api.Mind()
+	if m == nil {
+		t.Skip("Strom Mind unavailable")
+	}
+	f.write("Documents/Mail/1.eml", "Message-ID: <m1@example.com>\r\nFrom: Alice Example <alice@example.com>\r\nTo: bob@example.com\r\n"+
+		"Subject: Project Alpha\r\nDate: Mon, 02 Mar 2026 09:00:00 +0000\r\n\r\nHello\r\n")
+	m.SetModels(mind.Lexical{})
+	m.SetLoadPolicy(nil)
+	m.Scan()
+	m.ProcessAll()
+	if _, err := m.SetConnKinds(map[string]bool{"vtt": false}); err != nil {
+		t.Fatal(err)
+	}
+	var h Health
+	for i := 0; i < 100; i++ {
+		f.do("GET", "/api/health", nil, &h)
+		if c := h.Mind.Connections; c != nil && c.People == 2 && c.Threads == 1 {
+			break
+		}
+		m.ProcessAll()
+		time.Sleep(20 * time.Millisecond)
+	}
+	c := h.Mind.Connections
+	if c == nil || c.People != 2 || c.Threads != 1 || c.Meetings != 0 || !c.Kinds["eml"] || c.Kinds["vtt"] {
+		t.Fatalf("connections %+v", c)
+	}
+	var raw json.RawMessage
+	f.do("GET", "/api/health", nil, &raw)
+	var r struct{ Text string }
+	f.do("GET", "/api/health/report", nil, &r)
+	for _, s := range []string{string(raw), r.Text} {
+		for _, bad := range []string{"alice", "Alice", "Project Alpha", "example.com"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("health holds %q", bad)
+			}
+		}
+	}
+	if !strings.Contains(r.Text, "connections eml, msg, ics, vcf on; 2 people, 1 threads, 0 meetings") {
+		t.Errorf("report: %s", r.Text)
 	}
 }

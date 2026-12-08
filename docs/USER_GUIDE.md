@@ -356,6 +356,12 @@ files, but no people, threads or meetings come from them), shows how many files 
 **Detect** looks for such files in a folder you type, by name only. If Strom Mind does not read that folder yet,
 **Let Strom Mind Read This Folder** adds it.
 
+An agent you connected (MCP) sees a person, thread or meeting only when it may see at least one of the mail,
+calendar, contact or transcript files it comes from, and only what those files say: never an e-mail address, an
+attendee list, a place or the files you saved from a mail. A person whom those files name only by address is an
+"Unnamed person" to the agent, and the agent finds people, threads and meetings by the id Strom gives it, not by a
+name.
+
 ### Forget a folder, delete Strom Mind data
 
 Two controls remove what Strom Mind has stored. Neither touches your files: they only delete Strom Mind's own data
@@ -591,7 +597,7 @@ Open with ⌘, or **Strom › Settings…**.
 | **Sidebar** | which sections are shown, and their order |
 | **Advanced** | global shortcut, Shortcuts list, **Configuration › Export… / Import…**, and more |
 | **Privacy & Security** | macOS permissions (with Full Disk Access status), reset all settings |
-| **Health** | how Strom is doing: version, data folder size, Strom Mind's index (including files not read because they are only in iCloud), store problems, the file watcher, volumes that stopped answering, folder rules, jobs; **Copy Diagnostics** and **Save Diagnostics…** |
+| **Health** | how Strom is doing: version, data folder size, Strom Mind's index (including files not read because they are only in iCloud) and connections (which kinds are on, how many people, threads and meetings), store problems, the file watcher, volumes that stopped answering, folder rules, jobs; **Copy Diagnostics** and **Save Diagnostics…** |
 | **Intelligence** | **Index** (which folders Strom reads, what is indexed, Forget… per folder, Delete Strom Mind Data…) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
 
 ### Health and diagnostics

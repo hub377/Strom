@@ -125,6 +125,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   shows people (one per e-mail address, never matched by name alone), threads and meetings in the sidebar, each
   with its own page. Settings › Intelligence › Connections turns each kind on or off and detects such files in a
   folder you choose; Meetings by Date lists meetings by month. Their text is searchable too.
+* **Fixed: agents could read e-mail addresses and names from mail they may not see.** A file saved from a mail
+  told an agent the sender's address and the thread's subject, and people, threads and meetings showed agents
+  names and addresses from mail, calendar and contact files outside the agent's folders. An agent now sees a
+  person, thread or meeting only when it may see one of the files it comes from, named only from those files
+  (a person without a name there is an "Unnamed person"), never with an address, an attendee list or a place, and
+  under an id that spells no name. Your own views are unchanged.
+* **New: connections in Strom Health.** Settings › Health and the diagnostics report show which connection kinds
+  are on and how many people, threads and meetings Strom Mind knows (numbers only, no names).
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,

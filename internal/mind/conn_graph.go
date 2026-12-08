@@ -1074,6 +1074,38 @@ type ConnDetect struct {
 	Truncated bool            `json:"truncated,omitempty"` // the walk of Folder stopped at its limit
 }
 
+// ConnSummary is what Settings › Health shows of local connections: which
+// kinds are on and how many people, threads and meetings have live files.
+// Counts only: no names, addresses or paths.
+type ConnSummary struct {
+	Kinds    map[string]bool `json:"kinds"`
+	People   int             `json:"people"`
+	Threads  int             `json:"threads"`
+	Meetings int             `json:"meetings"`
+}
+
+// ConnSummary counts the people, threads and meetings (as Detect does,
+// without listing files).
+func (m *Mind) ConnSummary() ConnSummary {
+	cs := ConnSummary{Kinds: m.ConnKindsOn()}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, n := range m.g.Nodes {
+		if n.Kind != KindEntity || n.Origin != OriginConnection || len(m.g.filesOf(n.ID, 0)) == 0 {
+			continue
+		}
+		switch n.Type {
+		case TypePerson:
+			cs.People++
+		case TypeThread:
+			cs.Threads++
+		case TypeMeeting:
+			cs.Meetings++
+		}
+	}
+	return cs
+}
+
 // Bounds of a Detect walk of a picked folder.
 var (
 	connDetectMaxEntries = 50000

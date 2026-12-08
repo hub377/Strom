@@ -58,6 +58,11 @@
       if (keys.length) out.push(['', 'Not read: ' + keys.map((k) => un[k] + ' ' + k).join(', '), '']);
       if (m.failed) out.push(['', plural(m.failed, 'file') + ' could not be read', 'bad']);
       out.push(['', 'Last scan: ' + when(m.lastScan), '']);
+      const c = m.connections;
+      if (c) {
+        const on = ['eml', 'msg', 'ics', 'vcf', 'vtt'].filter((k) => (c.kinds || {})[k]);
+        out.push(['Connections:', (on.length ? on.join(', ') + ' on' : 'All kinds off') + ' · ' + plural(c.people || 0, 'person', 'people') + ', ' + plural(c.threads || 0, 'thread') + ', ' + plural(c.meetings || 0, 'meeting'), '']);
+      }
     }
     const stores = hh.stores || [];
     if (!stores.length) out.push(['Stores:', 'No problems', 'ok']);
@@ -120,7 +125,7 @@
     }
     load();
     const contains = h('details', { class: 'hl-contains' }, h('summary', { text: 'What the report holds' }),
-      h('ul', null, ...(['Strom version, build, uptime', 'macOS version, processor type, memory used', 'counts and states: data folder size, Strom Mind index, stores, engine parts, file watcher, volumes, rules, jobs, configuration']).map((t) => h('li', { text: t }))));
+      h('ul', null, ...(['Strom version, build, uptime', 'macOS version, processor type, memory used', 'counts and states: data folder size, Strom Mind index and connections (kinds on, number of people, threads and meetings), stores, engine parts, file watcher, volumes, rules, jobs, configuration']).map((t) => h('li', { text: t }))));
     api('GET', '/api/health/report').then((r) => {
       if (!r || !Array.isArray(r.contains)) return;
       const ul = contains.querySelector('ul'); ul.textContent = '';

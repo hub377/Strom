@@ -126,6 +126,10 @@ type Mind struct {
 	// one state of the graph (p1_agentids.go); a leaf lock taken under mu
 	agentIDMu sync.Mutex
 	agentIDs  agentIDCache
+	// agentKey keys the opaque agent ids of people, threads and meetings
+	// (p1_agentconn.go), read or made once
+	agentKeyOnce sync.Once
+	agentKey     []byte
 
 	mu                                            sync.RWMutex
 	g                                             *Graph

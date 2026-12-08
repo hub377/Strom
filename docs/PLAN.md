@@ -275,7 +275,8 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
   with Sign out.
 * **Local connections** — done in 1.3.0 (moved by the owner; DESIGN §19.20): `.eml`, `.msg`, `.vtt`, `.ics`,
   `.vcf` as indexed items (people, threads, meetings in the graph); Settings › Intelligence › Connections with
-  Detect. No accounts, no network.
+  Detect. No accounts, no network. Agents (review blocker B1, done): people, threads and meetings only through a
+  connection file the agent can see, named from those files, opaque ids, no addresses (DESIGN §19.21 "Agents").
 
 ## 3. Unfinished parts: finish or remove
 
@@ -300,7 +301,7 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 Build in 1.3.0 (completions of what exists):
 E1 search by meaning in the search box (results are normal file rows) **(done: the Meaning scope, DESIGN §19.19)** · E2 Find Similar **(done)** · ~~E3 Collect results, an
 entity or a cluster into a folder as copies, moves or aliases, with preview and one undo~~ (done, DESIGN §22) · E4 Czech/German/English
-word forms and compounds in the model-free engine (B2-12; done: per-language keys, German compounds against the index vocabulary, passage index format 2) · E5 Strom health panel and redacted diagnostics (done: Settings › Health, DESIGN §12.6) ·
+word forms and compounds in the model-free engine (B2-12; done: per-language keys, German compounds against the index vocabulary, passage index format 2) · E5 Strom health panel and redacted diagnostics (done: Settings › Health, DESIGN §12.6; connections: kinds on and counts, done) ·
 E6 export/import of the owner's configuration (rules, pins, workspaces, smart folders, settings) (done: DESIGN §12.7) · E7 "Forget this
 folder" and "Delete Strom Mind data" · E8 SharePoint through OneDrive (AD-10; done) · E9 **Tree and Net** (owner requests of 2026-11-27 and 28; replaces the
 aisles and floors studied on the way): the second face of E1, turned, climbed and entered with the trackpad. His

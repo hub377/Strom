@@ -66,3 +66,13 @@ test('preview summary names what changes and what is not on this Mac', () => {
   assert.strictEqual(H.sectionSummary({ add: 2, change: 1, remove: 1, same: 3, missing: 1 }), '2 new, 1 changed, 1 removed, 3 unchanged, 1 not on this Mac');
   assert.strictEqual(H.sectionSummary({ add: 0, change: 0, remove: 0, same: 0, missing: 0 }), 'empty');
 });
+
+test('connections: kinds on and counts of people, threads and meetings, no names', () => {
+  const s = Object.assign({}, BASE, { mind: Object.assign({}, BASE.mind, { connections: { kinds: { eml: true, msg: false, ics: true, vcf: false, vtt: true }, people: 1, threads: 3, meetings: 0 } }) });
+  const line = H.healthLines(s).find((l) => l[0] === 'Connections:');
+  assert.ok(line, 'a Connections line');
+  assert.strictEqual(line[1], 'eml, ics, vtt on · 1 person, 3 threads, 0 meetings');
+  const off = Object.assign({}, BASE, { mind: Object.assign({}, BASE.mind, { connections: { kinds: {}, people: 0, threads: 0, meetings: 0 } }) });
+  assert.match(H.healthLines(off).find((l) => l[0] === 'Connections:')[1], /^All kinds off · 0 people/);
+  assert.ok(!H.healthLines(BASE).some((l) => l[0] === 'Connections:'), 'no line without the data');
+});
