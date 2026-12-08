@@ -134,13 +134,16 @@ def main():
             def t_settings():
                 page.evaluate("window.StromMind && StromMind.command('settings')")
                 page.wait_for_selector(".mind-subtab", timeout=8000)
-                tabs = page.locator(".mind-subtab").all_inner_texts()
-                assert [t.strip() for t in tabs] == ["Privacy & Load", "Index"], tabs
-                assert page.locator("#mind-use-models").count() == 0, "the Use AI models switch is shown"
-                page.keyboard.press("Escape")
-                if page.evaluate("!!(window.StromTools && StromTools.isOpen && StromTools.isOpen())"):
-                    page.evaluate("StromTools.close()")
-            check("Settings › Intelligence: only Privacy & Load and Index", t_settings)
+                try:
+                    tabs = page.locator(".mind-subtab").all_inner_texts()
+                    # Connections (local mail, calendars, contacts) needs no model
+                    assert [t.strip() for t in tabs] == ["Privacy & Load", "Index", "Connections"], tabs
+                    assert page.locator("#mind-use-models").count() == 0, "the Use AI models switch is shown"
+                finally:
+                    page.keyboard.press("Escape")
+                    if page.evaluate("!!(window.StromTools && StromTools.isOpen && StromTools.isOpen())"):
+                        page.evaluate("StromTools.close()")
+            check("Settings › Intelligence: only Privacy & Load, Index and Connections", t_settings)
 
             def t_no_experimental_controls():
                 exp = ("Make Context Pack…", "Run Gardener Now", "Chat with Your Files", "Open Chat")

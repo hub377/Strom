@@ -2141,7 +2141,7 @@ def main():
                 else:
                     raise AssertionError("indexing did not finish: " + json.dumps(stt)[:300])
                 assert (stt.get("ai") or {}).get("useModels") is False and ((stt.get("ai") or {}).get("ollama") or {}).get("state") == "off", stt.get("ai", {}).get("ollama")
-                assert set((stt.get("embedModels") or {}).keys()) <= {"lexical:v1"}, stt.get("embedModels")
+                assert set((stt.get("embedModels") or {}).keys()) <= {"lexical:v2"}, stt.get("embedModels")
                 ask = iapi(inst, "POST", "/api/mind/ask", {"q": "Examplecorp invoice"})
                 assert ask.get("converter") == "keyword" and ask.get("results"), (ask.get("converter"), len(ask.get("results") or []))
                 tree = iapi(inst, "GET", "/api/mind/tree")

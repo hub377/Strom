@@ -3293,10 +3293,12 @@
 
     // ---- buttons
     // The iPhone Inbox folder does not exist until someone creates it: create it (not "Strom Inbox 2") inside iCloud Drive.
-    // Asked without 404 probes: /api/places lists iCloud Drive only when it exists, its listing shows the Inbox.
+    // Asked without 404 probes: /api/places lists iCloud Drive only when it exists (in the Cloud section since
+    // 1.3.0, before that in Quick access), its listing shows the Inbox. Found by its folder, not by section or icon.
     async function ensureIphoneInbox() {
       const places = await api('GET', '/api/places');
-      const drive = ((places && places.sections) || []).filter((x) => x.id === 'quick').flatMap((x) => x.items || []).find((x) => x && x.icon === 'cloud' && !x.pinned);
+      const drive = ((places && places.sections) || []).flatMap((x) => x.items || [])
+        .find((x) => x && !x.pinned && /\/Library\/Mobile Documents\/com~apple~CloudDocs$/.test(x.path || ''));
       if (!drive) throw new Error('iCloud Drive isn\'t set up on this Mac, so the Strom Inbox can\'t be created. Turn on iCloud Drive in System Settings › your name › iCloud, or choose another folder.');
       const name = basename(IPHONE_INBOX);
       const listing = await api('GET', '/api/list?hidden=1&path=' + encodeURIComponent(drive.path));
