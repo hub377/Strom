@@ -42,8 +42,8 @@ func (x *countModels) n() int { x.mu.Lock(); defer x.mu.Unlock(); return x.embed
 // whose level is Off and show a scoped client only its files.
 func TestMeaningModelFreeAndPrivate(t *testing.T) {
 	f := newFix(t)
-	alpha := f.write("Documents/Alpha/Alpha budget.txt", "budget of project alpha for the harbour", 0)
-	plan := f.write("Documents/Alpha/Alpha plan.txt", "plan of project alpha for the harbour", 0)
+	alpha := f.write("Documents/Work/Alpha budget.txt", "budget of project alpha for the harbour", 0)
+	plan := f.write("Documents/Work/Alpha plan.txt", "plan of project alpha for the harbour", 0)
 	secret := f.write("Documents/Secret/Alpha harbour notes.txt", "project alpha harbour notes", 0)
 	f.write("Documents/Other/Recipes.txt", "bread and soup", 0)
 	f.index()
@@ -84,7 +84,7 @@ func TestMeaningModelFreeAndPrivate(t *testing.T) {
 	}
 
 	// a scoped client: only its files, no cluster names, no engine ids
-	vis := Visible(func(p string) bool { return within(p, f.docs+"/Alpha") })
+	vis := Visible(func(p string) bool { return within(p, f.docs+"/Work") })
 	res, _ = f.m.SearchMeaning("alpha", MeaningOptions{}, vis)
 	for _, r := range res.Results {
 		if !vis(r.Path) || strings.Contains(r.Why, "in “") {
@@ -99,9 +99,9 @@ func TestMeaningModelFreeAndPrivate(t *testing.T) {
 	}
 
 	// folder and bad input
-	res, _ = f.m.SearchMeaning("harbour", MeaningOptions{Folder: "~/Documents/Alpha"})
+	res, _ = f.m.SearchMeaning("harbour", MeaningOptions{Folder: "~/Documents/Work"})
 	for _, r := range res.Results {
-		if !within(r.Path, f.docs+"/Alpha") {
+		if !within(r.Path, f.docs+"/Work") {
 			t.Errorf("outside the folder: %+v", r)
 		}
 	}
@@ -117,8 +117,8 @@ func TestMeaningModelFreeAndPrivate(t *testing.T) {
 // machine-made one, not removed.
 func TestLinkUndoRestoresPreviousEdge(t *testing.T) {
 	f := newFix(t)
-	a := f.write("Documents/Alpha/Alpha budget.txt", "budget of project alpha", 0)
-	b := f.write("Documents/Alpha/Alpha plan.txt", "plan of project alpha", 0)
+	a := f.write("Documents/Work/Alpha budget.txt", "budget of project alpha", 0)
+	b := f.write("Documents/Work/Alpha plan.txt", "plan of project alpha", 0)
 	f.index()
 	f.m.mu.Lock()
 	na, nb := f.m.g.byPathNode(a), f.m.g.byPathNode(b)

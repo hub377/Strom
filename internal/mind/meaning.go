@@ -265,6 +265,10 @@ func (m *Mind) Similar(idOrPath string, limit int, scope ...Visible) (SimilarRes
 		}
 	}
 	v, hasVec := m.vecs[self]
+	dirToks := map[string]bool{}
+	for _, t := range Tokens(filepath.Base(filepath.Dir(selfPath))) {
+		dirToks[t] = true
+	}
 	mine := map[string]bool{}
 	for _, t := range n.Toks {
 		mine[t] = true
@@ -275,7 +279,11 @@ func (m *Mind) Similar(idOrPath string, limit int, scope ...Visible) (SimilarRes
 			continue
 		}
 		var shared []string
+		sameDir := filepath.Dir(o.Path) == filepath.Dir(selfPath)
 		for _, t := range o.Toks {
+			if sameDir && dirToks[t] {
+				continue // the folder they share says nothing more than "in the same folder"
+			}
 			if mine[t] && !containsStr(shared, t) {
 				shared = append(shared, t)
 			}
