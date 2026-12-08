@@ -610,7 +610,9 @@ body.kbd .file-list:focus .row.focus { box-shadow: inset 0 0 0 2px var(--accent)
 .pane-status .st-dim { opacity: .85; }
 .pane-status .st-filter { color: var(--accent); }
 .pane-status .st-ro { color: var(--text-2); }
-body.dual .pane.inactive .pane-status { opacity: .8; }
+/* the inactive pane's status is dimmed through its contents, not the bar: an opacity on the bar would make its
+   background see-through and show the rows scrolling underneath it */
+body.dual .pane.inactive .pane-status > * { opacity: .8; }
 
 /* ---------- menus ---------- */
 .menu {
