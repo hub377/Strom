@@ -756,7 +756,6 @@ func (m *Mind) connMeetingLocked(ix *connIndex, ev connEvent, now int64) *Node {
 // transcript.
 const transcriptMeetingPrefix = "e:meeting:t"
 
-
 // connTranscriptMeetingLocked returns the meeting of a transcript: the
 // calendar event of the same day that shares its title, else a meeting of
 // its own (title and day).

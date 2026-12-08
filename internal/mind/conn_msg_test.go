@@ -69,7 +69,7 @@ func buildCFB(items []cfbItem) []byte {
 	}
 	// FAT sectors needed (each holds 128 entries)
 	nFat := 1
-	for (nFat+nDir+nMiniFat+nMini+nBig) > nFat*128 {
+	for (nFat + nDir + nMiniFat + nMini + nBig) > nFat*128 {
 		nFat++
 	}
 	total := nFat + nDir + nMiniFat + nMini + nBig
