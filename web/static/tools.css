@@ -339,6 +339,7 @@
 #modal-root .pal-search { color: var(--muted); display: grid; place-items: center; }
 #modal-root .pal-input { flex: 1 1 auto; min-width: 0; height: 40px; border: 0; outline: none; background: transparent; color: var(--text); font-size: 15px; -webkit-user-select: text; user-select: text; }
 #modal-root .pal-input::placeholder { color: var(--muted); }
+#modal-root .pal-input:focus-visible { outline: none; }      /* the whole palette head is the field: no ring boxed inside it */
 #modal-root .modal-body.pal-body { padding: 0; gap: 0; }
 #modal-root .pal-list { flex: 1 1 auto; overflow: auto; padding: 4px 6px 6px; min-height: 0; max-height: calc(70vh - 90px); }
 #modal-root .pal-section { padding: 10px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
