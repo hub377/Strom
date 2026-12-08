@@ -77,6 +77,30 @@ type storageState struct {
 	mu   sync.Mutex
 	idx  *storageIndex
 	vols map[string]volLoc
+	// probe stalls (Settings › Health): a probe that ran into the volume
+	// probe deadline (a stalled cloud provider or network volume)
+	stalls    int
+	lastStall time.Time
+}
+
+// noteStall counts a storage probe that ran into its deadline.
+func (st *storageState) noteStall() {
+	st.mu.Lock()
+	st.stalls++
+	st.lastStall = time.Now()
+	st.mu.Unlock()
+}
+
+// storageStalls reports the probe stalls since the start (Health).
+func (a *API) storageStalls() (n int, last time.Time) {
+	v, ok := a.lookupState("storage")
+	if !ok {
+		return 0, time.Time{}
+	}
+	st := v.(*storageState)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.stalls, st.lastStall
 }
 
 type volLoc struct {
@@ -100,6 +124,9 @@ func (a *API) storageIndexNow() *storageIndex {
 	nidx, err := runBounded(context.Background(), platform.ExecTimeout("volume-probe"), func() (*storageIndex, error) {
 		return buildStorageIndex(a.opts.Home), nil
 	})
+	if err != nil {
+		st.noteStall()
+	}
 	if err != nil || nidx == nil {
 		// a stalled provider: keep what we had, or at least iCloud Drive
 		if idx != nil {
@@ -187,11 +214,13 @@ func (a *API) localityOf(p string) (kind, root string) {
 	if a.isStalled(root) {
 		return storageNetwork, root // only network volumes stall
 	}
+	locality := volumeLocality // read here: the probe may outlive its deadline
 	k, err := runBounded(context.Background(), platform.ExecTimeout("volume-probe"), func() (string, error) {
-		return volumeLocality(root), nil
+		return locality(root), nil
 	})
 	if err != nil {
 		k = storageNetwork
+		st.noteStall()
 	}
 	st.mu.Lock()
 	st.vols[root] = volLoc{k, time.Now()}

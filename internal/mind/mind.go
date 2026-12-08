@@ -121,6 +121,7 @@ type Mind struct {
 	chatHist    *chatStore
 	keepHistory func() bool
 	ps          *passageStore // §20.2 passages + BM25 (own lock)
+	upg         upgradeState  // M2: the first start after the upgrade (upgrade13.go)
 	rob         *robustState  // WP G: model retries (g_retry.go)
 	// agentIDMu guards agentIDs, the agent ids of the renamed entities for
 	// one state of the graph (p1_agentids.go); a leaf lock taken under mu
@@ -265,17 +266,17 @@ func (m *Mind) Start() {
 	m.sweepOffOutsideRoots() // what older versions read on demand in Off folders
 	m.sweepOffDerived()
 	m.sweepOffFoldersIn(swept)
-	m.requeueOldLexical() // vectors made before word forms (E4)
 	if m.opts.NoWatch {
 		return
 	}
-	m.wg.Add(5)
+	m.wg.Add(6)
 	// each loop is protected (§12.4): a panic is logged and stops only that loop
 	safego.Go("mind.passages", m.passageLoop)
 	safego.Go("mind.passages.maintenance", m.passageMaintLoop)
 	safego.Go("mind.worker", m.workerLoop)
 	safego.Go("mind.maintenance", m.maintenanceLoop)
 	safego.Go("mind.saver", m.saverLoop)
+	safego.Go("mind.upgrade", m.upgradeLoop) // vectors made before word forms (E4), connection files (M2)
 }
 
 // Close writes the snapshot, stops the loops and writes a final snapshot.

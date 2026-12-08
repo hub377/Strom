@@ -63,6 +63,7 @@
         const on = ['eml', 'msg', 'ics', 'vcf', 'vtt'].filter((k) => (c.kinds || {})[k]);
         out.push(['Connections:', (on.length ? on.join(', ') + ' on' : 'All kinds off') + ' · ' + plural(c.people || 0, 'person', 'people') + ', ' + plural(c.threads || 0, 'thread') + ', ' + plural(c.meetings || 0, 'meeting'), '']);
       }
+      out.push(...upgradeLines(hh));
     }
     const stores = hh.stores || [];
     if (!stores.length) out.push(['Stores:', 'No problems', 'ok']);
@@ -74,6 +75,7 @@
     out.push(['File watcher:', w.backend ? w.backend + ' · ' + plural(w.folders || 0, 'folder') + ' for windows, ' + (w.internal || 0) + ' for rules and Strom Mind' : 'Not started yet (starts with the first window)', w.backend ? 'ok' : 'unknown']);
     const vol = hh.stalled || [];
     out.push(['Volumes:', vol.length ? 'Not answering: ' + vol.join(', ') : 'All answering', vol.length ? 'bad' : 'ok']);
+    out.push(...storageLines(hh));
     const r = hh.rules || {};
     out.push(['Folder rules:', plural(r.total || 0, 'rule') + ', ' + (r.enabled || 0) + ' on' + (r.enabled ? ' · ' + (r.watching ? 'watching ' + plural(r.folders || 0, 'folder') : 'not watching') : ''), r.enabled && !r.watching ? 'bad' : '']);
     if (r.logErrors) out.push(['', plural(r.logErrors, 'error') + ' in the rules log', 'bad']);
@@ -81,6 +83,31 @@
     const jobs = Object.keys(jc).filter((k) => jc[k]).sort().map((k) => jc[k] + ' ' + k);
     out.push(['Jobs:', jobs.length ? jobs.join(', ') : 'None', '']);
     return out;
+  }
+
+  // the conversion after an upgrade (1.3.0): the word index built again, vectors converted, files read again
+  function upgradeLines(hh) {
+    const out = [];
+    const u = hh.upgrade || {};
+    const w = u.wordIndex || {};
+    if (w.building) {
+      const pct = w.total ? Math.floor(100 * (w.done || 0) / w.total) : 0;
+      out.push(['', 'Rebuilding the word index after the update: ' + pct + ' % (' + (w.done || 0) + ' of ' + plural(w.total || 0, 'file') + '). Searching the text of documents finds less until it is done.', 'unknown']);
+    }
+    const c = u.conversion || {};
+    if (c.running || (c.started && !c.finished)) {
+      const parts = [];
+      if (c.recompute) parts.push((c.recomputed || 0) + ' of ' + c.recompute + ' converted without reading the files');
+      if (c.toRead) parts.push((c.read || 0) + ' of ' + plural(c.toRead, 'file') + ' read again' + (c.connections ? ' (' + plural(c.connections, 'mail, calendar or contact file', 'mail, calendar and contact files') + ' among them)' : '') + (c.running ? ', when the Mac is idle' : ''));
+      out.push(['', 'Updating the index after the update: ' + (parts.join('; ') || 'starting') + (c.running ? '' : ' — continues at the next start'), 'unknown']);
+    }
+    return out;
+  }
+  // storage probes ("where your files are") that ran into their time limit
+  function storageLines(hh) {
+    const s = hh.storage || {};
+    if (!s.stalls) return [];
+    return [['', 'Storage checks timed out ' + (s.stalls === 1 ? 'once' : s.stalls + ' times') + ' (last ' + when(s.lastStall) + '): a cloud provider or network volume was slow', 'bad']];
   }
 
   // ------------------------------------------------------------------ Health pane
@@ -365,7 +392,7 @@
     try { if (T().loadActions) T().loadActions(); } catch (_) { /* ignore */ }
   }
 
-  window.StromHealth = { settingsPane, configRows, openImport, _t: { fmtUptime, fmtBytes, healthLines, sectionSummary, plural } };
+  window.StromHealth = { settingsPane, configRows, openImport, _t: { fmtUptime, fmtBytes, healthLines, upgradeLines, storageLines, sectionSummary, plural } };
   function boot() { if (T() && T().register) T().register('config-import', openImport); else setTimeout(boot, 50); }
   if (typeof document !== 'undefined') boot();
 })();

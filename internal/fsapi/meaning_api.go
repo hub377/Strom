@@ -48,7 +48,7 @@ func (a *API) mindSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"q": res.Q, "query": res.Query, "results": a.fillResults(r, res.Results),
-		"path": "mind:search", "virtual": true})
+		"path": "mind:search", "virtual": true, "note": res.Note})
 }
 
 func (a *API) mindSimilar(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +70,7 @@ func (a *API) mindSimilar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"node": res.Node, "results": a.fillResults(r, res.Results),
-		"path": "mind:similar", "virtual": true})
+		"path": "mind:similar", "virtual": true, "note": res.Note})
 }
 
 // recordLinkUndo puts a link or unlink by hand on the undo journal (⌘Z,

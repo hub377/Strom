@@ -55,6 +55,7 @@ type MeaningResult struct {
 	Q       string          `json:"q"`
 	Query   StructuredQuery `json:"query"`
 	Results []Result        `json:"results"`
+	Note    string          `json:"note,omitempty"` // the word index is being built (WordIndexNote)
 }
 
 // SearchMeaning finds files by meaning for the search box: the keyword
@@ -122,7 +123,7 @@ func (m *Mind) SearchMeaning(q string, o MeaningOptions, scope ...Visible) (Mean
 		}
 		m.mu.RUnlock()
 	}
-	return MeaningResult{Q: q, Query: sq, Results: rs}, nil
+	return MeaningResult{Q: q, Query: sq, Results: rs, Note: m.WordIndexNote()}, nil
 }
 
 // contentHits are the files whose passages match a search (BM25 over the
@@ -237,6 +238,7 @@ func (m *Mind) clusterOfLocked(id string) *Node {
 type SimilarResult struct {
 	Node    Brief    `json:"node"`
 	Results []Result `json:"results"`
+	Note    string   `json:"note,omitempty"` // the word index is being built (WordIndexNote)
 }
 
 // Similar ranks the files most like one file, with why: similar text
@@ -422,7 +424,7 @@ func (m *Mind) Similar(idOrPath string, limit int, scope ...Visible) (SimilarRes
 		}
 		return out[i].ID < out[j].ID
 	})
-	return SimilarResult{Node: brief, Results: m.keepAllowed(out, limit)}, nil
+	return SimilarResult{Node: brief, Results: m.keepAllowed(out, limit), Note: m.WordIndexNote()}, nil
 }
 
 // ------------------------------------------------------------- links with undo

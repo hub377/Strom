@@ -62,6 +62,8 @@ var healthContains = []string{
 	"number of volumes that stopped answering",
 	"folder rules: how many, how many on, how many folders watched, how many runs and errors are in the log",
 	"jobs: how many are running, done or failed, by kind",
+	healthUpgradeContains[0],
+	healthUpgradeContains[1],
 	"how many pins, workspaces, smart folders and folders with a privacy level there are",
 }
 
@@ -83,6 +85,8 @@ type Health struct {
 	Jobs         map[string]any `json:"jobs"`
 	Config       map[string]int `json:"config"`
 	Contains     []string       `json:"contains"`
+	Upgrade      HealthUpgrade  `json:"upgrade"` // health_upgrade.go
+	Storage      HealthStorage  `json:"storage"` // health_upgrade.go
 }
 
 // HealthData is the data folder.
@@ -174,6 +178,7 @@ func (a *API) health() Health {
 	h.Rules = a.healthRules()
 	h.Jobs = map[string]any{"counts": a.jobCounts(), "kinds": a.healthJobKinds()}
 	h.Config = a.healthConfigCounts()
+	h.Upgrade, h.Storage = a.healthUpgrade(), a.healthStorage()
 	return h
 }
 
@@ -610,6 +615,8 @@ func (a *API) healthReport(now time.Time) string {
 	for _, k := range keys {
 		p("%-22s %d", k, kinds[k])
 	}
+	p("")
+	b.WriteString(healthUpgradeReport(h))
 	p("")
 	p("[Configuration]")
 	p("pins %d, workspaces %d, smart folders %d, folders with a privacy level %d",

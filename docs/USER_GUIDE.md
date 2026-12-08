@@ -264,7 +264,12 @@ and English: "smlouva" finds "smlouvy" and "smlouvě" (also typed without háčk
 passage with the word exactly as you asked comes first, and the words highlighted in a source are the words as
 they are written there. Names are found in other forms too ("Vzoráka" for the client "Vzorák"). Strom guesses each
 document's language from its words; nothing is downloaded. The first start of 1.3.0 rebuilds the word index from
-the passages Strom already has, and reads the indexed files once more in the background.
+the passages Strom already has, in the background: search, Chat and Find Similar answer at once meanwhile, but say
+that matches in the text of documents may be missing until it is done (a few seconds to a minute). Strom also
+updates what it knows about each file from what it already has, without reading the files again; only files whose
+text it does not have yet, and your mail, calendar, contact and transcript files (once, to make
+[connections](#mail-calendars-contacts-and-transcripts-connections) from them), are read again, one at a time, when the Mac is idle and on power.
+Settings › Health shows the progress.
 
 ### Meaning in the sidebar
 
@@ -624,6 +629,10 @@ A yellow dot marks a problem. **Copy Diagnostics** puts a short report on the cl
 saves it in Downloads. The report holds no file or folder names, no paths, no keys and no settings values: only
 versions, counts, sizes and states. A folder that turns up in an error message is written as a code such as
 `path#3fa2c1d0`, made for that one report. **What the report holds** in the pane lists everything in it.
+
+After an update, Health also shows the work Strom Mind does once in the background (the word index being rebuilt,
+how many files were updated without reading them and how many are read again), and it counts the times a check of
+where your files are (a cloud provider or network volume) took too long.
 
 ### Moving your configuration to another Mac
 
