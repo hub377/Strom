@@ -83,7 +83,7 @@ strom/
     `{"v":1,"shellToken":"…","launchKey":"…"}` (32–256 chars of `[A-Za-z0-9_-]`, once; not in argv, env or on disk).
     The engine answers `STROM_HANDSHAKE=ok` on stdout; the shell's launch key then opens the page too. Reaches
     everything, and alone the native bridge (`/api/mind/apple*`, `/api/mind/native*`, `/api/native/*`).
-    *The shell (1.2.0 Trust, `AppDelegate.swift`; written without a Mac, not yet built or tested):* `startServer()`
+    *The shell (1.2.0 Trust, `AppDelegate.swift`; written without a Mac, built with `swiftc` on the owner's Mac on 2026-12-07; the manual checks are still open):* `startServer()`
     makes both secrets with `SecRandomCopyBytes` (32 bytes, 64 lowercase hex digits, new for every engine start)
     and writes the line right after the process starts, keeping its end of the pipe open. It waits for both
     `STROM_URL=` and `STROM_HANDSHAKE=ok` (in either order), then loads `http://127.0.0.1:<port>/?k=<its own launch
@@ -651,7 +651,7 @@ Ownership for v0.4: **Backend** (one agent): jobs, conflicts, thumbs, quicklook,
   4. *cancel* the root context and *join* the API's background goroutines, then the process-wide ones (`safego.Default`); what is still running when the budget ends is named in the log ("left behind: …");
   5. *release*: `instance.json` is removed (the single-engine lock of AD-2 is released here, after it).
   Steps 1–4 share `shutdownBudget` = 3 s; the log shows "shutting down (reason)" and "stopped in …". The shell must wait longer than that after SIGTERM before SIGKILL (AD-4: 10 s).
-* **The shell's side** (1.2.0 Trust, `AppDelegate.swift`; written without a Mac, not yet built or tested):
+* **The shell's side** (1.2.0 Trust, `AppDelegate.swift`; written without a Mac, built with `swiftc` on the owner's Mac on 2026-12-07; the manual checks are still open):
   * *Quit.* `applicationShouldTerminate` answers `.terminateLater`. While the engine runs and a token is known it first asks `GET /api/jobs` (`X-Strom-Token`: the shellToken, or the page token on the fallback path; 1 s timeout) and counts jobs in state queued, running, paused or waiting; with any it asks "N operations are still running. Quit anyway?" ("Unfinished copies are stopped and partly copied files removed.", Quit / Cancel; Cancel → `reply(false)`). No answer → quit without asking. Then, off the main thread: close the engine's stdin, SIGTERM, wait up to 10 s, SIGKILL; `reply(toApplicationShouldTerminate: true)` when it is gone. A second quit request while one is pending is answered `.terminateCancel`.
   * *Engine exits.* Status 0 (`.exit`) after a URL arrived = Quit Strom in the window → the app quits. Anything else (non-zero, `.uncaughtSignal`, or no URL yet) is unexpected: the first time the shell restarts the engine by itself (fresh handshake and launch key; output, exits and timers of the replaced engine are ignored by a generation counter); the second time it asks "Strom’s engine stopped unexpectedly" with Restart / Show Log / Quit.
   * *Second copy of the app* (AD-2): on the line `STROM_ACTIVATED`, or an exit with status 0 before any URL (the line may arrive after the exit), the shell sets `activatedElsewhere`, hides its window and quits quietly; the running Strom has opened the folder.
@@ -801,7 +801,7 @@ Tests: `internal/fsapi/storage_test.go` (synced roots and look-alike names, home
 
 ### 15.8 The shell in 1.3.0: Edit menu, menu validation, trackpad bridge, native services (AD-7)
 
-Written without a Mac; `docs/MAC-CHECKLIST.md` is what the owner tries by hand, and `check-strom.sh` type-checks the
+Written without a Mac and not compiled yet (the shell before these changes was built on the owner's Mac on 2026-12-07); `docs/MAC-CHECKLIST.md` is what the owner tries by hand, and `check-strom.sh` type-checks the
 Swift and fails when a file in `macos/Sources` is missing from the Xcode project.
 
 **Edit menu** (`EditMenu.swift`). The items stay page commands (`MenuCommand` with a `nativeFallback` selector:
@@ -869,7 +869,7 @@ them). Routes under `/api/native` are `RouteShell` (shellToken only; closed to a
   Finder's Put Back is offered for items it moved (today's Finder Apple Event keeps Put Back and returns the Trash
   path, so the undo journal already has it); `keychain`, `icloud` as AD-7 lists them.
 
-**SharePoint online** (AD-10, second part; PLAN 1.4.0; design only, nothing built). A Swift `SharePointSessions`
+**SharePoint online** (AD-10, second part; PLAN §2 "Connections", still open after 1.3.0; design only, nothing built). A Swift `SharePointSessions`
 owns one `WKWebsiteDataStore(forIdentifier:)` (macOS 14+; on 13 a non-persistent store, so a sign-in lasts one run)
 per SharePoint host, never the window's store. Link Library…: a sheet with a `WKWebView` on that store shows the
 host's own sign-in (Microsoft's page; Strom sees no password and registers no app); the session counts as signed in
