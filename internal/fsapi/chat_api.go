@@ -106,12 +106,17 @@ func (a *API) chatScope(w http.ResponseWriter, r *http.Request, sc *mind.ChatSco
 func (a *API) fillSources(r *http.Request, srcs []mind.Source) []mind.Source {
 	vis := a.MCPVisibleFunc(r)
 	out := make([]mind.Source, 0, len(srcs))
+	paths := make([]string, 0, len(srcs))
 	for _, s := range srcs {
-		if !vis(s.Path) {
-			continue
+		if vis(s.Path) {
+			out = append(out, s)
+			paths = append(paths, s.Path)
 		}
-		s.Entry = a.entryFor(s.Path)
-		out = append(out, s)
+	}
+	for i, e := range a.entriesAt(paths) { // a source whose file is gone keeps no entry
+		if e != nil {
+			out[i].Entry = e
+		}
 	}
 	return out
 }
