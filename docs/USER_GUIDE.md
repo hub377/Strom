@@ -32,7 +32,7 @@ The examples and screenshots use a demo home folder with made-up files.
 
 | Area | What it does |
 |---|---|
-| **Sidebar** | Quick access (pinned folders), Workspaces, Smart Folders, **Meaning** (Strom Mind), This Mac (the folder tree, volumes) and Tags. Every section can be collapsed or hidden (Settings › Sidebar) |
+| **Sidebar** | Quick access (pinned folders), Workspaces, Smart Folders, **Meaning** (Strom Mind), **Cloud** (iCloud Drive and your cloud storage: OneDrive, SharePoint libraries, Google Drive, Dropbox, Box and other apps that keep their folder in `~/Library/CloudStorage`, found automatically), This Mac (the folder tree, volumes) and Tags. Every section can be collapsed or hidden (Settings › Sidebar; Cloud also with **Cloud storage**) |
 | **Toolbar** | Back, Forward, Enclosing Folder, Refresh, the breadcrumb path and the search field. On the right: the Proposals inbox and the **Tree** button |
 | **Command bar** | New folder or file, Cut, Copy, Paste, Rename, Move to Trash, Undo, Sort, View, Preview pane, Dual pane, and the ⋯ menu for everything else |
 | **File list** | The current folder in details, list or icons view |
