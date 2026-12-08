@@ -69,6 +69,12 @@ test('Strom Mind views become meaning Smart Folders', () => {
   assert.strictEqual(O.meaningSmart(null), null);
 });
 
+test('a search by meaning becomes a Smart Folder that searches by meaning again; Find Similar does not', () => {
+  assert.deepStrictEqual(O.meaningSmart({ kind: 'meaning', q: 'harbour budget' }), { name: 'harbour budget', meaning: { q: 'harbour budget', by: 'search' } });
+  assert.strictEqual(O.meaningSmart({ kind: 'meaning', q: '' }), null);
+  assert.strictEqual(O.meaningSmart({ kind: 'similar', path: '/Users/alice/Documents/Plan.txt' }), null);
+});
+
 test('a smart folder name that is taken gets a number', () => {
   assert.strictEqual(O.freeName('Invoices', [{ name: 'invoices' }, { name: 'Invoices 2' }]), 'Invoices 3');
   assert.strictEqual(O.freeName('New', []), 'New');

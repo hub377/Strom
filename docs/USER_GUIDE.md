@@ -155,8 +155,9 @@ something new into stays). Nothing is ever replaced: a name that is taken gets a
   topic's name as a Finder tag to its files, so Finder, Spotlight and other apps see it too. The list shows
   which files already have the tag (they are left as they are). ⌘Z removes the tag again.
 - **Save as Smart Folder…** (the **Save** button in the Strom Mind bar, the empty area's context menu or the
-  command palette) keeps an Ask result, an entity or a topic as a Smart Folder that asks Strom Mind again each
-  time you open it. From the tree, see [Tree and Net](#9-tree-and-net).
+  command palette) keeps a search by meaning, an Ask result, an entity or a topic as a Smart Folder that asks
+  Strom Mind again each time you open it; a search by meaning is searched again the same way. Find Similar
+  results can't be saved (collect them into a folder instead). From the tree, see [Tree and Net](#9-tree-and-net).
 
 Files in folders whose privacy is Off never appear in what Strom Mind offers here.
 

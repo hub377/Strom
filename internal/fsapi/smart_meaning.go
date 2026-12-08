@@ -6,11 +6,13 @@ package fsapi
 // saved question, run again each time it is opened, so it always shows the
 // current files.
 //
-//	"meaning": {"q": "…"} | {"entity": id} | {"cluster": id}
+//	"meaning": {"q": "…", "by": "search"?} | {"entity": id} | {"cluster": id}
 //	"tree":    {"by": "folder|label|kind|topic|people", "branch": "…", "words": "…"}
 //
-// A meaning folder runs Strom Mind's search (the built-in engine; a model
-// only in a build that has one, exactly like Ask). A tree folder reads the
+// A meaning folder with a question runs it again the way it was made: with
+// "by": "search" through search by meaning (the Meaning scope: the keyword
+// converter, the text of documents, never a model), without it through Ask
+// (the built-in engine; a model only in a build that has one). A tree folder reads the
 // same files the tree shows (the most recently changed ones in the watched
 // folders) and keeps those on the saved branch that contain every saved
 // word, matched like the tree matches typing. Both never show anything set
@@ -29,6 +31,7 @@ import (
 // SmartMeaning is a smart folder made from Strom Mind.
 type SmartMeaning struct {
 	Q       string `json:"q,omitempty"`
+	By      string `json:"by,omitempty"` // with q: "" Ask, "search" search by meaning
 	Entity  string `json:"entity,omitempty"`
 	Cluster string `json:"cluster,omitempty"`
 }
@@ -75,6 +78,12 @@ func normalizeSmartSource(s *SmartFolder) error {
 		if n != 1 {
 			return errors.New("a meaning smart folder needs exactly one of a search, an entity or a cluster")
 		}
+		switch {
+		case m.By != "" && m.By != "search":
+			return errors.New("unknown kind of meaning search: " + m.By)
+		case m.By != "" && m.Q == "":
+			return errors.New("only a search can be run by meaning")
+		}
 		return nil
 	}
 	t := s.Tree
@@ -112,7 +121,16 @@ func (a *API) smartRunSource(w http.ResponseWriter, r *http.Request, sf *SmartFo
 			return
 		}
 		mq := sf.Meaning
-		if mq.Q != "" {
+		if mq.Q != "" && mq.By == "search" {
+			res, err := m.SearchMeaning(mq.Q, mind.MeaningOptions{Limit: min(limit, mind.MeaningMaxLimit)})
+			if err != nil {
+				mindFail(w, err)
+				return
+			}
+			for _, x := range res.Results {
+				paths = append(paths, x.Path)
+			}
+		} else if mq.Q != "" {
 			res, err := m.Ask(r.Context(), mq.Q, min(limit, 500))
 			if err != nil {
 				mindFail(w, err)
