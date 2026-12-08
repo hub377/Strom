@@ -537,8 +537,8 @@ type TidyItem struct {
 // TidyGroup is a folder Tidy proposes and the files it would hold.
 type TidyGroup struct {
 	Folder string     `json:"folder"`
-	Exists bool       `json:"exists"`         // a folder of this name is there already: used as it is
-	Reason string     `json:"reason"`         // topic|kind|year
+	Exists bool       `json:"exists"`          // a folder of this name is there already: used as it is
+	Reason string     `json:"reason"`          // topic|kind|year
 	Topic  string     `json:"topic,omitempty"` // the entity or cluster id
 	Items  []TidyItem `json:"items"`
 }
