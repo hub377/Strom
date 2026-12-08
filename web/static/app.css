@@ -622,6 +622,7 @@ body.dual .pane.inactive .pane-status > * { opacity: .8; }
   box-shadow: var(--shadow-menu);
   animation: menu-in .12s ease-out;
   outline: none;
+  max-height: calc(100vh - 12px); overflow-y: auto; overscroll-behavior: contain;     /* a short window: scroll, never run off-screen */
 }
 #crumb-menu { min-width: 200px; max-height: min(420px, 70vh); overflow-y: auto; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

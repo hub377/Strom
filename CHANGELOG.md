@@ -5,6 +5,17 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Fixed: smaller glitches in the window and its dialogs.** A disabled
+  default button (Save, Copy to Right, Save and Show) showed as an empty grey
+  capsule in the Mac look; it now reads like any disabled button. A long alert
+  message or path ran out of both sides of the alert. Error and warning toasts
+  drew a colour stripe along their round end. The command palette boxed a
+  square focus ring inside its search field. A long context menu ran off the
+  bottom of a short window; it now scrolls. Focusing the search field cut the
+  last folder of the path in half instead of folding the path. With the
+  preview and the Related or Chat panel open in a narrow window, the file list
+  shrank to a sliver, and beside a side panel the Size column could be cut
+  off. The palette said "New hTML page" and "New rich Text document".
 * **New: Cloud in the sidebar.** Like Finder, the sidebar shows your cloud
   storage in its own section: iCloud Drive (moved there from Quick access) and
   every provider macOS keeps in `~/Library/CloudStorage` — OneDrive, synced

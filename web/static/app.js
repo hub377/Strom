@@ -499,12 +499,12 @@
   const MIN_W = { name: 140, loc: 90, mtime: 90, kind: 70, size: 60 };
   // dual panes are narrow: like Total Commander they drop the Type column
   // narrow panes drop the Type column first (QA2-14), like Total Commander's dual mode
-  const narrowList = () => (el.list && el.list.clientWidth ? el.list.clientWidth : 1000) < (S.search || S.branch ? 900 : 720);
+  // (also when the columns as sized don't fit, e.g. beside a side panel: the Size column is not cut off at the edge)
+  const allCols = () => (S.search || S.branch ? ['name', 'loc', 'mtime', 'kind', 'size'] : ['name', 'mtime', 'kind', 'size']);
+  const narrowList = () => (el.list && el.list.clientWidth ? el.list.clientWidth : 1000) <
+    Math.max(S.search || S.branch ? 900 : 720, allCols().reduce((s, c) => s + (colW(c) || 0), 16));
   const showKind = () => !S.dual && !narrowList();
-  const activeCols = () => {
-    const c = S.search || S.branch ? ['name', 'loc', 'mtime', 'kind', 'size'] : ['name', 'mtime', 'kind', 'size'];
-    return showKind() ? c : c.filter((x) => x !== 'kind');
-  };
+  const activeCols = () => (showKind() ? allCols() : allCols().filter((x) => x !== 'kind'));
   // the date column is never narrower than a formatted date (locale dependent)
   let dateMinW = 0;
   function dateColMin() {
@@ -1571,6 +1571,7 @@
     el.search.placeholder = searchScope === 'ask' ? 'Ask about your files…' : S.cur ? `${searchScope === 'contents' ? 'Search contents of' : 'Search'} ${displayName(S.cur)}` : 'Search';
     el.search.setAttribute('aria-label', searchScope === 'ask' ? 'Ask' : 'Search');
     renderAskMode();
+    if (el.bc && !S.search && el.address.classList.contains('scoped')) collapseBreadcrumb();   // Ask adds buttons beside the path
   }
   // §20.5 Ask mode: "Answer" (Chat with sources) vs "Find files" (virtual folder of matches); shown with Ask when Chat exists
   let askMode = store.get('askMode', 'find') === 'answer' ? 'answer' : 'find';
@@ -1613,7 +1614,10 @@
     const a = document.activeElement;
     const am = $('#ask-mode');
     const focused = a === el.search || sc.contains(a) || !!(am && am.contains(a));
-    el.address.classList.toggle('scoped', !!((S.search && !S.search.tag && !S.search.virtual && !S.search.smart) || focused || el.search.value));
+    const scoped = !!((S.search && !S.search.tag && !S.search.virtual && !S.search.smart) || focused || el.search.value);
+    if (el.address.classList.contains('scoped') === scoped) return;
+    el.address.classList.toggle('scoped', scoped);
+    if (!S.search) collapseBreadcrumb();      // the scope buttons take room from the path: fold it again instead of cutting a crumb in half
   }
   const askAvailable = () => { const b = $('#search-scope .scope-opt[data-scope="ask"]'); return !!(b && !b.hidden && window.StromMind); };
   function setSearchScope(v) {
@@ -6159,7 +6163,7 @@
     return [
       c('open', 'Open', '↩', 'i-open', R('open'), () => sel().length > 0),
       c('new-folder', 'New folder', '⌘⇧N', 'i-new-folder', R('new-folder'), () => !ro()),
-      ...TEMPLATES.map((t) => c('new-file-' + (t.ext || 'empty'), `New ${t.label.charAt(0).toLowerCase() + t.label.slice(1)}`, '', 'i-new-file', R('new-file', { ext: t.ext }), () => !ro())),
+      ...TEMPLATES.map((t) => c('new-file-' + (t.ext || 'empty'), `New ${/^[A-Z][a-z]+ [a-z]/.test(t.label) ? t.label.charAt(0).toLowerCase() + t.label.slice(1) : t.label}`, '', 'i-new-file', R('new-file', { ext: t.ext }), () => !ro())),
       c('cut', 'Cut', '⌘X', 'i-cut', R('cut'), () => sel().length > 0 && !ro()),
       c('copy', 'Copy', '⌘C', 'i-copy', R('copy'), () => sel().length > 0),
       c('paste', 'Paste', '⌘V', 'i-paste', R('paste'), () => canPaste() && !ro()),
