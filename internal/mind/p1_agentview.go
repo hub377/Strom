@@ -931,7 +931,29 @@ func (m *Mind) AgentPackMarkdown(name string, vis Visible) (string, error) {
 		pj.Files[i].Why = ""
 		pj.Files[i].PackPath = ""
 	}
+	m.agentPackEntities(pj.Files, vis)
 	return renderContextMD(pj, m.now(), m.opts.Home), nil
+}
+
+// agentPackEntities writes the entities of each pack file again from the
+// graph as vis shows them: the stored ones are what the owner saw when the
+// pack was made (people and threads from a file's "where from", names
+// from contact cards the agent cannot see, people named by an address).
+func (m *Mind) agentPackEntities(files []PackFile, vis Visible) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for i := range files {
+		files[i].Entities = []EntityRef{}
+		n := m.g.byPathNode(files[i].Path)
+		if n == nil || n.Kind != KindFile || vis != nil && !vis(n.Path) {
+			continue
+		}
+		for _, e := range m.g.edgesOf(n.ID, EdgeAbout) {
+			if en := m.g.Nodes[e.To]; en != nil && e.From == n.ID && en.Type != TypeDoctype && m.agentLinkShownLocked(e, n, en, vis) {
+				files[i].Entities = append(files[i].Entities, EntityRef{Name: m.agentEntityNameLocked(en, vis), Type: en.Type})
+			}
+		}
+	}
 }
 
 // AgentMakePack makes a reference pack for an agent: CONTEXT.md and

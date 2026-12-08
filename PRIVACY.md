@@ -98,7 +98,9 @@ transcript file it may see. These have ids that spell no name, subject or
 address (made with a random key kept in `mind/agent-ids.key`, so they stay the
 same across restarts), and an agent cannot look them up by a name. A file saved from a mail
 is never linked to its sender or thread for an agent, and Strom gives agents
-no "where from" of a file.
+no "where from" of a file. When an agent asks a question and Strom's model
+turns it into a search, the model is shown only names and folders the agent
+may see, and the agent gets back only its own words and folders it may see.
 
 Every folder has a privacy level; subfolders inherit it.
 

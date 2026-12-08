@@ -45,7 +45,7 @@ package mind
 //   m.Digest(max int) GardenDigest                    — compact graph summary for the gardener
 //   m.AddProposals(ps []Proposal, createdBy string)   — validated, suppressed, ≤ 20 per call
 //   m.Query(q StructuredQuery) ([]Result, error)      — structured graph query (Ask)
-//   m.SetAskConverter(func(ctx, q string) (StructuredQuery, error)) — NL→query for /api/mind/ask
+//   m.SetAskConverter(func(ctx, q string, vis Visible) (StructuredQuery, error)) — NL→query for /api/mind/ask (vis: a scoped client's)
 //   m.SetStatusExtra(func() map[string]any)           — merged into GET /api/mind/status under "ai"
 //   m.Dir() string                                     — ConfigDir/mind (ai-log.jsonl lives here too)
 //   m.Roots() []string                                 — watched roots (MCP / privacy scoping)
@@ -80,7 +80,7 @@ const (
 )
 
 // AskConverter turns a natural-language question into a StructuredQuery.
-type AskConverter func(ctx context.Context, q string) (StructuredQuery, error)
+type AskConverter func(ctx context.Context, q string, vis Visible) (StructuredQuery, error)
 
 // alwaysPolicy is the default LoadPolicy.
 type alwaysPolicy struct{}

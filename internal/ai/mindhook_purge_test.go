@@ -239,7 +239,7 @@ func TestConfirmedEntityOfOffFolderNeverReachesCloud(t *testing.T) {
 	if e := m.Entities("CLINIC-42", "", 10); len(e) != 0 {
 		t.Errorf("a name found only in the Off folder is still an entity: %+v", e)
 	}
-	if _, err := MindAsk(context.Background(), s, m, "lab results"); err != nil {
+	if _, err := MindAsk(context.Background(), s, m, "lab results", nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range cloud.requests() {

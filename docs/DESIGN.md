@@ -1606,7 +1606,14 @@ all evidence of a link to a connection entity), and its `why` is written again (
 and the agent's name: `From: <name>` (To, Cc, Attendee, Organizer), `contact card <name>`, `message in the thread
 “<name>”`, `event “<name>”`, `transcript of “<name>”`, `you linked it` for the owner's link, else `about <name>`. A
 file node copy for an agent has no `whereFroms`, and its `conn` keeps kind, subject, date and count (no sender,
-display name, message id or references). The owner's views are unchanged (every helper is the identity for
+display name, message id or references). A pack the owner made is read by an agent (`AgentPackMarkdown`,
+`strom://pack/`) with each file's entities written again from the graph as the agent sees them
+(`agentPackEntities`), not as context.json stores them. A model's Ask converter is told the client's scope
+(`AskConverter(ctx, q, vis)`): for an agent `ai.MindAsk` builds its vocabulary from `AgentAskEntities` (the entities
+it sees, by its names, no connection entities, through files that are visible and pass the destination's gate),
+the visible roots and doctypes, and the request's privacy paths from those alone; what the model answers is cut by
+`agentAskQuery` to text words of the agent's own question, folders it can see and doctypes of files it can see
+(`mindAsk` checks the folders again). The owner's views are unchanged (every helper is the identity for
 `vis == nil`). Tests: `p1_agentconn_test.go` (mind: every agent view, the canary "qzhid" in everything from the
 hidden files, no address in what the graph says about people) and `internal/fsapi/p1_conn_canary_test.go` (every
 agent route and the MCP tools and resources over a fixture with hidden mail, calendar and card, a visible reply,

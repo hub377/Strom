@@ -62,7 +62,7 @@ func TestOffFolderNamesNeverInPromptsB03(t *testing.T) {
 	vault := filepath.Join(root, "Vault")
 	// control: with the folder at Local the entity is in the vocabulary
 	s.Privacy.Set(vault, LevelLocal)
-	if _, err := MindAsk(context.Background(), s, m, "plans"); err != nil {
+	if _, err := MindAsk(context.Background(), s, m, "plans", nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(prompts(), "QUARTZ-77") {
@@ -79,7 +79,7 @@ func TestOffFolderNamesNeverInPromptsB03(t *testing.T) {
 	// Off: nothing derived from it
 	s.Privacy.Set(vault, LevelOff)
 	before := len(prompts())
-	if _, err := MindAsk(context.Background(), s, m, "plans"); err != nil {
+	if _, err := MindAsk(context.Background(), s, m, "plans", nil); err != nil {
 		t.Fatal(err)
 	}
 	g := &mindGarden{m: m, s: s}
@@ -109,7 +109,7 @@ func TestOffFolderNamesNeverInPromptsB03(t *testing.T) {
 	s.Privacy.Set(root, LevelOff)
 	s.Privacy.Set(vault, "inherit")
 	before = len(prompts())
-	MindAsk(context.Background(), s, m, "plans")
+	MindAsk(context.Background(), s, m, "plans", nil)
 	if strings.Contains(prompts()[before:], root) {
 		t.Error("an Off root is listed in the Ask prompt")
 	}
@@ -120,7 +120,7 @@ func TestLogListsSourceFoldersB09(t *testing.T) {
 	f, _ := capturingOllama(t, `{"text":"x"}`)
 	m, s, root := mindFixtureFiles(t, f.URL, offFiles)
 	s.Privacy.Set(filepath.Join(root, "Vault"), LevelLocal)
-	if _, err := MindAsk(context.Background(), s, m, "plans"); err != nil {
+	if _, err := MindAsk(context.Background(), s, m, "plans", nil); err != nil {
 		t.Fatal(err)
 	}
 	es := s.Log.Read(LogFilter{Task: TaskAsk})
@@ -205,7 +205,7 @@ func TestSharedEntityKeptThroughAllowedFilesB03(t *testing.T) {
 	})
 	s.Privacy.Set(filepath.Join(root, "Vault"), LevelOff)
 	before := len(prompts()) // indexing prompts from before the folder was Off do not count
-	if _, err := MindAsk(context.Background(), s, m, "plans"); err != nil {
+	if _, err := MindAsk(context.Background(), s, m, "plans", nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, _, paths := (&mindGarden{m: m, s: s}).Digest(50)
