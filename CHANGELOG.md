@@ -3,7 +3,7 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
-## Unreleased
+## 1.3.0 — Search by meaning, Tidy Folder, connections, where your files are
 
 * **New: the Edit menu works in every text field, and menus show what applies.**
   Cut, Copy, Paste, Select All, Undo and Redo act on the text field that has
@@ -812,7 +812,7 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   or the engine restarted), the camera light stayed on while the window showed
   Pilot as off. The camera now goes off with the page that started it.
 
-## Unreleased — Documentation
+### Documentation
 
 * **New documentation.** A new README with screenshots, a complete
   [user guide](docs/USER_GUIDE.md), [Building and releasing](docs/BUILDING.md),

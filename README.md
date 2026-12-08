@@ -8,7 +8,7 @@ A folder tree, tabs, dual panes, archives you open as folders, batch rename and 
 **Strom Mind**: a local layer that learns which files belong together and finds them by what they are about,
 without moving a single file.
 
-[![Version](https://img.shields.io/badge/version-1.2.0-0a84ff)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.0-0a84ff)](CHANGELOG.md)
 [![macOS](https://img.shields.io/badge/macOS-12%2B-111111?logo=apple)](#requirements)
 [![License: MIT](https://img.shields.io/badge/license-MIT-34c759)](LICENSE)
 [![Privacy](https://img.shields.io/badge/telemetry-none-5e5ce6)](PRIVACY.md)

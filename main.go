@@ -41,7 +41,7 @@ import (
 )
 
 // version is the app version (also read by scripts/build-mac.sh).
-const version = "1.2.0"
+const version = "1.3.0"
 
 // build is the build number (CFBundleVersion), set by scripts/build-mac.sh
 // with -ldflags "-X main.build=N".
