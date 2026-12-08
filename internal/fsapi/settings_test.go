@@ -100,7 +100,7 @@ func TestSettingsFileStore(t *testing.T) {
 	}
 	wantDefaults := map[string]any{
 		"view": "details", "foldersFirst": true, "singleClick": false, "confirmTrash": false,
-		"showFinderFavorites": true, "showVolumes": true, "showTags": true, "extensionWarning": true,
+		"showFinderFavorites": true, "showVolumes": true, "showCloud": true, "showTags": true, "extensionWarning": true,
 		"dateStyle": "absolute", "iconSize": float64(96), "shortcutsInActions": true,
 		"newWindowPath": "", "lastPath": "", "globalHotkey": "off",
 	}

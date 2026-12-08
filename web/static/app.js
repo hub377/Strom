@@ -203,7 +203,7 @@
   // Effective value of a setting: explicit user setting → Finder preference → built-in default.
   const SET_DEFAULTS = {
     view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false, extensionWarning: true, appearance: 'system', look: 'mac',
-    dateStyle: 'absolute', iconSize: 96, showVolumes: true, showTags: true, showFinderFavorites: true
+    dateStyle: 'absolute', iconSize: 96, showVolumes: true, showCloud: true, showTags: true, showFinderFavorites: true
   };
   const VIEWS = ['details', 'list', 'icons'];
   const FINDER_KEYS = { foldersFirst: 'foldersFirst', extensionWarning: 'extensionChangeWarning', view: 'preferredView' };
@@ -286,7 +286,7 @@
     if (ch('view') && patch) setView(settingVal('view'));
     if (ch('iconSize')) applyIconSize();
     if (ch('singleClick')) document.body.classList.toggle('single-click', !!settingVal('singleClick'));
-    if (ch('showVolumes') || ch('showTags') || ch('showFinderFavorites')) { if (S.places) { buildNav(); if (S.cur) syncTree(S.cur); } }
+    if (ch('showVolumes') || ch('showCloud') || ch('showTags') || ch('showFinderFavorites')) { if (S.places) { buildNav(); if (S.cur) syncTree(S.cur); } }
     if (ch('showTags')) { tagCache.clear(); }
     if (ch('foldersFirst') || ch('dateStyle') || ch('dateFormat') || ch('showTags')) {
       for (const p of P) onPane(p.i, () => { if (S.cur) rerenderKeepSelection(); });
@@ -1873,7 +1873,7 @@
     S.home = data.home || null;
     buildNav();
   }
-  const SECTION_TITLES = { quick: 'Quick access', workspaces: 'Workspaces', smart: 'Smart Folders', mac: 'This Mac', volumes: 'Volumes', tags: 'Tags' };
+  const SECTION_TITLES = { quick: 'Quick access', workspaces: 'Workspaces', smart: 'Smart Folders', cloud: 'Cloud', mac: 'This Mac', volumes: 'Volumes', tags: 'Tags' };
   const HOME_PLACE_ICONS = { Desktop: 'desktop', Documents: 'documents', Downloads: 'downloads', Pictures: 'pictures', Music: 'music', Movies: 'movies' };
   const SPECIAL_LABELS = { airdrop: 'AirDrop', recents: 'Recents', icloud: 'iCloud Drive', network: 'Network', computer: 'Computer', applications: 'Applications', home: 'Home' };
   const finderOn = () => !!(FINDER && FINDER.available !== false && Array.isArray(FINDER.favorites) && FINDER.favorites.length && settingVal('showFinderFavorites') !== false);
@@ -1905,9 +1905,11 @@
     const base = (sec && sec.items) || [];
     if (!finderOn()) return base.map((i) => Object.assign({}, i, { name: i.pinned ? i.name : (i.path ? displayName(i.path) : i.name) }));
     const out = [], seen = new Set();
+    const cloud = cloudShown();
     for (const f of FINDER.favorites) {
       const it = mapFavorite(f);
       if (!it) continue;
+      if (it.special === 'icloud' && cloud.has(it.path)) continue;   // Finder shows iCloud Drive in its own section too
       if (it.path && seen.has(it.path)) continue;
       if (it.path) seen.add(it.path);
       if (it.path && base.some((p) => p.pinned && p.path === it.path)) it.pinned = true;   // also a Strom pin
@@ -1915,6 +1917,12 @@
     }
     for (const p of base) if (p.pinned && !seen.has(p.path)) { seen.add(p.path); out.push(p); }
     return out;
+  }
+  // paths the Cloud section shows (empty while it is turned off or hidden)
+  const cloudOn = () => settingVal('showCloud') !== false && !isSectionHidden('cloud');
+  function cloudShown() {
+    const sec = ((S.places && S.places.sections) || []).find((s) => s.id === 'cloud');
+    return new Set(sec && cloudOn() ? (sec.items || []).map((i) => i.path) : []);
   }
   function quickItemEl(it) {
     const n = document.createElement('div');
@@ -2008,7 +2016,8 @@
     nav.textContent = '';
     S.roots = [];
     const collapsed = store.get('navCollapsed', {});
-    const sections = ((S.places && S.places.sections) || []).filter((sec) => sec.id !== 'volumes' || (settingVal('showVolumes') !== false && finderPref('showDevices', true) !== false)).slice();
+    const sections = ((S.places && S.places.sections) || []).filter((sec) => (sec.id !== 'volumes' || (settingVal('showVolumes') !== false && finderPref('showDevices', true) !== false)) &&
+      (sec.id !== 'cloud' || settingVal('showCloud') !== false)).slice();
     if (tagsOn() && tagItems().length) sections.push({ id: 'tags', items: tagItems() });
     for (const sec of sections) {
       const items = sec.id === 'quick' ? quickItems() : (sec.items || []);

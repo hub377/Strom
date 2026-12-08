@@ -42,7 +42,7 @@
   const PLACE_SYMBOLS = {
     'ft-folder': 'folder', 'ft-desktop': 'menubar.dock.rectangle', 'ft-documents': 'doc', 'ft-downloads': 'arrow.down.circle',
     'ft-pictures': 'photo', 'ft-music': 'music.note', 'ft-movies': 'film', 'ft-home': 'house', 'ft-disk': 'internaldrive',
-    'ft-volume': 'externaldrive', 'ft-icloud': 'icloud', 'ft-airdrop': 'dot.radiowaves.left.and.right', 'ft-recents': 'clock',
+    'ft-volume': 'externaldrive', 'ft-icloud': 'icloud', 'ft-cloud': 'cloud', 'ft-airdrop': 'dot.radiowaves.left.and.right', 'ft-recents': 'clock',
     'ft-network': 'network', 'ft-search': 'magnifyingglass', 'ft-smart': 'gearshape', 'ft-workspace': 'square.stack',
     'ft-tag': 'tag', 'ft-app': 'a.square', 'ft-file': 'doc', 'ft-package': 'shippingbox', 'ft-text': 'doc.text'
   };

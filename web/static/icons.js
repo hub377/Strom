@@ -49,6 +49,8 @@
     'ft-volume': '<rect x="1.5" y="4" width="13" height="8" rx="2" fill="url(#g-vol)" stroke="#5E7FA8"/><path d="M3.6 9.6h5.2" stroke="#5E7FA8" stroke-linecap="round"/><circle cx="12" cy="9.6" r=".95" fill="#4C9BFF"/>',
     'ft-arcbadge': '<circle cx="11" cy="11" r="4.8" fill="#E3A21A" stroke="var(--content)" stroke-width="1.2"/><path d="M9.1 11h3.6M11.3 9.4l1.6 1.6-1.6 1.6" fill="none" stroke="#fff" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>',
     'ft-icloud': '<path d="M4.4 12.6a3 3 0 0 1-.4-6 4.1 4.1 0 0 1 7.9-.9 2.9 2.9 0 0 1 .5 5.8 3 3 0 0 1-.5 1.1z" fill="#4FA3F7" stroke="#2A7FD9" stroke-width=".8"/>',
+    // generic cloud storage provider (OneDrive, Google Drive, Dropbox, … in ~/Library/CloudStorage)
+    'ft-cloud': '<path d="M4.4 12.6a3 3 0 0 1-.4-6 4.1 4.1 0 0 1 7.9-.9 2.9 2.9 0 0 1 .5 5.8 3 3 0 0 1-.5 1.1z" fill="#E4EDF8" stroke="#6F8FB6" stroke-width=".9"/>',
     'ft-airdrop': '<circle cx="8" cy="8" r="6.5" fill="#2E8FF0"/><path d="M5 10.6a4 4 0 1 1 6 0M6.6 9.2a1.9 1.9 0 1 1 2.8 0" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>',
     'ft-recents': '<circle cx="8" cy="8" r="6.5" fill="#8E8E93"/><path d="M8 4.4V8l2.4 1.6" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/>',
     'ft-tag': '<path d="M2 2h5.6l6.6 6.6-5.6 5.6L2 7.6z" fill="#F3B53F" stroke="#C98A0B" stroke-linejoin="round"/><circle cx="5" cy="5" r="1.1" fill="#fff"/>',
@@ -199,7 +201,7 @@
     place(icon) {
       const m = { desktop: 'ft-desktop', documents: 'ft-documents', downloads: 'ft-downloads', pictures: 'ft-pictures',
         music: 'ft-music', movies: 'ft-movies', videos: 'ft-movies', home: 'ft-home', disk: 'ft-disk', volume: 'ft-volume',
-        applications: 'ft-app', apps: 'ft-app', folder: 'ft-folder', file: 'ft-file', icloud: 'ft-icloud', airdrop: 'ft-airdrop', recents: 'ft-recents', network: 'ft-network', computer: 'ft-disk', tag: 'ft-tag', smart: 'ft-smart', workspace: 'ft-workspace' };
+        applications: 'ft-app', apps: 'ft-app', folder: 'ft-folder', file: 'ft-file', icloud: 'ft-icloud', cloud: 'ft-cloud', airdrop: 'ft-airdrop', recents: 'ft-recents', network: 'ft-network', computer: 'ft-disk', tag: 'ft-tag', smart: 'ft-smart', workspace: 'ft-workspace' };
       return m[icon] || 'ft-folder';
     },
     svg(id, cls = 'fi') { return `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`; }

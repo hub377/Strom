@@ -2115,7 +2115,7 @@
   // Keys as stored by the backend (/api/settings, internal/fsapi/settings.go).
   const SET_DEFAULTS = {
     newWindow: 'finder', newWindowPath: '', view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false,
-    appearance: 'system', look: 'mac', showFinderFavorites: true, showVolumes: true, showTags: true,
+    appearance: 'system', look: 'mac', showFinderFavorites: true, showVolumes: true, showCloud: true, showTags: true,
     extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, exampleActions: false, globalHotkey: 'off'
   };
   const FDA_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
@@ -2382,6 +2382,7 @@
         row('Show in sidebar:', checkbox('set-finder-favorites', 'showFinderFavorites', 'Finder favorites')),
         row('', favNote),
         row('', finderWhy()),
+        row('', checkbox('set-cloud', 'showCloud', 'Cloud storage')),
         row('', checkbox('set-volumes', 'showVolumes', 'Volumes')),
         row('', checkbox('set-tags', 'showTags', 'Tags')),
         sep(),
