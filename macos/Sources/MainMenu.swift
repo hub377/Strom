@@ -176,6 +176,7 @@ enum MainMenu {
             cmd("Connect to Server…", "connect", "k"),
             sep(),
             cmd("Ask Strom…", "mind-ask", space, [.command, .shift]),
+            cmd("Jump by Meaning…", "mind-jump", "p"),   // E1 quick open by meaning (⌘⇧P is the palette)
         ])
 
         // Tools

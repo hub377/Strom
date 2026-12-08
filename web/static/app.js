@@ -595,7 +595,7 @@
   function ariaLabel(e) {
     const t = tagCache.get(e.path);
     return [StromText.safe(e.name), e.kind || (e.isDir ? 'Folder' : 'File'), e.cloud === 'cloud' ? 'in iCloud, not downloaded' : '', e.isDir ? '' : fmtSize(e.size || 0), e.mtime ? 'modified ' + fmtDate(e.mtime) : '',
-      t && t.length ? 'tags ' + t.map((x) => x.name).join(', ') : ''].filter(Boolean).join(', ');
+      t && t.length ? 'tags ' + t.map((x) => x.name).join(', ') : '', e.why ? 'why: ' + StromText.safe(e.why) : ''].filter(Boolean).join(', ');
   }
   function shownName(e) {
     if (showExtensions() || e.isDir || !e.ext) return e.name;
@@ -615,7 +615,7 @@
     const icon = I.svg(I.forEntry(e)) + (e.isSymlink ? '<svg class="lnk" aria-hidden="true"><use href="#ft-link"/></svg>' : '');
     const badge = e.archive ? '<svg class="arc" aria-hidden="true"><use href="#ft-arcbadge"/></svg>' : '';
     let h = `<div class="${cls}" data-path="${p}"${e.isDir ? ' data-dir="1"' : ''}${e.archive ? ' data-archive="1"' : ''} draggable="true" role="row" aria-selected="${S.sel.has(e.path)}" aria-label="${esc(ariaLabel(e))}">` +
-      `<div class="cell c-name" role="gridcell" title="${esc(StromText.safe(e.name))}"><span class="ico">${icon}${badge}</span><span class="name">${nameHtml(e, StromText.has(e.name) ? undefined : shownName(e))}</span>${cloudBadge(e)}${tagDots(e.path)}</div>`;
+      `<div class="cell c-name" role="gridcell" title="${esc(StromText.safe(e.name) + (e.why ? '\n' + StromText.safe(e.why) : ''))}"><span class="ico">${icon}${badge}</span><span class="name">${nameHtml(e, StromText.has(e.name) ? undefined : shownName(e))}</span>${cloudBadge(e)}${tagDots(e.path)}${e.why ? `<span class="row-why" aria-hidden="true">${esc(StromText.safe(e.why))}</span>` : ''}</div>`;
     if (S.search || S.branch) {
       const d = dirname(e.path) || '/';
       const loc = S.branch && !S.search ? (e.dir !== undefined ? (e.dir && e.dir !== '.' ? e.dir : '·') : locLabel(d)) : locLabel(d);
@@ -667,7 +667,7 @@
     const icon = I.svg(iconId) + (e.isSymlink ? '<svg class="lnk" aria-hidden="true"><use href="#ft-link"/></svg>' : '');
     const badge = e.archive ? '<svg class="arc" aria-hidden="true"><use href="#ft-arcbadge"/></svg>' : '';
     const thumb = S.viewMode === 'icons' ? thumbFor(e) : '';
-    const tip = esc(StromText.safe(e.name) + (e.isDir ? '' : '\n' + (e.kind || '') + (e.size || e.size === 0 ? ' · ' + fmtSize(e.size) : '')) + '\n' + fmtDate(e.mtime));
+    const tip = esc(StromText.safe(e.name) + (e.isDir ? '' : '\n' + (e.kind || '') + (e.size || e.size === 0 ? ' · ' + fmtSize(e.size) : '')) + '\n' + fmtDate(e.mtime) + (e.why ? '\n' + StromText.safe(e.why) : ''));
     return `<div class="${cls}${thumb ? ' has-thumb' : ''}" data-path="${p}"${e.isDir ? ' data-dir="1"' : ''}${e.archive ? ' data-archive="1"' : ''} draggable="true" role="row" aria-selected="${S.sel.has(e.path)}" aria-label="${esc(ariaLabel(e))}" title="${tip}">` +
       `<span class="ico t-ico" aria-hidden="true">${icon}${badge}${thumb}</span><span class="c-name t-label" role="gridcell"><span class="name">${nameHtml(e, StromText.has(e.name) ? undefined : shownName(e))}</span>${cloudBadge(e)}${tagDots(e.path)}</span></div>`;
   }
@@ -1271,6 +1271,7 @@
   function listRequest() {
     if (S.search && S.search.virtual) return ['virtual', S.search.virtual];
     if (S.search && S.search.smart) return ['/api/smart/run', Object.assign({}, S.search.smart)];
+    if (S.search && S.search.mix) { const q = S.search.q, cur = S.cur; return ['virtual', { load: () => apiGet('/api/search', searchParams(q, false)).then((d) => StromMeaning.mixInto(d, q, cur)) }]; }   // E1 mixed
     if (S.search) return ['/api/search', searchParams(S.search.q, S.search.content)];
     if (S.branch) return ['/api/list', { path: S.cur, hidden: hiddenParam(), recursive: '1', limit: 20000 }];
     return ['/api/list', { path: S.cur, hidden: hiddenParam() }];
@@ -1539,7 +1540,7 @@
     el.searchClear.hidden = !el.search.value;
     if (searchScope === 'ask') return;   // §19.5 Ask runs on Enter only (it may call a model)
     if (q.length < 2) { if (S.search) exitSearch({ keepInput: true }); else S.searchSeq++; return; }
-    searchTimer = setTimeout(() => runSearch(q), 300);
+    searchTimer = setTimeout(() => runSearch(q), searchScope === 'meaning' ? 350 : 300);   // E1: Meaning searches as you type (never a model)
   });
   el.search.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeResultView(); el.list.focus({ preventScroll: true }); }
@@ -1547,7 +1548,7 @@
       e.preventDefault();
       clearTimeout(searchTimer);
       const q = el.search.value.trim();
-      if (q.length >= 2 || (searchScope === 'ask' && q)) runSearch(q);
+      if (q.length >= 2 || (searchScope === 'ask' && q)) runSearch(q, { enter: true });
     } else if (e.key === 'ArrowDown') {
       e.preventDefault(); el.list.focus({ preventScroll: true });
       if (S.view.length && !S.sel.size) moveFocusTo(0);
@@ -1568,8 +1569,8 @@
       b.setAttribute('aria-checked', on ? 'true' : 'false');
       b.tabIndex = on ? 0 : -1;
     }
-    el.search.placeholder = searchScope === 'ask' ? 'Ask about your files…' : S.cur ? `${searchScope === 'contents' ? 'Search contents of' : 'Search'} ${displayName(S.cur)}` : 'Search';
-    el.search.setAttribute('aria-label', searchScope === 'ask' ? 'Ask' : 'Search');
+    el.search.placeholder = searchScope === 'ask' ? 'Ask about your files…' : searchScope === 'meaning' ? 'Search by meaning' : S.cur ? `${searchScope === 'contents' ? 'Search contents of' : 'Search'} ${displayName(S.cur)}` : 'Search';
+    el.search.setAttribute('aria-label', searchScope === 'ask' ? 'Ask' : searchScope === 'meaning' ? 'Search by meaning in every folder Strom reads' : 'Search');
     renderAskMode();
     if (el.bc && !S.search && el.address.classList.contains('scoped')) collapseBreadcrumb();   // Ask adds buttons beside the path
   }
@@ -1620,11 +1621,12 @@
     if (!S.search) collapseBreadcrumb();      // the scope buttons take room from the path: fold it again instead of cutting a crumb in half
   }
   const askAvailable = () => { const b = $('#search-scope .scope-opt[data-scope="ask"]'); return !!(b && !b.hidden && window.StromMind); };
+  const meaningAvailable = () => { const b = $('#search-scope .scope-opt[data-scope="meaning"]'); return !!(b && !b.hidden && window.StromMeaning); };
   function setSearchScope(v) {
-    v = v === 'contents' ? 'contents' : v === 'ask' && askAvailable() ? 'ask' : 'names';
+    v = v === 'contents' ? 'contents' : v === 'ask' && askAvailable() ? 'ask' : v === 'meaning' && meaningAvailable() ? 'meaning' : 'names';
     if (v === searchScope) return searchScope;
     searchScope = v;
-    if (v !== 'ask') store.set('searchScope', v);   // Ask is a mode for one question, not a remembered scope
+    if (v !== 'ask' && v !== 'meaning') store.set('searchScope', v);   // Ask and Meaning need Strom Mind, which may not be there at the next start
     renderScope();
     if (v === 'ask') return searchScope;
     const q = (S.search && !S.search.tag && !S.search.virtual ? S.search.q : el.search.value.trim());
@@ -1654,13 +1656,15 @@
     renderScope();
   })();
 
-  async function runSearch(q) {
+  async function runSearch(q, ro = {}) {
     if (!S.cur) return;
     const sm = /^smart:(id|file):([\s\S]+)$/.exec(q);   // a Smart Folder in the tab history (§17.5)
     if (sm) { runSmart(sm[1] === 'id' ? { id: sm[2] } : { file: sm[2] }); return; }
     if (/^mind:/.test(q)) { if (window.StromMind && StromMind.restore) StromMind.restore(q); return; }   // §19.5 virtual folder in the tab history
     if (searchScope === 'ask' && askMode === 'answer' && chatAvailable()) { StromChat.command('ask', { question: q }); return; }   // §20.5 Answer → Chat
     if (searchScope === 'ask' && window.StromMind && StromMind.ask) { StromMind.ask(q); return; }        // §19.5 Ask mode
+    if (searchScope === 'meaning' && window.StromMeaning) { StromMeaning.search(q, { focus: !!ro.enter }); return; }   // E1 search by meaning (meaning.js)
+    const mix = searchScope === 'names' && !!(window.StromMeaning && StromMeaning.mixOn());   // E1: names + matches by meaning
     const seq = ++S.searchSeq;
     const navSeq = S.navSeq, navCur = S.cur;
     // content search without Spotlight answers 501 — remember it for this page instead of asking again
@@ -1669,6 +1673,7 @@
     let d;
     try {
       d = await apiGet('/api/search', searchParams(q, searchScope === 'contents'));
+      if (mix) d = await StromMeaning.mixInto(d, q, navCur);
     } catch (e) {
       setLoading(false);
       if (searchScope === 'contents' && e.status === 501) contentSearchError = e.message || 'Content search needs Spotlight';
@@ -1677,7 +1682,7 @@
     }
     setLoading(false);
     if (seq !== S.searchSeq || navSeq !== S.navSeq || navCur !== S.cur) return;
-    S.search = { q, truncated: !!d.truncated, content: searchScope === 'contents', engine: d.engine || '' };
+    S.search = { q, truncated: !!d.truncated, content: searchScope === 'contents', engine: d.engine || '', mix };
     S.entries = d.entries || [];
     S.sel = new Set(); S.focus = S.anchor = null;
     renderList({ resetScroll: true });
@@ -3116,6 +3121,11 @@
       items.push({ sep: true },
         { action: 'mind-related', label: 'Show Related', icon: 'i-mind', key: '⌥⌘R' },
         { action: 'mind-why', label: 'Why Is This Here?', icon: 'i-info', disabled: !single });
+      if (window.StromMeaning) {   // E2 Find Similar, PLAN §3 Link To… (meaning.js)
+        const files = sel.filter((x) => !x.isDir);
+        items.push({ action: 'mind-similar', label: 'Find Similar', icon: 'i-search', disabled: !single || single.isDir },
+          { action: 'mind-link', label: files.length === 2 && sel.length === 2 ? 'Link These Two Files' : 'Link To…', icon: 'i-link', disabled: !(files.length === sel.length && (files.length === 1 || files.length === 2)) });
+      }
       if (single && single.isDir && StromMind.watches && StromMind.watches(single.path)) items.push({ action: 'mind-forget', label: 'Forget in Strom Mind…', icon: 'i-mind' });   // WP O
       if (StromMind.hasModels && StromMind.hasModels()) items.push({ action: 'mind-pack', label: 'Make Context Pack…', icon: 'i-pack' });
       if (window.StromChat && StromChat.available && StromChat.available()) items.push({ action: 'mind-chat-selection', label: sel.length > 1 ? 'Ask About These Files…' : 'Ask About This File…', icon: 'i-chat' });
@@ -3340,6 +3350,12 @@
         if (action !== 'mind-ask') { toast('Chat isn’t available', 'error'); break; }
         const M = window.StromMind;
         if (M && typeof M.command === 'function') M.command('ask', Object.assign({ entries: ctx.entries || selectedEntries() }, ctx));
+        else toast('Strom Mind isn’t available', 'error');
+        break;
+      }
+      case 'mind-similar': case 'mind-jump': case 'mind-link': case 'mind-meaning': {   // E1, E2, ⌘P, PLAN §3 (meaning.js)
+        const MM = window.StromMeaning;
+        if (MM) MM.command(action.slice(5), Object.assign({ entries: ctx.entries || selectedEntries() }, ctx));
         else toast('Strom Mind isn’t available', 'error');
         break;
       }
@@ -4798,6 +4814,7 @@
     if (mod && !e.shiftKey && code === 'KeyR') { e.preventDefault(); if (!typing) fullRefresh(); return; }
     if (k === 'F5' && !S.dual) { e.preventDefault(); if (!typing) fullRefresh(); return; }
     if (mod && e.shiftKey && !e.altKey && code === 'KeyP') { e.preventDefault(); openTool('palette'); return; }
+    if (mod && !e.shiftKey && !e.altKey && code === 'KeyP') { e.preventDefault(); run('mind-jump'); return; }   // ⌘P jump by meaning (meaning.js)
     if (mod && !e.shiftKey && !e.altKey && (code === 'Comma' || k === ',')) { e.preventDefault(); openTool('settings'); return; }
     if (k === 'F1') { e.preventDefault(); openTool('help'); return; }
     if (mod && !e.shiftKey && !e.altKey && code === 'KeyQ') { e.preventDefault(); quitApp(); return; }
@@ -6226,6 +6243,12 @@
       c('mind-related', 'Related Items', '⌥⌘R', 'i-mind', R('mind-related')),
       c('mind-inbox', 'Proposals Inbox', '', 'i-inbox', R('mind-inbox')),
       c('mind-ask', 'Ask…', '⌘⇧Space', 'i-sparkle', R('mind-ask')),
+      ...(window.StromMeaning ? [   // E1, E2, ⌘P, PLAN §3 (meaning.js)
+        c('mind-meaning', 'Search by Meaning', '', 'i-search', R('mind-meaning'), () => StromMeaning.available()),
+        c('mind-jump', 'Jump by Meaning…', '⌘P', 'i-sparkle', R('mind-jump'), () => StromMeaning.available()),
+        c('mind-similar', 'Find Similar Files', '', 'i-search', R('mind-similar'), () => StromMeaning.available() && sel().length === 1 && !sel()[0].isDir),
+        c('mind-link', 'Link To…', '', 'i-link', R('mind-link'), () => StromMeaning.available() && sel().length >= 1 && sel().length <= 2 && sel().every((x) => !x.isDir))
+      ] : []),
       ...(chat ? [
         c('mind-chat', 'Chat with Your Files', '⌥⌘J', 'i-chat', R('mind-chat')),
         c('mind-chat-open', 'Open Chat', '', 'i-chat', R('mind-chat-open'))   // Dock menu: always opens (never toggles closed)
@@ -6319,6 +6342,7 @@
       entries: () => onPane(i, () => S.view.slice())
     }),
     undo: () => undo(),
+    refreshUndo: () => scheduleUndoRefresh(0),                 // after an undoable change made outside app.js (meaning.js links)
     undoItems: () => S.undo.slice(),                            // §17.3 newest first
     undoTo: (id, top) => undoTo(id, top),
     // v0.8 workspaces (§17.4) and smart folders (§17.5)

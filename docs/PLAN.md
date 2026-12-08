@@ -276,7 +276,7 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 | Menu items never disabled | finish (1.2.0) |
 | Finder favorites: write "experimental", `move` missing | read-only until reading works on macOS 27; then finish |
 | Import from iPhone: no Inbox folder, no instructions | web side done: the rule template creates "Strom Inbox" in iCloud Drive and explains it; native instructions need Swift (WP N) |
-| Engine functions without UI (`mind/query`, link/unlink, ignores, max files per folder) | wire up in 1.3.0 (search by meaning, link, ignore list) |
+| Engine functions without UI (`mind/query`, link/unlink, ignores, max files per folder) | done (1.3.0): search by meaning and Find Similar on top of the query engine (`/api/mind/search`, `/api/mind/similar`), Link To… / Unlink with ⌘Z, the skip list and files per folder in Settings › Intelligence › Index (DESIGN §19.19) |
 | Routes with no caller (`finder/prefs`, `mind/recluster`, `mind/proposals/run`, `packs`, `digest`) | done: `recluster`, `packs` and `digest` removed, `finder/prefs` already gone, `proposals/run` answers only in test mode; none reachable by agents (`TestRoutesWithNoCaller`) |
 | Undo for Mind accepts (link, entity, merge, cluster, watch folder) | done: from the toast and the Proposals window, kept 30 days / newest 50 (DESIGN §21.5) |
 | README/docs claims that are not true (gallery view, privacy badge, 13 of 15 tools, "agents only propose") | correct (1.1.3) |
@@ -286,7 +286,7 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 ## 4. Extensions that fit the philosophy
 
 Build in 1.3.0 (completions of what exists):
-E1 search by meaning in the search box (results are normal file rows) · E2 Find Similar · E3 Collect results, an
+E1 search by meaning in the search box (results are normal file rows) **(done: the Meaning scope, DESIGN §19.19)** · E2 Find Similar **(done)** · E3 Collect results, an
 entity or a cluster into a folder as copies, moves or aliases, with preview and one undo · E4 Czech/German/English
 word forms and compounds in the model-free engine (B2-12; done: per-language keys, German compounds against the index vocabulary, passage index format 2) · E5 Strom health panel and redacted diagnostics (done: Settings › Health, DESIGN §12.6) ·
 E6 export/import of the owner's configuration (rules, pins, workspaces, smart folders, settings) (done: DESIGN §12.7) · E7 "Forget this
@@ -319,7 +319,7 @@ more it will be shown at the beginning as a highway to most used files and favor
   context menu, Collect).
 
 Accepted by the owner on 2026-11-28 (to be placed in releases): **Tidy Folder** (a proposed structure for a messy
-folder, shown whole, undone in one step) · **topics written as Finder tags** · **⌘P jump by meaning** · **save a
+folder, shown whole, undone in one step) · **topics written as Finder tags** · **⌘P jump by meaning** (done in 1.3.0, DESIGN §19.19) · **save a
 narrowed tree as a smart folder** · **hands in front of the camera** as an experiment (an optional switch, off by
 default, on-device hand pose, nothing stored; after the tree is in the app; needs full Xcode) · local connections
 (1.4.0, accepted 2026-11-26). Declined: folders by example · per-client approval list of agents.

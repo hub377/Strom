@@ -24,7 +24,7 @@ var authTable = map[string]string{
 /api/mind/chat/suggestions /api/mind/chats /api/mind/chats/ /api/mind/delete-all /api/mind/forget /api/mind/garden
 /api/mind/hide /api/mind/index/folder /api/mind/index/rebuild /api/mind/index/status /api/mind/link /api/mind/log
 /api/mind/models /api/mind/ollama/start /api/mind/ollama/stop /api/mind/passage /api/mind/pin /api/mind/privacy
-/api/mind/pull /api/mind/pull/ /api/mind/query /api/mind/reindex /api/mind/rename /api/mind/roots /api/mind/settings
+/api/mind/pull /api/mind/pull/ /api/mind/query /api/mind/reindex /api/mind/rename /api/mind/roots /api/mind/search /api/mind/settings /api/mind/similar
 /api/mind/status /api/mind/test/learn /api/mind/tree /api/mind/unlink /api/mkdir /api/move /api/newfile /api/open
 /api/pins /api/places /api/quicklook /api/quit /api/raw /api/rename /api/rename/mask /api/reveal /api/rules
 /api/rules/log /api/rules/run /api/rules/test /api/settings /api/smart /api/smart/run /api/stores /api/stores/reset /api/sync/plan /api/sync/run

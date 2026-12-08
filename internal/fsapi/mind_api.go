@@ -588,11 +588,16 @@ func (a *API) mindLink(w http.ResponseWriter, r *http.Request) {
 		fail(w, badRequest("from and to are required"))
 		return
 	}
-	ev, err := m.Link(req.From, req.To, req.Label, req.Type)
+	ev, u, err := m.LinkUndoable(req.From, req.To, req.Label, req.Type)
 	if err != nil {
 		mindFail(w, err)
 		return
 	}
+	other := ev.Other.Name
+	if other == "" {
+		other = linkName(req.To)
+	}
+	a.recordLinkUndo(m, "Link “"+linkName(req.From)+"” to “"+other+"”", req.From, u)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "edge": ev})
 }
 
@@ -610,11 +615,12 @@ func (a *API) mindUnlink(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	n, err := m.Unlink(req.From, req.To, req.Kind)
+	n, u, err := m.UnlinkUndoable(req.From, req.To, req.Kind)
 	if err != nil {
 		mindFail(w, err)
 		return
 	}
+	a.recordLinkUndo(m, "Unlink “"+linkName(req.From)+"” from “"+u.Other()+"”", req.From, u)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": n})
 }
 

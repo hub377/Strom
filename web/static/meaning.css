@@ -1,0 +1,34 @@
+/* Search by meaning, Find Similar, Jump by Meaning, Link To… (meaning.js; DESIGN §19.19) */
+
+/* why a row is in a meaning result: after the name, dimmed, cut with an ellipsis */
+.cell.c-name .row-why { flex: 0 1000 auto; min-width: 0; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.cell.c-name .name { flex: 0 1 auto; min-width: 2em; }   /* the why gives way first */
+.file-list:focus-within .row.selected .row-why { color: inherit; opacity: .8; }
+
+/* ⌘P Jump by Meaning: the command palette with two-line items */
+#modal-root .modal.mj .palette-item.mj-item { height: auto; min-height: 40px; padding-top: 4px; padding-bottom: 4px; }
+#modal-root .modal.mj .pal-icon svg.fi { width: 18px; height: 18px; }
+#modal-root .mj-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+#modal-root .mj-why { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .modal.mj .palette-item.active .mj-why { color: var(--text-2); }
+
+/* Link To… */
+#modal-root .mind-link-list { display: flex; flex-direction: column; gap: 1px; max-height: 240px; overflow-y: auto; margin: 6px 0 4px; }
+#modal-root .mind-link-list:empty { display: none; }
+#modal-root .mind-link-opt, #modal-root .mind-link-row { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 8px; border-radius: 5px; position: relative; }
+#modal-root .mind-link-opt { cursor: default; }
+#modal-root .mind-link-opt.active { background: var(--sel); }
+#modal-root .mind-link-opt.active::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 2px; background: var(--accent); }
+#modal-root .mind-link-opt svg, #modal-root .mind-link-row svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
+#modal-root .mind-link-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .mind-link-detail { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .mind-link-mine { list-style: none; margin: 4px 0 0; padding: 0; border: 1px solid var(--sep); border-radius: 6px; }
+#modal-root .mind-link-row { border-bottom: 1px solid var(--sep); border-radius: 0; }
+#modal-root .mind-link-row:last-child { border-bottom: 0; }
+
+@media (prefers-contrast: more) {
+  .cell.c-name .row-why, #modal-root .mj-why, #modal-root .mind-link-detail { color: var(--text-2); }
+}
+
+/* Settings › Intelligence › Index: the skip list scrolls instead of filling the pane */
+#modal-root #mind-ignores { max-height: 168px; overflow-y: auto; }

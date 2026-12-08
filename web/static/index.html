@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="tools.css">
 <link rel="stylesheet" href="mind.css">
+<link rel="stylesheet" href="meaning.css">
 <link rel="stylesheet" href="chat.css">
 <link rel="stylesheet" href="health.css">
 <link rel="stylesheet" href="glass.css">
@@ -42,6 +43,7 @@
       <div id="search-scope" role="radiogroup" aria-label="Search in">
         <button class="scope-opt on" type="button" role="radio" data-scope="names" aria-checked="true" title="Search file and folder names">Names</button>
         <button class="scope-opt" type="button" role="radio" data-scope="contents" aria-checked="false" tabindex="-1" title="Search inside files (Spotlight)">Contents</button>
+        <button class="scope-opt" type="button" role="radio" data-scope="meaning" aria-checked="false" tabindex="-1" title="Search by meaning: names, people, projects, topics and the text of documents in every folder Strom reads" hidden>Meaning</button>
         <button class="scope-opt" type="button" role="radio" data-scope="ask" aria-checked="false" tabindex="-1" title="Ask about your files in plain language (⌘⇧Space)" hidden>Ask</button>
       </div>
       <div id="ask-mode" role="radiogroup" aria-label="Ask gives" hidden>
@@ -202,6 +204,7 @@
 <script src="app.js"></script>
 <script src="theme.js"></script>
 <script src="mind.js"></script>
+<script src="meaning.js"></script>
 <script src="chat.js"></script>
 <script src="native.js"></script>
 <script src="glass.js"></script>
