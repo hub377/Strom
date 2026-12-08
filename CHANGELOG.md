@@ -3,6 +3,12 @@
 Strom uses semantic versioning; the build number (`CFBundleVersion`) is the
 commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
+## Unreleased
+
+* **Fixed: Homebrew needed `--HEAD`.** `brew install hub377/strom/strom-dev` now builds the latest
+  release (1.3.0) without extra options, and `brew update && brew upgrade strom-dev` updates it.
+  `--HEAD` still builds the newest code on `main`.
+
 ## 1.3.0 — Search by meaning, Tidy Folder, connections, where your files are
 
 * **New: the Edit menu works in every text field, and menus show what applies.**
