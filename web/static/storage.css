@@ -1,0 +1,101 @@
+/* Strom — "Where your files are" (storage.js, DESIGN §15.4).
+   Blue = cloud (synced / online only), amber = network share, grey = another disk.
+   Blue and amber stay apart for every common colour-vision deficiency; the shape of each
+   mark, its tooltip and its VoiceOver text carry the meaning on their own. */
+:root {
+  --st-synced: #4A7DB8;
+  --st-online: #1D64D8;
+  --st-network: #A85F07;
+  --st-external: #6B7480;
+  --st-chip-bg: rgba(29, 100, 216, .09);
+  --st-chip-net-bg: rgba(168, 95, 7, .10);
+  --st-pop-bg: #FFFFFF;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --st-synced: #86AEE0;
+    --st-online: #6AA7FF;
+    --st-network: #F0A64C;
+    --st-external: #A0A8B3;
+    --st-chip-bg: rgba(106, 167, 255, .14);
+    --st-chip-net-bg: rgba(240, 166, 76, .15);
+    --st-pop-bg: #2B2B2E;
+  }
+}
+
+.st-glyph { width: 13px; height: 13px; display: block; }
+.st-synced { color: var(--st-synced); }
+.st-online { color: var(--st-online); }
+.st-network { color: var(--st-network); }
+.st-external { color: var(--st-external); }
+.st-local { color: var(--muted, #7d8794); }
+
+/* the mark after a name (details, list, icons, search results) */
+.st-badge { flex: none; display: inline-grid; place-items: center; margin-left: 6px; vertical-align: middle; }
+.st-badge.st-synced .st-glyph { width: 12px; height: 12px; opacity: .85; }
+.tile .st-badge { margin-left: 4px; }
+/* selected rows: the marks take the selection's text colour, like the other row glyphs */
+.row.selected .st-badge, .tile.selected .st-badge { color: inherit; }
+/* online only: the icon is dimmed, as Finder does for items that are not downloaded */
+.st-is-online .ico > svg:first-child, .st-is-online .t-ico > svg:first-child, .st-is-online .t-ico > img { opacity: .5; }
+.st-is-online .ico, .st-is-online .t-ico { position: relative; }
+
+/* path bar: where the folder on screen lives */
+.crumb-st {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 20px; margin: 0 4px; padding: 0 7px 0 5px;
+  border: 0; border-radius: 10px; background: var(--st-chip-bg); font: inherit; font-size: 11.5px; line-height: 1;
+  cursor: pointer; max-width: 240px; white-space: nowrap;
+}
+.crumb-st span { overflow: hidden; text-overflow: ellipsis; color: var(--text, inherit); opacity: .85; }
+.crumb-st.st-network { background: var(--st-chip-net-bg); }
+.crumb-st.st-external { background: rgba(127, 127, 127, .12); }
+.crumb-st:hover { filter: brightness(.96); }
+.crumb-st:focus-visible { outline: 2px solid var(--accent, #2f6fd6); outline-offset: 1px; }
+
+/* sidebar */
+.st-nav { flex: none; display: inline-grid; place-items: center; margin-left: 4px; }
+.st-nav .st-glyph { width: 12px; height: 12px; }
+
+/* Get Info / preview: the "Stored" line */
+.st-stored { display: inline-flex; align-items: flex-start; gap: 5px; }
+.st-stored .st-glyph { flex: none; margin-top: 1px; }
+.st-stored > span { color: var(--text, inherit); }
+.st-stored-note { display: block; margin-top: 2px; font-size: 11px; color: var(--muted, #7d8794); }
+
+/* the legend */
+.st-legend {
+  position: fixed; z-index: 3000; width: 400px; max-width: calc(100vw - 16px); padding: 14px 16px 12px;
+  background: var(--st-pop-bg); color: var(--text, #1d1d1f);
+  border: 1px solid var(--sep-strong, rgba(0, 0, 0, .12)); border-radius: 10px;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .1); font-size: 12.5px;
+}
+.st-legend.centered { left: 50%; top: 18%; transform: translateX(-50%); }
+.st-legend:focus { outline: none; }
+.st-legend-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.st-legend-list { margin: 0; display: grid; gap: 8px; }
+.st-legend-row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; align-items: start; }
+.st-legend-row dt { display: flex; align-items: center; gap: 6px; font-weight: 600; color: inherit; }
+.st-legend-row dt .st-glyph { color: inherit; }
+.st-legend-row.st-synced dt .st-glyph { color: var(--st-synced); }
+.st-legend-row.st-online dt .st-glyph { color: var(--st-online); }
+.st-legend-row.st-network dt .st-glyph { color: var(--st-network); }
+.st-legend-row.st-external dt .st-glyph { color: var(--st-external); }
+.st-legend-row.st-local dt .st-glyph { color: var(--muted, #7d8794); }
+.st-legend-row dt span { color: var(--text, #1d1d1f); }
+.st-legend-row dd { margin: 0; color: var(--muted, #6e6e73); line-height: 1.35; }
+.st-legend-foot { margin: 10px 0 8px; color: var(--muted, #6e6e73); font-size: 11.5px; line-height: 1.35; }
+.st-legend-ok { float: right; }
+.st-legend::after { content: ''; display: block; clear: both; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .st-legend { animation: st-pop .12s ease-out; }
+  .st-legend.centered { animation: none; }
+  @keyframes st-pop { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+}
+@media (forced-colors: active) {
+  .st-badge, .st-nav, .crumb-st { color: CanvasText; }
+}
+
+/* "Only on this Mac" filter pill */
+.crumb-st-filter { background: rgba(127, 127, 127, .14); }
+.crumb-st-filter .st-x { margin-left: 2px; font-size: 13px; line-height: 1; opacity: .7; }
