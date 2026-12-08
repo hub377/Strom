@@ -288,8 +288,8 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 Build in 1.3.0 (completions of what exists):
 E1 search by meaning in the search box (results are normal file rows) · E2 Find Similar · E3 Collect results, an
 entity or a cluster into a folder as copies, moves or aliases, with preview and one undo · E4 Czech/German/English
-word forms and compounds in the model-free engine (B2-12) · E5 Strom health panel and redacted diagnostics ·
-E6 export/import of the owner's configuration (rules, pins, workspaces, smart folders, settings) · E7 "Forget this
+word forms and compounds in the model-free engine (B2-12) · E5 Strom health panel and redacted diagnostics (done: Settings › Health, DESIGN §12.6) ·
+E6 export/import of the owner's configuration (rules, pins, workspaces, smart folders, settings) (done: DESIGN §12.7) · E7 "Forget this
 folder" and "Delete Strom Mind data" · E8 SharePoint through OneDrive (AD-10) · E9 **Tree and Net** (owner requests of 2026-11-27 and 28; replaces the
 aisles and floors studied on the way): the second face of E1, turned, climbed and entered with the trackpad. His
 words: trackpad use is "absolutely imperative", "Minority report style", "something that does not exist yet", "space

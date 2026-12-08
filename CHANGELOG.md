@@ -5,6 +5,20 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: Strom Health.** Settings › Health shows how Strom is doing: version
+  and uptime, data folder size, Strom Mind's index (files, passages, files
+  not read because they are only in the cloud, last scan), store problems,
+  engine parts that stopped, the file watcher, volumes that stopped
+  answering, folder rules and jobs. **Copy Diagnostics** and **Save
+  Diagnostics…** give a report without file or folder names, paths, keys or
+  settings values; the pane lists exactly what it holds.
+* **New: export and import your configuration.** Settings › Advanced ›
+  Configuration saves rules, pins, workspaces, smart folders and settings in
+  one versioned file (privacy levels only when you tick the box; never API
+  keys) and imports it on another Mac with a preview of every change and of
+  folders that don't exist there. Imported rules arrive turned off, an import
+  never makes a folder less private unless you tick a second box, and the
+  configuration you had is saved first, so Undo puts it back.
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
