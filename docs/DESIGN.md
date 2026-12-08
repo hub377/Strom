@@ -611,10 +611,31 @@ Ownership for v0.4: **Backend** (one agent): jobs, conflicts, thumbs, quicklook,
 | `_FXSortFoldersFirst` | folders-first sorting on/off |
 | `FXEnableExtensionChangeWarning` | warn when rename changes extension |
 | `FXRemoveOldTrashItems`, `WarnOnEmptyTrash` | shown read-only in settings |
+| `NSTableViewDefaultSizeMode` (NSGlobalDomain; System Settings › Appearance › Sidebar icon size: 1 small, 2 medium, 3 large, missing or anything else = medium) | `prefs.sidebarSize` `small`/`medium`/`large` (with `prefs.macOSMajor`): the sidebar's metrics (see "Sidebar size" below) |
 | Sidebar sections visibility (`ShowHardDrivesOnDesktop`… / `SidebarDevicesSectionDisclosedState`, `ShowRecentTags`) | best-effort: hide "Svazky" if Finder hides devices |
 | Finder **tags** (xattr `com.apple.metadata:_kMDItemUserTags`, bplist array of `"Name\nColorIndex"`) | v0.5: show colour dots in Name column, Tags column optional, filter by tag in sidebar ("Štítky" section from `~/Library/SyncedPreferences/com.apple.finder.plist` FavoriteTagNames or tags found), set/remove tags from context menu (write xattr via `xattr -wx` with bplist we encode; darwin only). Tags belong to the item itself: a symbolic link's own attribute is read and written (`XATTR_NOFOLLOW`; Linux: `lgetxattr`/`lsetxattr`, which refuse user attributes on links), never its target's. The value travels with files from outside, so tag values above 64 KB are not read, the bplist reader stops once decoding costs more than twice the input size (aliased objects), and a value whose names add up to more than twice its size is refused (a name that the array refers to many times counts each time); decoded names are unique, case-insensitively, the first one winning. A refused value is shown as an error and never overwritten by a tag change. |
 
 `GET /api/finder` → `{"available":bool,"favorites":[{"name","path","kind":"folder|volume|special","special":"airdrop|recents|icloud|applications|..."}],"prefs":{...normalized keys...},"helper":bool,"tags":[{"name","color"}]}`; `POST /api/finder/favorites` `{"add":path}` | `{"remove":path}` | `{"move":path,"index":n}` → uses helper. The experimental JXA writer never adds a path that is already a favorite (inserting it would move the item to the end of Finder's sidebar: the call changes nothing); `remove` of an item the sidebar does not hold, or that macOS cannot match, answers 404 and leaves the writer on (a failed write turns it off for 5 minutes); iCloud Drive is matched by its stored URL `x-apple-finder:icloud`, compared with the URL macOS resolves the item to (LSSharedFileList has no public call for the stored one; unverified on a Mac — if the item resolves to nothing, unpinning iCloud Drive answers 404 and the writer stays on). `--test` mode: reads fixtures from `$STROM_CONFIG/finder/` (`FavoriteItems.sfl3` + `finder-prefs.json`) and fakes helper writes into `$STROM_CONFIG/finder/helper-log.json`.
+
+**Sidebar size** (fixed after 1.3.0). Strom 1.3.0 drew a fixed sidebar (rows 28 pt, 16 pt symbols, 13 pt text: the pre-macOS 26 Medium); on macOS 26 and later Finder draws Medium larger (rows 32 pt apart and symbols 1.5 times that size, text still 13 pt, measured on macOS 27), so Strom's sidebar looked smaller than Finder's, and it ignored the setting altogether. The engine now reads `NSTableViewDefaultSizeMode` from `defaults export -g -` with the other global keys (`finder.NormalizePrefs`) and the macOS major version from `/System/Library/CoreServices/SystemVersion.plist` (`prefs.macOSMajor`, omitted when unknown); the `--test` fixture takes the size under `NSGlobalDomain` or as the normalized `sidebarSize`, and `macOSMajor`. `web/static/sidebarsize.js` (loaded in `<head>` of `index.html` and `tree/index.html`) maps size and version to CSS variables on `<html>` and marks `html[data-sidebar-size]` (`medium`, or `medium legacy` before macOS 26); `app.css` (both looks), `glass.css` (Mac look), `mind.css` and `tree/mac.css` use them, with Medium on macOS 26+ as the fallback.
+
+macOS 13–15 (`legacy`), from Apple's Human Interface Guidelines › Sidebars (macOS default metrics: row 24/28/32 pt, icon 16/20/24 pt, text 11/13/15 pt = Subhead/Body/Title 3, SF Symbols at medium scale):
+
+| | `--sb-row` | `--sb-icon` (box) | `--sb-glyph` (symbol, Mac look) | `--sb-file` (colour icon, Classic) | `--sb-font` | `--sb-head` / `--sb-head-row` | `--sb-indent` | `--sb-toggle` / `--sb-chev` |
+|---|---|---|---|---|---|---|---|---|
+| small | 24 | 16 | 12 | 14 | 11 | 10 / 22 | 12 | 14 / 9 |
+| medium | 28 | 20 | 15 | 16 | 13 | 11 / 24 | 14 | 16 / 10 |
+| large | 32 | 24 | 18 | 20 | 15 | 12 / 28 | 16 | 18 / 11 |
+
+macOS 26 and later, and when the version is unknown (`modern`; Medium measured on Finder, Small and Large keep the HIG text sizes and scale row and symbol with the text — not measured, to be checked on a Mac):
+
+| | `--sb-row` | `--sb-icon` | `--sb-glyph` | `--sb-file` | `--sb-font` | `--sb-head` / `--sb-head-row` | `--sb-indent` | `--sb-toggle` / `--sb-chev` |
+|---|---|---|---|---|---|---|---|---|
+| small | 28 | 20 | 20 | 16 | 11 | 10 / 24 | 14 | 14 / 9 |
+| medium | 32 | 24 | 24 | 20 | 13 | 11 / 28 | 16 | 16 / 10 |
+| large | 36 | 28 | 28 | 24 | 15 | 12 / 30 | 18 | 18 / 11 |
+
+`--sb-glyph` is the size the 16-unit symbol box of `NativeLook.symbolPNG` (a 13.5 pt SF Symbol fitted into 16 pt, rendered at 3x) is drawn at; at 24 pt the symbol is as large as Finder's on macOS 26+ (the Downloads circle 18 pt, the Documents page 19 pt tall). Section titles, indent and chevrons are Strom's own steps (Apple gives no numbers); Classic keeps its 2 px taller, upper-case section rows. The size is applied on load and whenever `/api/finder` changes: the page re-reads it when the window comes back to the front or shows again (`refreshShown`; the engine caches prefs for 3 s) and `strom:finder` carries the new snapshot. The last value is kept in `localStorage` (`strom.sidebarSize`) so the first paint already has it, and the tree frame follows the main page through the `storage` event. Applying the same value again writes nothing (no restyle, no flicker). The Swift shell is unchanged.
 
 ---
 
