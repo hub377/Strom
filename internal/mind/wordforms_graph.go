@@ -2,8 +2,9 @@ package mind
 
 // Word forms in the graph (E4): entity names and aliases are also found in
 // another form ("Vzoráka" for the customer "Vzorák", "Rechnungen" for the
-// document type "Rechnung", "Example Projects" for "Example Project"), and
-// files whose lexical vector was made before word forms are read again.
+// document type "Rechnung", "Example Projects" for "Example Project").
+// Files whose lexical vector was made before word forms are converted by
+// the upgrade (upgrade13.go).
 
 import (
 	"sort"
@@ -106,33 +107,6 @@ func joinSpace(toks []string) string {
 		b = append(b, t...)
 	}
 	return string(b)
-}
-
-// requeueOldLexical queues, at backlog priority, the files whose lexical
-// vector is of an earlier format (before word forms): they are read again
-// in the background like any changed file, so similarity compares like
-// with like. Until then such a file keeps its vector and its edges; it is
-// only not compared with files of the new format. Returns how many.
-func (m *Mind) requeueOldLexical() int {
-	m.mu.RLock()
-	var ids []string
-	for id, v := range m.vecs {
-		if !lexicalOldIDs[v.Model] {
-			continue
-		}
-		if n := m.g.Nodes[id]; n != nil && n.Kind == KindFile && n.Gone == 0 {
-			ids = append(ids, id)
-		}
-	}
-	m.mu.RUnlock()
-	sort.Strings(ids)
-	for _, id := range ids {
-		m.q.push(id, PriorityBacklog)
-	}
-	if len(ids) > 0 {
-		logf("mind: %d files with lexical vectors of an earlier format queued to be read again", len(ids))
-	}
-	return len(ids)
 }
 
 // formAsWritten returns the words of text that the folded tokens stand
