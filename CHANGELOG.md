@@ -5,6 +5,22 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Fixed: the first start after updating to 1.3.0 no longer reads every
+  file again.** Strom Mind now updates what it knows about each file from what
+  it already has (names, folders and the stored text passages), without
+  opening the files. Only files whose text it does not have yet, and, once,
+  your mail, calendar, contact and transcript files (so they become
+  connections, also in the experimental build), are read again, one at a time,
+  only when the Mac is idle and on power. Settings › Health shows the progress.
+* **Fixed: rebuilding the word index no longer blocks search.** After the
+  update, the word index is rebuilt in the background; search by meaning, Chat
+  and Find Similar answer at once meanwhile and say that matches in the text
+  of documents may be missing for a moment, and setting a folder to Off or
+  forgetting it never waits for the rebuild (nothing of those files ends up
+  in the rebuilt index). An index whose files gave no text no longer rebuilds
+  at every start.
+* **New: Health shows storage checks that took too long** (a slow cloud
+  provider or network volume), as a count.
 * **Fixed: smaller glitches in the window and its dialogs.** A disabled
   default button (Save, Copy to Right, Save and Show) showed as an empty grey
   capsule in the Mac look; it now reads like any disabled button. A long alert
