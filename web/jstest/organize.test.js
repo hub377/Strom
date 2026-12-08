@@ -115,6 +115,7 @@ test('an untouched tag plan writes every proposed tag a file has not got', () =>
   assert.strictEqual(w[0].tags[0].color, 'none');
   assert.strictEqual(O.tagSummary(w), 'Adds 3 tags to 3 files');
   assert.strictEqual(O.topTag(w), 'Project Alpha');
+  assert.strictEqual(O.topTag(w, ['2021', 'Project Alpha']), '2021');
 });
 
 test('a tag a file has already is never written again (any case), so it keeps its colour', () => {

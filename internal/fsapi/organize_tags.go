@@ -142,6 +142,18 @@ func sortTagCands(list []*tagCand) {
 	})
 }
 
+func sameFiles(a, b map[int]bool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // orgTagName turns a topic's name into a tag name: one line, trimmed, not
 // too long ("" = no usable name).
 func orgTagName(s string) string {
@@ -283,6 +295,10 @@ func (a *API) tidyTagPlan(dir, by string, files []TidyItem, folders map[string]s
 		for _, k := range kept {
 			if foldName(k.name) == foldName(c.name) || mind.SameName(k.name, c.name) {
 				into = k
+				break
+			}
+			if sameFiles(k.files, c.files) {
+				into = k // a second tag on exactly the same files tells nothing new
 				break
 			}
 		}

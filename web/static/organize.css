@@ -53,16 +53,16 @@
 #modal-root .org-stays-l { color: var(--muted); font-size: 12px; font-weight: 600; }
 #modal-root .org-segs .tl-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Tidy with Finder tags (DESIGN §22.4) */
-#modal-root .org-tags { flex: 0 1 auto; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+#modal-root .org-tags { flex: none; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 #modal-root .org-tags[hidden] { display: none; }
 #modal-root .org-tags-h { display: flex; align-items: center; gap: 8px; }
 #modal-root .org-tag-list {
-  max-height: 22vh; overflow: auto; border: 1px solid var(--sep); border-radius: 6px; background: var(--content); padding: 4px 0;
+  max-height: min(31vh, 196px); overflow: auto; border: 1px solid var(--sep); border-radius: 6px; background: var(--content); padding: 4px 0;
 }
 #modal-root .org-tag { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 10px; font-size: 13px; min-width: 0; }
 #modal-root .org-tag + .org-tag { border-top: 1px solid var(--sep); }
 #modal-root .org-tag.off .org-tname { color: var(--muted); background: transparent; }
-#modal-root .org-tname { height: 26px; width: auto; flex: 0 1 220px; padding: 0 8px; font-weight: 600; }
+#modal-root .org-tname { height: 26px; width: auto; flex: 0 1 200px; min-width: 90px; padding: 0 8px; font-weight: 600; }
 #modal-root .org-tcolor { height: 26px; width: auto; flex: none; font-size: 12px; padding: 0 22px 0 6px; }
 #modal-root .org-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; justify-content: flex-end; min-width: 0; }
 #modal-root .org-chips:empty { display: none; }

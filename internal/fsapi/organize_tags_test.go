@@ -125,8 +125,8 @@ func TestTidyTagPlanKindsAndYears(t *testing.T) {
 }
 
 // The caps: at most orgTagsPerFile tags per file (the strongest topic, the
-// kind, the year first), at most orgMaxNewTags new tags overall, and word
-// forms of one name merged into one tag.
+// kind, the year first), at most orgMaxNewTags new tags overall; word forms
+// of one name, and tags on exactly the same files, merged into one tag.
 func TestTidyTagPlanCapsAndMergedForms(t *testing.T) {
 	f := newFixture(t)
 	dir := f.mkdir("Mess")
@@ -138,7 +138,11 @@ func TestTidyTagPlanCapsAndMergedForms(t *testing.T) {
 		}
 		name := "n" + string(rune('A'+i/26)) + string(rune('a'+i%26)) + ext
 		p := f.write("Mess/"+name, name)
-		setYear(t, p, 2021+i%2*5)
+		year := 2026
+		if i%3 == 0 {
+			year = 2021 // not the same files as a kind
+		}
+		setYear(t, p, year)
 		all = append(all, name)
 	}
 	topics := map[string][]string{
@@ -163,6 +167,9 @@ func TestTidyTagPlanCapsAndMergedForms(t *testing.T) {
 		if len(fl.Tags)+len(fl.Has) > orgTagsPerFile {
 			t.Errorf("%s gets %v", fl.Name, fl.Tags)
 		}
+	}
+	if planTag(tp, "Extra One") != nil && planTag(tp, "Extra Two") != nil {
+		t.Fatal("two tags on exactly the same files were both proposed")
 	}
 	if got := tp.Files[0].Tags; strings.Join(got, ",") != "Invoice,PDFs,2021" {
 		t.Fatalf("first file %v", got)

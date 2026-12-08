@@ -151,8 +151,12 @@
     if (!adds) return 'No tags will be added.';
     return `Adds ${plural(names.size, 'tag')} to ${plural((writes || []).length, 'file')}`;
   }
-  // the tag the toast offers to show: the one most files got
-  function topTag(writes) {
+  // the tag the toast offers to show: the first of order (the plan's order: entities, then broad tags) that was
+  // written, else the one most files got
+  function topTag(writes, order) {
+    const written = new Set();
+    for (const w of writes || []) for (const t of w.tags) written.add(t.name);
+    for (const name of order || []) if (written.has(name)) return name;
     const n = new Map();
     for (const w of writes || []) for (const t of w.tags) n.set(t.name, (n.get(t.name) || 0) + 1);
     let best = '', c = 0;
@@ -542,7 +546,7 @@
       const { moves, writes } = current();
       if ((!moves.length && !writes.length) || (mode !== 'tags' && tidyProblems(plan, edit).length) || (mode !== 'folders' && tagProblems(tagging(), edit).length)) return;
       ctx.setBusy(true); go.disabled = true;
-      const top = topTag(writes);
+      const top = topTag(writes, tagFinal(tagging(), edit).list.map((t) => t.name));
       try {
         const body = { path };
         if (moves.length) body.moves = moves;

@@ -151,6 +151,20 @@ something new into stays). Nothing is ever replaced: a name that is taken gets a
   a folder or a single file off, then **Tidy**. Only files lying directly in the folder move, and only into
   folders inside it; subfolders, links and hidden items stay. Planning never opens a file, so files in iCloud
   only are sorted by their names and are not downloaded.
+
+  **Organise with** chooses the result: **Folders** (the files move), **Tags** (nothing moves: each file gets
+  Finder tags) or **Folders and Tags** (both). **Tidy Folder with Tags…** in the command palette opens it with
+  Tags chosen. Tags come from the same grouping: a topic Strom Mind knows (a project, a customer), the kind and
+  the year, so a file can get, for example, "Project Alpha" and "2025". Strom keeps the set small and readable: at
+  most three tags per file and about a dozen new tags per folder; forms of one word become one tag ("Invoice",
+  "Invoices"), and a tag you already have (in Finder, or on files here) is used under its own name and colour
+  instead of a second spelling of it. A kind or a year that every file shares is not proposed. The preview lists
+  the proposed tags with how many files get each, and every file with its tags (and, with folders too, the folder
+  it moves into). Rename or drop a tag, pick a colour for it (none by default), or switch a file off. A tag a file
+  has already stays exactly as it is (shown dashed). **Tag** runs as one job, and **one ⌘Z** removes exactly the
+  tags it added (and moves the files back): tags you set since stay. Afterwards the new tags appear in the
+  sidebar's **Tags** section, and the toast's **Show** opens the files with the first tag. A folder whose privacy
+  is Off gets no topic tags, only kinds and years.
 - **Write as Finder Tag…** (an entity or a topic in the sidebar, or **Tag** in the Strom Mind bar) adds the
   topic's name as a Finder tag to its files, so Finder, Spotlight and other apps see it too. The list shows
   which files already have the tag (they are left as they are). ⌘Z removes the tag again.

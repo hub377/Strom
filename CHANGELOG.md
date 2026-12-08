@@ -5,6 +5,14 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: Tidy Folder can organise a messy folder with Finder tags.** Choose
+  Folders, Tags or Folders and Tags. Each file gets a few tags from what Strom
+  already knows about it (a project or customer, its kind, its year), without
+  any language model; forms of one word become one tag, and tags you already
+  have are reused rather than made again. The preview shows every tag and
+  every file with its tags: rename or drop a tag, give it a colour, switch a
+  file off. One ⌘Z removes exactly the tags it added (and moves files back),
+  and the new tags show in the sidebar's Tags section.
 * **Fixed: a search by meaning could not be saved as a Smart Folder.** The
   Save button in the bar above the results only said "Open an Ask result…",
   and in a version without language models there is no Ask. A search by
