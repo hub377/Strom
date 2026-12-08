@@ -258,6 +258,10 @@ AD-7 services (trash, keychain, power, thumbnails, eject, iCloud); FSEvents inst
   essential"): done — every item shows whether it is only on this Mac, synced, online only, on a network share or on
   another disk (lists, sidebar, path bar, Get Info, preview, Tree and Net), with a legend and an "Only on this Mac"
   filter (DESIGN §15.7).
+* **Snapshot review, search by meaning** (M1, m1, m5): done — a search by meaning is saved as a Smart Folder and
+  run again by meaning (Save is offered only where a view has a saved form); its text search uses word forms and a
+  document-type word filters only when nothing else is asked; result rows get their entries in one batch (DESIGN
+  §19.19, §22.3).
 
 Trackpad bridge (Swift, for E9): the shell forwards what a web page never sees, AppKit's `smartMagnify(with:)`,
 `quickLook(with:)` and `swipe(with:)`, and as a fallback `magnify(with:)` and `rotate(with:)`, to
