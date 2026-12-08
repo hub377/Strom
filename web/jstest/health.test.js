@@ -66,3 +66,21 @@ test('preview summary names what changes and what is not on this Mac', () => {
   assert.strictEqual(H.sectionSummary({ add: 2, change: 1, remove: 1, same: 3, missing: 1 }), '2 new, 1 changed, 1 removed, 3 unchanged, 1 not on this Mac');
   assert.strictEqual(H.sectionSummary({ add: 0, change: 0, remove: 0, same: 0, missing: 0 }), 'empty');
 });
+
+test('the conversion after an update and storage probe stalls are shown, and nothing when idle', () => {
+  const idle = H.healthLines(BASE).map((l) => l[1]).join('\n');
+  assert.doesNotMatch(idle, /word index|Updating the index|Storage checks/);
+  const busy = Object.assign({}, BASE, {
+    upgrade: { wordIndex: { building: true, done: 250, total: 1000 }, conversion: { running: true, started: 1, recompute: 48000, recomputed: 12000, toRead: 120, read: 3, connections: 20 } },
+    storage: { stalls: 2, lastStall: 1 }
+  });
+  const lines = H.healthLines(busy);
+  const text = lines.map((l) => l[1]).join('\n');
+  assert.match(text, /Rebuilding the word index after the update: 25 % \(250 of 1000 files\)/);
+  assert.match(text, /12000 of 48000 converted without reading the files; 3 of 120 files read again \(20 mail, calendar and contact files among them\), when the Mac is idle/);
+  assert.match(text, /Storage checks timed out 2 times/);
+  assert.strictEqual(lines.find((l) => /Storage checks/.test(l[1]))[2], 'bad');
+  const stopped = H.upgradeLines({ upgrade: { conversion: { running: false, started: 1, finished: 0, recompute: 10, recomputed: 4 } } });
+  assert.match(stopped[0][1], /continues at the next start/);
+  assert.strictEqual(H.upgradeLines({ upgrade: { conversion: { started: 1, finished: 2 } } }).length, 0);
+});
