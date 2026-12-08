@@ -946,6 +946,15 @@ func (a *API) mindAsk(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		res.Query.Entities = ents
+		// mind.Ask keeps only the agent's own words and folders it can see
+		// (agentAskQuery); a folder is checked here again
+		fs := []string{}
+		for _, f := range res.Query.Folders {
+			if x, err := a.cleanPath(f); err == nil && vis(x) {
+				fs = append(fs, f)
+			}
+		}
+		res.Query.Folders = fs
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"q": res.Q, "query": res.Query, "converter": res.Converter,
 		"results": res.Results, "path": "mind:ask", "virtual": true})

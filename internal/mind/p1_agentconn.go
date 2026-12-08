@@ -392,3 +392,84 @@ func (m *Mind) agentIDKey() []byte {
 	})
 	return m.agentKey
 }
+
+// agentAskQuery keeps of what a model's converter made of a scoped client's
+// question q only what comes from the question and the client's folders:
+// text words that are words of q, folders it can see and document types
+// of files it can see (the entities go through agentQueryEntities). The
+// converter's vocabulary is the client's (ai.MindAsk), but a model may
+// still echo a name it was not given; nothing it adds is given back.
+func (m *Mind) agentAskQuery(sq *StructuredQuery, q string, vis Visible) {
+	if vis == nil {
+		return
+	}
+	own := map[string]bool{}
+	for _, t := range Tokens(q) {
+		own[t] = true
+	}
+	var text []string
+	for _, t := range Tokens(sq.Text) {
+		if own[t] && !containsStr(text, t) {
+			text = append(text, t)
+		}
+	}
+	sq.Text = strings.Join(text, " ")
+	folders := []string{}
+	for _, f := range sq.Folders {
+		if x, err := m.expand(f); err == nil && vis(x) {
+			folders = append(folders, f)
+		}
+	}
+	sq.Folders = folders
+	seen := map[string]bool{}
+	for _, d := range m.Entities("", TypeDoctype, 0, vis) {
+		seen[Fold(d.Name)] = true
+	}
+	doctypes := []string{}
+	for _, d := range sq.Doctypes {
+		if seen[Fold(d)] {
+			doctypes = append(doctypes, d)
+		}
+	}
+	sq.Doctypes = doctypes
+}
+
+// AgentAskEntities is the entity vocabulary of a model's converter for a
+// scoped client: the entities it sees, by the names it knows them by,
+// through files that allow (the privacy gate of the request's destination)
+// also passes. People, threads and meetings from local connections are
+// left out: agents name them by id only. sources are the paths of the
+// files behind them (they decide the request's privacy level).
+func (m *Mind) AgentAskEntities(limit int, vis Visible, allow func(string) bool) (ents []EntityInfo, sources []string) {
+	if limit <= 0 {
+		limit = 200
+	}
+	all := m.Entities("", "", 1000, vis)
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	src := map[string]bool{}
+	for _, e := range all {
+		n, _ := m.agentByIDLocked(e.ID)
+		if n == nil || n.Hidden || isConnEntity(n) {
+			continue
+		}
+		var through []string
+		for _, f := range m.filesV(n.ID, 0, vis) {
+			if fn := m.g.Nodes[f]; fn != nil && (allow == nil || allow(fn.Path)) {
+				through = append(through, fn.Path)
+			}
+		}
+		if len(through) == 0 {
+			continue
+		}
+		for _, p := range through {
+			src[p] = true
+		}
+		e.Count = len(through)
+		ents = append(ents, e)
+		if len(ents) >= limit {
+			break
+		}
+	}
+	return ents, sortedKeys(src)
+}

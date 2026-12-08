@@ -222,7 +222,7 @@ func TestAskConverter(t *testing.T) {
 	m, s, _ := mindFixture(t, ollamaFake(t).URL)
 	f := ollamaFake(t, `{"entities":["Nonexistent Corp"],"text":"x"}`, `{"text":"invoice","from":"2026-03","to":"2026"}`)
 	mustSettings(t, s, `{"providers":{"ollama":{"baseURL":"`+f.URL+`"}}}`)
-	sq, err := MindAsk(context.Background(), s, m, "invoices since March")
+	sq, err := MindAsk(context.Background(), s, m, "invoices since March", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func TestAskConverter(t *testing.T) {
 	// invalid dates are rejected by the check
 	f2 := ollamaFake(t, `{"from":"March"}`)
 	mustSettings(t, s, `{"providers":{"ollama":{"baseURL":"`+f2.URL+`"}},"routing":{"ask":{"fallback":[]}}}`)
-	if _, err := MindAsk(context.Background(), s, m, "since march"); err == nil {
+	if _, err := MindAsk(context.Background(), s, m, "since march", nil); err == nil {
 		t.Error("bad date accepted")
 	}
 }
@@ -266,4 +266,51 @@ func errorsIs(err, target error) bool {
 		err = u.Unwrap()
 	}
 	return false
+}
+
+// For a scoped client (an agent) the converter's vocabulary comes only from
+// what the agent may see: no entity, person, thread or folder from other
+// folders reaches the model (B1-b of the final review).
+func TestAskConverterScopedVocabulary(t *testing.T) {
+	f := ollamaFake(t, `{"text":"plan"}`)
+	m, s, root := mindFixtureFiles(t, f.URL, map[string]string{
+		"Mail/1.eml": "Message-ID: <q1@example.net>\r\nFrom: Alice Qzhidname <alice@qzhid.example.com>\r\nTo: frank@qzhid.example.org\r\n" +
+			"Subject: Qzhidsubj budget\r\nDate: Mon, 02 Mar 2026 09:00:00 +0000\r\n\r\nHello\r\n",
+		"Shared/Plan VISP-77.txt":    "visible plan VISP-77",
+		"Shared/Plan VISP-77 v2.txt": "visible plan VISP-77 again",
+		"Shared/Mail/2.eml":          "Message-ID: <v2@example.net>\r\nFrom: bob@vis.example.com\r\nTo: erin@vis.example.com\r\nSubject: Visthread plan\r\nDate: Tue, 03 Mar 2026 09:00:00 +0000\r\n\r\nPlan\r\n",
+	})
+	m.Scan()
+	m.ProcessAll()
+	shared := filepath.Join(root, "Shared")
+	vis := mind.Visible(func(p string) bool { return p == shared || strings.HasPrefix(p, shared+string(filepath.Separator)) })
+	if _, err := MindAsk(context.Background(), s, m, "plan", vis); err != nil {
+		t.Fatal(err)
+	}
+	var prompt string
+	for _, r := range f.requests() {
+		if r.Path == "/api/chat" {
+			prompt = r.Raw
+		}
+	}
+	if prompt == "" {
+		t.Fatal("no prompt sent")
+	}
+	low := strings.ToLower(prompt)
+	for _, bad := range []string{"qzhid", "testco", "@vis.example.com", "visthread", filepath.Join(root, "Mail"), filepath.Join(root, "Testco")} {
+		if strings.Contains(low, strings.ToLower(bad)) {
+			t.Errorf("the scoped vocabulary holds %q: %.800s", bad, prompt)
+		}
+	}
+	if !strings.Contains(prompt, "VISP-77") {
+		t.Errorf("the agent's own entity is missing from the vocabulary: %.800s", prompt)
+	}
+	// the owner's vocabulary is the whole graph as before
+	if _, err := MindAsk(context.Background(), s, m, "plan", nil); err != nil {
+		t.Fatal(err)
+	}
+	all := f.requests()
+	if last := all[len(all)-1].Raw; !strings.Contains(strings.ToLower(last), "testco") {
+		t.Errorf("owner vocabulary: %.500s", last)
+	}
 }

@@ -292,3 +292,32 @@ func TestConnCanaryOwnerPackForAgent(t *testing.T) {
 		t.Errorf("agent pack lacks what the visible mail says:\n%s", md)
 	}
 }
+
+// What a model's converter answers for a scoped client is given back only
+// as far as it comes from the agent's own question and folders (B1-b).
+func TestConnAgentAskEchoesOnlyTheQuestion(t *testing.T) {
+	f := newConnCanaryFix(t)
+	hidden := filepath.Join(f.docs, "Mail")
+	var gotVis []bool
+	f.m.SetAskConverter(func(ctx context.Context, q string, vis Visible) (StructuredQuery, error) {
+		gotVis = append(gotVis, vis != nil)
+		return StructuredQuery{Text: q + " qzhidsubj Alice", Folders: []string{hidden, filepath.Join(f.docs, "Shared")}, Doctypes: []string{"Qzhiddoc"}}, nil
+	})
+	defer f.m.SetAskConverter(nil)
+	res, err := f.m.Ask(context.Background(), "budget numbers", 10, f.vis)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(res)
+	if low := strings.ToLower(string(b)); strings.Contains(low, connCanary) || strings.Contains(low, "alice") || strings.Contains(string(b), hidden) {
+		t.Errorf("the converter's words reach the agent: %s", b)
+	}
+	if res.Converter != "model" || len(res.Results) == 0 {
+		t.Errorf("the agent's own question still runs through the converter: %s", b)
+	}
+	// the converter is told who asks: the agent's scope, none for the owner
+	f.m.Ask(context.Background(), "budget numbers", 10)
+	if len(gotVis) != 2 || !gotVis[0] || gotVis[1] {
+		t.Errorf("scopes given to the converter: %v", gotVis)
+	}
+}

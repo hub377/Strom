@@ -984,7 +984,8 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 	m.cfgMu.RUnlock()
 	res := AskResult{Q: q, Converter: "keyword"}
 	if conv != nil {
-		if sq, err := conv(ctx, q); err == nil && m.agentQueryEntities(&sq, firstVis(scope)) {
+		if sq, err := conv(ctx, q, firstVis(scope)); err == nil && m.agentQueryEntities(&sq, firstVis(scope)) {
+			m.agentAskQuery(&sq, q, firstVis(scope))
 			sq.Limit = limit
 			if rs, err := m.Query(sq, scope...); err == nil && len(rs) > 0 {
 				res.Query, res.Converter, res.Results = sq, "model", rs

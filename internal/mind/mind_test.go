@@ -1294,14 +1294,14 @@ func TestQueryAndAsk(t *testing.T) {
 		t.Errorf("keyword query %+v", ar.Query)
 	}
 	// model converter wins when it finds something; falls back otherwise
-	f.m.SetAskConverter(func(ctx context.Context, q string) (StructuredQuery, error) {
+	f.m.SetAskConverter(func(ctx context.Context, q string, _ Visible) (StructuredQuery, error) {
 		return StructuredQuery{Text: "cutover"}, nil
 	})
 	ar, _ = f.m.Ask(context.Background(), "the weekend thing", 0)
 	if ar.Converter != "model" || ar.Results[0].Path != notes {
 		t.Errorf("model ask %+v", ar)
 	}
-	f.m.SetAskConverter(func(ctx context.Context, q string) (StructuredQuery, error) {
+	f.m.SetAskConverter(func(ctx context.Context, q string, _ Visible) (StructuredQuery, error) {
 		return StructuredQuery{}, errors.New("down")
 	})
 	ar, _ = f.m.Ask(context.Background(), "Samplecorp", 0)
