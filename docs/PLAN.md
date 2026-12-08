@@ -261,9 +261,9 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 
 * **SharePoint online** (decided 2026-11-26): AD-10, second part. Settings › Connections lists linked libraries
   with Sign out.
-* **Local connections** (owner's direction; this part starts on his yes): `.eml`, `.msg`, `.vtt`, `.ics`, `.vcf` as
-  indexed items (people, threads, meetings in the graph); Settings › Connections with Detect. No accounts, no
-  network.
+* **Local connections** — done in 1.3.0 (moved by the owner; DESIGN §19.21): `.eml`, `.msg`, `.vtt`, `.ics`,
+  `.vcf` as indexed items (people, threads, meetings in the graph); Settings › Intelligence › Connections with
+  Detect. No accounts, no network.
 
 ## 3. Unfinished parts: finish or remove
 

@@ -232,6 +232,29 @@ level goes with it as far as it is stricter than its new place: an Off or Local 
 a Cloud folder moved into a Local one is Local until you set it again. Details:
 [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
 
+### Mail, calendars, contacts and transcripts (Connections)
+
+Strom Mind reads mail you saved or exported (`.eml`, Outlook `.msg`), calendars (`.ics`), contacts (`.vcf`) and
+meeting transcripts (`.vtt`) in the folders it reads, and makes **people**, **threads** and **meetings** from them.
+No account and no network: only files on this Mac, under the same privacy levels as every other file (an Off
+folder is never read).
+
+- **People** appear in the sidebar under Meaning › People. A person is one e-mail address: two people with the
+  same name but different addresses stay two people, and a name alone never links a file to anyone. A contact card
+  with several addresses joins them. A person's page lists their mails, meetings, contact cards and the files you
+  saved from their mails, with links to their threads and meetings.
+- **Threads** group the replies of a conversation (by the messages' ids, or by subject when a reply lost them and
+  shares a participant). The thread page lists the messages, oldest first, and the people in it; click a message
+  to select it.
+- **Meetings** come from calendar events and transcripts. A transcript joins the event of the same day with the
+  same title. The meeting page shows the time, the place and the attendees. **Meetings by Date…** (in the command
+  palette and in Settings) lists them by month.
+
+Settings › Intelligence › **Connections** turns each kind on or off (off: the files stay ordinary, searchable
+files, but no people, threads or meetings come from them), shows how many files Strom Mind found and where, and
+**Detect** looks for such files in a folder you type, by name only. If Strom Mind does not read that folder yet,
+**Let Strom Mind Read This Folder** adds it.
+
 ### Forget a folder, delete Strom Mind data
 
 Two controls remove what Strom Mind has stored. Neither touches your files: they only delete Strom Mind's own data

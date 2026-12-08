@@ -1372,6 +1372,63 @@ Files: `macos/Sources/Continuity.swift` (Continuity Camera importer), `Mind.swif
 **Tests.** Go `internal/mind/learn_test.go`: signals + debounce + same-file de-dupe + decay/pruning; visit-day threshold (2 days no, 3 days yes; title, detail, privacy label, paths; no duplicate while open); window (old visits don't count); action threshold (open/rename/create; `terminal` ignored); roll-up to the common parent, deepest folder ≥ 70 %, never the home, not above a watched root's parent (the parent itself allowed); pass-through visits; all safety exclusions (home, ~/Library, ~/Applications, hidden, node_modules/.git/build/cache, packages, off and under off, pack dir, Strom's store, outside home, system paths, volume root, relative) + end-to-end nothing recorded/proposed for Library/off/inside a root/home; external flag + accept needs confirm; reject → 60-day suppression with children proposed instead, never list (persisted in roots.json, blocks after 60 days, removable), max 2 open; Extra root promoted (and dropped from Extra on accept), nothing recorded inside roots, removed root suppressed 60 days; accept → learned root + sources + file queued + scanned, persisted across restart, removing it drops it from learned; privacy inheritance shown (cloud/local) and off later → stale; persistence of signals, rejection and never across restart; suggestions off clears and stops; Spotlight last-used counted once (with a Strom open de-duped, old ones ignored); too-big folder → concentrated child; watcher edits debounced and not echoed after an own op; agents can't create the kind, digest excludes it. `internal/fsapi/learn_api_test.go`: `visit=1` vs plain listings over 3 simulated days (test route), proposal fields, agents (hidden list, 404 single, 403 accept, 404 test route, can't propose the kind, never list stripped, POST roots 403), accept → `learned` + `sources`, POST roots never (with `~`) + suggestFolders, Strom ops (newfile, rename, copy) → op-driven proposal, Never → roots.json.
 Smoke (+2 → 123): visits on 3 simulated days (`/api/mind/test/learn`) to ~/Work/Atlas, ~/Studio/Beacon, a ~/Library subfolder and an Off folder → exactly two watch-folder cards (Atlas with "Visited on 3 days" and "It will be Local — local models only"), none for Library/Off; Accept → `learned` + source badge "learned" in Settings › Privacy & Load, and `POST /api/mind/passages` (scope all) finds the Atlas file; Never on Beacon → in the never list (Settings row with a remove button), not proposed after 3 more days; Library/Off/home never proposed (`status=all`).
 
+### 19.21 Local connections (1.3.0, internal/mind/conn_*.go)
+
+Mail (`.eml`, `.msg`), calendars (`.ics`), contacts (`.vcf`) and meeting transcripts (`.vtt`) in the watched folders
+become people, threads and meetings. Local files only: no account, no network, no model.
+
+**Reading.** `connParseFile` runs in an extractor slot (`goExtractSlots`) under `ExtractTimeout` with a panic guard,
+after the read gate (`readLimited` → `checkReadable`, so a dataless file is never read; an unreadable file keeps
+what it gave before). Inputs are limited before parsing: `.eml` headers 256 KB (`maxConnHeader`), `.msg` up to
+`MaxExtractFile`, the others `4 × MaxExtractText`. Caps: 200 addresses per mail or event, 12 references (root +
+newest), 500 events and 2000 cards per file, 64 KB per unfolded line, 16 levels of BEGIN/END (deeper components are
+skipped), 100 speakers. `.msg` (MS-CFB + MS-OXMSG, `conn_msg.go`): header, DIFAT chain, FAT, directory (at most
+65 536 entries), mini stream; every sector chain and the directory tree are walked with a visited set, streams are
+cut at 8 MB, recipients at 500, attachments at 200 (names only; an embedded message is never descended into). The
+transport headers (`PR_TRANSPORT_MESSAGE_HEADERS`) win for ids, addresses and date; otherwise the MAPI properties
+(subject, sender SMTP, recipients with type, Bcc dropped, submit/delivery time, `PR_INTERNET_MESSAGE_ID`,
+`PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES`). Body: plain, else HTML, else compressed RTF (MS-OXRTFCP LZFu,
+output capped at the declared size and `4 × MaxExtractText`). The passage index extracts `.msg`, `.ics` (one
+segment per event, loc `event:YYYY-MM-DD`), `.vcf` and `.vtt` (five-minute segments, loc `at:H:MM:SS`) through
+`extractConn`; `.eml` keeps `extractEML`. Doctypes: Email, Calendar, Contact, Transcript. Tests: `conn_test.go`,
+`conn_msg_test.go` (a test compound-file writer), `conn_fuzz_test.go` (corrupted `.msg`: FAT and DIFAT loops,
+directory cycles, huge sizes, an RTF bomb, 300 random corruptions; huge, many and badly encoded headers, deep MIME,
+200 000 nested BEGINs, 8 MB lines; each bounded in time and allocation; `FuzzConnParse`).
+
+**Graph** (`conn_graph.go`). Everything lives in the graph: the file node's `Conn` (`ConnMeta`: kind, message id,
+references, subject, sender, date, count) and entity nodes with `Origin: "connection"`, linked only by `about`
+edges from files (evidence kind `connection`), never entity to entity — so the Off purge (`purgeMatching`) and
+Forget remove them with their files, and turning a kind off (`SetConnKinds`) removes them at once
+(`connClearLocked`; orphans dropped). The message-id, subject, address and day indexes (`connIndex`) are in memory
+only, rebuilt from the graph after a load (guarded by `mu`; readers also take `connIxMu`).
+
+* Person `e:person:@<address>`: one normalised address (`normEmail`: lower case, no `mailto:`, one `@`); aliases are
+  the addresses. `Graph.indexNode` indexes a connection entity by its address aliases only, never by its name, so a
+  display name or subject never links a file by the dictionary rule, and merge proposals skip connection entities.
+  A contact card joins its addresses (an address another person already has stays there). Name: a card's FN wins,
+  else the first display name; a name the owner gave (Confirmed) stays.
+* Thread `e:thread:<hash(root id)>`: Message-ID, In-Reply-To and References; mails that show two threads to be one
+  merge them. A mail without known references joins the thread with the same normalised subject (`normSubject`:
+  Re/Fwd/AW/WG/SV/Odp … and list tags stripped) only when it shares a participant. `When` = newest message.
+* Meeting `e:meeting:<hash(UID|RECURRENCE-ID or start)>` with `When`, `Until`, `Place`, `People` (attendee
+  addresses). A transcript (`e:meeting:t…`, date from the file name, a NOTE line or the file's day) joins the
+  event of the same local day whose title shares ≥ 50 % of its words, in either order of reading.
+* A file whose `kMDItemWhereFroms` names a sender or a `message:` link (Mail attachments) is linked to that person and
+  thread when they are known; nobody is created from metadata.
+* Lists by `fileWhen` (a mail's sent date, a transcript's day, else mtime); Threads and Meetings groups in the
+  meaning tree, newest first.
+
+**Settings and views.** `connections.json` (`{"off": [...]}`; all kinds on by default). Routes (owner only, closed to
+agents and the client token): `GET/POST /api/mind/connections` (kinds, counts by extension, top folders, people,
+threads and meetings with live files), `POST /api/mind/connections/detect {folder}` (a picked folder listed by name
+only, at most 50 000 entries and 8 levels, hidden, ignored and Off folders skipped; Off as the folder itself is
+refused), `GET /api/mind/connections/meetings?from&to&limit`. `/api/mind/entity` carries `conn` (`ConnInfo`: a
+person's addresses, mail/sent/contact counts, threads and meetings; a thread's messages oldest first and people; a
+meeting's time, place and attendees) for the owner only; agents never get it, and their node copies drop `People`
+and `Place`. UI: `web/static/connections.js` / `connections.css` (Settings › Intelligence › Connections
+`#conn-kind-<ext>`, `#conn-detect-path`, `#conn-detect`, `#conn-add-root`, `#conn-meetings`; the entity bar's
+`.conn-bar`; the `conn-meetings` window; palette command `mind-meetings`); `web/jstest/connections.test.js`.
+
 ## 20. v1.1 — Chat with your files (grounded answers with sources)
 
 **Goal.** Ask questions about the *contents* of your files and get answers with sources — "What did we agree with Examplecorp about the payroll go-live?" — using Ollama by default, any configured model, or **no model at all** (extractive answers). Same privacy rules as §19.8 (Off never used; Local → local models only; Cloud → cloud allowed), transparency log, MCP scoping.
