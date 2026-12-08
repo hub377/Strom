@@ -394,8 +394,11 @@ when nothing else is open, returns to Folders.
 - **A place is kept.** A branch keeps its side and a file its spot, so the picture does not shift when files
   come and go.
 - **Hands on the trackpad.** Two fingers turn the tree and climb through time, a pinch brings the file under
-  your fingers closer, and a click goes there. With Reduce Motion turned on in macOS, the tree moves without
-  animation.
+  your fingers closer, and a click goes there. In the app, a double tap with two fingers (smart zoom) opens the
+  file under your fingers or zooms in there, a firm press (force click) selects a file, and a three-finger swipe
+  sideways switches between Tree and Net (with Swipe between pages set to three fingers in System Settings ›
+  Trackpad). A Force Touch trackpad gives a light tick when the tree settles on a branch. With Reduce Motion turned
+  on in macOS, the tree moves without animation.
 
 ![Net: the most used files nearest the centre, files opened together linked](images/net.png)
 
@@ -620,8 +623,13 @@ Settings › Advanced › Configuration:
 macOS asks once for each protected location when you first open it: Desktop, Documents, Downloads, removable and
 network volumes. Because moving to the Trash goes through Finder (so that **Put Back** works), macOS also asks once
 whether Strom may control Finder. To browse everything without prompts, grant **Full Disk Access** in System
-Settings › Privacy & Security. Strom's Settings › Privacy & Security shows the current status and links there. A
-"Permission denied" error means one of these permissions is missing.
+Settings › Privacy & Security. Strom's Settings › Privacy & Security shows the current status and links there.
+**Help › Full Disk Access…** (or **Show Steps…** in Settings) shows the steps in a sheet, opens System Settings and
+can show Strom in Finder, so you can drag it into the list. A "Permission denied" error means one of these
+permissions is missing.
+
+In the app, Strom Mind also follows macOS's Low Power Mode (it indexes as it does on battery) and pauses while the
+Mac is running hot.
 
 Where Strom keeps its settings, index, caches and logs, and how to remove all of it, is described in
 [PRIVACY.md](../PRIVACY.md#what-strom-stores-and-where).

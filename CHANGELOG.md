@@ -5,6 +5,22 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: the Edit menu works in every text field, and menus show what applies.**
+  Cut, Copy, Paste, Select All, Undo and Redo act on the text field that has
+  the focus, also in open panels and sheets and in the Tree's search box,
+  instead of on the selected files. Menu items that do not apply now (Copy
+  with nothing selected, Undo with nothing to undo, New Folder in a read-only
+  folder) are dimmed.
+* **New: Help › Full Disk Access…** shows the steps in a sheet, opens System
+  Settings and shows Strom in Finder to drag into the list, also when the
+  System Settings link lands on the wrong page.
+* **New: more of the trackpad in the Tree.** Smart zoom (two-finger double
+  tap) opens or zooms in, force click selects a file, a three-finger swipe
+  switches Tree and Net, and a Force Touch trackpad ticks when the tree
+  settles on a branch.
+* **New: Strom Mind follows Low Power Mode and heat.** In the app, indexing
+  slows down in Low Power Mode as on battery and waits while the Mac is hot.
+
 * **Fixed: smaller glitches in the window and its dialogs.** A disabled
   default button (Save, Copy to Right, Save and Show) showed as an empty grey
   capsule in the Mac look; it now reads like any disabled button. A long alert
