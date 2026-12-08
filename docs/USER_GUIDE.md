@@ -189,6 +189,15 @@ people, years, document types) and how files relate (used together, versions, de
 together). It learns from what you do and from the suggestions you accept or reject, and forgets connections you
 no longer use.
 
+**Word forms.** Without any model, Strom Mind finds the other forms of the words you ask about in Czech, German
+and English: "smlouva" finds "smlouvy" and "smlouvě" (also typed without háčky and čárky), "Vertrag" finds
+"Verträge", "invoice" finds "invoices" and "invoicing". German compound words are split for search:
+"Rechnungsnummer" also finds a passage with "Rechnung" and "Nummer", and "Rechnung" finds "Stromrechnung". A
+passage with the word exactly as you asked comes first, and the words highlighted in a source are the words as
+they are written there. Names are found in other forms too ("Nováka" for the client "Novák"). Strom guesses each
+document's language from its words; nothing is downloaded. The first start of 1.3.0 rebuilds the word index from
+the passages Strom already has, and reads the indexed files once more in the background.
+
 ### Meaning in the sidebar
 
 The **Meaning** section is a computed tree of **clusters** (groups of files that belong together, such as a

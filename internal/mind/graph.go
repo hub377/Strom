@@ -4,6 +4,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -167,6 +168,12 @@ type Graph struct {
 	// gen counts changes of the nodes' ids, names and presence (indexNode,
 	// remove, reindex): the agent ids are worked out again when it moves
 	gen uint64
+	// aliasGen counts changes of alias; forms (word-form phrases of the
+	// names and aliases, E4) is built again when it moved (formAliases)
+	aliasGen uint64
+	formsMu  sync.Mutex // forms is built under Mind's read lock
+	forms    map[string]formHit
+	formsGen uint64
 }
 
 func newGraph() *Graph {
@@ -176,6 +183,7 @@ func newGraph() *Graph {
 
 func (g *Graph) reindex() {
 	g.gen++
+	g.aliasGen++
 	g.adj = map[string]map[string]struct{}{}
 	g.byPath = map[string]string{}
 	g.alias = map[string]string{}
@@ -197,6 +205,7 @@ func (g *Graph) indexNode(n *Node) {
 		g.byPath[n.Path] = n.ID
 	}
 	if n.Kind == KindEntity {
+		g.aliasGen++
 		if k := aliasKey(n.Name); k != "" {
 			g.alias[k] = n.ID
 		}
@@ -260,6 +269,7 @@ func (g *Graph) remove(id string) {
 		delete(g.byPath, n.Path)
 	}
 	if n.Kind == KindEntity {
+		g.aliasGen++
 		for a, eid := range g.alias {
 			if eid == id {
 				delete(g.alias, a)

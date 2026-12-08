@@ -122,22 +122,54 @@ func hash32(s string) uint32 {
 }
 
 // LexicalVector embeds text into a unit-length 512-dim vector (zero vector
-// for text without content tokens).
+// for text without content tokens). Words count by their key in the text's
+// language (E4: "contracts" and "contract", "smlouvy" and "smlouva" are one
+// dimension); when the language does not tell (a short question), each of
+// a word's keys in the three languages counts, weighted so that the word
+// as a whole weighs as much as any other.
 func LexicalVector(text string) []float32 {
-	toks := ContentTokens(text)
+	sample := text
+	if len(sample) > detectLangSample {
+		sample = truncateUTF8(sample, detectLangSample)
+	}
+	all := Tokens(text)
+	lang := detectLang(sample, all)
+	type kw struct {
+		keys []string
+	}
+	var toks []kw
+	for _, t := range all {
+		if len([]rune(t)) < 2 || stopWords[t] {
+			continue
+		}
+		if lang != LangUnknown {
+			toks = append(toks, kw{[]string{stemWord(t, lang)}})
+		} else {
+			toks = append(toks, kw{wordKeys(t, stemMin)})
+		}
+	}
 	tf := map[string]float64{}
+	share := map[string]float64{} // < 1: a key of a word whose language is not known
 	for _, t := range toks {
-		tf[t]++
+		for _, k := range t.keys {
+			tf[k]++
+			if len(t.keys) > 1 {
+				share[k] = 1 / math.Sqrt(float64(len(t.keys))) // the word keeps its weight in all
+			}
+		}
 	}
 	// word bigrams add a little phrase sensitivity
 	for i := 0; i+1 < len(toks); i++ {
-		tf[toks[i]+" "+toks[i+1]] += 0.5
+		tf[toks[i].keys[0]+" "+toks[i+1].keys[0]] += 0.5
 	}
 	v := make([]float64, LexicalDims)
 	for t, n := range tf {
 		w := (1 + math.Log(n)) * tokenWeight(t)
 		if strings.Contains(t, " ") {
 			w *= 0.6
+		}
+		if sh, ok := share[t]; ok {
+			w *= sh
 		}
 		h := hash32(t)
 		idx := int(h % LexicalDims)

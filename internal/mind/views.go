@@ -776,6 +776,18 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 			for _, t := range textToks {
 				if hay[t] {
 					hits++
+					continue
+				}
+				// another form of the word (E4); keys start like the word, so
+				// only words with the same first letters are compared
+				if len(t) < matchKeyMin {
+					continue
+				}
+				for h := range hay {
+					if len(h) >= matchKeyMin && h[:3] == t[:3] && sameWordForm(t, h) {
+						hits++
+						break
+					}
 				}
 			}
 			sem := 0.0
@@ -881,7 +893,8 @@ func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 			if len(phrase) < 2 {
 				continue
 			}
-			if id, ok := m.g.alias[phrase]; ok && (vis == nil || m.g.isNameKey(phrase)) {
+			// as written or in another form of each word (E4)
+			if id, _, ok := m.g.entityByForm(toks[i:j], vis != nil); ok {
 				e := m.g.Nodes[id]
 				if e == nil {
 					continue

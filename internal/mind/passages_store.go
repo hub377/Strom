@@ -32,7 +32,9 @@ import (
 	"time"
 )
 
-const passageStoreVersion = 1
+// passageStoreVersion is the format of the passage index: 2 since 1.3.0
+// (word keys and passage languages in the BM25 index, E4).
+const passageStoreVersion = 2
 
 // Passage indexing limits.
 var (
@@ -1095,12 +1097,20 @@ func (m *Mind) PassageAt(path string, index int, loc, q string) (PassageView, er
 		return PassageView{}, ErrNotFound
 	}
 	p := all[index]
-	terms := QueryTerms(q)
+	ps.mu.RLock()
+	extra := []string(nil)
+	if ps.bm != nil {
+		_, extra = ps.bm.queryGroups(q)
+	}
+	ps.mu.RUnlock()
+	tm := newTermMatcher(q, extra)
+	terms := mergeTerms(append([]string{}, tm.words...), maxShownTerms, tm.found(p.Text, maxShownTerms)...)
 	return PassageView{Path: path, Name: filepath.Base(path), Index: index, Loc: p.Loc, LocLabel: LocLabel(p.Loc),
 		Offset: p.Offset, Text: p.Text, Count: len(all), Terms: terms}, nil
 }
 
 // QueryTerms are the folded content tokens of a question (deduplicated).
+// Retrieval looks up their word forms too (queryGroups).
 func QueryTerms(q string) []string {
 	out := []string{}
 	seen := map[string]bool{}

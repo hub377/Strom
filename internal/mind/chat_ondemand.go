@@ -732,7 +732,7 @@ func allDigits(s string) bool {
 }
 
 func tokenMatch(a, b string) bool {
-	if a == b {
+	if a == b || sameWordForm(a, b) { // forms of one word (E4): "Rechnungen" names "Rechnung.pdf"
 		return true
 	}
 	la, lb := len([]rune(a)), len([]rune(b))
@@ -780,21 +780,20 @@ func levenshtein1(a, b string) bool {
 // file's rank: ×1.01 per term, ≤ ×1.03, less than the gap between two
 // neighbouring ranks, so it settles near-ties but never pushes a better
 // answer down (B2-11).
-func fileNameBoost(name string, terms []string) float64 {
-	if len(terms) == 0 {
+func fileNameBoost(name string, tm *termMatcher) float64 {
+	if tm == nil || len(tm.exact) == 0 {
 		return 1
 	}
 	nf := Fold(name)
 	if i := strings.LastIndex(nf, "."); i > 0 {
 		nf = nf[:i]
 	}
-	st := map[string]bool{}
-	for _, t := range ContentTokens(nf) {
-		st[t] = true
-	}
 	n := 0
-	for _, t := range terms {
-		if st[t] && len([]rune(t)) >= 3 && !allDigits(t) {
+	seen := map[string]bool{}
+	for _, t := range ContentTokens(nf) {
+		// a word of the name that is a question word or one of its forms (E4)
+		if !seen[t] && len([]rune(t)) >= 3 && !allDigits(t) && tm.match(t) {
+			seen[t] = true
 			n++
 		}
 	}

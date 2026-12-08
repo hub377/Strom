@@ -224,18 +224,16 @@ func (m *Mind) ruleHitsLocked(n *Node, s Settings, now time.Time) []ruleHit {
 			}
 		}
 		// dictionary: n-grams (≤ 4 tokens) of known entity names/aliases
+		// (as written, or another form of each word: "Nováka" for Novák, E4)
 		toks := Tokens(sc.text)
 		for i := range toks {
-			phrase := ""
+			plen := -1
 			for j := i; j < len(toks) && j < i+4; j++ {
-				if j > i {
-					phrase += " "
-				}
-				phrase += toks[j]
-				if len(phrase) < 3 {
+				plen += len(toks[j]) + 1
+				if plen < 3 {
 					continue
 				}
-				id, ok := m.g.alias[phrase]
+				id, exact, ok := m.g.entityByForm(toks[i:j+1], false)
 				if !ok {
 					continue
 				}
@@ -243,8 +241,13 @@ func (m *Mind) ruleHitsLocked(n *Node, s Settings, now time.Time) []ruleHit {
 				if e == nil || e.Type == TypeYear || e.Type == TypeDoctype {
 					continue
 				}
-				add(ruleHit{Type: e.Type, Name: e.Name, EntityID: e.ID, Weight: w * 0.9,
-					Ev: Evidence{Kind: EvDict, Text: sprintf("“%s” in %s", e.Name, where)}})
+				h := ruleHit{Type: e.Type, Name: e.Name, EntityID: e.ID, Weight: w * 0.9,
+					Ev: Evidence{Kind: EvDict, Text: sprintf("“%s” in %s", e.Name, where)}}
+				if !exact {
+					h.Weight = w * 0.85
+					h.Ev.Text = sprintf("“%s” (as “%s”) in %s", e.Name, formAsWritten(sc.text, toks[i:j+1]), where)
+				}
+				add(h)
 			}
 		}
 	}

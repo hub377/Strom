@@ -255,6 +255,7 @@ func (m *Mind) Start() {
 	m.sweepOffOutsideRoots() // what older versions read on demand in Off folders
 	m.sweepOffDerived()
 	m.sweepOffFoldersIn(swept)
+	m.requeueOldLexical() // vectors made before word forms (E4)
 	if m.opts.NoWatch {
 		return
 	}
