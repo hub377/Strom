@@ -278,7 +278,7 @@ func TestPassageIndexFormat1Converted(t *testing.T) {
 
 func TestEntityWordForms(t *testing.T) {
 	g := newGraph()
-	g.ensureEntity(TypeCustomer, "Novák", "rules", 1)
+	g.ensureEntity(TypeCustomer, "Vzorák", "rules", 1)
 	g.ensureEntity(TypeProject, "Project Alpha", "rules", 1)
 	g.ensureEntity(TypeDoctype, "Rechnung", "rules", 1)
 	g.ensureEntity(TypeCustomer, "Art", "rules", 1)
@@ -286,9 +286,9 @@ func TestEntityWordForms(t *testing.T) {
 		phrase string
 		want   string // entity id ("" = none)
 	}{
-		{"Nováka", "e:customer:novak"},
-		{"Novákovi", "e:customer:novak"},
-		{"novakem", "e:customer:novak"},
+		{"Vzoráka", "e:customer:vzorak"},
+		{"Vzorákovi", "e:customer:vzorak"},
+		{"vzorakem", "e:customer:vzorak"},
 		{"Project Alphas", "e:project:project-alpha"},
 		{"projects alpha", "e:project:project-alpha"},
 		{"Rechnungen", "e:doctype:rechnung"},
@@ -303,8 +303,8 @@ func TestEntityWordForms(t *testing.T) {
 		}
 	}
 	// the cache follows renames and removals
-	g.remove("e:customer:novak")
-	if _, _, ok := g.entityByForm(Tokens("Nováka"), false); ok {
+	g.remove("e:customer:vzorak")
+	if _, _, ok := g.entityByForm(Tokens("Vzoráka"), false); ok {
 		t.Error("removed entity still found by a form")
 	}
 }
@@ -312,10 +312,10 @@ func TestEntityWordForms(t *testing.T) {
 func TestKeywordQueryWordForms(t *testing.T) {
 	f := newFix(t)
 	f.m.mu.Lock()
-	f.m.g.ensureEntity(TypeCustomer, "Novák", "rules", 1)
+	f.m.g.ensureEntity(TypeCustomer, "Vzorák", "rules", 1)
 	f.m.mu.Unlock()
-	sq := f.m.KeywordQuery("soubory od Nováka")
-	if len(sq.Entities) != 1 || sq.Entities[0] != "e:customer:novak" {
+	sq := f.m.KeywordQuery("soubory od Vzoráka")
+	if len(sq.Entities) != 1 || sq.Entities[0] != "e:customer:vzorak" {
 		t.Errorf("keyword query = %+v", sq)
 	}
 }

@@ -284,7 +284,7 @@ func stemDE(t string) string {
 // ------------------------------------------------------------- Czech
 
 // stemCS: case endings, possessives and a final consonant change after
-// Dolamic and Savoy's light stemmer, on folded tokens (so a word typed
+// a published light stemmer for Czech, on folded tokens (so a word typed
 // without háčky and čárky gets the same key).
 func stemCS(t string) string {
 	s := t
@@ -378,7 +378,7 @@ func sameWordForm(a, b string) bool {
 
 // keyPhrases returns the phrases made of each token's word keys (at most
 // limit; the plain phrase first). Used for entity names in other forms
-// ("Nováka" for "Novák", "Rechnungen" for the doctype "Rechnung").
+// ("Vzoráka" for "Vzorák", "Rechnungen" for the doctype "Rechnung").
 func keyPhrases(toks []string, limit int) []string {
 	out := []string{""}
 	for i, t := range toks {

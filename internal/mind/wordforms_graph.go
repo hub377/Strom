@@ -1,7 +1,7 @@
 package mind
 
 // Word forms in the graph (E4): entity names and aliases are also found in
-// another form ("Nováka" for the customer "Novák", "Rechnungen" for the
+// another form ("Vzoráka" for the customer "Vzorák", "Rechnungen" for the
 // document type "Rechnung", "Example Projects" for "Example Project"), and
 // files whose lexical vector was made before word forms are read again.
 
@@ -136,7 +136,7 @@ func (m *Mind) requeueOldLexical() int {
 }
 
 // formAsWritten returns the words of text that the folded tokens stand
-// for, as written ("Nováka"); the tokens when they cannot be found.
+// for, as written ("Vzoráka"); the tokens when they cannot be found.
 func formAsWritten(text string, toks []string) string {
 	var words []string
 	start := -1

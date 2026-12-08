@@ -194,7 +194,7 @@ and English: "smlouva" finds "smlouvy" and "smlouvě" (also typed without háčk
 "Verträge", "invoice" finds "invoices" and "invoicing". German compound words are split for search:
 "Rechnungsnummer" also finds a passage with "Rechnung" and "Nummer", and "Rechnung" finds "Stromrechnung". A
 passage with the word exactly as you asked comes first, and the words highlighted in a source are the words as
-they are written there. Names are found in other forms too ("Nováka" for the client "Novák"). Strom guesses each
+they are written there. Names are found in other forms too ("Vzoráka" for the client "Vzorák"). Strom guesses each
 document's language from its words; nothing is downloaded. The first start of 1.3.0 rebuilds the word index from
 the passages Strom already has, and reads the indexed files once more in the background.
 

@@ -224,7 +224,7 @@ func (m *Mind) ruleHitsLocked(n *Node, s Settings, now time.Time) []ruleHit {
 			}
 		}
 		// dictionary: n-grams (≤ 4 tokens) of known entity names/aliases
-		// (as written, or another form of each word: "Nováka" for Novák, E4)
+		// (as written, or another form of each word: "Vzoráka" for Vzorák, E4)
 		toks := Tokens(sc.text)
 		for i := range toks {
 			plen := -1

@@ -38,12 +38,12 @@ func TestWordFormsSameKey(t *testing.T) {
 		{LangDE, "Mitarbeiter Mitarbeitern Mitarbeiters"},
 		{LangDE, "Kundin Kundinnen"},
 		{LangDE, "Straße Strasse Straßen"},
-		{LangDE, "Müller Mueller Müllers"},
+		{LangDE, "Prüfung Pruefung Prüfungen"},
 		{LangDE, "Angebot Angebote Angeboten Angebots"},
 		{LangDE, "Nummer Nummern"},
 		{LangCS, "smlouva smlouvy smlouvě smlouvu smlouvou smlouvami smlouvách"},
 		{LangCS, "faktura faktury faktuře fakturu fakturou fakturami fakturách"},
-		{LangCS, "Novák Nováka Novákovi Novákem"},
+		{LangCS, "Vzorák Vzoráka Vzorákovi Vzorákem"},
 		{LangCS, "účet účtu účty účtem"},
 		{LangCS, "Praha Praze Prahy"},
 		{LangCS, "projekt projektu projekty projektem projektech"},
@@ -126,7 +126,7 @@ func TestDetectLang(t *testing.T) {
 }
 
 func TestSameWordForm(t *testing.T) {
-	yes := [][2]string{{"invoice", "invoices"}, {"rechnung", "rechnungen"}, {"smlouva", "smlouvy"}, {"novak", "novakovi"}, {"report", "report"}}
+	yes := [][2]string{{"invoice", "invoices"}, {"rechnung", "rechnungen"}, {"smlouva", "smlouvy"}, {"vzorak", "vzorakovi"}, {"report", "report"}}
 	no := [][2]string{{"data", "datum"}, {"fakt", "faktura"}, {"art", "arts"}, {"plan", "planet"}, {"note", "notebook"}}
 	for _, p := range yes {
 		if !sameWordForm(p[0], p[1]) {
