@@ -18,8 +18,9 @@ func TestIndexSurvivesFormatChange(t *testing.T) {
 	if err := writeGobGz(ps.indexPath(), &old); err != nil {
 		t.Fatal(err)
 	}
+	prev := passageMigrations[passageStoreVersion-1]
 	passageMigrations[passageStoreVersion-1] = func(d *passageIndexDisk) error { return nil }
-	defer delete(passageMigrations, passageStoreVersion-1)
+	defer func() { passageMigrations[passageStoreVersion-1] = prev }()
 
 	ps.mu.Lock()
 	ps.ensureLocked()
@@ -49,7 +50,7 @@ func TestIndexCopyKeptWhenItCannotBeUsed(t *testing.T) {
 	dir := t.TempDir()
 	ps := newPassageStore(dir)
 	os.MkdirAll(dir, 0o700)
-	writeGobGz(ps.indexPath(), &passageIndexDisk{Version: passageStoreVersion - 1})
+	writeGobGz(ps.indexPath(), &passageIndexDisk{Version: 0}) // no conversion from format 0
 	ps.mu.Lock()
 	ps.ensureLocked()
 	ps.mu.Unlock()

@@ -644,14 +644,15 @@ func extractiveAnswer(srcs []Source, terms []string) (string, []int) {
 	return b.String(), cites
 }
 
-// HighlightTerms wraps words whose folded form is a query term in **…**.
+// HighlightTerms wraps words whose folded form is a query term in **…**
+// (terms as typed or folded).
 func HighlightTerms(s string, terms []string) string {
 	if len(terms) == 0 {
 		return s
 	}
 	set := map[string]bool{}
 	for _, t := range terms {
-		set[t] = true
+		set[Fold(t)] = true
 	}
 	var b strings.Builder
 	rs := []rune(s)

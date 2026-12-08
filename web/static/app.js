@@ -5628,7 +5628,7 @@
   }
   // §20.5: the passage a chat citation points to — a card above the preview (all kinds) + a highlight inside text previews
   function passageTermsRe(terms) {
-    const t = (terms || []).map((x) => String(x).trim()).filter((x) => x.length >= 2).slice(0, 12)
+    const t = (terms || []).map((x) => String(x).trim()).filter((x) => x.length >= 2).slice(0, 24)
       .sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     return t.length ? new RegExp('(^|[^\\p{L}\\p{N}])(' + t.join('|') + ')', 'giu') : null;   // word starts only
   }
