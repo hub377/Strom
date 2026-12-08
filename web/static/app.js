@@ -6163,7 +6163,7 @@
     return [
       c('open', 'Open', '↩', 'i-open', R('open'), () => sel().length > 0),
       c('new-folder', 'New folder', '⌘⇧N', 'i-new-folder', R('new-folder'), () => !ro()),
-      ...TEMPLATES.map((t) => c('new-file-' + (t.ext || 'empty'), `New ${t.label.charAt(0).toLowerCase() + t.label.slice(1)}`, '', 'i-new-file', R('new-file', { ext: t.ext }), () => !ro())),
+      ...TEMPLATES.map((t) => c('new-file-' + (t.ext || 'empty'), `New ${/^[A-Z][a-z]+ [a-z]/.test(t.label) ? t.label.charAt(0).toLowerCase() + t.label.slice(1) : t.label}`, '', 'i-new-file', R('new-file', { ext: t.ext }), () => !ro())),
       c('cut', 'Cut', '⌘X', 'i-cut', R('cut'), () => sel().length > 0 && !ro()),
       c('copy', 'Copy', '⌘C', 'i-copy', R('copy'), () => sel().length > 0),
       c('paste', 'Paste', '⌘V', 'i-paste', R('paste'), () => canPaste() && !ro()),
