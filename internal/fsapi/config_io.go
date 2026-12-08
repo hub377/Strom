@@ -72,10 +72,15 @@ const (
 // configSettingKeys are the settings an export carries: the choices made
 // in Settings. Not: lastPath (where the window was), recentServers (a
 // history of addresses), workspaces and smartFolders (own sections), and
-// keys this version does not know.
+// keys this version does not know (configSettingExcluded lists the rest
+// on purpose; TestConfigExportCoversEverySetting keeps the two in step).
 var configSettingKeys = []string{"newWindow", "newWindowPath", "view", "foldersFirst", "singleClick", "confirmTrash",
-	"appearance", "look", "showFinderFavorites", "showVolumes", "showTags", "extensionWarning", "dateStyle",
+	"appearance", "look", "showFinderFavorites", "showVolumes", "showCloud", "showTags", "extensionWarning", "dateStyle",
 	"iconSize", "shortcutsInActions", "exampleActions", "globalHotkey"}
+
+// configSettingExcluded are the known settings an export leaves out on
+// purpose.
+var configSettingExcluded = []string{"lastPath", "recentServers", "workspaces", "smartFolders"}
 
 // configSections in the order of the preview.
 var configSections = []string{"settings", "pins", "rules", "workspaces", "smartFolders", "privacy"}

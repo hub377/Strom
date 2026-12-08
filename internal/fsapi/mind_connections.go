@@ -1,6 +1,6 @@
 package fsapi
 
-// Local connections (DESIGN §19.21): Settings › Intelligence › Connections
+// Local connections (DESIGN §19.20): Settings › Intelligence › Connections
 // and the meetings view. Owner only: agents reach the people, threads and
 // meetings through the regular entity routes, which never include the
 // connection part (addresses, attendees, message lists).

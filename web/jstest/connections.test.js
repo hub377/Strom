@@ -1,4 +1,4 @@
-// node --test web/jstest/connections.test.js   Local connections (web/static/connections.js, DESIGN §19.21).
+// node --test web/jstest/connections.test.js   Local connections (web/static/connections.js, DESIGN §19.20).
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');

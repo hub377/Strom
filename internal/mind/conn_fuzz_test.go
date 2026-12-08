@@ -1,6 +1,6 @@
 package mind
 
-// Crafted connection files (§19.21): malformed .msg, .eml, .ics, .vcf and
+// Crafted connection files (§19.20): malformed .msg, .eml, .ics, .vcf and
 // .vtt never crash the engine and stay bounded in time and memory.
 
 import (

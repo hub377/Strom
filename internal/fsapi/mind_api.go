@@ -471,7 +471,7 @@ func (a *API) mindEntity(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"entity": pg.Entity, "related": pg.Related, "clusters": pg.Clusters,
 		"listing": a.virtualListing(r, pg.List)}
-	if pg.Conn != nil && !IsMCPRequest(r) { // person, thread or meeting (§19.21): the owner only
+	if pg.Conn != nil && !IsMCPRequest(r) { // person, thread or meeting (§19.20): the owner only
 		out["conn"] = pg.Conn
 	}
 	writeJSON(w, http.StatusOK, out)

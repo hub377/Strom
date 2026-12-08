@@ -6285,7 +6285,7 @@
       ] : []),
       c('mind-why', 'Why Is This Here?', '', 'i-info', R('mind-why'), () => sel().length > 0),
       ...(window.StromOrganize ? StromOrganize.commands().map((x) => Object.assign(x, { iconHtml: ui(x.icon) })) : []),   // §22
-      c('mind-meetings', 'Meetings by Date…', '', 'i-mind', R('mind-meetings')),   // §19.21 local connections
+      c('mind-meetings', 'Meetings by Date…', '', 'i-mind', R('mind-meetings')),   // §19.20 local connections
       c('mind-reindex', 'Reindex Meaning', '', 'i-refresh', R('mind-reindex')),
       c('mind-settings', 'Intelligence Settings…', '', 'i-gear', R('mind-settings')),
       c('palette', 'Command palette', '⌘⇧P', 'i-command', R('tool-palette')),

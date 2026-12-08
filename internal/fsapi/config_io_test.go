@@ -319,3 +319,28 @@ func TestConfigRoutesClosedToAgents(t *testing.T) {
 		}
 	}
 }
+
+// Every known setting is either exported or left out on purpose, so a new
+// setting can't silently go missing from an export.
+func TestConfigExportCoversEverySetting(t *testing.T) {
+	known := map[string]bool{}
+	for _, k := range configSettingKeys {
+		known[k] = true
+	}
+	for _, k := range configSettingExcluded {
+		if known[k] {
+			t.Errorf("%q is both exported and excluded", k)
+		}
+		known[k] = true
+	}
+	for k := range settingSpecs {
+		if !known[k] {
+			t.Errorf("setting %q is neither in configSettingKeys nor in configSettingExcluded", k)
+		}
+	}
+	for k := range known {
+		if _, ok := settingSpecs[k]; !ok {
+			t.Errorf("%q is listed for export but is not a known setting", k)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 package mind
 
-// Outlook .msg files (Local connections, DESIGN §19.21). A .msg is an OLE
+// Outlook .msg files (Local connections, DESIGN §19.20). A .msg is an OLE
 // compound file (MS-CFB): a small FAT file system inside one file, whose
 // streams hold the message's MAPI properties (MS-OXMSG). This is a bounded,
 // stdlib-only reader for exactly what Strom Mind needs: subject, sender,

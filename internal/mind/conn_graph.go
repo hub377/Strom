@@ -1,6 +1,6 @@
 package mind
 
-// Local connections (DESIGN §19.21): mail (.eml, .msg), calendars (.ics),
+// Local connections (DESIGN §19.20): mail (.eml, .msg), calendars (.ics),
 // contacts (.vcf) and meeting transcripts (.vtt) in the folders Strom Mind
 // reads become people, threads and meetings in the graph. No account, no
 // network: only files on this Mac, under the same privacy levels as every

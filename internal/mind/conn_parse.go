@@ -1,6 +1,6 @@
 package mind
 
-// Local connections (DESIGN §19.21): parsers for mail (.eml, .msg),
+// Local connections (DESIGN §19.20): parsers for mail (.eml, .msg),
 // calendars (.ics), contacts (.vcf) and meeting transcripts (.vtt). They
 // read local files only (no account, no network) and are bounded like the
 // other extractors: the input is limited before parsing, lines, values,

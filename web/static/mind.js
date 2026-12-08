@@ -859,7 +859,7 @@
         this.groups = arr(L.groups);
         if (!this.doctype || !this.doctypes) this.doctypes = arr(L.doctypes);
         this.related = arr(d && d.related);
-        this.conn = (d && d.conn) || null;   // §19.21 person, thread or meeting (connections.js)
+        this.conn = (d && d.conn) || null;   // §19.20 person, thread or meeting (connections.js)
         const t = this.info && (this.info.type || this.info.entityType);
         this.crumb = name + (t ? ' · ' + (TYPE_LABEL[t] || t) : '') + (this.doctype ? ' · ' + this.doctype : '');
         return { entries: entriesOf(d), truncated: !!(d && d.truncated) };
@@ -957,7 +957,7 @@
       lead.append(sv('i-cluster'), h('strong', { text: spec.name }), h('span', { class: 'mind-chip static', text: 'Cluster' }));
     }
     bar.appendChild(lead);
-    if (spec.kind === 'entity' && spec.conn && window.StromConnections) window.StromConnections.barExtra(spec, bar);   // §19.21
+    if (spec.kind === 'entity' && spec.conn && window.StromConnections) window.StromConnections.barExtra(spec, bar);   // §19.20
     if (spec.kind === 'entity' || spec.kind === 'cluster') {
       // timeline grouping by month (newest first) — click a month to show only it
       const months = new Map();
@@ -1581,7 +1581,7 @@
     const fill = (els) => { if (!isActive()) return; holder.textContent = ''; for (const e of els.flat()) if (e) holder.appendChild(e); };
     const kit = { row, note, sep, labelFor, copyable, pushBtn, flashSaved, isActive, rebuild, fill };
     const builders = { models: subModels, routing: subRouting, privacy: subPrivacy, agents: subAgents, log: subLog,
-      connections: (k) => (window.StromConnections ? window.StromConnections.pane(k) : [k.row('', k.note('Connections aren’t available.'))]),   // §19.21 (connections.js)
+      connections: (k) => (window.StromConnections ? window.StromConnections.pane(k) : [k.row('', k.note('Connections aren’t available.'))]),   // §19.20 (connections.js)
       index: async (k) => {   // §20.5 (chat.js), then the data controls (WP O), which are in every build
         let base;
         try { base = window.StromChat && window.StromChat.indexPane ? await window.StromChat.indexPane(k, { saveAIWith, aiSettings, statusBadge }) : [k.row('', k.note('The passage index isn’t available.'))]; }
@@ -2071,7 +2071,7 @@
       case 'reindex': reindex(); break;
       case 'forget': { const e = (ctx.entries || [])[0]; const p = ctx.path || (e && e.isDir ? e.path : ''); if (p) forgetFolder(p); break; }
       case 'delete-data': deleteAllData(); break;
-      case 'meetings': if (window.StromConnections) window.StromConnections.openMeetings(); break;   // §19.21
+      case 'meetings': if (window.StromConnections) window.StromConnections.openMeetings(); break;   // §19.20
       default: break;
     }
   }

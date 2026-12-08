@@ -1,4 +1,4 @@
-/* Local connections (DESIGN §19.21): Settings › Intelligence › Connections, the entity page bar, Meetings by Date */
+/* Local connections (DESIGN §19.20): Settings › Intelligence › Connections, the entity page bar, Meetings by Date */
 #modal-root .conn-kinds { display: grid; grid-template-columns: auto; row-gap: 5px; }
 #modal-root .conn-kind { display: grid; grid-template-columns: 36px 150px 44px auto; justify-items: start; column-gap: 7px; align-items: center; }
 #modal-root .conn-kind-ext { color: var(--muted); font-size: 11.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }

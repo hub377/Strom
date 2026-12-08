@@ -187,7 +187,7 @@ func hasVowelEN(s string) bool {
 	return false
 }
 
-// stemEN: plurals, -ing, -ed and a final -e (a light Porter step 1 + 5).
+// stemEN: plurals, -ing, -ed and a final -e (a light English suffix step).
 func stemEN(t string) string {
 	if keepEN[t] {
 		return t

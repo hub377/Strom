@@ -20,7 +20,7 @@ model at all. English-only UI. No update notifications. Speculative features are
 | 1.1.4 | delivered: Tree and Net in the white look, folder choice, tests in the build |
 | 1.2.0 | delivered with a different scope: date sorting, dark mode, native Mac look, in-app updates (Sparkle), quieter in the background (CHANGELOG). The Trust work packages below were **not** part of it |
 | Trust (WPs S, L, C, X, G, O, N, A, H) | engine side done for the next release (update of 2026-12-05 below): S, L, C, X, G, O and H. N and A: the Swift half and the code items of A are written but not yet built (no Mac; see "Swift changes handed back" under 1.2.0). Open: the Mac build and test, the rest of N and A listed there, and an independent Swift review |
-| 1.3.0, 1.4.0 | as planned below; 1.4.0 (local connections) has the owner's yes (comment in the plan document, 2026-11-26) and follows 1.3.0 |
+| 1.3.0 | the owner moved 1.4.0 into it (2026-12-08): everything of 1.3.0 and 1.4.0 below ships as 1.3.0; SharePoint online (AD-10 second part) and the Swift items need a Mac and a real account to finish |
 
 **Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan):
 
@@ -269,7 +269,7 @@ Swift change, and a trackpad checklist printed by `check-strom.sh --full`, becau
 
 * **SharePoint online** (decided 2026-11-26): AD-10, second part. Settings › Connections lists linked libraries
   with Sign out.
-* **Local connections** — done in 1.3.0 (moved by the owner; DESIGN §19.21): `.eml`, `.msg`, `.vtt`, `.ics`,
+* **Local connections** — done in 1.3.0 (moved by the owner; DESIGN §19.20): `.eml`, `.msg`, `.vtt`, `.ics`,
   `.vcf` as indexed items (people, threads, meetings in the graph); Settings › Intelligence › Connections with
   Detect. No accounts, no network.
 
@@ -330,11 +330,11 @@ Accepted by the owner on 2026-11-28 (to be placed in releases): ~~**Tidy Folder*
 folder, shown whole, undone in one step)~~ (done in 1.3.0, DESIGN §22) · ~~**topics written as Finder tags**~~ (done in
 1.3.0) · **⌘P jump by meaning** (done in 1.3.0, DESIGN §19.19) · ~~**save a narrowed tree as a smart folder**~~ (done in 1.3.0, also for a meaning search) · **hands in front of the camera** as an experiment (an optional switch, off by
 default, on-device hand pose, nothing stored; after the tree is in the app; needs full Xcode) · local connections
-(1.4.0, accepted 2026-11-26). Declined: folders by example · per-client approval list of agents.
+(accepted 2026-11-26; done in 1.3.0). Declined: folders by example · per-client approval list of agents.
 
 ## 5. Owner decisions
 
-Decided: indexing stays automatic (2026-11-26) · local connections as 1.4.0: yes (2026-11-26) · built-in actions: keep
+Decided: indexing stays automatic (2026-11-26) · local connections: yes (2026-11-26; shipped in 1.3.0, which absorbed 1.4.0 on 2026-12-08) · built-in actions: keep
 Convert to JPEG and Resize images; Open in VS Code and Git status become examples that are off by default
 (2026-11-26; C-09, E-16) · ~~Jantar in the app in 1.2.0~~ (dropped 2026-11-29) · Off folders forget names too · the index is converted and
 a copy kept on a format change · **no** local signing identity (macOS keeps asking for permissions after each build;

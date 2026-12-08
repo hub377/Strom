@@ -1,5 +1,5 @@
 /* Local connections — Settings › Intelligence › Connections, the person / thread / meeting part of entity pages,
- * and Meetings by Date (DESIGN §19.21). Mail (.eml, .msg), calendars (.ics), contacts (.vcf) and meeting
+ * and Meetings by Date (DESIGN §19.20). Mail (.eml, .msg), calendars (.ics), contacts (.vcf) and meeting
  * transcripts (.vtt) in the folders Strom Mind reads become people, threads and meetings. No account, no network.
  *
  *   StromConnections.pane(kit)              → rows for the settings sub-pane (kit: row, note, sep, pushBtn, flashSaved, isActive, rebuild)

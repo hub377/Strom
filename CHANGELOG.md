@@ -106,7 +106,6 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 * **New: Smart Folders from meaning.** Save an Ask result, an entity, a topic
   or a narrowed Tree/Net view (a branch, typed words) as a Smart Folder that
   shows the current files each time it opens.
-
 * **New: mail, calendars, contacts and transcripts as people, threads and meetings.** Strom Mind reads
   `.eml`, Outlook `.msg`, `.ics`, `.vcf` and `.vtt` files in the folders it reads (no account, no network) and
   shows people (one per e-mail address, never matched by name alone), threads and meetings in the sidebar, each
