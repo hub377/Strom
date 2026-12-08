@@ -16,7 +16,7 @@ func TestNormEmailAndSubject(t *testing.T) {
 		"<carol@example.com>":        "carol@example.com",
 		"Alice Example":              "",
 		"a@b":                        "",
-		"two@example.com x@ex.com":   "",
+		"two@example.com x@example.com":   "",
 		"weird@@example.com":         "",
 		"dave+tag@mail.example.com":  "dave+tag@mail.example.com",
 		strings.Repeat("a", 300):     "",
