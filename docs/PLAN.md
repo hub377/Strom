@@ -19,10 +19,27 @@ model at all. English-only UI. No update notifications. Speculative features are
 | 1.1.3 Safety | delivered: WPs T, P1, P2a, P2b, M, F, U, D merged and verified (DESIGN §21). Review F (measured quality) was stopped by a usage limit; its checks (race detector on every package, full suite with a symlinked temp folder) ran as part of the release verification instead |
 | 1.1.4 | delivered: Tree and Net in the white look, folder choice, tests in the build |
 | 1.2.0 | delivered with a different scope: date sorting, dark mode, native Mac look, in-app updates (Sparkle), quieter in the background (CHANGELOG). The Trust work packages below were **not** part of it |
-| Trust (WPs S, L, C, X, G, O, N, A, H) | engine side done for the next release (update of 2026-12-05 below): S, L, C, X, G, O and H. N and A: the Swift half and the code items of A are written but not yet built (no Mac; see "Swift changes handed back" under 1.2.0). Open: the Mac build and test, the rest of N and A listed there, and an independent Swift review |
-| 1.3.0 | the owner moved 1.4.0 into it (2026-12-08): everything of 1.3.0 and 1.4.0 below ships as 1.3.0; SharePoint online (AD-10 second part) and the Swift items need a Mac and a real account to finish |
+| Trust (WPs S, L, C, X, G, O, N, A, H) | ships with 1.3.0. Engine side done: S, L, C, X, G, O and H. N and A: the Swift half and the code items of A are written, and the shell built with `swiftc` on the owner's Mac on 2026-12-07; the manual checks (`scripts/mac-check.sh`), Hardened Runtime with the signature gates, no entitlements on the Go binary, the iPhone import menu and an independent Swift review are open |
+| 1.3.0 | release candidate (2026-12-08); the owner moved 1.4.0 into it, so everything of 1.3.0 and 1.4.0 below ships as 1.3.0 except SharePoint online. Done: E1–E9, local connections, storage marks, the Cloud section, SharePoint through OneDrive, Tidy with tags, Health, configuration export/import, the upgrade without a re-read. Open: see "After 1.3.0" below |
 
-**Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan):
+**After 1.3.0** (what remains, 2026-12-08):
+
+* **SharePoint online** (AD-10, second part): designed (DESIGN §15.8), not built; needs a Microsoft 365 account to
+  test.
+* **Swift items that need a Mac:** the 1.3.0 Swift additions (Edit menu in native text fields, menu validation, Full
+  Disk Access sheet, trackpad bridge and haptics, the AD-7 `power` service) are written but not compiled yet: build
+  and try them with `docs/MAC-CHECKLIST.md`. Also the other AD-7 services (trash, keychain, thumb, eject, iCloud),
+  Hardened Runtime on every build and the signature gates (checklist §5), the iPhone import menu, App Intents and the
+  universal build (full Xcode).
+* **Signed releases** (DMG, in-app updates, the Homebrew cask) need an Apple Developer ID; the owner has not joined
+  the Apple Developer Program (§5). Until then Strom installs from source through Homebrew (`strom-dev`).
+* **Hands in front of the camera** (§4): only the experimental Pilot exists; trying it on a Mac, and its on-device
+  hand pose with full Xcode, are open.
+* The tree on a real MacBook trackpad, Time Machine honouring the exclusion, and Finder favorites on macOS 27
+  (§5, §6).
+
+**Status check of 2026-12-05** (code on `main` at version 1.2.0, compared with this plan; kept as a record, the
+items listed as missing were all done since):
 
 * Not in the code yet: the single-engine lock and handover (AD-2), separate credentials and the launch key
   (AD-1; the token is still embedded in every start page, so the known limitation stands), `internal/store`
@@ -213,8 +230,8 @@ Order: S → L → C (all touch start-up) ∥ G, O, X; then N and A; then an ind
 
 **Swift changes handed back by the engine work packages** (WP N; all in `macos/Sources/AppDelegate.swift`).
 **Update 2026-12-05: all four are written** (branch `claude/swift-shell`; DESIGN §3, §12.4, §14). They were written
-without a Swift compiler or a Mac, so they are **untested and need a Mac build** (`check-strom.sh --full`, then the
-manual checks that `scripts/mac-check.sh` prints). As written: the shell waits for both `STROM_URL=` and
+without a Swift compiler or a Mac; **the shell with them built with `swiftc` on the owner's Mac on 2026-12-07**. The
+manual checks that `scripts/mac-check.sh` prints (`check-strom.sh --full`) are still to be reported. As written: the shell waits for both `STROM_URL=` and
 `STROM_HANDSHAKE=ok` before it loads the page with its own key (the engine accepts that key only after it has read
 the handshake); the restart after an unexpected exit is guarded by an engine generation counter; an exit with status
 0 before any URL counts as `STROM_ACTIVATED` (its line can arrive after the exit); the quit check reads
@@ -249,7 +266,7 @@ frame on the engine's origin; external URLs were already limited to `http`, `htt
 `x-apple.systempreferences`; `applicationSupportsSecureRestorableState`; privacy manifest declares SystemBootTime
 (35F9.1); the Apple Events usage text no longer claims the sidebar favorites; a notification-center delegate.
 *Update 2026-12-08 (branch `claude/v13-swift`, DESIGN §15.8):* done in code, waiting for the Mac test in
-`docs/MAC-CHECKLIST.md` — the Edit menu reaches native text fields (and the Tree's search box), menu validation from
+`docs/MAC-CHECKLIST.md` (not compiled yet) — the Edit menu reaches native text fields (and the Tree's search box), menu validation from
 the page (`stromNative.menuState()`), Full Disk Access steps in a sheet with Reveal Strom in Finder (Help › Full
 Disk Access…, Settings › Security › Show Steps…). Still open: Hardened Runtime on every build and the signature
 gates, no entitlements on the Go binary (the steps to try them by hand are checklist §5; the build script is
@@ -281,10 +298,11 @@ overrides in `StromWebView.swift`; magnify and rotate only where the page has no
 haptics tick on a branch, thud on prune, level on a face change; a swipe turns Tree ↔ Net. The checklist is
 `docs/MAC-CHECKLIST.md` §2, printed by `check-strom.sh --full`.
 
-### 1.4.0 — Connections
+### 1.4.0 — Connections (moved into 1.3.0 on 2026-12-08)
 
-* **SharePoint online** (decided 2026-11-26): AD-10, second part. Settings › Connections lists linked libraries
-  with Sign out. Design written (DESIGN §15.8, 2026-12-08); building it needs a Microsoft 365 account to test.
+* **SharePoint online** (decided 2026-11-26): AD-10, second part. **Open, the one item not in 1.3.0.** Settings ›
+  Connections lists linked libraries with Sign out. Design written (DESIGN §15.8, 2026-12-08); building it needs a
+  Microsoft 365 account to test.
 * **Local connections** — done in 1.3.0 (moved by the owner; DESIGN §19.20): `.eml`, `.msg`, `.vtt`, `.ics`,
   `.vcf` as indexed items (people, threads, meetings in the graph); Settings › Intelligence › Connections with
   Detect. No accounts, no network. Agents (review blocker B1, done): people, threads and meetings only through a
@@ -295,10 +313,10 @@ haptics tick on a branch, thud on prune, level on a face change; a swipe turns T
 | Part | Decision |
 |---|---|
 | Settings › Max workers (no effect) | done: the control is gone (key stays accepted) |
-| Edit › Redo (no effect) | remove; real redo only if the owner asks |
+| Edit › Redo (no effect) | done in code (1.3.0, DESIGN §15.8): Redo acts in text fields and is dimmed in the file list; Mac test open (MAC-CHECKLIST §1). Real redo of file operations only if the owner asks |
 | New windows open › Last folder (no effect) | done: the page saves the last folder and the next start opens it |
 | Greyed AirDrop / Recents / Network in the sidebar | done: left out of the sidebar |
-| Menu items never disabled | finish (1.2.0) |
+| Menu items never disabled | done in code (1.3.0, menu validation from the page, DESIGN §15.8); Mac test open (MAC-CHECKLIST §1) |
 | Finder favorites: write "experimental", `move` missing | read-only until reading works on macOS 27; then finish |
 | Import from iPhone: no Inbox folder, no instructions | web side done: the rule template creates "Strom Inbox" in iCloud Drive and explains it; native instructions need Swift (WP N) |
 | Engine functions without UI (`mind/query`, link/unlink, ignores, max files per folder) | done (1.3.0): search by meaning and Find Similar on top of the query engine (`/api/mind/search`, `/api/mind/similar`), Link To… / Unlink with ⌘Z, the skip list and files per folder in Settings › Intelligence › Index (DESIGN §19.19) |
@@ -315,8 +333,9 @@ E1 search by meaning in the search box (results are normal file rows) **(done: t
 entity or a cluster into a folder as copies, moves or aliases, with preview and one undo~~ (done, DESIGN §22) · E4 Czech/German/English
 word forms and compounds in the model-free engine (B2-12; done: per-language keys, German compounds against the index vocabulary, passage index format 2; review 1 M2/M3 done: the upgrade converts vectors from what is stored and reads only what it must, at the lowest priority; the word index is built in the background, purges never wait) · E5 Strom health panel and redacted diagnostics (done: Settings › Health, DESIGN §12.6; review 1 m4: connections (kinds on, counts), upgrade progress and storage probe stalls done) ·
 E6 export/import of the owner's configuration (rules, pins, workspaces, smart folders, settings) (done: DESIGN §12.7) · E7 "Forget this
-folder" and "Delete Strom Mind data" · E8 SharePoint through OneDrive (AD-10; done) · E9 **Tree and Net** (owner requests of 2026-11-27 and 28; replaces the
-aisles and floors studied on the way): the second face of E1, turned, climbed and entered with the trackpad. His
+folder" and "Delete Strom Mind data" (done: DESIGN §21.9) · E8 SharePoint through OneDrive (AD-10; done) · E9 **Tree and Net** (owner requests of 2026-11-27 and 28; replaces the
+aisles and floors studied on the way; **done**: Tree and Net shipped in 1.1.4, the trackpad bridge of 1.3.0 waits for a
+trackpad, see §2): the second face of E1, turned, climbed and entered with the trackpad. His
 words: trackpad use is "absolutely imperative", "Minority report style", "something that does not exist yet", "space
 and time and topics like in a 3/4d space", and "it should be like a brain - the more you work with something the
 more it will be shown at the beginning as a highway to most used files and favorites". A switch at the top right:
@@ -329,9 +348,9 @@ more it will be shown at the beginning as a highway to most used files and favor
   At the beginning the highways are what is seen first. Typing shrinks both faces to what contains the typed part.
   On the right: most used and favorites for today, this week, all time. On the left: what a branch stands for.
 * **One rule for the hands**: what you look at follows the fingers (two fingers turn and climb, a pinch brings the
-  leaf under the fingers closer, a click goes there). Something is always on screen. The camera maths, the input
-  rules and their tests are `docs/design/jantar/tree/` (`treecam.js`, `hands.js`, `tests/`); they move into
-  `web/static` unchanged. `tests/SMOKE.md` holds the persona test and what only a real trackpad can judge.
+  leaf under the fingers closer, a click goes there). Something is always on screen. The camera maths and the input
+  rules moved into `web/static` (the design folder they came from was removed on 2026-11-29, see the note at the
+  top).
 * **Where use comes from**: Strom's own record of what is opened, moved and previewed through it is the base. A check
   script (`scripts/usage-check.sh`, owner runs it) measures how much macOS already knows (`kMDItemUseCount`,
   `kMDItemUsedDates`, Finder tags, authors) before any of it is relied on.
@@ -347,7 +366,8 @@ Accepted by the owner on 2026-11-28 (to be placed in releases): ~~**Tidy Folder*
 folder, shown whole, undone in one step)~~ (done in 1.3.0, DESIGN §22; on the owner's request of 2026-12-08 also with Finder tags instead of or as well as
 folders: done in 1.3.0, DESIGN §22.5) · ~~**topics written as Finder tags**~~ (done in
 1.3.0) · **⌘P jump by meaning** (done in 1.3.0, DESIGN §19.19) · ~~**save a narrowed tree as a smart folder**~~ (done in 1.3.0, also for a meaning search) · **hands in front of the camera** as an experiment (an optional switch, off by
-default, on-device hand pose, nothing stored; after the tree is in the app; needs full Xcode) · local connections
+default, on-device hand pose, nothing stored; after the tree is in the app; needs full Xcode; the Pilot of experimental
+builds is the first step, a try in front of a real camera on a Mac is open) · local connections
 (accepted 2026-11-26; done in 1.3.0). Declined: folders by example · per-client approval list of agents.
 
 ## 5. Owner decisions
@@ -361,10 +381,12 @@ document parsing G1-12/G2-14 are planned for a later release; tell him when the 
 macOS 13 (follows from his Mac running 27) (all 2026-11-28).
 
 Open: whether anyone else will run Strom ("not decided", 2026-11-28). Until then: no Apple Developer Program, no
-licence text, built as for one user.
+licence text, built as for one user. Signed and notarized releases (DMG, in-app updates, the Homebrew cask) wait for
+this decision, because they need an Apple Developer ID.
 
 Waiting for his hands: the tree on a real MacBook trackpad (does the tree coming round during a pinch help or disturb;
-is the sideways pace right; does anything jump when a pinch starts during a flick).
+is the sideways pace right; does anything jump when a pinch starts during a flick); the 1.3.0 Swift additions,
+compiled and tried with `docs/MAC-CHECKLIST.md`.
 
 ## 6. Open inputs
 
