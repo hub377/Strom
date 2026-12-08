@@ -121,7 +121,7 @@ func TestParseICS(t *testing.T) {
 
 func TestParseVCF(t *testing.T) {
 	v := "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice Example\r\nN:Example;Alice;;;\r\nitem1.EMAIL;TYPE=INTERNET:alice@example.com\r\nEMAIL;TYPE=WORK:a.example@example.org\r\nORG:Example Ltd;Sales\r\nEND:VCARD\r\n" +
-		"BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Dvo=C5=99=C3=A1k;Ji=C5=99=C3=AD\r\nEMAIL;INTERNET;PREF:jiri@example.com\r\nEND:VCARD\r\n" +
+		"BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Vzor=C3=A1k;Ji=C5=99=C3=AD\r\nEMAIL;INTERNET;PREF:jiri@example.com\r\nEND:VCARD\r\n" +
 		"BEGIN:VCARD\r\nVERSION:4.0\r\nFN:No Mail\r\nTEL:+1 555 0100\r\nEND:VCARD\r\n"
 	cards, err := parseVCF([]byte(v))
 	if err != nil || len(cards) != 3 {
@@ -130,7 +130,7 @@ func TestParseVCF(t *testing.T) {
 	if cards[0].Name != "Alice Example" || strings.Join(cards[0].Emails, ",") != "alice@example.com,a.example@example.org" || cards[0].Org != "Example Ltd Sales" {
 		t.Fatalf("%+v", cards[0])
 	}
-	if cards[1].Name != "Jiří Dvořák" || cards[1].Emails[0] != "jiri@example.com" {
+	if cards[1].Name != "Jiří Vzorák" || cards[1].Emails[0] != "jiri@example.com" {
 		t.Fatalf("%+v", cards[1])
 	}
 }
