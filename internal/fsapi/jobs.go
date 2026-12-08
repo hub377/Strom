@@ -177,6 +177,9 @@ type job struct {
 
 	// sync carries the validated plan of a "sync" job (§17.6).
 	sync *syncSpec
+	// org carries the validated plan of an "organize" job (Collect, Tidy
+	// Folder; organize.go).
+	org *orgSpec
 
 	policy        string
 	policyFromAll bool // policy came from "apply to all" (ask again when replace is impossible)
