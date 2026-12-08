@@ -142,6 +142,18 @@ def make_home(home):
         data = b"survey,responses\nQ1,412\n"
         ti = tarfile.TarInfo("Research/survey.csv"); ti.size = len(data); t.addfile(ti, io.BytesIO(data))
 
+    # A messy folder for Tidy Folder (loose files with project numbers, which Strom Mind knows without a model)
+    u = d / "Unsorted"
+    text(u / "BRAND-7 Invoice reminder.txt", "Example Client A\nInvoice 2026-12 for the brand refresh is due on 20 December.\n")
+    text(u / "BRAND-7 Agenda.md", "# Agenda\n\nExample Client A, brand refresh: logo review and next steps.\n")
+    text(u / "SHOP-3 Launch notes.md", "# Shop launch\n\nExample Client B wants the online shop live before spring.\n")
+    text(u / "SHOP-3 Price list questions.txt", "Questions from Example Client B about the price list of the online shop.\n")
+    text(u / "WEB-12 Wireframe feedback.md", "# Website Redesign\n\nFeedback on wireframes v4: the Journal pages need a larger photo grid.\n")
+    text(u / "WEB-12 Menu labels.txt", "Website Redesign - menu labels: Home, Work, Studio, Journal, Contact.\n")
+    png(u / "WEB-12 Hero photo.png", 320, 200, (30, 90, 160), (120, 190, 230), (250, 220, 160))
+    png(u / "REP-4 Chart chapter 3.png", 320, 200, (40, 40, 60), (90, 150, 120), (230, 200, 90))
+    text(u / "REP-4 Chapter 3 notes.md", "# Annual Report 2026\n\nChapter 3: figures for the year, to review on 12 December.\n")
+
     # Backup copy of the website project, slightly older, for Compare
     b = home / "Backups/Website Redesign"
     pdf(b / "Sitemap.pdf", "Sitemap", ["Home, Work, Studio, Journal, Contact"], 90_000)
@@ -425,6 +437,37 @@ def main():
                 (pick if pick.count() else items).first.click()
                 pg.wait_for_timeout(1500)
 
+            def meaning_search(pg):
+                """Search by meaning (1.3.0): the Meaning scope of the search field, rows with their why."""
+                close_tree(pg)
+                preview(pg, False)
+                nav(pg, docs)
+                pg.click("#search-input")
+                opt = pg.locator('#search-scope .scope-opt[data-scope="meaning"]')
+                opt.wait_for(state="visible", timeout=4000)
+                opt.click()
+                pg.fill("#search-input", "journal photo grid")
+                pg.locator(".row").first.wait_for(timeout=8000)
+                pg.wait_for_timeout(1500)
+
+            def tidy_tags(pg):
+                """Tidy Folder with Finder tags (1.3.0): the preview of tags and files."""
+                pg.evaluate("() => { const b = document.querySelector('#search-scope .scope-opt[data-scope=\"names\"]'); if (b) b.click(); }")
+                pg.locator("#search-input").fill("")
+                pg.locator("#search-input").press("Escape")
+                nav(pg, docs / "Unsorted")
+                pg.evaluate("(p) => StromTools.open('org-tidy', {path: p, mode: 'tags'})", str(docs / "Unsorted"))
+                pg.locator('.modal[data-modal="org-tidy"]').wait_for(timeout=4000)
+                pg.locator("#org-tidy-tags .org-tag, #org-tidy-tags input").first.wait_for(timeout=8000)
+                pg.evaluate("() => document.activeElement && document.activeElement.blur()")
+                pg.wait_for_timeout(800)
+
+            def health(pg):
+                """Settings › Health (1.3.0)."""
+                pg.evaluate("StromTools.open('settings', {pane: 'health'})")
+                pg.locator('.modal[data-modal="settings"]').first.wait_for(timeout=4000)
+                pg.wait_for_timeout(1500)
+
             light = session("light")
             run(light, "main-window", main_window)
             run(light, "dual-pane", dual)
@@ -440,6 +483,9 @@ def main():
             run(light, "tree", tree)
             run(light, "net", net)
             run(light, "clusters", clusters)
+            run(light, "meaning-search", meaning_search)
+            run(light, "tidy-tags", tidy_tags)
+            run(light, "health", health)
 
             dark = session("dark")
             run(dark, "main-window-dark", main_window)
@@ -457,7 +503,7 @@ def main():
             shutil.rmtree(base, ignore_errors=True)
             shutil.rmtree(home, ignore_errors=True)
     print(f"{len(shots)} screenshots in {out}")
-    sys.exit(0 if len(shots) == (len(only) if only else 16) or (only and len(shots) >= len(only)) else 1)
+    sys.exit(0 if len(shots) == (len(only) if only else 19) or (only and len(shots) >= len(only)) else 1)
 
 
 if __name__ == "__main__":
