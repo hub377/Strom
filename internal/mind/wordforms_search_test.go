@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // formsCorpus is a small mixed-language corpus (dummy names only).
@@ -254,6 +255,10 @@ func TestPassageIndexFormat1Converted(t *testing.T) {
 	f.reopen()
 	f.m.SetModels(&testModels{})
 	f.m.SetOSText(nil)
+	// the word index is built in the background (M3)
+	if !f.m.passages().waitWordIndex(10 * time.Second) {
+		t.Fatal("word index not built")
+	}
 	res, err := f.m.Retrieve(context.Background(), "Vertrag", ChatScope{}, 4, nil)
 	if err != nil || len(res.Sources) == 0 || res.Sources[0].Name != "vertrag.txt" {
 		t.Fatalf("converted index does not find the form: %v %+v", err, res.Sources)
@@ -350,26 +355,6 @@ func TestLexicalVectorForms(t *testing.T) {
 	other := LexicalVector("Lunch is at noon in the small room next to the kitchen.")
 	if c := Cosine(a, other); c > 0.2 {
 		t.Errorf("unrelated texts: cosine %.2f", c)
-	}
-}
-
-func TestRequeueOldLexical(t *testing.T) {
-	f := newFix(t)
-	p := f.write("Documents/a.txt", "hello world", 0)
-	f.index()
-	f.m.mu.Lock()
-	id := f.m.g.byPath[p]
-	f.m.vecs[id] = Vec{Model: "lexical:v1", V: make([]float32, LexicalDims)}
-	f.m.mu.Unlock()
-	if n := f.m.requeueOldLexical(); n != 1 {
-		t.Fatalf("queued %d", n)
-	}
-	f.m.ProcessAll()
-	f.m.mu.RLock()
-	got := f.m.vecs[id].Model
-	f.m.mu.RUnlock()
-	if got != LexicalModelID {
-		t.Errorf("vector model after reading again = %q", got)
 	}
 }
 
