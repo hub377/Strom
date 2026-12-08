@@ -146,6 +146,7 @@
     agent: '<rect x="2.4" y="4.6" width="11.2" height="8.4" rx="2"/><path d="M8 4.6V2.4M5.6 8.4v.8M10.4 8.4v.8M6 11h4"/>',
     eye: '<path d="M1.6 8s2.4-4.4 6.4-4.4S14.4 8 14.4 8s-2.4 4.4-6.4 4.4S1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.8"/>',
     download: '<path d="M8 2.4v8M4.6 7.2 8 10.6l3.4-3.4M2.6 13.4h10.8"/>',
+    pulse: '<path d="M1.6 8.4h2.8l1.6-4 2.4 8 1.8-5.2.9 1.2h3.3"/>',
     log: '<rect x="2.6" y="1.8" width="10.8" height="12.4" rx="1.4"/><path d="M5.2 5h5.6M5.2 7.6h5.6M5.2 10.2h3.4"/>'
   };
   function icon(name, cls) {
@@ -1955,6 +1956,8 @@
     { id: 'tools:actions', label: 'Actions…', icon: 'bolt', aliases: ['tool-actions'], run: () => open('actions') },
     { id: 'tools:settings', label: 'Settings…', shortcut: '⌘,', icon: 'gear', aliases: ['settings', 'open-settings', 'preferences'], run: () => open('settings') },
     { id: 'tools:help', label: 'Keyboard Shortcuts', shortcut: 'F1', icon: 'keyboard', aliases: ['help', 'shortcuts', 'keyboard-shortcuts', 'keyboard-help'], run: () => open('help') },
+    { id: 'tools:health', label: 'Strom Health', icon: 'pulse', aliases: ['health', 'strom-health'], run: () => open('settings', { pane: 'health' }) },
+    { id: 'tools:config-import', label: 'Import Configuration…', icon: 'download', aliases: ['config-import', 'import-configuration'], run: () => open('config-import') },
     { id: 'tools:about', label: 'About Strom', icon: 'info', aliases: ['about', 'about-strom'], run: () => open('about') }
   ];
   const labelKey = (l) => String(l || '').toLocaleLowerCase(LOCALE).replace(/[…\.]+$/, '').trim();
@@ -2108,7 +2111,8 @@
     { id: 'sidebar', label: 'Sidebar', icon: 'sidebar' },
     { id: 'advanced', label: 'Advanced', icon: 'sliders' },
     { id: 'privacy', label: 'Privacy & Security', icon: 'lock' },
-    { id: 'intelligence', label: 'Intelligence', icon: 'mind' }   // §19.8, built by mind.js
+    { id: 'intelligence', label: 'Intelligence', icon: 'mind' },  // §19.8, built by mind.js
+    { id: 'health', label: 'Health', icon: 'pulse' }               // E5, built by health.js
   ];
   const SET_PANE_KEY = 'strom.settings.pane';
   const SET_H_KEY = 'strom.settings.height.';
@@ -2433,7 +2437,10 @@
           : null,
         document.documentElement.classList.contains('native-shell') ? sep() : null,
         row('Command line:', cliState),
-        cli.installed === true ? null : row('', copyable(cliCmd, 'set-cli-cmd'))
+        cli.installed === true ? null : row('', copyable(cliCmd, 'set-cli-cmd')),
+        // E6: export / import of the configuration (health.js)
+        window.StromHealth ? sep() : null,
+        window.StromHealth ? window.StromHealth.configRows({ row, note, pushBtn }) : null
       ];
     }
     function statusBadge(v, labels) {
@@ -2504,7 +2511,12 @@
         return M.settingsPane({ row, note, sep, labelFor, copyable, pushBtn, flashSaved, ctx, isActive: () => active === ctx && pane === 'intelligence', rebuild: () => { if (active === ctx && pane === 'intelligence') show('intelligence', false); } });
       } catch (err) { console.warn('[tools] intelligence pane', err); return [row('', note('Couldn\'t show the Intelligence settings: ' + err.message))]; }
     }
-    const BUILDERS = { general: paneGeneral, sidebar: paneSidebar, advanced: paneAdvanced, privacy: paneSecurity, intelligence: paneIntelligence };
+    function paneHealth() {
+      const H = window.StromHealth;
+      if (!H) return [row('', note('The health view isn\'t available.'))];
+      return H.settingsPane({ row, note, sep, pushBtn, isActive: () => active === ctx && pane === 'health' });
+    }
+    const BUILDERS = { general: paneGeneral, sidebar: paneSidebar, advanced: paneAdvanced, privacy: paneSecurity, intelligence: paneIntelligence, health: paneHealth };
     function show(id, remember) {
       pane = id;
       if (remember) lsSet(SET_PANE_KEY, id);

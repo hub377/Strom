@@ -209,3 +209,12 @@ func (b *kqueueBackend) close() {
 	b.mu.Unlock()
 	syscall.Close(b.kq)
 }
+
+// kind names the backend in Settings › Health: kqueue for added and
+// removed items, and the edit watcher (FSEvents, or polling without cgo).
+func (b *kqueueBackend) kind() string {
+	if k, ok := b.poll.(interface{ kind() string }); ok {
+		return "kqueue + " + k.kind()
+	}
+	return "kqueue"
+}

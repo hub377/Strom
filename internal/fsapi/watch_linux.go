@@ -149,3 +149,6 @@ func (b *inotifyBackend) close() {
 	b.dirs = map[string]int32{}
 	b.mu.Unlock()
 }
+
+// kind names the backend in Settings › Health.
+func (b *inotifyBackend) kind() string { return "inotify" }

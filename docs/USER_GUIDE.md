@@ -450,9 +450,33 @@ Open with ⌘, or **Strom › Settings…**.
 |---|---|
 | **General** | Appearance, Look, New windows open, Default view, sorting, opening with a single click, Trash confirmation |
 | **Sidebar** | which sections are shown, and their order |
-| **Advanced** | global shortcut, Shortcuts list, and more |
+| **Advanced** | global shortcut, Shortcuts list, **Configuration › Export… / Import…**, and more |
 | **Privacy & Security** | macOS permissions (with Full Disk Access status), reset all settings |
+| **Health** | how Strom is doing: version, data folder size, Strom Mind's index (including files not read because they are only in iCloud), store problems, the file watcher, volumes that stopped answering, folder rules, jobs; **Copy Diagnostics** and **Save Diagnostics…** |
 | **Intelligence** | **Index** (which folders Strom reads, what is indexed, Forget… per folder, Delete Strom Mind Data…) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
+
+### Health and diagnostics
+
+Settings › **Health** (or **Strom Health** in the command palette) shows whether every part of Strom is working.
+A yellow dot marks a problem. **Copy Diagnostics** puts a short report on the clipboard, **Save Diagnostics…**
+saves it in Downloads. The report holds no file or folder names, no paths, no keys and no settings values: only
+versions, counts, sizes and states. A folder that turns up in an error message is written as a code such as
+`path#3fa2c1d0`, made for that one report. **What the report holds** in the pane lists everything in it.
+
+### Moving your configuration to another Mac
+
+Settings › Advanced › Configuration:
+
+- **Export…** saves your rules, pins, workspaces, smart folders and settings in one file in Downloads
+  (`Strom-config-….json`). API keys are never in it. Tick **Include privacy levels** to add the privacy level of each
+  folder; the file then contains the paths of those folders, including the ones set to Off.
+- **Import…** shows the files it finds in Downloads (or type a path) and then what would change, section by section,
+  and which folders don't exist on this Mac. Tick what to import. Imported rules arrive **turned off**: check them
+  in Rules and turn them on there. Privacy levels are imported only when you tick **Import privacy levels**, and
+  only where they make a folder more private; a folder that would become less private (for example Off → Local)
+  stays as it is unless you also tick the box under the warning. An import never removes a privacy level.
+- Before an import changes anything, your configuration is saved. **Undo** in the message after the import, or
+  **Import…** › *Saved before earlier imports*, puts it back.
 
 ---
 
@@ -526,4 +550,5 @@ data](#14-permissions-and-data).
   engine inside is universal. An Intel build needs full Xcode.
 - Shortcuts actions (App Intents) need a build with full Xcode.
 
-To report a problem, use **Help › Export Diagnostics** and [open an issue](https://github.com/hub377/Strom/issues).
+To report a problem, paste the report from Settings › Health › **Copy Diagnostics** (no file names in it), or attach
+**Help › Export Diagnostics** (logs, which can contain file names), and [open an issue](https://github.com/hub377/Strom/issues).

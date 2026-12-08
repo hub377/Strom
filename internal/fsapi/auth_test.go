@@ -29,7 +29,9 @@ var authTable = map[string]string{
 /api/pins /api/places /api/quicklook /api/quit /api/raw /api/rename /api/rename/mask /api/reveal /api/rules
 /api/rules/log /api/rules/run /api/rules/test /api/settings /api/smart /api/smart/run /api/stores /api/stores/reset /api/sync/plan /api/sync/run
 /api/system /api/tags /api/tags/set /api/terminal /api/thumb /api/trash /api/tree /api/tree/data /api/tree/learned
-/api/undo /api/usage /api/watch /api/workspaces`,
+/api/undo /api/usage /api/watch /api/workspaces
+/api/health /api/health/report /api/health/report/save
+/api/config/export /api/config/files /api/config/preview /api/config/import /api/config/undo`,
 	RouteAgent: `
 /api/info /api/list /api/mcp/recent /api/mcp/scope /api/meta /api/mind/ask /api/mind/changes /api/mind/chat
 /api/mind/clusters /api/mind/entities /api/mind/entity /api/mind/list /api/mind/node /api/mind/pack
