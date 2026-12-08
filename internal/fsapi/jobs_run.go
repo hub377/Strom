@@ -135,6 +135,8 @@ func (j *job) run() error {
 		return j.runCompress()
 	case "sync":
 		return j.runSync()
+	case "organize":
+		return j.runOrganize()
 	}
 	return badRequest("Invalid job kind: %s", j.kind)
 }

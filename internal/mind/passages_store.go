@@ -32,7 +32,9 @@ import (
 	"time"
 )
 
-const passageStoreVersion = 1
+// passageStoreVersion is the format of the passage index: 2 since 1.3.0
+// (word keys and passage languages in the BM25 index, E4).
+const passageStoreVersion = 2
 
 // Passage indexing limits.
 var (
@@ -125,6 +127,7 @@ type passageStore struct {
 	flightMu sync.Mutex
 	inflight map[string]chan struct{} // paths being indexed right now (one worker per path)
 
+	bmBuild *bmBuild // the word index being built in the background (ps.mu; passages_wordindex.go)
 }
 
 func newPassageStore(dir string) *passageStore {
@@ -148,6 +151,7 @@ func (ps *passageStore) ensureLocked() {
 		return
 	}
 	ps.loaded = true
+	ps.cancelBuildLocked() // a build for an index loaded earlier is abandoned
 	ps.files, ps.failed, ps.vecs, ps.bm = map[string]*PassageFileMeta{}, map[string]*PassageFail{}, map[string]*FileVecs{}, NewBM25()
 	ps.extra = map[string]int64{}
 	var d passageIndexDisk
@@ -206,9 +210,10 @@ func (ps *passageStore) ensureLocked() {
 		ps.bm = d.BM
 	}
 	ps.lastRun = d.LastRun
-	// consistency: BM25 must know exactly the stored files
-	if len(ps.bm.ByFile) != len(ps.files) {
-		ps.rebuildBM25Locked()
+	// consistency: BM25 must know exactly the stored files with passages;
+	// it is built again in the background, never under the lock (M3)
+	if !ps.bmConsistentLocked() {
+		ps.startBM25BuildLocked()
 	}
 	ps.clearNewerIssue()
 }
@@ -286,21 +291,6 @@ func (ps *passageStore) clearNewerIssue() {
 	}
 }
 
-func (ps *passageStore) rebuildBM25Locked() {
-	ps.bm = NewBM25()
-	for _, p := range sortedKeys(ps.files) {
-		meta := ps.files[p]
-		var doc passageDoc
-		if err := readGobGz(ps.docPath(meta.Key), &doc); err != nil {
-			delete(ps.files, p)
-			delete(ps.vecs, p)
-			continue
-		}
-		ps.bm.Add(p, passageTexts(doc.Passages))
-	}
-	ps.dirty = true
-}
-
 func passageTexts(ps []Passage) []string {
 	out := make([]string, len(ps))
 	for i, p := range ps {
@@ -315,6 +305,7 @@ func (ps *passageStore) close() {
 	ps.saveMu.Lock()
 	ps.closed = true
 	ps.saveMu.Unlock()
+	ps.stopBuild()
 }
 
 func (ps *passageStore) save(force bool) error {
@@ -330,7 +321,14 @@ func (ps *passageStore) save(force bool) error {
 		ps.mu.Unlock()
 		return nil
 	}
-	d := passageIndexDisk{Version: passageStoreVersion, Files: ps.files, Failed: ps.failed, BM: ps.bm, Vecs: ps.vecs, LastRun: ps.lastRun, Extra: ps.extra}
+	// while the word index is built, it is saved without one: the next
+	// start builds it again, and the copy of an older format stays (M3)
+	building := ps.bmBuild != nil
+	bm := ps.bm
+	if building {
+		bm = nil
+	}
+	d := passageIndexDisk{Version: passageStoreVersion, Files: ps.files, Failed: ps.failed, BM: bm, Vecs: ps.vecs, LastRun: ps.lastRun, Extra: ps.extra}
 	var buf bytes.Buffer
 	zw := gzip.NewWriter(&buf)
 	err := gob.NewEncoder(zw).Encode(&d)
@@ -361,6 +359,9 @@ func (ps *passageStore) save(force bool) error {
 		return failed(err)
 	}
 	clearWriteFailed(ps.indexPath())
+	if building {
+		return nil
+	}
 	dropCopyIf(ps.indexPath(), func() bool {
 		var back passageIndexDisk
 		return readGobGz(ps.indexPath(), &back) == nil && back.Version == passageStoreVersion && len(back.Files) == len(d.Files)
@@ -412,6 +413,7 @@ func (ps *passageStore) dropLocked(path string) {
 		ps.bm.Remove(path)
 		ps.dirty = true
 	}
+	ps.markTouchedLocked(path)
 	ps.uncache(path)
 }
 
@@ -663,6 +665,7 @@ func (m *Mind) RebuildPassages(path string) int {
 			os.Remove(ps.docPath(ps.files[p].Key))
 		}
 		ps.files, ps.failed, ps.vecs, ps.bm = map[string]*PassageFileMeta{}, map[string]*PassageFail{}, map[string]*FileVecs{}, NewBM25()
+		ps.cancelBuildLocked() // nothing left to build
 		ps.cacheMu.Lock()
 		ps.cache, ps.order = map[string][]Passage{}, nil
 		ps.cacheMu.Unlock()
@@ -900,6 +903,7 @@ func (m *Mind) indexPassageFileOpt(ctx context.Context, path string, embed bool)
 		return
 	}
 	ps.bm.Add(path, passageTexts(passes))
+	ps.markTouchedLocked(path)
 	ps.files[path] = &PassageFileMeta{Path: path, Key: key, Mtime: mtime, Size: size, N: len(passes), Bytes: x.Len(),
 		Method: x.Method, At: m.nowMs(), Truncated: x.Truncated, NoVec: (!embed && len(passes) > 0) || embedFailed}
 	if vecs != nil {
@@ -1095,12 +1099,20 @@ func (m *Mind) PassageAt(path string, index int, loc, q string) (PassageView, er
 		return PassageView{}, ErrNotFound
 	}
 	p := all[index]
-	terms := QueryTerms(q)
+	ps.mu.RLock()
+	extra := []string(nil)
+	if ps.bm != nil {
+		_, extra = ps.bm.queryGroups(q)
+	}
+	ps.mu.RUnlock()
+	tm := newTermMatcher(q, extra)
+	terms := mergeTerms(append([]string{}, tm.words...), maxShownTerms, tm.found(p.Text, maxShownTerms)...)
 	return PassageView{Path: path, Name: filepath.Base(path), Index: index, Loc: p.Loc, LocLabel: LocLabel(p.Loc),
 		Offset: p.Offset, Text: p.Text, Count: len(all), Terms: terms}, nil
 }
 
 // QueryTerms are the folded content tokens of a question (deduplicated).
+// Retrieval looks up their word forms too (queryGroups).
 func QueryTerms(q string) []string {
 	out := []string{}
 	seen := map[string]bool{}

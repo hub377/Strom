@@ -210,3 +210,9 @@ func newPollBackend(emit func(string), maxEntries int) watchBackend {
 
 func (b *pollBackend) set(dirs []string) { b.p.set(dirs) }
 func (b *pollBackend) close()            { b.p.close() }
+
+// kind names the backend in Settings › Health.
+func (b *pollBackend) kind() string { return "polling every few seconds" }
+
+// kind names the edit watcher (builds without cgo).
+func (p *dirPoller) kind() string { return "polling" }

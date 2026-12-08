@@ -429,18 +429,20 @@ func p1RegisteredRoutes(t *testing.T) []string {
 // TestP1EveryRouteIsClassified.
 var p1DeniedRoutes = strings.Fields(`
 /api/ /api/actions /api/actions/reveal-dir /api/actions/run /api/batchrename /api/checksum /api/cloud /api/compare
-/api/compress /api/diagnostics /api/diagnostics/export /api/tree/data /api/tree/learned /api/connect /api/copy /api/duplicates /api/eject /api/events /api/extract /api/finder /api/finder/favorites
+/api/compress /api/organize/collect /api/organize/tidy/plan /api/organize/tidy/apply /api/organize/tag /api/diagnostics /api/diagnostics/export /api/tree/data /api/tree/learned /api/connect /api/copy /api/duplicates /api/eject /api/events /api/extract /api/finder /api/finder/favorites
 /api/jobs /api/jobs/ /api/mcp/claude-desktop /api/mind/apple /api/mind/apple/next /api/mind/apple/result
-/api/mind/chat/attachment /api/mind/chat/suggestions /api/mind/chats /api/mind/chats/ /api/mind/delete-all /api/mind/forget /api/mind/garden
+/api/mind/chat/attachment /api/mind/chat/suggestions /api/mind/chats /api/mind/chats/ /api/mind/connections /api/mind/connections/detect /api/mind/connections/meetings /api/mind/delete-all /api/mind/forget /api/mind/garden
 /api/mind/hide /api/mind/index/folder /api/mind/index/rebuild /api/mind/index/status /api/mind/link /api/mind/log
-/api/mind/models /api/mind/native /api/mind/native/next /api/mind/native/result /api/mind/ollama/start /api/mind/ollama/stop
+/api/mind/models /api/mind/native /api/mind/native/next /api/mind/native/result /api/native/power /api/mind/ollama/start /api/mind/ollama/stop
 /api/mind/passage /api/mind/pin /api/mind/privacy /api/mind/pull /api/mind/pull/ /api/mind/query
-/api/mind/reindex /api/mind/rename /api/mind/roots /api/mind/settings /api/mind/status
+/api/mind/reindex /api/mind/rename /api/mind/roots /api/mind/search /api/mind/settings /api/mind/similar /api/mind/status
 /api/mind/test/learn /api/mind/tree /api/mind/unlink /api/mkdir /api/move /api/newfile /api/open /api/pins /api/places
 /api/quicklook /api/quit /api/raw /api/rename /api/rename/mask /api/reveal /api/rules /api/rules/log /api/rules/run
 /api/rules/test /api/settings /api/smart /api/smart/run /api/sync/plan /api/sync/run /api/system /api/tags /api/tags/set
 /api/terminal /api/thumb /api/trash /api/tree /api/undo /api/usage /api/watch /api/workspaces
-/api/handover /api/stores /api/stores/reset`)
+/api/handover /api/stores /api/stores/reset /api/sharepoint /api/sharepoint/resolve
+/api/health /api/health/report /api/health/report/save
+/api/config/export /api/config/files /api/config/preview /api/config/import /api/config/undo`)
 
 func p1IsAgentRoute(r string) bool {
 	if strings.HasSuffix(r, "/") {

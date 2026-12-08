@@ -40,6 +40,7 @@ def main():
         (home / d).mkdir(parents=True, exist_ok=True)
         for n in names:
             (home / d / n).write_text("x" * 100)
+    (home / "Documents/Legal/Memo 7.txt").write_text("Agreement about the harbour bridge with Example Ltd.")   # found by meaning only
     binary = a.binary
     if not binary:
         binary = str(base / "strom-normal")
@@ -106,16 +107,43 @@ def main():
                 assert page.locator("#ask-mode:not([hidden])").count() == 0, "Ask offers Answer"
             check("no Chat in the sidebar, Ask offers no Answer", t_no_chat)
 
+            def t_meaning():   # E1 / ⌘P (DESIGN §19.19): model-free search by meaning
+                for _ in range(60):
+                    r = api("POST", "/api/mind/search", {"q": "harbour bridge"})
+                    if r["ok"] and any(x["name"] == "Memo 7.txt" for x in r["r"]["results"]):
+                        break
+                    page.wait_for_timeout(500)
+                page.click("#search-input")
+                page.wait_for_selector('#search-scope .scope-opt[data-scope="meaning"]', state="visible", timeout=8000)
+                assert page.locator('#search-scope .scope-opt[data-scope="ask"]:not([hidden])').count() == 0, "Ask shown without models"
+                page.click('#search-scope .scope-opt[data-scope="meaning"]')
+                page.keyboard.type("harbour bridge")
+                page.wait_for_selector('.row[data-path$="/Memo 7.txt"] .row-why', timeout=8000)
+                why = page.locator('.row[data-path$="/Memo 7.txt"] .row-why').inner_text()
+                assert "harbour" in why, why
+                page.keyboard.press("Escape")
+                page.locator("#file-list").click(position={"x": 400, "y": 600})
+                page.keyboard.press("Control+p")
+                page.wait_for_selector("#mind-jump-input", timeout=4000)
+                page.keyboard.type("harbour")
+                page.wait_for_selector('.mj-item[data-path$="/Memo 7.txt"]', timeout=6000)
+                page.keyboard.press("Escape")
+                page.evaluate("window.strom.searchScope('names')")
+            check("search by meaning (Meaning scope, ⌘P) without a model", t_meaning)
+
             def t_settings():
                 page.evaluate("window.StromMind && StromMind.command('settings')")
                 page.wait_for_selector(".mind-subtab", timeout=8000)
-                tabs = page.locator(".mind-subtab").all_inner_texts()
-                assert [t.strip() for t in tabs] == ["Privacy & Load", "Index"], tabs
-                assert page.locator("#mind-use-models").count() == 0, "the Use AI models switch is shown"
-                page.keyboard.press("Escape")
-                if page.evaluate("!!(window.StromTools && StromTools.isOpen && StromTools.isOpen())"):
-                    page.evaluate("StromTools.close()")
-            check("Settings › Intelligence: only Privacy & Load and Index", t_settings)
+                try:
+                    tabs = page.locator(".mind-subtab").all_inner_texts()
+                    # Connections (local mail, calendars, contacts) needs no model
+                    assert [t.strip() for t in tabs] == ["Privacy & Load", "Index", "Connections"], tabs
+                    assert page.locator("#mind-use-models").count() == 0, "the Use AI models switch is shown"
+                finally:
+                    page.keyboard.press("Escape")
+                    if page.evaluate("!!(window.StromTools && StromTools.isOpen && StromTools.isOpen())"):
+                        page.evaluate("StromTools.close()")
+            check("Settings › Intelligence: only Privacy & Load, Index and Connections", t_settings)
 
             def t_no_experimental_controls():
                 exp = ("Make Context Pack…", "Run Gardener Now", "Chat with Your Files", "Open Chat")

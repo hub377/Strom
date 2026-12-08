@@ -5,6 +5,14 @@ an experimental build are described in [Experimental features](EXPERIMENTAL.md).
 
 The examples and screenshots use a demo home folder with made-up files.
 
+**New in 1.3.0:** [search by meaning](#search-by-meaning), [Find Similar](#find-similar) and Jump by Meaning (⌘P) ·
+[Collect, Tidy Folder and topic tags](#collect-tidy-folder-and-topic-tags) · [word forms](#word-forms) ·
+[where your files are](#where-your-files-are) · [Cloud storage and SharePoint](#cloud-storage-and-sharepoint) ·
+[mail, calendars, contacts and transcripts](#mail-calendars-contacts-and-transcripts-connections) ·
+[Health and diagnostics](#health-and-diagnostics) · [moving your configuration](#moving-your-configuration-to-another-mac) ·
+the [Edit menu](#11-macos-integration) in text fields, [Full Disk Access steps](#14-permissions-and-data) and
+[trackpad gestures in the Tree](#9-tree-and-net).
+
 **Contents**
 
 1. [The window](#1-the-window)
@@ -32,7 +40,7 @@ The examples and screenshots use a demo home folder with made-up files.
 
 | Area | What it does |
 |---|---|
-| **Sidebar** | Quick access (pinned folders), Workspaces, Smart Folders, **Meaning** (Strom Mind), **Cloud** (iCloud Drive and your cloud storage: OneDrive, SharePoint libraries, Google Drive, Dropbox, Box and other apps that keep their folder in `~/Library/CloudStorage`, found automatically), This Mac (the folder tree, volumes) and Tags. Every section can be collapsed or hidden (Settings › Sidebar; Cloud also with **Cloud storage**) |
+| **Sidebar** | Quick access (pinned folders), Workspaces, Smart Folders, **Meaning** (Strom Mind: clusters, topics, people, threads and meetings), **Cloud** (iCloud Drive and your cloud storage: OneDrive, SharePoint libraries, Google Drive, Dropbox, Box and other apps that keep their folder in `~/Library/CloudStorage`, found automatically), This Mac (the folder tree, volumes) and Tags. Every section can be collapsed or hidden (Settings › Sidebar; Cloud also with **Cloud storage**) |
 | **Toolbar** | Back, Forward, Enclosing Folder, Refresh, the breadcrumb path and the search field. On the right: the Proposals inbox and the **Tree** button |
 | **Command bar** | New folder or file, Cut, Copy, Paste, Rename, Move to Trash, Undo, Sort, View, Preview pane, Dual pane, and the ⋯ menu for everything else |
 | **File list** | The current folder in details, list or icons view |
@@ -62,15 +70,67 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
   whether it is a folder or a file.
 - **Quick filter** (`/`) narrows the current folder as you type. **Select by typing** jumps to the first name
   that starts with the letters you type.
-- **Search.** The search field searches the current folder and its subfolders with Spotlight, by name or, with
-  the Contents scope, by file contents. Results show where each file lives.
+- **Search.** The search field has three scopes. **Names** and **Contents** search the current folder and its
+  subfolders with Spotlight, by name or by file contents. **Meaning** searches every folder Strom Mind reads, by
+  what the files are about (see [Search by meaning](#search-by-meaning)). Results show where each file lives.
 
 ![Searching the Documents folder for "invoice"](images/search.png)
 
-- **Smart folders** save a search as a folder in the sidebar. Finder's saved searches appear there too.
+- **Smart folders** save a search as a folder in the sidebar. Finder's saved searches appear there too. A search
+  by meaning, a topic or a branch of the Tree can be saved as well ([Save as Smart
+  Folder](#collect-tidy-folder-and-topic-tags)).
 - **Hidden files** are shown or hidden from the ⋯ menu.
 
 ![Icons view with image thumbnails](images/icons-view.png)
+
+### Cloud storage and SharePoint
+
+The sidebar's **Cloud** section lists iCloud Drive and every cloud service that keeps its folder in
+`~/Library/CloudStorage`: OneDrive, SharePoint libraries you sync, Google Drive, Dropbox, Box and others, with
+readable names such as “OneDrive – ExampleOrg”. A service you add or remove shows up at once. Strom only looks at
+the folder names, so nothing is downloaded, and a service that does not answer never holds up the sidebar. Collapse
+or hide the section like the others, or turn it off in Settings › Sidebar › **Cloud storage**.
+
+**SharePoint through OneDrive.** Libraries you sync with OneDrive (the library's **Sync** button, or **Add shortcut
+to My files**) are normal folders in the Cloud section, labelled with their site. **Go › Open SharePoint Link…** (or
+the command palette) opens a pasted SharePoint or Teams link in its synced folder and selects the file. If the
+library isn't synced, Strom says so and offers **Open in Browser**, where you choose Sync or Add shortcut to My
+files once. Right-click an item in a synced library for **Copy SharePoint Link** and **Open in SharePoint** (in your
+own OneDrive: Copy OneDrive Link). Strom knows a library's address from OneDrive's settings on this Mac; when it can
+only match a folder by its name ("Project Alpha - Documents"), it tells you the match isn't certain, and the two
+menu items stay off with the reason as their tooltip. Sharing links that name the item only by a code
+(`/:f:/s/…`) can't be followed locally: open them in the browser. No sign-in, nothing is sent anywhere, and files
+that are only in the cloud are not downloaded. If you use the Mac App Store version of OneDrive, macOS may ask once
+whether Strom may read OneDrive's data when you first open a link.
+
+Files that exist only in the cloud are never downloaded in the background: Strom Mind, thumbnails, Duplicates,
+Compare, checksums and the preview leave them alone until you open them or choose **Download Now** (the preview
+shows a **Download** button).
+
+### Where your files are
+
+Strom shows at a glance whether an item is only on this Mac, also online, only online, or on another computer.
+The mark sits right after the name, in every view, in search results, in the sidebar and in Tree and Net:
+
+| Mark | Means |
+|---|---|
+| no mark | **On this Mac.** Stored only on this Mac's own disk, not synced anywhere. |
+| cloud outline (blue) | **Synced.** A copy is on this Mac, and the same item is also stored online: iCloud Drive (including Desktop and Documents when iCloud keeps them), OneDrive, SharePoint, Google Drive, Dropbox, Box. |
+| cloud with an arrow (blue), dimmed icon | **Online only.** The content is not on this Mac. Opening or copying it downloads it (or choose **Download Now**). Strom Mind skips files that are not on this Mac, and their preview and thumbnail wait until they are downloaded. |
+| network drive (amber) | **Network share.** Stored on another computer (a server or NAS), not on this Mac. |
+| no mark, disk named in the path bar | **Another disk.** A USB or Thunderbolt disk, SD card or disk image connected to this Mac: local, not online. |
+
+- **Path bar.** At the end of the path a small label says where the folder you are in lives, for example
+  “OneDrive – ExampleOrg”, “Network: Example Share” or “Disk: Example USB”. Click it for the explanation.
+- **Get Info and the preview pane** have a **Stored** line: “On this Mac”, “On this Mac and online — synced with
+  OneDrive – ExampleOrg”, “Online only, not downloaded”, “On a network share — not on this Mac”.
+- **Hold the pointer** over a mark for the full sentence; VoiceOver reads it as part of the item.
+- The colours repeat the shapes; nothing relies on colour alone.
+- **Show Only Items on This Mac** (command palette, ⌘⇧P) hides online-only items and network shares in this window
+  until you turn it off; a label “Only on this Mac ×” in the path bar reminds you and turns it off.
+- The same explanation: command palette › **Where Your Files Are**, or Settings › General › Storage marks.
+
+![A synced OneDrive folder: a cloud outline marks synced items, a cloud with an arrow and a dimmed icon marks items that are online only](images/storage-marks.png)
 
 ---
 
@@ -106,6 +166,53 @@ whole window, including menus, tools, Tree and Net, and Quick Look.
 - **Command palette** (⌘⇧P) runs any command by name.
 
 ![The command palette filtered to commands about folders](images/command-palette.png)
+
+### Collect, Tidy Folder and topic tags
+
+Each of these shows first what it will do, and nothing changes until you confirm. Collect and Tidy run as one
+background job, and **one ⌘Z takes all of it back**: copies and aliases go to the Trash, moved files return to
+where they were, and a folder Strom made for them goes to the Trash once it is empty again (a folder you have put
+something new into stays). Nothing is ever replaced: a name that is taken gets a number ("Report 2.pdf").
+
+- **Collect into Folder…** gathers files into one folder: the selection (context menu), or what a view lists
+  (search results, a search by meaning, an entity or a topic: right-click the empty area, or **Collect** in the Strom
+  Mind bar; an entity or a topic in the sidebar has it too). Choose where, an optional new folder, and whether
+  Strom makes **Copies**, **Moves** them or makes **Aliases** (links to the originals; deleting a link never
+  touches its file). The list shows every item, the number a taken name gets, what is left out and why, and
+  which files are only in the cloud (copying them downloads them).
+- **Tidy Folder…** (context menu of a folder, or of the empty area of the folder you are in) proposes folders
+  for the loose files in a messy folder: by topic (what Strom Mind already knows, such as a customer or a
+  project), by kind (Images, PDFs, Documents…) or by year. The proposal is shown whole: rename a folder, switch
+  a folder or a single file off, then **Tidy**. Only files lying directly in the folder move, and only into
+  folders inside it; subfolders, links and hidden items stay. Planning never opens a file, so files that are only
+  in the cloud are sorted by their names and are not downloaded.
+
+  **Organise with** chooses the result: **Folders** (the files move), **Tags** (nothing moves: each file gets
+  Finder tags) or **Folders and Tags** (both). **Tidy Folder with Tags…** in the command palette opens it with
+  Tags chosen. Tags come from the same grouping: a topic Strom Mind knows (a project, a customer), the kind and
+  the year, so a file can get, for example, "Project Alpha" and "2025". Strom keeps the set small and readable: at
+  most three tags per file and about a dozen new tags per folder; forms of one word become one tag ("Invoice",
+  "Invoices"), and a tag you already have (in Finder, or on files here) is used under its own name and colour
+  instead of a second spelling of it. A kind or a year that every file shares is not proposed. The preview lists
+  the proposed tags with how many files get each, and every file with its tags (and, with folders too, the folder
+  it moves into). Rename or drop a tag, pick a colour for it (none by default), or switch a file off. A tag a file
+  has already stays exactly as it is (shown dashed). **Tag** runs as one job, and **one ⌘Z** removes exactly the
+  tags it added (and moves the files back): tags you set since stay. Afterwards the new tags appear in the
+  sidebar's **Tags** section, and the toast's **Show** opens the files with the first tag. A folder whose privacy
+  is Off gets no topic tags, only kinds and years.
+
+  ![Tidy Folder with Tags: four proposed tags, and every loose file with the tags it gets](images/tidy-tags.png)
+
+- **Write as Finder Tag…** (an entity or a topic in the sidebar, or **Tag** in the Strom Mind bar) adds the
+  topic's name as a Finder tag to its files, so Finder, Spotlight and other apps see it too. The list shows
+  which files already have the tag (they are left as they are). ⌘Z removes the tag again.
+- **Save as Smart Folder…** (the **Save** button in the Strom Mind bar, the empty area's context menu or the
+  command palette) keeps a search by meaning, an entity or a topic (in an experimental build also an Ask result) as
+  a Smart Folder that asks Strom Mind again each time you open it; a search by meaning is searched again the same
+  way. Find Similar
+  results can't be saved (collect them into a folder instead). From the tree, see [Tree and Net](#9-tree-and-net).
+
+Files in folders whose privacy is Off never appear in what Strom Mind offers here.
 
 ---
 
@@ -189,6 +296,11 @@ people, years, document types) and how files relate (used together, versions, de
 together). It learns from what you do and from the suggestions you accept or reject, and forgets connections you
 no longer use.
 
+Strom Mind finds files by what they are about in three ways, all without a language model:
+[search by meaning](#search-by-meaning) in the search field, [Find Similar](#find-similar) and **Jump by Meaning**
+(⌘P). The [Meaning section](#meaning-in-the-sidebar) of the sidebar shows what it has found, and
+[links](#link-and-unlink) let you tell it what belongs together.
+
 ### Meaning in the sidebar
 
 The **Meaning** section is a computed tree of **clusters** (groups of files that belong together, such as a
@@ -196,7 +308,55 @@ project), years and document types. A file can appear under several topics while
 pin, rename or hide branches. Click a cluster or an entity to see its files as a virtual folder, with a month
 timeline and filters by document type.
 
+Below the clusters, **People**, **Threads** and **Meetings** appear once Strom Mind has read mail, calendar,
+contact or transcript files (see [Connections](#mail-calendars-contacts-and-transcripts-connections)).
+
 ![The Website Redesign cluster](images/clusters.png)
+
+### Search by meaning
+
+Choose **Meaning** in the search field (next to Names and Contents), or press ⌘⇧Space (in an experimental build,
+⌘⇧Space opens Ask instead; see [Experimental features](EXPERIMENTAL.md)). Strom Mind then searches every folder it reads while you type, and finds files by their
+names, by the people, projects and topics they are about and by the words in their text. Words like "last year"
+narrow the search to a time. A kind of document on its own ("invoices") lists the files of that kind; next to
+other words ("contracts penalty") it is one more word to look for, so notes that mention both are found as well
+as contracts that mention a penalty. Other forms of a word count too (contract and contracts, smlouva and
+smlouvy, Rechnung and Rechnungen), also inside the text of documents. The results are ordinary files: open them, drag
+them, use their context menu. Next to each name Strom says **why** it matched, for example *matches “harbour”,
+“budget” · in “Notes”*. Esc closes the results. A folder set to Off never appears, not even by name. **Collect**
+and **Save** in the bar above the results gather them into a folder or keep the search as a Smart Folder.
+
+![Search by meaning for "journal photo grid": notes, a sitemap and loose files, each with why it matched](images/meaning-search.png)
+
+To see matches by meaning together with a normal name search, turn on **Add matches by meaning to name searches**
+in Settings › Intelligence › Index: they are listed after the files whose names match, inside the current folder.
+
+**Jump by Meaning** (⌘P) is the quick version: type what the file is about, then ↵ shows it in its folder and ⌘↵
+opens it.
+
+### Word forms
+
+Search by meaning, Find Similar, file names and the names of people, projects and customers find the other forms
+of a word in Czech, German and English: "smlouva" finds "smlouvy" and "smlouvě" (also typed without háčky and
+čárky), "Vertrag" finds "Verträge", "invoice" finds "invoices" and "invoicing". German compound words are split:
+"Rechnungsnummer" also finds a passage with "Rechnung" and "Nummer", and "Rechnung" finds "Stromrechnung". A file
+with the word exactly as you typed it comes first, and highlighted words are shown as they are written in the file.
+Names are found in other forms too ("Vzoráka" for the client "Vzorák"). Strom guesses each document's language from
+its words; nothing is downloaded. Words whose vowels change (Czech "smlouva" and "smluv", English "mouse" and
+"mice") are not joined.
+
+### Find Similar
+
+Right-click a file and choose **Find Similar** (also in the command palette and on files in the Meaning section).
+Strom lists the files most like it, each with why: similar words, people, projects and topics they share, the same
+cluster, or that you linked them or used them together.
+
+### Link and unlink
+
+**Link To…** (context menu or command palette) connects a file to another file or to a person, project or topic
+(an existing one, or a new one you name). Select two files and choose **Link These Two Files** to link them at
+once. The dialog also lists the links you made, each with **Unlink**. Links only tell Strom Mind what belongs
+together; nothing changes on disk, and ⌘Z undoes a link or an unlink.
 
 ### Related and Why
 
@@ -232,6 +392,43 @@ level goes with it as far as it is stricter than its new place: an Off or Local 
 a Cloud folder moved into a Local one is Local until you set it again. Details:
 [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
 
+### What Strom Mind skips
+
+Settings › Intelligence › Index › **Skip** lists what Strom Mind never reads: names such as `node_modules`,
+patterns such as `*.tmp` (`*` and `?` match any characters) and folders (a path starting with `/` or `~`, with
+everything inside it). Add your own and press **Skip**; Strom Mind forgets what it knew about them. The × stops
+skipping one, **Restore Defaults** brings back the built-in list. **Files per folder** is the most files Strom Mind
+reads in each folder it reads (200,000 unless you change it).
+
+### Mail, calendars, contacts and transcripts (Connections)
+
+Strom Mind reads mail you saved or exported (`.eml`, Outlook `.msg`), calendars (`.ics`), contacts (`.vcf`) and
+meeting transcripts (`.vtt`) in the folders it reads, and makes **people**, **threads** and **meetings** from them.
+No account and no network: only files on this Mac, under the same privacy levels as every other file (an Off
+folder is never read).
+
+- **People** appear in the sidebar under Meaning › People. A person is one e-mail address: two people with the
+  same name but different addresses stay two people, and a name alone never links a file to anyone. A contact card
+  with several addresses joins them. A person's page lists their mails, meetings, contact cards and the files you
+  saved from their mails, with links to their threads and meetings.
+- **Threads** group the replies of a conversation (by the messages' ids, or by subject when a reply lost them and
+  shares a participant). The thread page lists the messages, oldest first, and the people in it; click a message
+  to select it.
+- **Meetings** come from calendar events and transcripts. A transcript joins the event of the same day with the
+  same title. The meeting page shows the time, the place and the attendees. **Meetings by Date…** (in the command
+  palette and in Settings) lists them by month.
+
+Settings › Intelligence › **Connections** turns each kind on or off (off: the files stay ordinary, searchable
+files, but no people, threads or meetings come from them), shows how many files Strom Mind found and where, and
+**Detect** looks for such files in a folder you type, by name only. If Strom Mind does not read that folder yet,
+**Let Strom Mind Read This Folder** adds it.
+
+An agent you connected (MCP) sees a person, thread or meeting only when it may see at least one of the mail,
+calendar, contact or transcript files it comes from, and only what those files say: never an e-mail address, an
+attendee list, a place or the files you saved from a mail. A person whom those files name only by address is an
+"Unnamed person" to the agent, and the agent finds people, threads and meetings by the id Strom gives it, not by a
+name.
+
 ### Forget a folder, delete Strom Mind data
 
 Two controls remove what Strom Mind has stored. Neither touches your files: they only delete Strom Mind's own data
@@ -251,6 +448,16 @@ on this Mac, and both ask before they do anything.
 
 On a Mac, Strom Mind's index is not part of your Time Machine backups, so a backup does not keep a copy of what
 these controls delete.
+
+### The first start after updating to 1.3.0
+
+Strom Mind updates what it knows about each file from what it already has (names, folders and the text passages it
+stored), without opening the files again. Only files whose text it does not have yet, and, once, your mail,
+calendar, contact and transcript files (so that they become [connections](#mail-calendars-contacts-and-transcripts-connections)),
+are read again, one at a time, only when the Mac is idle and on power. Its word index is rebuilt in the background
+in the meantime (a few seconds to a minute): search by meaning and Find Similar answer at once, but say that matches
+in the text of documents may be missing until it is done. Settings › [Health](#health-and-diagnostics) shows the
+progress.
 
 ---
 
@@ -274,10 +481,17 @@ when nothing else is open, returns to Folders.
 - **A place is kept.** A branch keeps its side and a file its spot, so the picture does not shift when files
   come and go.
 - **Hands on the trackpad.** Two fingers turn the tree and climb through time, a pinch brings the file under
-  your fingers closer, and a click goes there. With Reduce Motion turned on in macOS, the tree moves without
-  animation.
+  your fingers closer, and a click goes there. In the app, a double tap with two fingers (smart zoom) opens the
+  file under your fingers or zooms in there, a firm press (force click) selects a file, and a three-finger swipe
+  sideways switches between Tree and Net (with Swipe between pages set to three fingers in System Settings ›
+  Trackpad). A Force Touch trackpad gives a light tick when the tree settles on a branch. With Reduce Motion turned
+  on in macOS, the tree moves without animation.
 
 ![Net: the most used files nearest the centre, files opened together linked](images/net.png)
+
+- **Save as Smart Folder.** When you have narrowed the tree (a branch in front, or words typed into Search),
+  **Save…** at the bottom keeps it as a Smart Folder in Folders: it shows the files of that branch that contain
+  your words, as the tree finds them, every time you open it.
 
 The tree never changes files: it opens them and shows them in Folders. What it learns stays on your Mac, and
 **Forget what I did here** deletes it.
@@ -403,10 +617,14 @@ Files with Mask and the others) for that.
 - Copy and paste, and drag and drop of files, with Finder and every other app; ⌥-drag copies instead of moving.
 - **Quick Look** (⌘Y), **Open With**, **Share** (AirDrop, Mail and more), **Eject** (⌘E), **Connect to
   Server** (⌘K; file shares: `smb://`, `afp://` or `nfs://`; a password typed into the address is used for that
-  connection only and is not kept in the recent servers), iCloud Drive status, and live refresh when files change
-  outside Strom.
-- Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
-  The preview shows a **Download** button instead.
+  connection only and is not kept in the recent servers), and live refresh when files change outside Strom.
+- **iCloud Drive, OneDrive, SharePoint and other cloud storage** have their own sidebar section, and every item
+  shows whether it is synced or online only: see [Cloud storage and SharePoint](#cloud-storage-and-sharepoint) and
+  [Where your files are](#where-your-files-are). Files that exist only in the cloud are never downloaded in the
+  background.
+- **Edit menu.** Cut, Copy, Paste, Select All, Undo and Redo act on the text field you are typing in (also in open
+  panels and in the Tree's search box) and on the selected files otherwise. Menu items that do not apply right now
+  (Copy with nothing selected, Undo with nothing to undo, New Folder in a read-only folder) are dimmed.
 - Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›
   Keyboard › Keyboard Shortcuts › Services.
 - **Dock menu:** New Tab, Open Finder's Folder, pinned and recent folders.
@@ -448,11 +666,41 @@ Open with ⌘, or **Strom › Settings…**.
 
 | Pane | Contains |
 |---|---|
-| **General** | Appearance, Look, New windows open, Default view, sorting, opening with a single click, Trash confirmation |
-| **Sidebar** | which sections are shown, and their order |
-| **Advanced** | global shortcut, Shortcuts list, and more |
-| **Privacy & Security** | macOS permissions (with Full Disk Access status), reset all settings |
-| **Intelligence** | **Index** (which folders Strom reads, what is indexed, Forget… per folder, Delete Strom Mind Data…) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders) |
+| **General** | Appearance, Look, New windows open, Default view, sorting, opening with a single click, Trash confirmation, **Storage marks** (what the marks mean) |
+| **Sidebar** | which sections are shown, and their order; **Cloud storage** turns the Cloud section on or off |
+| **Advanced** | global shortcut, Shortcuts list, the example actions, **Configuration › Export… / Import…**, and more |
+| **Privacy & Security** | macOS permissions (with Full Disk Access status and **Show Steps…**), reset all settings |
+| **Health** | how Strom is doing: version, data folder size, Strom Mind's index (including files not read because they are only in the cloud) and connections (which kinds are on, how many people, threads and meetings), store problems, the file watcher, volumes that stopped answering, folder rules, jobs; **Copy Diagnostics** and **Save Diagnostics…** |
+| **Intelligence** | **Index** (which folders Strom reads, what is indexed, **Skip** list and files per folder, matches by meaning in name searches, Forget… per folder, Delete Strom Mind Data…), **Connections** (mail, calendars, contacts and transcripts) and **Privacy & Load** (privacy level per folder, when indexing runs, learned working folders). An experimental build adds Models, Tasks, Agents and Log |
+
+### Health and diagnostics
+
+Settings › **Health** (or **Strom Health** in the command palette) shows whether every part of Strom is working.
+A yellow dot marks a problem. **Copy Diagnostics** puts a short report on the clipboard, **Save Diagnostics…**
+saves it in Downloads. The report holds no file or folder names, no paths, no keys and no settings values: only
+versions, counts, sizes and states. A folder that turns up in an error message is written as a code such as
+`path#3fa2c1d0`, made for that one report. **What the report holds** in the pane lists everything in it.
+
+After an update, Health also shows the work Strom Mind does once in the background (the word index being rebuilt,
+how many files were updated without reading them and how many are read again), and it counts the times a check of
+where your files are (a cloud provider or network volume) took too long.
+
+![Settings › Health: Strom, data folder, Strom Mind, connections, stores, engine parts, file watcher, volumes, rules and jobs, with Copy Diagnostics and Save Diagnostics](images/health.png)
+
+### Moving your configuration to another Mac
+
+Settings › Advanced › Configuration:
+
+- **Export…** saves your rules, pins, workspaces, smart folders and settings in one file in Downloads
+  (`Strom-config-….json`). API keys are never in it. Tick **Include privacy levels** to add the privacy level of each
+  folder; the file then contains the paths of those folders, including the ones set to Off.
+- **Import…** shows the files it finds in Downloads (or type a path) and then what would change, section by section,
+  and which folders don't exist on this Mac. Tick what to import. Imported rules arrive **turned off**: check them
+  in Rules and turn them on there. Privacy levels are imported only when you tick **Import privacy levels**, and
+  only where they make a folder more private; a folder that would become less private (for example Off → Local)
+  stays as it is unless you also tick the box under the warning. An import never removes a privacy level.
+- Before an import changes anything, your configuration is saved. **Undo** in the message after the import, or
+  **Import…** › *Saved before earlier imports*, puts it back.
 
 ---
 
@@ -461,14 +709,20 @@ Open with ⌘, or **Strom › Settings…**.
 macOS asks once for each protected location when you first open it: Desktop, Documents, Downloads, removable and
 network volumes. Because moving to the Trash goes through Finder (so that **Put Back** works), macOS also asks once
 whether Strom may control Finder. To browse everything without prompts, grant **Full Disk Access** in System
-Settings › Privacy & Security. Strom's Settings › Privacy & Security shows the current status and links there. A
-"Permission denied" error means one of these permissions is missing.
+Settings › Privacy & Security. Strom's Settings › Privacy & Security shows the current status and links there.
+**Help › Full Disk Access…** (or **Show Steps…** in Settings) shows the steps in a sheet, opens System Settings and
+can show Strom in Finder, so you can drag it into the list. A "Permission denied" error means one of these
+permissions is missing.
+
+In the app, Strom Mind also follows macOS's Low Power Mode (it indexes as it does on battery) and pauses while the
+Mac is running hot.
 
 Where Strom keeps its settings, index, caches and logs, and how to remove all of it, is described in
 [PRIVACY.md](../PRIVACY.md#what-strom-stores-and-where).
 
 **Help › Export Diagnostics** writes a zip file to your Downloads folder with the version, logs and recent
-messages, with tokens removed. It is never sent anywhere.
+messages, with tokens removed. Unlike the report in [Settings › Health](#health-and-diagnostics), its logs can
+contain file names. It is never sent anywhere.
 
 ---
 
@@ -493,6 +747,8 @@ Press **F1** or **?** in Strom for the complete list.
 | ⌘I | Get Info | ⌥⌘R | Related files |
 | / | Quick filter | ⌃⌥1 … 9 | Run action 1 to 9 |
 | ⌥⌘T | Tree and Net | F1 / ? | Keyboard shortcuts |
+| ⌥⌘1 / 2 / 3 | Folders / Tree / Net | ⌘P | Jump by meaning |
+| | | ⌘⇧Space | Search by meaning |
 
 | Mouse | |
 |---|---|
@@ -512,6 +768,10 @@ choose System Settings › Privacy & Security › **Open Anyway**.
 **"Permission denied".** macOS has not given Strom access to that location. See [Permissions and
 data](#14-permissions-and-data).
 
+**A file is missing from search by meaning, Tree or Net.** Strom Mind reads only the folders you chose
+(Settings › Intelligence › Index), never a folder set to Off, nothing on its Skip list, and no file that is only in
+the cloud (download it first). Settings › Health counts the files it could not read, with the reason.
+
 **Finder favorites are missing.** Finder favorites may not be readable on macOS 27. Settings shows the reason under
 "Why are my Finder favorites missing?", with a **Copy details** button.
 
@@ -525,5 +785,10 @@ data](#14-permissions-and-data).
 - A build made with the Command Line Tools (including Homebrew) runs the app window on Apple silicon only; the
   engine inside is universal. An Intel build needs full Xcode.
 - Shortcuts actions (App Intents) need a build with full Xcode.
+- SharePoint libraries are reached only through OneDrive's sync on this Mac; Strom does not sign in to SharePoint.
+- The Swift parts added in 1.3.0 (the Edit menu in text fields, menu dimming, the Full Disk Access sheet, trackpad
+  gestures in the Tree, Low Power Mode) were written without a Mac and still need a test by hand
+  ([Mac test checklist](MAC-CHECKLIST.md)).
 
-To report a problem, use **Help › Export Diagnostics** and [open an issue](https://github.com/hub377/Strom/issues).
+To report a problem, paste the report from Settings › Health › **Copy Diagnostics** (no file names in it), or attach
+**Help › Export Diagnostics** (logs, which can contain file names), and [open an issue](https://github.com/hub377/Strom/issues).

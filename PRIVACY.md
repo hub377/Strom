@@ -44,11 +44,18 @@ and agents use the only credential stored on disk (`instance.json`, readable
 only by you): it can show a file in Strom's window and ask what agents may see
 (only the folders you share with agents), nothing else.
 
-**Known limitation.** Until the Strom app sends the engine a credential of its
-own (a later version; the engine already accepts it), the bridge through which
-the app answers model and PDF-text requests also accepts the window's token.
-Another program cannot get that token, but scripts in Strom's own window can
-reach the bridge.
+The Strom app sends the engine a fourth credential of its own through a private
+pipe when it starts it; only that credential reaches the bridge through which
+the app answers model and PDF-text requests. **Known limitation:** an app of
+1.2.0 or older sends none, so for it the bridge also accepts the window's token
+(only when the engine runs inside the app, and never once an app has sent its
+own credential). Another program cannot get that token, but scripts in Strom's
+own window could then reach the bridge.
+
+Nothing else in Strom goes online. The Cloud section, the marks that show
+where a file is stored, SharePoint links and mail, calendar and contact files
+all work from what is already on your Mac: Strom signs in to no service and
+asks no server.
 
 ## Strom Mind
 
@@ -71,6 +78,29 @@ on (it is on by default; you can clear it or turn it off in the chat panel).
 An answer still being written when you delete or clear its conversation,
 forget or set to Off a folder it draws on, or delete Strom Mind's data is not
 kept.
+
+From mail, calendar, contact and transcript files (`.eml`, `.msg`, `.ics`,
+`.vcf`, `.vtt`) in the folders it reads, Strom Mind also keeps the e-mail
+addresses and names of senders, recipients, attendees and contacts, message
+ids and subjects, and meeting times and places, as people, threads and
+meetings in its index (Settings › Intelligence › Connections turns each kind
+off; which kinds are off is kept in `mind/connections.json`). It connects to
+no mail or calendar account. These files follow the privacy levels like any
+other file: an Off folder is never read, and forgetting a folder or setting it
+to Off removes the people, threads and meetings that came only from it.
+Agents never get the addresses, attendee lists, places or message lists. An
+agent sees a person, thread or meeting only when it may see at least one of
+the mail, calendar, contact or transcript files it comes from, and then only
+what those files say: a person by a name one of them gives (never by an
+address; "Unnamed person" when none gives a name), a thread by the subject of
+its newest mail the agent may see, a meeting by the title in a calendar or
+transcript file it may see. These have ids that spell no name, subject or
+address (made with a random key kept in `mind/agent-ids.key`, so they stay the
+same across restarts), and an agent cannot look them up by a name. A file saved from a mail
+is never linked to its sender or thread for an agent, and Strom gives agents
+no "where from" of a file. When an agent asks a question and Strom's model
+turns it into a search, the model is shown only names and folders the agent
+may see, and the agent gets back only its own words and folders it may see.
 
 Every folder has a privacy level; subfolders inherit it.
 
@@ -137,14 +167,33 @@ Every folder has a privacy level; subfolders inherit it.
   the table below) and what the tree learned, and starts Strom Mind again,
   empty. It keeps your privacy levels, model settings and API keys, this
   month's cloud token count and the gardener's schedule; the folder choice
-  is reset, so Strom reads no folder until you choose again. Your files are
-  not touched.
+  is reset, so Strom reads no folder until you choose again. The connection
+  settings, the key behind agents' ids and the record of the 1.3.0 update
+  (`upgrade.json`) are deleted with the rest. Your files are not touched.
 * A watched folder on a drive that is unplugged, or a network share that is
   not connected, is kept as it was until the drive is back; what Strom Mind
   knows about it is forgotten only when the folder itself is removed.
+* SharePoint links (Open SharePoint Link, Copy SharePoint Link) are worked
+  out on your Mac from OneDrive's own settings files and folder names, read
+  only. Strom does not sign in to SharePoint and sends nothing; agents (MCP)
+  cannot ask for these addresses.
 * Files that exist only in the cloud (iCloud or OneDrive placeholders) are
   not downloaded by Strom Mind, thumbnails, Duplicates, Compare, checksums or
   preview. They are read when you open or download them yourself.
+* **Organising** (Collect into Folder, Tidy Folder, topics as Finder tags,
+  Smart Folders from meaning) only uses what Strom Mind already knows and
+  the files' names, sizes and dates; planning opens no file and downloads
+  nothing. Tags that Tidy Folder writes and Finder does not list yet are kept
+  in Strom's own list (`organize-tags.json`, tag names and colours only), so
+  the sidebar shows them; undoing the tagging removes them again. A folder set
+  to Off gets no topic tags.
+* Strom shows where every item's data lives: no mark for items only on this
+  Mac, a cloud outline for items synced with a cloud service, a cloud with an
+  arrow for items that are online only, a network drive for items on a
+  network share (Get Info says the same in words). To tell, Strom only looks
+  at the item's path, the flags of the listing it already made and the
+  volume's mount flags; it never opens or downloads anything for it, and
+  nothing about it leaves your Mac.
 * With a cloud model, or a model server on another computer, Strom may send
   file names, paths and up to 20 KB of text per file from *Cloud* folders,
   and nothing from other folders. Earlier chat answers that came from
@@ -194,12 +243,19 @@ in-app updates and the Homebrew cask) are always normal builds: the release scri
 STROM_EXPERIMENTAL set, and refuses to publish an app that asks for the camera or whose engine runs for agents.
 Strom has no voice control in any build: it never uses the microphone or Speech Recognition.
 
-## Diagnostics export
+## Diagnostics: Health report and export
 
 Help > Export Diagnostics writes one zip file into your Downloads folder: the version and system, Strom's
 log files and the messages the window showed since it was opened. Tokens are removed and your home folder
 is written as ~. File and folder names can appear in it; file contents, settings, keys and Strom Mind's
 index never do. Strom does not send the file anywhere: it stays on this Mac until you hand it to someone.
+
+Settings › Health shows the same kind of state in the window, and **Copy Diagnostics** / **Save Diagnostics…**
+give a shorter report meant for an issue: versions, counts, sizes, states and times, and nothing else. It holds no
+file or folder names, no paths, no volume, rule, pin, workspace or Smart Folder names, no settings values, tokens or
+keys; a folder named in an error message is replaced by a code made for that one report (`path#3fa2c1d0`). The pane
+lists exactly what the report holds. Saved, it goes to your Downloads folder as `Strom-health-….txt`. Opening the
+pane starts nothing and sends nothing.
 
 ## Agents (MCP)
 
@@ -208,6 +264,13 @@ see (the table above), never hidden files or folders (names that start with
 a dot), and it gets no counts, names or settings from other folders. Its
 search and chat answers are built without them: no "files skipped" counts,
 and no hint that a file it may not see matched.
+
+Agents reach only their own short list of routes. Everything else is closed
+to them, including everything new in 1.3.0 beyond search: Collect, Tidy
+Folder, topic tags and Smart Folders, Strom Health and its report,
+configuration export and import, SharePoint addresses, connection settings,
+search by meaning's own page and Find Similar (an agent searches by meaning
+through its own tools, inside the folders it may see).
 
 An agent cannot change, move or delete anything. It can queue a proposal,
 which you accept or reject in Strom, and it can ask Strom to show a file.
@@ -234,7 +297,8 @@ allowed leaves your Mac with it.
 
 Strom reads and changes files only when you ask it to (browsing, copying,
 renaming, moving to the Trash, previews, thumbnails, actions, rules you set
-up), and when Strom Mind reads watched folders as described above. File
+up, collecting, tidying and tagging), and when Strom Mind reads watched
+folders as described above. File
 contents leave your Mac only in the two cases named above: a cloud model or
 remote model server for *Cloud* folders, and an agent you connected. File
 contents are never written to logs.
@@ -250,9 +314,11 @@ time in System Settings › Privacy & Security.
 |---|---|
 | Settings, including the update settings (`SU…` keys: automatic checks, last check) and the recent Connect to Server addresses (without passwords) | user defaults domain `cz.strom.app` (`~/Library/Preferences/cz.strom.app.plist`) |
 | A downloaded update until it is installed | `~/Library/Caches/cz.strom.app/org.sparkle-project.Sparkle/` |
-| Pinned folders, your actions, folder rules and the names of the items each rule has handled, workspaces, smart folders, the undo journal, the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
-| Strom Mind: the index described above, privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings | `~/Library/Application Support/Strom/mind/` |
+| Pinned folders, your actions, folder rules and the names of the items each rule has handled, workspaces, smart folders, the undo journal, the tags Tidy Folder added that Finder does not list (`organize-tags.json`), the running instance's port and command-line credential (`instance.json`, removed on quit) | `~/Library/Application Support/Strom/` (readable only by you) |
+| Strom Mind: the index described above (including people, threads and meetings), privacy levels, watched folders, proposals, chat conversations, context packs, the model request log, model settings, which connection kinds are off (`connections.json`), the random key behind agents' ids (`agent-ids.key`), and whether the one-time work after the 1.3.0 update is done (`upgrade.json`) | `~/Library/Application Support/Strom/mind/` |
 | While a Multi-Rename runs, the old and new names of its items and their file IDs, so that Strom can give them their old names back if it stops in the middle (removed when the rename ends; if a disk was not connected, once Strom has given the names back) | `~/Library/Application Support/Strom/rename-journal/` |
+| Your configuration as it was before each import of a configuration file (rules, pins, workspaces, smart folders, settings and privacy levels with their folder paths; the newest 10, so that Undo can put it back) | `~/Library/Application Support/Strom/config-backups/` (readable only by you) |
+| Only when you choose Export… or Save Diagnostics…: the exported configuration (`Strom-config-….json`) or the health report (`Strom-health-….txt`, no file names or paths in it) | your Downloads folder |
 | API keys of cloud providers | macOS Keychain, service `cz.strom.ai` |
 | Thumbnail cache (at most 200 MB, macOS may purge it) | `~/Library/Caches/cz.strom.app/` |
 | A copy of a file inside an archive that you open in an app or show in Quick Look (removed when the Quick Look window closes or Strom quits; after a crash, at the next start once it is a day old) | the system's temporary folder (`$TMPDIR/strom-open-*`, `$TMPDIR/strom-ql-*`) |
@@ -265,7 +331,8 @@ These folders are part of your Time Machine backups like any other data, with on
 index is excluded from Time Machine (the graph, vectors, passages and their text, the change log, learned working
 folders, chat conversations and the model request log in `mind/`), because it holds what Strom read from your
 files and can be rebuilt from them. Strom marks these items the way `tmutil addexclusion` does. Strom Mind's
-settings in the same folder (privacy levels, the folder choice, model settings) stay in the backup.
+settings in the same folder (privacy levels, the folder choice, model settings, connection settings, the agent-id
+key and the update record) stay in the backup.
 
 Next to some of these files Strom keeps its own safety copies, in the same
 folders and readable only by you: `<name>.bak`, the version before the last

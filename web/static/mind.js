@@ -193,7 +193,7 @@
       return true;
     } catch (err) { toast(notAvail(err) ? 'Undo isn’t available' : errText(err), 'error'); return false; }
   }
-  const TYPE_LABEL = { customer: 'Customer', project: 'Project', person: 'Person', topic: 'Topic', year: 'Year', doctype: 'Document type' };
+  const TYPE_LABEL = { customer: 'Customer', project: 'Project', person: 'Person', topic: 'Topic', year: 'Year', doctype: 'Document type', thread: 'Thread', meeting: 'Meeting' };
   function normProposal(p) {
     if (!p || !p.id) return null;
     return {
@@ -257,8 +257,12 @@
     return st.status;
   }
   function onAvailable() {
+    // E1: Meaning (search by meaning as you type, no model) in every build; Ask (a question a model may
+    // turn into a query, Answer → Chat) only in a build with models: without one it would be Meaning again
+    const meaning = $('#search-scope .scope-opt[data-scope="meaning"]');
+    if (meaning) meaning.hidden = false;
     const ask = $('#search-scope .scope-opt[data-scope="ask"]');
-    if (ask) ask.hidden = false;
+    if (ask) ask.hidden = !!(st.noModels && meaning);
     const ib = $('#mind-inbox-btn');
     if (ib) ib.hidden = false;
     Promise.all([loadTree(), loadProposals(), needsOnboarding() ? loadModels() : null]).then(renderSection);
@@ -791,11 +795,13 @@
       return;
     }
     if (n.kind === 'file') {
-      items.push({ action: 'reveal', label: 'Show on Disk', icon: 'i-folder-line' }, { action: 'related', label: 'Show Related', icon: 'i-mind' });
+      items.push({ action: 'reveal', label: 'Show on Disk', icon: 'i-folder-line' }, { action: 'related', label: 'Show Related', icon: 'i-mind' },
+        window.StromMeaning ? { action: 'similar', label: 'Find Similar', icon: 'i-search' } : null);
     } else {
       items.push({ action: 'open', label: 'Open', icon: n.kind === 'cluster' ? 'i-cluster' : 'i-entity' },
         { action: 'open-tab', label: 'Open in new tab', icon: 'i-tab' },
         !modelsOn() ? null : { action: 'pack', label: 'Make Context Pack…', icon: 'i-pack' },
+        ...(window.StromOrganize ? [{ sep: true }, ...StromOrganize.topicItems(n)] : []),   // §22 Collect, Finder tag, Smart Folder
         { sep: true },
         { action: 'pin', label: n.pinned ? 'Unpin' : 'Pin (keep as it is)', icon: n.pinned ? 'i-unpin' : 'i-pin' });
       if (n.kind === 'cluster' || n.kind === 'entity') items.push({ action: 'rename', label: 'Rename…', icon: 'i-rename', key: 'F2' });
@@ -806,9 +812,11 @@
       try {
         if (it.action === 'reveal') revealFile(n.path, true);
         else if (it.action === 'related') { await revealFile(n.path, false); toggleRelated(true); }
+        else if (it.action === 'similar') window.StromMeaning.findSimilar([{ path: n.path, name: n.name, isDir: false }]);
         else if (it.action === 'open') openNode(n);
         else if (it.action === 'open-tab') { if (has('newTab')) S().newTab(null, true); setTimeout(() => openNode(n), 200); }
         else if (it.action === 'pack') openPack({ source: n.kind === 'cluster' ? { cluster: n.id, name: n.name } : { entity: entityRef(n), name: n.name } });
+        else if (/^org-/.test(it.action) && window.StromOrganize) StromOrganize.topicCommand(it.action, n, n.kind === 'entity' ? entityRef(n) : '');
         else if (it.action === 'pin') { await API.pin(Object.assign(n.kind === 'cluster' ? { cluster: n.id } : { entity: n.id }, { pinned: !n.pinned })); toast(n.pinned ? `Unpinned ${quote(n.name)}` : `Pinned ${quote(n.name)} — Strom won’t reorganize it`); await loadTree(); renderSection(); }
         else if (it.action === 'rename') renameNode(n);
         else if (it.action === 'hide') { await API.hide(n.id, !n.hidden); await loadTree(); renderSection(); toast(n.hidden ? `${quote(n.name)} is shown again` : `Hid ${quote(n.name)}`); }
@@ -851,6 +859,7 @@
         this.groups = arr(L.groups);
         if (!this.doctype || !this.doctypes) this.doctypes = arr(L.doctypes);
         this.related = arr(d && d.related);
+        this.conn = (d && d.conn) || null;   // §19.20 person, thread or meeting (connections.js)
         const t = this.info && (this.info.type || this.info.entityType);
         this.crumb = name + (t ? ' · ' + (TYPE_LABEL[t] || t) : '') + (this.doctype ? ' · ' + this.doctype : '');
         return { entries: entriesOf(d), truncated: !!(d && d.truncated) };
@@ -893,6 +902,7 @@
   // tab history / restored tabs: 'mind:<kind>:<arg>'
   function restore(q) {
     if (/^mind:sources:/.test(q || '') && window.StromChat && window.StromChat.restore) { window.StromChat.restore(q); return; }   // §20.5
+    if (/^mind:(meaning|similar):/.test(q || '') && window.StromMeaning) { window.StromMeaning.restore(q); return; }   // E1, E2 (meaning.js)
     const m = /^mind:(entity|cluster|ask):([\s\S]+)$/.exec(q || '');
     if (!m) return;
     const run = () => (m[1] === 'entity' ? openEntity(m[2]) : m[1] === 'cluster' ? openCluster(m[2]) : (has('virtual') && S().virtual() && S().virtual().key === 'ask:' + m[2] ? null : S().showVirtual(askSpec(m[2]), {})));
@@ -913,21 +923,24 @@
   function removeBar() { $$('.mind-bar').forEach((b) => b.remove()); }
   function renderBar(spec) {
     removeBar();
-    if (!spec || !['entity', 'ask', 'cluster'].includes(spec.kind)) { barKey = ''; return; }
+    if (!spec || !['entity', 'ask', 'cluster', 'meaning', 'similar'].includes(spec.kind)) { barKey = ''; return; }
     if (barKey !== spec.key) { barKey = spec.key; barFilter = { month: '', doctype: '' }; }
     const pane = $('.pane.active') || $('.pane');
     const list = pane && $('.file-list', pane);
     if (!list) return;
     const entries = has('virtualEntries') ? S().virtualEntries() : null;
     const all = entries || (spec._entries || []);
-    const bar = h('div', { class: 'mind-bar', role: 'toolbar', 'aria-label': spec.kind === 'entity' ? 'Entity page' : spec.kind === 'ask' ? 'Ask' : 'Cluster' });
+    const bar = h('div', { class: 'mind-bar', role: 'toolbar', 'aria-label': spec.kind === 'entity' ? 'Entity page' : spec.kind === 'ask' ? 'Ask' : spec.kind === 'meaning' ? 'Search by meaning' : spec.kind === 'similar' ? 'Similar files' : 'Cluster' });
     const lead = h('div', { class: 'mind-bar-lead' });
     if (spec.kind === 'entity') {
       const t = spec.info && (spec.info.type || spec.info.entityType);
       lead.append(sv('i-entity'), h('strong', { text: spec.name }), t ? h('span', { class: 'mind-chip static', text: TYPE_LABEL[t] || t }) : null);
       const al = spec.info && arr(spec.info.aliases);
-      if (al.length) lead.appendChild(h('span', { class: 'mind-bar-dim', text: 'also ' + al.slice(0, 3).join(', ') }));
-    } else if (spec.kind === 'ask') {
+      if (al.length && !spec.conn) lead.appendChild(h('span', { class: 'mind-bar-dim', text: 'also ' + al.slice(0, 3).join(', ') }));
+    } else if (spec.kind === 'similar') {   // E2 (meaning.js)
+      lead.append(sv('i-mind'), h('span', { class: 'mind-bar-dim', text: 'Similar to' }), h('strong', { text: basename(spec.path) }),
+        h('span', { class: 'mind-bar-dim', text: '· similar words, shared people, projects and topics, the same cluster' }));
+    } else if (spec.kind === 'ask' || spec.kind === 'meaning') {
       lead.append(sv('i-sparkle'), h('span', { class: 'mind-bar-dim', text: spec.engine ? 'Understood by ' + spec.engine + ':' : 'Understood as:' }));
       const qy = spec.query || {};
       const chips = [];
@@ -944,6 +957,8 @@
       lead.append(sv('i-cluster'), h('strong', { text: spec.name }), h('span', { class: 'mind-chip static', text: 'Cluster' }));
     }
     bar.appendChild(lead);
+    if (spec.note && (spec.kind === 'meaning' || spec.kind === 'similar')) bar.appendChild(h('span', { class: 'mind-bar-note', role: 'status', text: spec.note }));   // word index being rebuilt (M3)
+    if (spec.kind === 'entity' && spec.conn && window.StromConnections) window.StromConnections.barExtra(spec, bar);   // §19.20
     if (spec.kind === 'entity' || spec.kind === 'cluster') {
       // timeline grouping by month (newest first) — click a month to show only it
       const months = new Map();
@@ -989,7 +1004,15 @@
     }
     const packBtn = h('button', { type: 'button', class: 'mind-btn', id: 'mind-bar-pack', title: 'Make a context pack for an LLM from these files' }, sv('i-pack'), h('span', { text: 'Context Pack' }));
     packBtn.addEventListener('click', () => openPack({ source: spec.kind === 'entity' ? { entity: spec.entityName, name: spec.name } : spec.kind === 'cluster' ? { cluster: spec.clusterId, name: spec.name } : { ask: spec.q, name: spec.q, paths: all.map((e) => e.path) } }));
-    if (modelsOn()) bar.appendChild(h('div', { class: 'mind-bar-end' }, packBtn));
+    const end = h('div', { class: 'mind-bar-end' });
+    if (window.StromOrganize) {   // §22: Collect what is shown, the topic as a Finder tag, the view as a Smart Folder
+      const ob = (id, icon, label, title, cmd) => { const b = h('button', { type: 'button', class: 'mind-btn', id, title }, sv(icon), h('span', { text: label })); b.addEventListener('click', () => StromOrganize.command(cmd)); return b; };
+      end.appendChild(ob('mind-bar-collect', 'i-folder-line', 'Collect', 'Collect these files into a folder (copies, moved or aliases)', 'organize-collect'));
+      if (spec.kind === 'entity' || spec.kind === 'cluster') end.appendChild(ob('mind-bar-tag', 'i-tag', 'Tag', 'Write this topic as a Finder tag onto its files', 'organize-tag'));
+      if (StromOrganize.meaningSmart && StromOrganize.meaningSmart(spec)) end.appendChild(ob('mind-bar-smart', 'i-smart', 'Save', 'Save as a Smart Folder that always shows the current files', 'organize-save-smart'));   // only views that have a saved form (not Find Similar)
+    }
+    if (modelsOn() && spec.kind !== 'meaning' && spec.kind !== 'similar') end.appendChild(packBtn);
+    if (end.childNodes.length) bar.appendChild(end);
     pane.insertBefore(bar, $('.qf-bar', pane) || list);
   }
   function applyBarFilter() {
@@ -1514,8 +1537,8 @@
   function settingsPane(f) {
     const { row, note, sep, labelFor, copyable, pushBtn, flashSaved, isActive, rebuild } = f;
     // a build without language models has no models, tasks, agents or model log to set up
-    const SUBS = st.noModels ? [['privacy', 'Privacy & Load'], ['index', 'Index']]
-      : [['models', 'Models'], ['routing', 'Tasks'], ['privacy', 'Privacy & Load'], ['index', 'Index'], ['agents', 'Agents'], ['log', 'Log']];
+    const SUBS = st.noModels ? [['privacy', 'Privacy & Load'], ['index', 'Index'], ['connections', 'Connections']]
+      : [['models', 'Models'], ['routing', 'Tasks'], ['privacy', 'Privacy & Load'], ['index', 'Index'], ['connections', 'Connections'], ['agents', 'Agents'], ['log', 'Log']];
     if (!SUBS.some((s) => s[0] === setSub)) setSub = SUBS[0][0];
     const out = [];
     const tabs = h('div', { class: 'mind-subtabs', role: 'tablist', 'aria-label': 'Intelligence sections' });
@@ -1559,11 +1582,13 @@
     const fill = (els) => { if (!isActive()) return; holder.textContent = ''; for (const e of els.flat()) if (e) holder.appendChild(e); };
     const kit = { row, note, sep, labelFor, copyable, pushBtn, flashSaved, isActive, rebuild, fill };
     const builders = { models: subModels, routing: subRouting, privacy: subPrivacy, agents: subAgents, log: subLog,
+      connections: (k) => (window.StromConnections ? window.StromConnections.pane(k) : [k.row('', k.note('Connections aren’t available.'))]),   // §19.20 (connections.js)
       index: async (k) => {   // §20.5 (chat.js), then the data controls (WP O), which are in every build
         let base;
         try { base = window.StromChat && window.StromChat.indexPane ? await window.StromChat.indexPane(k, { saveAIWith, aiSettings, statusBadge }) : [k.row('', k.note('The passage index isn’t available.'))]; }
         catch (err) { base = [k.row('', k.note('Couldn’t load the index status: ' + errText(err)))]; }
-        return arr(base).concat(await dataRows(k));
+        const extra = window.StromMeaning && window.StromMeaning.settingsRows ? await window.StromMeaning.settingsRows(k).catch(() => []) : [];   // ignore list, files per folder
+        return arr(base).concat(await dataRows(k), extra);
       } };
     Promise.resolve().then(() => builders[setSub](kit)).then(fill).catch((err) => fill([row('', note(notAvail(err) ? 'This part of Strom Mind isn’t available yet.' : 'Couldn’t load: ' + errText(err)))]));
     return out;
@@ -2034,7 +2059,12 @@
     switch (id) {
       case 'related': toggleRelated(); break;
       case 'inbox': openInbox(); break;
-      case 'ask': if (!available()) { toast('Ask needs Strom Mind', 'error'); break; } if (has('focusSearch')) S().focusSearch('ask'); break;
+      case 'ask': {
+        if (!available()) { toast('Ask needs Strom Mind', 'error'); break; }
+        const ab = $('#search-scope .scope-opt[data-scope="ask"]');
+        if (has('focusSearch')) S().focusSearch(ab && ab.hidden ? 'meaning' : 'ask');   // no models: Ask is Meaning
+        break;
+      }
       case 'pack': if (!modelsOn()) { toast('Context packs are for agents, which this version of Strom doesn’t have', 'info'); break; } openPack({ entries: ctx.entries }); break;
       case 'garden': if (!modelsOn()) { toast('The gardener needs a language model, which this version of Strom doesn’t have', 'info'); break; } runGardener(); break;
       case 'settings': if (has('openTool')) S().openTool('settings', { pane: 'intelligence' }); break;
@@ -2042,6 +2072,7 @@
       case 'reindex': reindex(); break;
       case 'forget': { const e = (ctx.entries || [])[0]; const p = ctx.path || (e && e.isDir ? e.path : ''); if (p) forgetFolder(p); break; }
       case 'delete-data': deleteAllData(); break;
+      case 'meetings': if (window.StromConnections) window.StromConnections.openMeetings(); break;   // §19.20
       default: break;
     }
   }

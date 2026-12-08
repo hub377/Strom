@@ -4,6 +4,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,10 @@ const (
 	TypeTopic    = "topic"
 	TypeYear     = "year"
 	TypeDoctype  = "doctype"
+	// Local connections (conn_graph.go): made from mail, calendars and
+	// transcripts only, never by a model, a rule or the owner's Link
+	TypeThread  = "thread"
+	TypeMeeting = "meeting"
 )
 
 // EntityTypes lists the valid entity types.
@@ -98,11 +103,20 @@ type Node struct {
 	IdxAt      int64    `json:"idxAt,omitempty"`
 	Gone       int64    `json:"gone,omitempty"` // vanished from disk at (unix ms); purged later
 
+	// mail, calendar, contact or transcript (conn_graph.go)
+	Conn *ConnMeta `json:"conn,omitempty"`
+
 	// entities
 	Type      string   `json:"type,omitempty"`
 	Aliases   []string `json:"aliases,omitempty"`
 	Confirmed bool     `json:"confirmed,omitempty"`
-	Origin    string   `json:"origin,omitempty"` // rules|user|llm|gardener|agent
+	Origin    string   `json:"origin,omitempty"` // rules|user|llm|gardener|agent|connection
+	// meetings and threads (conn_graph.go): start or latest message (unix
+	// ms), end, place and the attendees' addresses
+	When   int64    `json:"when,omitempty"`
+	Until  int64    `json:"until,omitempty"`
+	Place  string   `json:"place,omitempty"`
+	People []string `json:"people,omitempty"`
 
 	// clusters
 	Label     string `json:"label,omitempty"`
@@ -167,6 +181,12 @@ type Graph struct {
 	// gen counts changes of the nodes' ids, names and presence (indexNode,
 	// remove, reindex): the agent ids are worked out again when it moves
 	gen uint64
+	// aliasGen counts changes of alias; forms (word-form phrases of the
+	// names and aliases, E4) is built again when it moved (formAliases)
+	aliasGen uint64
+	formsMu  sync.Mutex // forms is built under Mind's read lock
+	forms    map[string]formHit
+	formsGen uint64
 }
 
 func newGraph() *Graph {
@@ -176,6 +196,7 @@ func newGraph() *Graph {
 
 func (g *Graph) reindex() {
 	g.gen++
+	g.aliasGen++
 	g.adj = map[string]map[string]struct{}{}
 	g.byPath = map[string]string{}
 	g.alias = map[string]string{}
@@ -197,6 +218,22 @@ func (g *Graph) indexNode(n *Node) {
 		g.byPath[n.Path] = n.ID
 	}
 	if n.Kind == KindEntity {
+		g.aliasGen++
+		if n.Origin == OriginConnection {
+			// people, threads and meetings from local connections are
+			// found by address only: their names (a display name, a
+			// subject) never link a file by name (conn_graph.go)
+			for _, a := range n.Aliases {
+				if normEmail(a) != "" {
+					if k := aliasKey(a); k != "" {
+						if _, taken := g.alias[k]; !taken {
+							g.alias[k] = n.ID
+						}
+					}
+				}
+			}
+			return
+		}
 		if k := aliasKey(n.Name); k != "" {
 			g.alias[k] = n.ID
 		}
@@ -260,6 +297,7 @@ func (g *Graph) remove(id string) {
 		delete(g.byPath, n.Path)
 	}
 	if n.Kind == KindEntity {
+		g.aliasGen++
 		for a, eid := range g.alias {
 			if eid == id {
 				delete(g.alias, a)

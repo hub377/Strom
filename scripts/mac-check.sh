@@ -489,6 +489,11 @@ window_section() {
   for _ in $(seq 1 20); do grep -q "shell handshake accepted" "$WLOG" 2>/dev/null && { hs=1; break; }; sleep 0.5; done
   [[ $hs -eq 1 ]] && ok "the engine accepted the app's handshake (own shellToken and launch key on stdin)" \
     || bad "no accepted shell handshake in the engine log" "$(grep -m1 'shell handshake' "$WLOG" 2>/dev/null)"
+  # AD-7: the shell announces its native services in the handshake (Power.swift)
+  if [[ $hs -eq 1 ]]; then
+    grep -q "native services: .*power" "$WLOG" 2>/dev/null && ok "the app announced its native service \"power\" (AD-7)" \
+      || bad "the handshake named no native service \"power\"" "$(grep -m1 'shell handshake accepted' "$WLOG" 2>/dev/null)"
+  fi
   kill -TERM "$spid" 2>/dev/null
   for _ in $(seq 1 30); do kill -0 "$spid" 2>/dev/null || break; sleep 0.5; done
   gone=0

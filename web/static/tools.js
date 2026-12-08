@@ -127,6 +127,7 @@
     sliders: '<path d="M2 4.4h7.2M12.4 4.4H14M2 11.6h1.6M6.8 11.6H14"/><circle cx="10.8" cy="4.4" r="1.6"/><circle cx="5.2" cy="11.6" r="1.6"/>',
     lock: '<rect x="3" y="7" width="10" height="7.2" rx="1.6"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2M8 9.8v1.6"/>',
     minus: '<path d="M4 8h8"/>',
+    cloud: '<path d="M4.6 12.6a3 3 0 0 1-.5-5.95 4 4 0 0 1 7.75-.9 2.95 2.95 0 0 1 .35 5.88c-.15.02-.3.03-.45.03z"/>',
     server: '<rect x="1.8" y="2.6" width="12.4" height="4.8" rx="1.2"/><rect x="1.8" y="8.6" width="12.4" height="4.8" rx="1.2"/><path d="M4.4 5h.01M4.4 11h.01M7 5h4.6M7 11h4.6"/>',
     history: '<path d="M2.6 8a5.4 5.4 0 1 0 1.6-3.8M2.4 2.4v2.4h2.4"/><path d="M8 5.2V8l2 1.4"/>',
     undo: '<path d="M5.2 3.4 2.4 6.2 5.2 9M2.6 6.2h7a3.8 3.8 0 0 1 0 7.6H7"/>',
@@ -146,6 +147,7 @@
     agent: '<rect x="2.4" y="4.6" width="11.2" height="8.4" rx="2"/><path d="M8 4.6V2.4M5.6 8.4v.8M10.4 8.4v.8M6 11h4"/>',
     eye: '<path d="M1.6 8s2.4-4.4 6.4-4.4S14.4 8 14.4 8s-2.4 4.4-6.4 4.4S1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.8"/>',
     download: '<path d="M8 2.4v8M4.6 7.2 8 10.6l3.4-3.4M2.6 13.4h10.8"/>',
+    pulse: '<path d="M1.6 8.4h2.8l1.6-4 2.4 8 1.8-5.2.9 1.2h3.3"/>',
     log: '<rect x="2.6" y="1.8" width="10.8" height="12.4" rx="1.4"/><path d="M5.2 5h5.6M5.2 7.6h5.6M5.2 10.2h3.4"/>'
   };
   function icon(name, cls) {
@@ -1955,7 +1957,12 @@
     { id: 'tools:actions', label: 'Actions…', icon: 'bolt', aliases: ['tool-actions'], run: () => open('actions') },
     { id: 'tools:settings', label: 'Settings…', shortcut: '⌘,', icon: 'gear', aliases: ['settings', 'open-settings', 'preferences'], run: () => open('settings') },
     { id: 'tools:help', label: 'Keyboard Shortcuts', shortcut: 'F1', icon: 'keyboard', aliases: ['help', 'shortcuts', 'keyboard-shortcuts', 'keyboard-help'], run: () => open('help') },
-    { id: 'tools:about', label: 'About Strom', icon: 'info', aliases: ['about', 'about-strom'], run: () => open('about') }
+    { id: 'tools:health', label: 'Strom Health', icon: 'pulse', aliases: ['health', 'strom-health'], run: () => open('settings', { pane: 'health' }) },
+    { id: 'tools:config-import', label: 'Import Configuration…', icon: 'download', aliases: ['config-import', 'import-configuration'], run: () => open('config-import') },
+    { id: 'tools:about', label: 'About Strom', icon: 'info', aliases: ['about', 'about-strom'], run: () => open('about') },
+    // §15.7 where files are (storage.js)
+    { id: 'storage:legend', label: 'Where Your Files Are', icon: 'info', aliases: ['storage-legend'], run: () => window.StromStorage && window.StromStorage.openLegend() },
+    { id: 'storage:only-local', label: 'Show Only Items on This Mac (on/off)', icon: 'shield', aliases: ['storage-filter'], run: () => window.StromStorage && window.StromStorage.setFilter(window.StromStorage.filterMode() === 'local' ? 'all' : 'local') }
   ];
   const labelKey = (l) => String(l || '').toLocaleLowerCase(LOCALE).replace(/[…\.]+$/, '').trim();
 
@@ -2108,7 +2115,8 @@
     { id: 'sidebar', label: 'Sidebar', icon: 'sidebar' },
     { id: 'advanced', label: 'Advanced', icon: 'sliders' },
     { id: 'privacy', label: 'Privacy & Security', icon: 'lock' },
-    { id: 'intelligence', label: 'Intelligence', icon: 'mind' }   // §19.8, built by mind.js
+    { id: 'intelligence', label: 'Intelligence', icon: 'mind' },  // §19.8, built by mind.js
+    { id: 'health', label: 'Health', icon: 'pulse' }               // E5, built by health.js
   ];
   const SET_PANE_KEY = 'strom.settings.pane';
   const SET_H_KEY = 'strom.settings.height.';
@@ -2258,6 +2266,12 @@
       if (name === 'path') return path ? 'Finder default (' + basename(String(path).replace(/^file:\/\//, '')) + ')' : 'Finder default';
       return name ? 'Finder default (' + name + ')' : 'Finder default';
     }
+    // §15.7: what the cloud / network marks next to names mean (storage.js)
+    function storageRow() {
+      const b = h('button', { type: 'button', class: 'set-push', id: 'set-storage-legend' }, 'Where your files are…');
+      b.addEventListener('click', () => { if (window.StromStorage) window.StromStorage.openLegend(); });
+      return h('div', {}, b, h('div', { class: 'set-note', text: 'A cloud outline marks items synced with a cloud service, a cloud with an arrow items that are online only, a network drive items on a network share. Items on this Mac have no mark.' }));
+    }
     function paneGeneral() {
       const path = h('input', { type: 'text', id: 'set-new-window-path', class: 'set-input', value: state.newWindowPath || '', placeholder: '~/Projects', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Custom folder' });
       const commitPath = () => { const v = typedPath(path.value); if (v !== (state.newWindowPath || '')) save({ newWindowPath: v }); };
@@ -2277,7 +2291,9 @@
         sep(),
         row('Sorting:', checkbox('set-folders-first', 'foldersFirst', 'Keep folders on top')),
         row('Opening:', checkbox('set-single-click', 'singleClick', 'Open items with a single click')),
-        row('Trash:', checkbox('set-confirm-trash', 'confirmTrash', 'Ask before moving items to the Trash'))
+        row('Trash:', checkbox('set-confirm-trash', 'confirmTrash', 'Ask before moving items to the Trash')),
+        sep(),
+        row('Storage marks:', storageRow())
       ];
     }
     // "Why are my Finder favorites missing?": what /api/finder reported (warnings, and per-file details when present)
@@ -2433,7 +2449,10 @@
           : null,
         document.documentElement.classList.contains('native-shell') ? sep() : null,
         row('Command line:', cliState),
-        cli.installed === true ? null : row('', copyable(cliCmd, 'set-cli-cmd'))
+        cli.installed === true ? null : row('', copyable(cliCmd, 'set-cli-cmd')),
+        // E6: export / import of the configuration (health.js)
+        window.StromHealth ? sep() : null,
+        window.StromHealth ? window.StromHealth.configRows({ row, note, pushBtn }) : null
       ];
     }
     function statusBadge(v, labels) {
@@ -2477,7 +2496,9 @@
       const out = [
         row('Full Disk Access:', h('div', { class: 'set-inline' }, statusBadge(fda, ['Allowed', 'Not allowed', 'Unknown']), h('span', { id: 'set-fda-status', class: 'tl-sr', text: fda === true ? 'granted' : (fda === false ? 'denied' : 'unknown') }))),
         row('', note(fdaHelp)),
-        row('', h('div', { class: 'set-inline' }, openURLButton('Open System Settings', FDA_URL, 'set-open-fda'))),
+        row('', h('div', { class: 'set-inline' }, openURLButton('Open System Settings', FDA_URL, 'set-open-fda'),
+          // WP N: the steps in a native sheet with "Reveal Strom in Finder", for when the link opens only the first page
+          window.stromNative && fda !== true ? pushBtn('Show Steps…', { id: 'set-fda-steps', onClick: () => window.stromNative.post({ cmd: 'fda-help' }) }) : null)),
         row('', copyable(FDA_URL, 'set-fda-url'))
       ];
       if (auto !== undefined) {
@@ -2504,7 +2525,12 @@
         return M.settingsPane({ row, note, sep, labelFor, copyable, pushBtn, flashSaved, ctx, isActive: () => active === ctx && pane === 'intelligence', rebuild: () => { if (active === ctx && pane === 'intelligence') show('intelligence', false); } });
       } catch (err) { console.warn('[tools] intelligence pane', err); return [row('', note('Couldn\'t show the Intelligence settings: ' + err.message))]; }
     }
-    const BUILDERS = { general: paneGeneral, sidebar: paneSidebar, advanced: paneAdvanced, privacy: paneSecurity, intelligence: paneIntelligence };
+    function paneHealth() {
+      const H = window.StromHealth;
+      if (!H) return [row('', note('The health view isn\'t available.'))];
+      return H.settingsPane({ row, note, sep, pushBtn, isActive: () => active === ctx && pane === 'health' });
+    }
+    const BUILDERS = { general: paneGeneral, sidebar: paneSidebar, advanced: paneAdvanced, privacy: paneSecurity, intelligence: paneIntelligence, health: paneHealth };
     function show(id, remember) {
       pane = id;
       if (remember) lsSet(SET_PANE_KEY, id);
@@ -3267,10 +3293,12 @@
 
     // ---- buttons
     // The iPhone Inbox folder does not exist until someone creates it: create it (not "Strom Inbox 2") inside iCloud Drive.
-    // Asked without 404 probes: /api/places lists iCloud Drive only when it exists, its listing shows the Inbox.
+    // Asked without 404 probes: /api/places lists iCloud Drive only when it exists (in the Cloud section since
+    // 1.3.0, before that in Quick access), its listing shows the Inbox. Found by its folder, not by section or icon.
     async function ensureIphoneInbox() {
       const places = await api('GET', '/api/places');
-      const drive = ((places && places.sections) || []).filter((x) => x.id === 'quick').flatMap((x) => x.items || []).find((x) => x && x.icon === 'cloud' && !x.pinned);
+      const drive = ((places && places.sections) || []).flatMap((x) => x.items || [])
+        .find((x) => x && !x.pinned && /\/Library\/Mobile Documents\/com~apple~CloudDocs$/.test(x.path || ''));
       if (!drive) throw new Error('iCloud Drive isn\'t set up on this Mac, so the Strom Inbox can\'t be created. Turn on iCloud Drive in System Settings › your name › iCloud, or choose another folder.');
       const name = basename(IPHONE_INBOX);
       const listing = await api('GET', '/api/list?hidden=1&path=' + encodeURIComponent(drive.path));
@@ -3604,6 +3632,7 @@
     const list = hook('smartFolders', []) || [];
     const editing = opts.id ? list.find((x) => x.id === opts.id) : null;
     if (opts.id && !editing) { toast('This Smart Folder no longer exists', 'error'); return; }
+    if (editing && (editing.meaning || editing.tree) && OPENERS['smart-meaning']) { OPENERS['smart-meaning'](opts); return; }   // §22: made from meaning or the tree (organize.js)
     const ctx = openModal({ name: 'smart', title: editing ? 'Edit Smart Folder' : 'New Smart Folder', icon: 'smart', size: 'md' });
     if (!ctx) return;
     const src = editing || { name: opts.query ? opts.query : '', scope: opts.scope ? tildify(opts.scope) : '~', query: opts.query || '', contents: !!opts.contents, kinds: [], tags: [], modifiedWithinDays: null, sizeMin: null };

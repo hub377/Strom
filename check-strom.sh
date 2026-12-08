@@ -151,6 +151,12 @@ else bad "NativeExtractBridge isn't started in AppDelegate.swift"; fi
 grep -q '"mind-chat", "j"' macos/Sources/MainMenu.swift && grep -q '"Chat with Strom…"' macos/Sources/Automation.swift \
   && ok "View › Chat (⌥⌘J) and Dock › Chat with Strom… are wired" || bad "View › Chat / Dock › Chat with Strom… missing"
 say "  INFO  the live check (bridge registered with the running server) is in scripts/mac-check.sh (--full)"
+MISSING_SRC=""
+for f in macos/Sources/*.swift; do
+  grep -q "$(basename "$f") in Sources" macos/Strom.xcodeproj/project.pbxproj 2>/dev/null || MISSING_SRC="$MISSING_SRC $(basename "$f")"
+done
+if [[ -z "$MISSING_SRC" ]]; then ok "every macos/Sources/*.swift is in the Xcode project's Sources phase"
+else bad "missing from the Sources phase of macos/Strom.xcodeproj (the xcodebuild shell would not compile them):$MISSING_SRC"; fi
 
 # ------------------------------------------------------------------ full: build, Info.plist, mac-check, smoke
 if [[ $FULL -eq 1 ]]; then
@@ -176,6 +182,9 @@ if [[ -f scripts/mac-check.sh ]]; then
 else
   skip "mac-check" "scripts/mac-check.sh missing"
 fi
+  # E9 and WP N: what only hands can check (PLAN 1.3.0: a trackpad checklist printed by --full)
+  say "== By hand: trackpad, menus and Full Disk Access (docs/MAC-CHECKLIST.md)"
+  awk '/^## /{on=($0 ~ /^## (1|2|3)\./)} on' docs/MAC-CHECKLIST.md | sed 's/^/      /' | tee -a "$REPORT"
 else
   say ""
   say "(quick mode — run 'bash check-strom.sh --full' to also build, launch and test the app)"

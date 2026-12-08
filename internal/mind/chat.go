@@ -245,6 +245,7 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 	if background > 0 && len(ret.Sources) > 0 {
 		unreadNote = joinNote(unreadNote, "Strom is still reading "+strconv.Itoa(background)+" more "+plural(background, "file", "files")+" here — ask again in a moment for a complete answer.")
 	}
+	unreadNote = joinNote(unreadNote, m.WordIndexNote()) // the word index is being built (M3)
 	emitSources := func(srcs []Source, sk Skipped, st ChatStep, extractive bool) {
 		if ev.Sources != nil {
 			ev.Sources(SourcesEvent{ConversationID: done.ConversationID, Sources: srcs, Skipped: sk, Provider: st.Provider,
@@ -287,6 +288,7 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 				done.Note = ""
 			}
 		}
+		done.Note = joinNote(done.Note, m.WordIndexNote())
 		return finish()
 	}
 	if req.Extractive {
@@ -402,6 +404,9 @@ func (m *Mind) Chat(ctx context.Context, req ChatRequest, ev ChatEvents) (ChatDo
 func joinNote(a, b string) string {
 	if a == "" {
 		return b
+	}
+	if b == "" {
+		return a
 	}
 	return a + " " + b
 }
@@ -644,14 +649,15 @@ func extractiveAnswer(srcs []Source, terms []string) (string, []int) {
 	return b.String(), cites
 }
 
-// HighlightTerms wraps words whose folded form is a query term in **…**.
+// HighlightTerms wraps words whose folded form is a query term in **…**
+// (terms as typed or folded).
 func HighlightTerms(s string, terms []string) string {
 	if len(terms) == 0 {
 		return s
 	}
 	set := map[string]bool{}
 	for _, t := range terms {
-		set[t] = true
+		set[Fold(t)] = true
 	}
 	var b strings.Builder
 	rs := []rune(s)

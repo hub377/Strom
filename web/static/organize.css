@@ -1,0 +1,77 @@
+/* organize.css: Collect, Tidy Folder, topic tags and Smart Folders from meaning (organize.js, DESIGN §22).
+   Only the app's own colour variables, so light, dark and both looks follow. */
+#modal-root .org-body { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+#modal-root .org-what { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; min-width: 0; }
+#modal-root .org-what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .org-row { display: flex; align-items: flex-end; gap: 8px; }
+#modal-root .org-row .tl-field { flex: 1 1 auto; }
+#modal-root .org-mode { align-items: center; }
+#modal-root .org-mode .tl-label { min-width: 64px; }
+#modal-root .org-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; }
+#modal-root .org-hint { margin: 0; font-size: 12px; color: var(--muted); }
+#modal-root .org-sum { margin: 0; font-size: 12.5px; color: var(--text-2); min-height: 1.4em; }
+#modal-root .org-sum.error { color: var(--error); }
+
+#modal-root .org-list, #modal-root .org-tree {
+  flex: 1 1 auto; min-height: 140px; max-height: 46vh; overflow: auto;
+  border: 1px solid var(--sep); border-radius: 6px; background: var(--content); padding: 4px 0;
+}
+#modal-root .org-item, #modal-root .org-node {
+  display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 2px 10px; font-size: 13px; min-width: 0;
+}
+#modal-root .org-item:nth-child(even) { background: var(--card); }
+#modal-root .org-item.skip .org-name, #modal-root .org-node.off .org-name, #modal-root .org-group.off .org-name { color: var(--muted); }
+#modal-root .org-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .org-name.new { font-weight: 600; }
+#modal-root .org-arrow { color: var(--muted); flex: none; }
+#modal-root .org-from { margin-left: auto; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+#modal-root .org-why { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+#modal-root .org-more { padding: 6px 10px; color: var(--muted); font-size: 12px; }
+#modal-root .org-ficon { flex: none; width: 16px; height: 16px; display: grid; place-items: center; }
+#modal-root .org-ficon svg { width: 16px; height: 16px; }
+#modal-root .org-badge {
+  flex: none; font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 8px;
+  color: var(--text-2); background: var(--hover); border: 1px solid var(--sep);
+}
+#modal-root .org-badge.topic { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#modal-root .org-badge.cloud { color: var(--text-2); }
+
+#modal-root .org-node.root { font-weight: 600; gap: 6px; }
+#modal-root .org-node.grp { padding-left: 18px; }
+#modal-root .org-node.file { padding-left: 64px; }
+#modal-root .org-group.stays .org-node.file { padding-left: 42px; }
+#modal-root .org-group + .org-group { border-top: 1px solid var(--sep); }
+#modal-root .org-gname { height: 26px; width: auto; flex: 0 1 220px; padding: 0 8px; font-weight: 600; }
+#modal-root .org-gname:disabled { color: var(--muted); background: transparent; }
+#modal-root .org-count { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+#modal-root .org-disc {
+  flex: none; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-2);
+  font-size: 11px; line-height: 18px;
+}
+#modal-root .org-disc:hover { background: var(--hover); }
+#modal-root .org-disc:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#modal-root .org-stays-l { color: var(--muted); font-size: 12px; font-weight: 600; }
+#modal-root .org-segs .tl-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Tidy with Finder tags (DESIGN §22.5) */
+#modal-root .org-tags { flex: none; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+#modal-root .org-tags[hidden] { display: none; }
+#modal-root .org-tags-h { display: flex; align-items: center; gap: 8px; }
+#modal-root .org-tag-list {
+  max-height: min(31vh, 196px); overflow: auto; border: 1px solid var(--sep); border-radius: 6px; background: var(--content); padding: 4px 0;
+}
+#modal-root .org-tag { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 2px 10px; font-size: 13px; min-width: 0; }
+#modal-root .org-tag + .org-tag { border-top: 1px solid var(--sep); }
+#modal-root .org-tag.off .org-tname { color: var(--muted); background: transparent; }
+#modal-root .org-tname { height: 26px; width: auto; flex: 0 1 200px; min-width: 90px; padding: 0 8px; font-weight: 600; }
+#modal-root .org-tcolor { height: 26px; width: auto; flex: none; font-size: 12px; padding: 0 22px 0 6px; }
+#modal-root .org-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; justify-content: flex-end; min-width: 0; }
+#modal-root .org-chips:empty { display: none; }
+#modal-root .org-chip {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; line-height: 18px; padding: 0 7px 0 5px; border-radius: 9px;
+  background: var(--hover); border: 1px solid var(--sep); color: var(--text); white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+}
+#modal-root .org-chip span { overflow: hidden; text-overflow: ellipsis; }
+#modal-root .org-chip.had { color: var(--muted); background: transparent; border-style: dashed; }
+#modal-root .org-chip .tag-dot { box-shadow: none; }
+#modal-root .org-chip .tag-dot.tc-none { box-shadow: inset 0 0 0 1.2px var(--muted); }
+@media (prefers-reduced-motion: reduce) { #modal-root .org-list, #modal-root .org-tree { scroll-behavior: auto; } }

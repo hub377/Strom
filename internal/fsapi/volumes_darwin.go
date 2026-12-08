@@ -3,6 +3,7 @@
 package fsapi
 
 import (
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -44,4 +45,62 @@ func isHiddenMount(p string) bool {
 func isEjectableMount(p string) bool {
 	f, ok := mountFlags(p)
 	return ok && f&mntRootFS == 0
+}
+
+// MNT_LOCAL from <sys/mount.h>: the file system is stored locally (absent
+// on SMB, AFP, NFS and WebDAV mounts).
+const mntLocal = 0x00001000
+
+// cstr returns the NUL-terminated string in b.
+func cstr(b []int8) string {
+	n := 0
+	for n < len(b) && b[n] != 0 {
+		n++
+	}
+	out := make([]byte, n)
+	for i := range n {
+		out[i] = byte(b[i])
+	}
+	return string(out)
+}
+
+// wholeDisk returns "disk3" for "/dev/disk3s1s1" ("" for anything else).
+func wholeDisk(dev string) string {
+	rest, ok := strings.CutPrefix(dev, "/dev/disk")
+	if !ok {
+		return ""
+	}
+	n := 0
+	for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+		n++
+	}
+	if n == 0 {
+		return ""
+	}
+	return "disk" + rest[:n]
+}
+
+// mountLocality reports where the volume mounted at p lives: storageNetwork
+// without MNT_LOCAL, "" for the root file system and for other volumes of
+// the startup disk's container (an extra APFS volume), storageExternal for
+// any other local disk (USB, Thunderbolt, SD card, disk image). One statfs
+// of p and of "/"; nothing is read from the volume.
+func mountLocality(p string) string {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(p, &st); err != nil || cstr(st.Mntonname[:]) != p {
+		return ""
+	}
+	if st.Flags&mntLocal == 0 {
+		return storageNetwork
+	}
+	if st.Flags&mntRootFS != 0 {
+		return ""
+	}
+	var root syscall.Statfs_t
+	if err := syscall.Statfs("/", &root); err == nil {
+		if d := wholeDisk(cstr(st.Mntfromname[:])); d != "" && d == wholeDisk(cstr(root.Mntfromname[:])) {
+			return ""
+		}
+	}
+	return storageExternal
 }

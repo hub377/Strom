@@ -49,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     // §22: native window chrome of the Mac look (Liquid Glass sidebar, title-bar toolbar, SF Symbols); Classic removes it
     let chrome = NativeChrome()
     var badgeCount = -1   // -1: no count from the page yet
+    // WP N: what the page last reported for the menu bar (EditMenu.swift), read whenever a menu opens
+    var pageMenuState = PageMenuState()
 
     private var appVersion: String {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
@@ -304,7 +306,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // A write to an engine that already died must not end the app with SIGPIPE.
         signal(SIGPIPE, SIG_IGN)
         if !shellToken.isEmpty, !launchKey.isEmpty {
-            let line = "{\"v\":1,\"shellToken\":\"\(shellToken)\",\"launchKey\":\"\(launchKey)\"}\n"
+            // AD-7: caps are the native services this shell offers (Power.swift)
+            let line = "{\"v\":1,\"shellToken\":\"\(shellToken)\",\"launchKey\":\"\(launchKey)\",\"caps\":[\"\(PowerBridge.capability)\"]}\n"
             do {
                 try input.fileHandleForWriting.write(contentsOf: Data(line.utf8))
             } catch {
@@ -365,6 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         StromServerInfo.shared.set(base: origin, token: shellToken)
         AppleModelBridge.shared.start()   // §19.8/§19.14: no-op without FoundationModels
         NativeExtractBridge.shared.start()   // §20.6: PDFKit text for the chat index
+        PowerBridge.shared.start()   // AD-7: Low Power Mode and the thermal state for the indexing (Power.swift)
     }
 
     /// Loads the page once per engine start (a reload after a WebContent crash reuses launchURL).
@@ -455,6 +459,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     StromServerInfo.shared.set(base: base, token: token)
                     AppleModelBridge.shared.start()   // §19.8/§19.14: no-op without FoundationModels
                     NativeExtractBridge.shared.start()   // §20.6: PDFKit text for the chat index
+                    PowerBridge.shared.start()   // AD-7 (Power.swift)
                 } else if attempt < 5 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                         self?.fetchToken(page: page, base: base, attempt: attempt + 1)
@@ -582,6 +587,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // previous one. Move to Trash acts once per press, like the page's own Delete key.
         // (isARepeat is only valid for key events, hence the viaKey check first.)
         if info.id == "trash", viaKey, NSApp.currentEvent?.isARepeat == true { return }
+        // WP N: Cut, Copy, Paste, Select All, Undo and Redo go to a native text field (a sheet, a panel, an alert)
+        // when it has the keyboard focus, not to the page (EditMenu.swift)
+        if let action = info.nativeFallback, nativeTextResponder() != nil {
+            NSApp.sendAction(action, to: nil, from: sender)
+            return
+        }
         runCommand(info.id, arg: info.arg, nativeFallback: info.nativeFallback, viaKey: viaKey)
     }
 
@@ -590,7 +601,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(menuCommand(_:)) { return pageReady }
+        if menuItem.action == #selector(menuCommand(_:)) {
+            guard let command = menuItem.representedObject as? MenuCommand else { return pageReady }
+            return validatePageItem(menuItem, command)   // EditMenu.swift
+        }
         return true
     }
 
@@ -668,6 +682,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             importFromiPhone(folder: body["folder"] as? String, x: body["x"], y: body["y"], rid: body["rid"] as? String)
         case "badge":
             setBadge((body["count"] as? NSNumber)?.intValue ?? 0)
+        case "spacecam":
+            // E9: the tree opened or closed; pinch and twist from the shell only where the page has no gesture events
+            webView.spaceCamActive = (body["active"] as? Bool) ?? false
+            webView.spaceCamPinch = webView.spaceCamActive && ((body["pinch"] as? Bool) ?? false)
+        case "haptic":
+            Trackpad.haptic(body["kind"] as? String ?? "tick")   // Trackpad.swift
+        case "fda-help":
+            showFullDiskAccessHelp(nil)   // FullDiskAccess.swift
         case "notify":
             StromNotifier.shared.post(kind: body["kind"] as? String ?? "info",
                                       title: body["title"] as? String ?? "",
@@ -893,6 +915,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         pageReady = false  // new document: wait for native.js to say "ready" again
+        pageMenuState = PageMenuState()
+        self.webView.spaceCamActive = false   // E9: a new page has no tree open
+        self.webView.spaceCamPinch = false
         quickLook.close()
         #if STROM_EXPERIMENTAL
         // A new page starts with Pilot off and offers no way to stop a camera it did not start (a reload after a

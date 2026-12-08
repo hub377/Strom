@@ -90,6 +90,8 @@ type JobResult struct {
 	Error   string `json:"error,omitempty"`
 	Warning string `json:"warning,omitempty"`
 	Skipped bool   `json:"skipped,omitempty"`
+	// Tags are the Finder tags the item got (Tidy Folder with tags).
+	Tags []string `json:"tags,omitempty"`
 }
 
 // JobConflict describes the name conflict a job is waiting on.
@@ -177,6 +179,9 @@ type job struct {
 
 	// sync carries the validated plan of a "sync" job (§17.6).
 	sync *syncSpec
+	// org carries the validated plan of an "organize" job (Collect, Tidy
+	// Folder; organize.go).
+	org *orgSpec
 
 	policy        string
 	policyFromAll bool // policy came from "apply to all" (ask again when replace is impossible)

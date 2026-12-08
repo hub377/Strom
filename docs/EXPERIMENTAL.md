@@ -71,6 +71,8 @@ passages that answer the question and cites the files.
 - Drop files or folders into the chat, or use **Add selection**, to ask about just those.
 - Click a citation number to open the file at that spot.
 - With a model, the model writes the answer. Without one, Strom lists the most relevant passages.
+- Other forms of the words you ask about count too, in Czech, German and English
+  ([word forms](USER_GUIDE.md#word-forms)).
 - Strom reads PDF, Word, Excel, PowerPoint, OpenDocument, e-mail, HTML, Markdown, RTF and plain text.
   **Settings › Intelligence › Index** shows what is indexed and what could not be read.
 - Chat history is kept by default; clear it or turn it off in the chat panel. When you set a folder to Off,
@@ -82,7 +84,9 @@ passages that answer the question and cites the files.
 ## Ask, context packs and the gardener
 
 - **Ask** (⇧⌘Space): type a question like "contracts with Example Client A from 2026" and get a virtual folder of
-  the real files. With a model, the Ask mode can also answer in words.
+  the real files. With a model, the Ask mode can also answer in words. An Ask result can be collected into a folder
+  or saved as a Smart Folder. In a normal build there is no Ask: ⇧⌘Space opens
+  [search by meaning](USER_GUIDE.md#search-by-meaning), which needs no model.
 - **Context packs**: one click assembles `CONTEXT.md` and `context.json` for a project, an entity or a
   selection, ready to hand to an LLM.
 - **Gardener**: a periodic review by the model of your choice, which suggests a better structure. Its suggestions

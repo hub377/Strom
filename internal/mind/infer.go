@@ -6,6 +6,7 @@ package mind
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -358,11 +359,21 @@ func (m *Mind) processFile(ctx context.Context, id string) {
 	} else if answered {
 		m.modelOK()
 	}
+	// local connections (conn_graph.go): mail, calendar, contact or
+	// transcript; a file that cannot be read now keeps what it gave before
+	var conn *connResult
+	connKeep, connOK := false, ai
+	if ai && size > 0 && isConnKind(ext) && m.ConnKindOn(ext) {
+		r, err := connParseFile(ctx, path, ext, mtime)
+		connKeep = errors.Is(err, ErrUnreadable)
+		conn = r
+	}
 	// The folder may have been set to Off while the models worked: then
 	// nothing derived from the content is stored (B3-09).
 	if ai {
 		if still, _ := models.Allowed(path); !still {
 			text, vec, llm = "", nil, ""
+			connOK, conn, connKeep = false, nil, false
 		}
 	}
 
@@ -391,6 +402,13 @@ func (m *Mind) processFile(ctx context.Context, id string) {
 	m.similarLocked(n)
 	m.versionsLocked(n)
 	m.deriveFromWhereLocked(n)
+	if !connKeep {
+		if connOK {
+			m.connApplyLocked(n, conn, now)
+		} else {
+			m.connClearLocked(n)
+		}
+	}
 	n.IdxAt, n.IdxMtime, n.IdxSize = now, mtime, size
 	if failed && ai {
 		m.noteRetryLocked(id, attempted)

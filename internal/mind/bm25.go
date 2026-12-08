@@ -23,6 +23,7 @@ type BM25Doc struct {
 	Idx  int32  // passage index in the file
 	Len  int32  // tokens
 	Live bool
+	Lang Lang // guessed language of the passage (E4; 0 = unknown)
 }
 
 // BM25Post is one posting.
@@ -45,20 +46,88 @@ func NewBM25() *BM25 {
 	return &BM25{Post: map[string][]BM25Post{}, ByFile: map[string][]int32{}}
 }
 
-// bm25Tokens are the index terms of a text (folded content tokens).
+// bm25Tokens are the folded content tokens of a text.
 func bm25Tokens(s string) []string { return ContentTokens(s) }
+
+// stemPrefix marks the index term of a word's key (E4): a passage with
+// "Rechnungen" has the terms "rechnungen" and "~rechnung". A key equal to
+// the word gets no second term (the word's own term stands for it).
+const stemPrefix = "~"
+
+// passageTerm holds a passage's folded content tokens, language and the
+// key terms indexed with them.
+type passageTerm struct {
+	toks []string
+	lang Lang
+	keys []string
+}
+
+// indexTerms splits the passages of a file into index terms (E4). A
+// passage whose words do not tell its language takes the file's (the
+// evidence of all its passages); with neither, every language's keys are
+// indexed, so a question in any language finds it.
+func indexTerms(texts []string) []passageTerm {
+	out := make([]passageTerm, len(texts))
+	scores := make([]langScore, len(texts))
+	var file langScore
+	all := make([][]string, len(texts))
+	for i, t := range texts {
+		all[i] = Tokens(t)
+		scores[i] = langScores(t, all[i])
+		file.add(scores[i])
+	}
+	fl := file.lang()
+	var memo [4]map[string][]string // per language: token → its key terms
+	for i := range texts {
+		lang := scores[i].lang()
+		if lang == LangUnknown {
+			lang = fl
+		}
+		pt := passageTerm{lang: lang}
+		for _, t := range all[i] {
+			if len(t) < 2 || stopWords[t] {
+				continue
+			}
+			pt.toks = append(pt.toks, t)
+			if memo[lang] == nil {
+				memo[lang] = map[string][]string{}
+			}
+			ks, ok := memo[lang][t]
+			if !ok {
+				if lang != LangUnknown {
+					if k := stemWord(t, lang); k != t {
+						ks = []string{stemPrefix + k}
+					}
+				} else {
+					for _, k := range wordKeys(t, stemMin) {
+						if k != t {
+							ks = append(ks, stemPrefix+k)
+						}
+					}
+				}
+				memo[lang][t] = ks
+			}
+			pt.keys = append(pt.keys, ks...)
+		}
+		out[i] = pt
+	}
+	return out
+}
 
 // Add indexes the passages of file (replacing earlier ones).
 func (x *BM25) Add(file string, texts []string) {
 	x.Remove(file)
 	ids := make([]int32, 0, len(texts))
-	for i, t := range texts {
-		toks := bm25Tokens(t)
+	for i, pt := range indexTerms(texts) {
+		toks, keys := pt.toks, pt.keys
 		id := int32(len(x.Docs))
-		x.Docs = append(x.Docs, BM25Doc{File: file, Idx: int32(i), Len: int32(len(toks)), Live: true})
+		x.Docs = append(x.Docs, BM25Doc{File: file, Idx: int32(i), Len: int32(len(toks)), Live: true, Lang: pt.lang})
 		tf := map[string]int{}
 		for _, tk := range toks {
 			tf[tk]++
+		}
+		for _, k := range keys {
+			tf[k]++
 		}
 		for _, tk := range sortedKeys(tf) {
 			c := tf[tk]
@@ -141,16 +210,31 @@ type BM25Hit struct {
 }
 
 // Search returns the top k passages for the query terms among documents
-// accepted by keep (nil = all), best first; ties by file, then index.
+// accepted by keep (nil = all), best first; ties by file, then index. Each
+// term counts on its own (see SearchGroups for word forms).
 func (x *BM25) Search(terms []string, k int, keep func(file string) bool) []BM25Hit {
-	if x.LiveN == 0 || len(terms) == 0 {
+	groups := make([]queryGroup, 0, len(terms))
+	seen := map[string]bool{}
+	for _, t := range terms {
+		if !seen[t] {
+			seen[t] = true
+			groups = append(groups, queryGroup{{t, 1}})
+		}
+	}
+	return x.SearchGroups(groups, k, keep)
+}
+
+// SearchGroups is Search for word groups: a document scores the best of a
+// group's weighted terms (the word as asked, its forms, compound parts and
+// wholes), and the groups add up.
+func (x *BM25) SearchGroups(groups []queryGroup, k int, keep func(file string) bool) []BM25Hit {
+	if x.LiveN == 0 || len(groups) == 0 {
 		return nil
 	}
 	avg := float64(x.TotalLen) / float64(x.LiveN)
 	if avg <= 0 {
 		avg = 1
 	}
-	seen := map[string]bool{}
 	scores := map[int32]float64{}
 	allowed := map[string]bool{}
 	ok := func(f string) bool {
@@ -164,29 +248,39 @@ func (x *BM25) Search(terms []string, k int, keep func(file string) bool) []BM25
 		}
 		return v
 	}
-	for _, t := range terms {
-		if seen[t] {
-			continue
-		}
-		seen[t] = true
-		ps := x.Post[t]
-		df := 0
-		for _, p := range ps {
-			if x.Docs[p.Doc].Live {
-				df++
-			}
-		}
-		if df == 0 {
-			continue
-		}
-		idf := math.Log(1 + (float64(x.LiveN)-float64(df)+0.5)/(float64(df)+0.5))
-		for _, p := range ps {
-			d := x.Docs[p.Doc]
-			if !d.Live || !ok(d.File) {
+	for _, g := range groups {
+		best := map[int32]float64{}
+		seen := map[string]bool{}
+		for _, qt := range g {
+			if seen[qt.term] || qt.w <= 0 {
 				continue
 			}
-			tf := float64(p.TF)
-			scores[p.Doc] += idf * tf * (bm25K1 + 1) / (tf + bm25K1*(1-bm25B+bm25B*float64(d.Len)/avg))
+			seen[qt.term] = true
+			ps := x.Post[qt.term]
+			df := 0
+			for _, p := range ps {
+				if x.Docs[p.Doc].Live {
+					df++
+				}
+			}
+			if df == 0 {
+				continue
+			}
+			idf := math.Log(1 + (float64(x.LiveN)-float64(df)+0.5)/(float64(df)+0.5))
+			for _, p := range ps {
+				d := x.Docs[p.Doc]
+				if !d.Live || !ok(d.File) {
+					continue
+				}
+				tf := float64(p.TF)
+				s := qt.w * idf * tf * (bm25K1 + 1) / (tf + bm25K1*(1-bm25B+bm25B*float64(d.Len)/avg))
+				if s > best[p.Doc] {
+					best[p.Doc] = s
+				}
+			}
+		}
+		for id, s := range best {
+			scores[id] += s
 		}
 	}
 	hits := make([]BM25Hit, 0, len(scores))

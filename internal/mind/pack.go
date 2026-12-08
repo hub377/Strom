@@ -92,6 +92,7 @@ func (m *Mind) MakePack(req PackRequest, scope ...Visible) (PackResult, error) {
 	default:
 		return PackResult{}, errBad("mode must be none, symlinks or copies")
 	}
+	vis := firstVis(scope)
 	paths, srcKind, srcVal, defName, err := m.packSources(req, scope)
 	if err != nil {
 		return PackResult{}, err
@@ -137,11 +138,15 @@ func (m *Mind) MakePack(req PackRequest, scope ...Visible) (PackResult, error) {
 			nodes = append(nodes, n)
 			pf.Doctype, pf.Summary = n.Doctype, n.Summary
 			for _, e := range m.g.edgesOf(n.ID, EdgeAbout) {
-				if en := m.g.Nodes[e.To]; en != nil && e.From == n.ID && en.Type != TypeDoctype {
-					pf.Entities = append(pf.Entities, EntityRef{Name: en.Name, Type: en.Type})
+				if en := m.g.Nodes[e.To]; en != nil && e.From == n.ID && en.Type != TypeDoctype && m.agentLinkShownLocked(e, n, en, vis) {
+					pf.Entities = append(pf.Entities, EntityRef{Name: m.agentEntityNameLocked(en, vis), Type: en.Type})
 				}
 			}
-			pf.Why = m.whySummaryLocked(n)
+			if vis != nil {
+				pf.Why = m.agentWhyLocked(n, vis)
+			} else {
+				pf.Why = m.whySummaryLocked(n)
+			}
 		}
 		pj.Files = append(pj.Files, pf)
 	}

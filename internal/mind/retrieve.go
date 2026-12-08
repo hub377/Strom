@@ -64,6 +64,8 @@ type Skipped struct {
 // RetrieveResult is the outcome of Retrieve.
 type RetrieveResult struct {
 	Sources []Source
+	// Terms are the words to highlight: the question's words as typed and
+	// the forms of them found in the sources (E4), lower case.
 	Terms   []string
 	Skipped Skipped
 	Targets []string // files the question names / is about (boosted)
@@ -152,7 +154,7 @@ func (m *Mind) scopeFilter(ctx context.Context, sc ChatScope, vis Visible) (func
 			return nil, 0, ErrNotFound
 		}
 		set := map[string]bool{}
-		for _, f := range m.g.filesOf(n.ID, 0) {
+		for _, f := range m.filesV(n.ID, 0, vis) { // an agent's: the files it sees the entity through
 			if fn := m.g.Nodes[f]; fn != nil {
 				set[fn.Path] = true
 			}
@@ -213,7 +215,7 @@ func (m *Mind) retrieve(ctx context.Context, question string, sc ChatScope, k in
 	if err != nil {
 		return RetrieveResult{}, err
 	}
-	res := RetrieveResult{Terms: QueryTerms(question), Skipped: Skipped{Off: off}}
+	res := RetrieveResult{Skipped: Skipped{Off: off}}
 	// privacy is decided on the real file (B2-03): a link into an Off folder
 	// is skipped ("private folder") and a link carries its target's level
 	keep0 := keep
@@ -274,10 +276,13 @@ func (m *Mind) retrieve(ctx context.Context, question string, sc ChatScope, k in
 		isTarget[f] = true
 	}
 
-	// 1. BM25
+	// 1. BM25 over the word forms of the question (E4)
 	ps.mu.RLock()
-	bmHits := ps.bm.Search(res.Terms, retrieveDepth, keep)
+	groups, extra := ps.bm.queryGroups(question)
+	bmHits := ps.bm.SearchGroups(groups, retrieveDepth, keep)
 	ps.mu.RUnlock()
+	tm := newTermMatcher(question, extra)
+	res.Terms = append([]string{}, tm.words...)
 
 	// 2. vectors (only for passages embedded with the question's model)
 	var vecHits []scoredPassage
@@ -355,7 +360,7 @@ func (m *Mind) retrieve(ctx context.Context, question string, sc ChatScope, k in
 		f := cands[i].file
 		mul, ok := nameMul[f]
 		if !ok {
-			mul = fileNameBoost(filepath.Base(f), res.Terms)
+			mul = fileNameBoost(filepath.Base(f), tm)
 			if isTarget[f] {
 				mul = targetBoost
 			}
@@ -444,8 +449,10 @@ func (m *Mind) retrieve(ctx context.Context, question string, sc ChatScope, k in
 		if cloud {
 			lvl = "cloud"
 		}
+		forms := tm.found(p.Text, maxShownTerms)
+		res.Terms = mergeTerms(res.Terms, maxShownTerms, forms...)
 		res.Sources = append(res.Sources, Source{N: len(res.Sources) + 1, Path: c.file, Name: filepath.Base(c.file), Loc: p.Loc,
-			LocLabel: LocLabel(p.Loc), Index: c.idx, Offset: p.Offset, Snippet: Snippet(p.Text, res.Terms, snippetLen),
+			LocLabel: LocLabel(p.Loc), Index: c.idx, Offset: p.Offset, Snippet: Snippet(p.Text, append(forms, tm.words...), snippetLen),
 			Text: p.Text, Score: round4(c.score), Level: lvl})
 	}
 	return res, nil
@@ -532,8 +539,8 @@ func (m *Mind) graphBoostSets(question string, vis Visible) (map[string]bool, ma
 			if len(phrase) < 2 || stopWords[phrase] {
 				continue
 			}
-			if id, ok := m.g.alias[phrase]; ok && (vis == nil || m.g.isNameKey(phrase)) {
-				if e := m.g.Nodes[id]; e != nil && e.Type != TypeDoctype && e.Type != TypeYear {
+			if id, _, ok := m.g.entityByForm(toks[i:j], vis != nil); ok { // also in another form (E4)
+				if e := m.g.Nodes[id]; e != nil && e.Type != TypeDoctype && e.Type != TypeYear && (vis == nil || !isConnEntity(e)) {
 					ents[id] = true
 					i = j - 1
 					break
@@ -566,7 +573,11 @@ func (m *Mind) graphBoostSets(question string, vis Visible) (map[string]bool, ma
 	return files, clusterOf
 }
 
-// Snippet returns ≤ max bytes of text around the first query term.
+// maxShownTerms bounds the words an answer highlights.
+const maxShownTerms = 24
+
+// Snippet returns ≤ max bytes of text around the first query term (terms
+// as typed or folded; they are compared folded).
 func Snippet(text string, terms []string, max int) string {
 	if len(text) <= max {
 		return text
@@ -575,6 +586,9 @@ func Snippet(text string, terms []string, max int) string {
 	pos := -1
 	if len(folded) == len(text) { // same byte offsets
 		for _, t := range terms {
+			if t = Fold(t); t == "" {
+				continue
+			}
 			if i := strings.Index(folded, t); i >= 0 && (pos < 0 || i < pos) {
 				pos = i
 			}

@@ -464,6 +464,12 @@ func cloneNode(n *Node) Node {
 	c.WhereFroms = append([]string(nil), n.WhereFroms...)
 	c.Toks = append([]string(nil), n.Toks...)
 	c.Frozen = append([]string(nil), n.Frozen...)
+	c.People = append([]string(nil), n.People...)
+	if n.Conn != nil {
+		cm := *n.Conn
+		cm.Refs = append([]string(nil), n.Conn.Refs...)
+		c.Conn = &cm
+	}
 	return c
 }
 

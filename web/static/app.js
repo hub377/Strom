@@ -6,6 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const I = window.StromIcons;
+  const SS = window.StromStorage;   // where an item's data lives: marks, path bar chip, legend (storage.js, §15.7)
   const meta = (n) => { const m = document.querySelector(`meta[name="${n}"]`); return m ? (m.getAttribute('content') || '') : ''; };
   const TOKEN = meta('strom-token');
   const START = meta('strom-start');
@@ -594,8 +595,8 @@
   // VoiceOver label for a row / tile: "report.pdf, PDF document, 2.1 MB, modified 11/17/2026, 10:40 AM, tags Red"
   function ariaLabel(e) {
     const t = tagCache.get(e.path);
-    return [StromText.safe(e.name), e.kind || (e.isDir ? 'Folder' : 'File'), e.cloud === 'cloud' ? 'in iCloud, not downloaded' : '', e.isDir ? '' : fmtSize(e.size || 0), e.mtime ? 'modified ' + fmtDate(e.mtime) : '',
-      t && t.length ? 'tags ' + t.map((x) => x.name).join(', ') : ''].filter(Boolean).join(', ');
+    return [StromText.safe(e.name), e.kind || (e.isDir ? 'Folder' : 'File'), SS.ariaPart(e), e.isDir ? '' : fmtSize(e.size || 0), e.mtime ? 'modified ' + fmtDate(e.mtime) : '',
+      t && t.length ? 'tags ' + t.map((x) => x.name).join(', ') : '', e.why ? 'why: ' + StromText.safe(e.why) : ''].filter(Boolean).join(', ');
   }
   function shownName(e) {
     if (showExtensions() || e.isDir || !e.ext) return e.name;
@@ -603,19 +604,20 @@
     return dot > 0 && e.name.slice(dot + 1).toLowerCase() === String(e.ext).toLowerCase() ? e.name.slice(0, dot) : e.name;
   }
 
-  // iCloud Drive: item not downloaded (§15.3)
-  const cloudBadge = (e) => (e.cloud === 'cloud' ? `<span class="cloud-badge" title="In iCloud — not downloaded">${ui('i-cloud-down')}</span>` : '');
+  // where the item lives: synced / online only / network share (§15.7, storage.js)
+  const cloudBadge = (e) => SS.badgeHtml(e);
   function rowHtml(e) {
     let cls = 'row';
     if (S.sel.has(e.path)) cls += ' selected';
     if (isCut(e.path)) cls += ' cut';
     if (e.hidden) cls += ' is-hidden';
     if (S.focus === e.path) cls += ' focus';
+    cls += SS.rowClass(e);
     const p = esc(e.path);
     const icon = I.svg(I.forEntry(e)) + (e.isSymlink ? '<svg class="lnk" aria-hidden="true"><use href="#ft-link"/></svg>' : '');
     const badge = e.archive ? '<svg class="arc" aria-hidden="true"><use href="#ft-arcbadge"/></svg>' : '';
     let h = `<div class="${cls}" data-path="${p}"${e.isDir ? ' data-dir="1"' : ''}${e.archive ? ' data-archive="1"' : ''} draggable="true" role="row" aria-selected="${S.sel.has(e.path)}" aria-label="${esc(ariaLabel(e))}">` +
-      `<div class="cell c-name" role="gridcell" title="${esc(StromText.safe(e.name))}"><span class="ico">${icon}${badge}</span><span class="name">${nameHtml(e, StromText.has(e.name) ? undefined : shownName(e))}</span>${cloudBadge(e)}${tagDots(e.path)}</div>`;
+      `<div class="cell c-name" role="gridcell" title="${esc(StromText.safe(e.name) + (e.why ? '\n' + StromText.safe(e.why) : ''))}"><span class="ico">${icon}${badge}</span><span class="name">${nameHtml(e, StromText.has(e.name) ? undefined : shownName(e))}</span>${cloudBadge(e)}${tagDots(e.path)}${e.why ? `<span class="row-why" aria-hidden="true">${esc(StromText.safe(e.why))}</span>` : ''}</div>`;
     if (S.search || S.branch) {
       const d = dirname(e.path) || '/';
       const loc = S.branch && !S.search ? (e.dir !== undefined ? (e.dir && e.dir !== '.' ? e.dir : '·') : locLabel(d)) : locLabel(d);
@@ -662,12 +664,13 @@
     if (isCut(e.path)) cls += ' cut';
     if (e.hidden) cls += ' is-hidden';
     if (S.focus === e.path) cls += ' focus';
+    cls += SS.rowClass(e);
     const p = esc(e.path);
     const iconId = e.archive ? 'ft-archive' : I.forEntry(e);
     const icon = I.svg(iconId) + (e.isSymlink ? '<svg class="lnk" aria-hidden="true"><use href="#ft-link"/></svg>' : '');
     const badge = e.archive ? '<svg class="arc" aria-hidden="true"><use href="#ft-arcbadge"/></svg>' : '';
     const thumb = S.viewMode === 'icons' ? thumbFor(e) : '';
-    const tip = esc(StromText.safe(e.name) + (e.isDir ? '' : '\n' + (e.kind || '') + (e.size || e.size === 0 ? ' · ' + fmtSize(e.size) : '')) + '\n' + fmtDate(e.mtime));
+    const tip = esc(StromText.safe(e.name) + (e.isDir ? '' : '\n' + (e.kind || '') + (e.size || e.size === 0 ? ' · ' + fmtSize(e.size) : '')) + '\n' + fmtDate(e.mtime) + (e.why ? '\n' + StromText.safe(e.why) : ''));
     return `<div class="${cls}${thumb ? ' has-thumb' : ''}" data-path="${p}"${e.isDir ? ' data-dir="1"' : ''}${e.archive ? ' data-archive="1"' : ''} draggable="true" role="row" aria-selected="${S.sel.has(e.path)}" aria-label="${esc(ariaLabel(e))}" title="${tip}">` +
       `<span class="ico t-ico" aria-hidden="true">${icon}${badge}${thumb}</span><span class="c-name t-label" role="gridcell"><span class="name">${nameHtml(e, StromText.has(e.name) ? undefined : shownName(e))}</span>${cloudBadge(e)}${tagDots(e.path)}</span></div>`;
   }
@@ -675,7 +678,8 @@
   function renderList(opts = {}) {
     const t0 = performance.now();
     cancelRename(true);
-    const base = S.search && typeof S.search.vfilter === 'function' ? S.entries.filter(S.search.vfilter) : S.entries;   // §19.5 entity page filters
+    let base = S.search && typeof S.search.vfilter === 'function' ? S.entries.filter(S.search.vfilter) : S.entries;   // §19.5 entity page filters
+    if (SS.filterMode() === 'local') base = base.filter((e) => SS.passes(e, 'local'));   // "Only on this Mac" (§15.7)
     S.view = sortEntries(S.filter ? base.filter(filterFn(S.filter)) : base);
     const index = new Map();
     for (let i = 0; i < S.view.length; i++) index.set(S.view[i].path, i);
@@ -1214,7 +1218,7 @@
     if (S.search) { S.search = null; S.searchSeq++; }
     if (!bg) { if (el.search.value) { S.searchSeq++; el.search.value = ''; } el.searchClear.hidden = true; }
     else if (activeTab()) activeTab().searchText = '';
-    S.cur = data.path; S.parent = data.parent; S.entries = data.entries || [];
+    S.cur = data.path; S.parent = data.parent; S.entries = data.entries || []; S.stored = data.stored || null;
     if (prev !== S.cur) { S.branch = false; setFilter('', false); }
     if (activeTab()) { activeTab().loaded = true; activeTab().cur = S.cur; }
     if (opts.hIndex !== undefined) S.hIndex = opts.hIndex;
@@ -1271,11 +1275,12 @@
   function listRequest() {
     if (S.search && S.search.virtual) return ['virtual', S.search.virtual];
     if (S.search && S.search.smart) return ['/api/smart/run', Object.assign({}, S.search.smart)];
+    if (S.search && S.search.mix) { const q = S.search.q, cur = S.cur; return ['virtual', { load: () => apiGet('/api/search', searchParams(q, false)).then((d) => StromMeaning.mixInto(d, q, cur)) }]; }   // E1 mixed
     if (S.search) return ['/api/search', searchParams(S.search.q, S.search.content)];
     if (S.branch) return ['/api/list', { path: S.cur, hidden: hiddenParam(), recursive: '1', limit: 20000 }];
     return ['/api/list', { path: S.cur, hidden: hiddenParam() }];
   }
-  const entriesSig = (arr) => { let h = arr.length + ':'; for (const e of arr) h += e.path + '|' + e.mtime + '|' + e.size + '|' + (e.cloud || '') + '\n'; return h; };
+  const entriesSig = (arr) => { let h = arr.length + ':'; for (const e of arr) h += e.path + '|' + e.mtime + '|' + e.size + '|' + (e.cloud || '') + (e.storage || '') + '\n'; return h; };
 
   async function refresh(opts = {}) {
     const pi = opts.pane !== undefined && P[opts.pane] ? opts.pane : inS;
@@ -1304,7 +1309,7 @@
       // with the new seq; its late answer must not overwrite the new folder's listing
       if (st.seq !== S.navSeq || st.cur !== S.cur || st.search !== !!S.search || st.branch !== !!S.branch) return;
       const entries = d.entries || [];
-      if (!st.search && !st.branch) S.parent = d.parent;
+      if (!st.search && !st.branch) { S.parent = d.parent; if (d.stored) S.stored = d.stored; }
       if (st.search) { S.search.truncated = !!d.truncated; if (d.engine) S.search.engine = d.engine; }
       if (st.branch) S.branchTruncated = !!d.truncated;
       // live refreshes (SSE / focus) of an unchanged folder must not disturb the view or an inline rename
@@ -1383,8 +1388,10 @@
       }
       const ro = $('.crumb-ro', el.address);
       if (ro) ro.remove();
+      SS.renderChip(el.address, el.bc, null, '');
       return;
     }
+    SS.renderChip(el.address, el.bc, S.stored && !S.branch ? S.stored : null, S.cur);
     for (const p of ancestors(S.cur)) {
       const c = document.createElement('button');
       c.type = 'button'; c.tabIndex = -1;
@@ -1470,7 +1477,7 @@
   });
   el.address.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest('.crumb, .crumb-sep, .crumb-overflow, #address-input, .addr-icon, #search-save, #search-close')) return;
+    if (e.target.closest('.crumb, .crumb-sep, .crumb-overflow, #address-input, .addr-icon, #search-save, #search-close, .crumb-st')) return;
     e.preventDefault();
     editAddress();
   });
@@ -1539,7 +1546,7 @@
     el.searchClear.hidden = !el.search.value;
     if (searchScope === 'ask') return;   // §19.5 Ask runs on Enter only (it may call a model)
     if (q.length < 2) { if (S.search) exitSearch({ keepInput: true }); else S.searchSeq++; return; }
-    searchTimer = setTimeout(() => runSearch(q), 300);
+    searchTimer = setTimeout(() => runSearch(q), searchScope === 'meaning' ? 350 : 300);   // E1: Meaning searches as you type (never a model)
   });
   el.search.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeResultView(); el.list.focus({ preventScroll: true }); }
@@ -1547,7 +1554,7 @@
       e.preventDefault();
       clearTimeout(searchTimer);
       const q = el.search.value.trim();
-      if (q.length >= 2 || (searchScope === 'ask' && q)) runSearch(q);
+      if (q.length >= 2 || (searchScope === 'ask' && q)) runSearch(q, { enter: true });
     } else if (e.key === 'ArrowDown') {
       e.preventDefault(); el.list.focus({ preventScroll: true });
       if (S.view.length && !S.sel.size) moveFocusTo(0);
@@ -1568,8 +1575,8 @@
       b.setAttribute('aria-checked', on ? 'true' : 'false');
       b.tabIndex = on ? 0 : -1;
     }
-    el.search.placeholder = searchScope === 'ask' ? 'Ask about your files…' : S.cur ? `${searchScope === 'contents' ? 'Search contents of' : 'Search'} ${displayName(S.cur)}` : 'Search';
-    el.search.setAttribute('aria-label', searchScope === 'ask' ? 'Ask' : 'Search');
+    el.search.placeholder = searchScope === 'ask' ? 'Ask about your files…' : searchScope === 'meaning' ? 'Search by meaning' : S.cur ? `${searchScope === 'contents' ? 'Search contents of' : 'Search'} ${displayName(S.cur)}` : 'Search';
+    el.search.setAttribute('aria-label', searchScope === 'ask' ? 'Ask' : searchScope === 'meaning' ? 'Search by meaning in every folder Strom reads' : 'Search');
     renderAskMode();
     if (el.bc && !S.search && el.address.classList.contains('scoped')) collapseBreadcrumb();   // Ask adds buttons beside the path
   }
@@ -1620,11 +1627,12 @@
     if (!S.search) collapseBreadcrumb();      // the scope buttons take room from the path: fold it again instead of cutting a crumb in half
   }
   const askAvailable = () => { const b = $('#search-scope .scope-opt[data-scope="ask"]'); return !!(b && !b.hidden && window.StromMind); };
+  const meaningAvailable = () => { const b = $('#search-scope .scope-opt[data-scope="meaning"]'); return !!(b && !b.hidden && window.StromMeaning); };
   function setSearchScope(v) {
-    v = v === 'contents' ? 'contents' : v === 'ask' && askAvailable() ? 'ask' : 'names';
+    v = v === 'contents' ? 'contents' : v === 'ask' && askAvailable() ? 'ask' : v === 'meaning' && meaningAvailable() ? 'meaning' : 'names';
     if (v === searchScope) return searchScope;
     searchScope = v;
-    if (v !== 'ask') store.set('searchScope', v);   // Ask is a mode for one question, not a remembered scope
+    if (v !== 'ask' && v !== 'meaning') store.set('searchScope', v);   // Ask and Meaning need Strom Mind, which may not be there at the next start
     renderScope();
     if (v === 'ask') return searchScope;
     const q = (S.search && !S.search.tag && !S.search.virtual ? S.search.q : el.search.value.trim());
@@ -1654,13 +1662,15 @@
     renderScope();
   })();
 
-  async function runSearch(q) {
+  async function runSearch(q, ro = {}) {
     if (!S.cur) return;
     const sm = /^smart:(id|file):([\s\S]+)$/.exec(q);   // a Smart Folder in the tab history (§17.5)
     if (sm) { runSmart(sm[1] === 'id' ? { id: sm[2] } : { file: sm[2] }); return; }
     if (/^mind:/.test(q)) { if (window.StromMind && StromMind.restore) StromMind.restore(q); return; }   // §19.5 virtual folder in the tab history
     if (searchScope === 'ask' && askMode === 'answer' && chatAvailable()) { StromChat.command('ask', { question: q }); return; }   // §20.5 Answer → Chat
     if (searchScope === 'ask' && window.StromMind && StromMind.ask) { StromMind.ask(q); return; }        // §19.5 Ask mode
+    if (searchScope === 'meaning' && window.StromMeaning) { StromMeaning.search(q, { focus: !!ro.enter }); return; }   // E1 search by meaning (meaning.js)
+    const mix = searchScope === 'names' && !!(window.StromMeaning && StromMeaning.mixOn());   // E1: names + matches by meaning
     const seq = ++S.searchSeq;
     const navSeq = S.navSeq, navCur = S.cur;
     // content search without Spotlight answers 501 — remember it for this page instead of asking again
@@ -1669,6 +1679,7 @@
     let d;
     try {
       d = await apiGet('/api/search', searchParams(q, searchScope === 'contents'));
+      if (mix) d = await StromMeaning.mixInto(d, q, navCur);
     } catch (e) {
       setLoading(false);
       if (searchScope === 'contents' && e.status === 501) contentSearchError = e.message || 'Content search needs Spotlight';
@@ -1677,7 +1688,7 @@
     }
     setLoading(false);
     if (seq !== S.searchSeq || navSeq !== S.navSeq || navCur !== S.cur) return;
-    S.search = { q, truncated: !!d.truncated, content: searchScope === 'contents', engine: d.engine || '' };
+    S.search = { q, truncated: !!d.truncated, content: searchScope === 'contents', engine: d.engine || '', mix };
     S.entries = d.entries || [];
     S.sel = new Set(); S.focus = S.anchor = null;
     renderList({ resetScroll: true });
@@ -2019,6 +2030,7 @@
     const nav = el.nav;
     nav.textContent = '';
     S.roots = [];
+    SS.setPlaces(S.places);
     const collapsed = store.get('navCollapsed', {});
     const sections = ((S.places && S.places.sections) || []).filter((sec) => (sec.id !== 'volumes' || (settingVal('showVolumes') !== false && finderPref('showDevices', true) !== false)) &&
       (sec.id !== 'cloud' || settingVal('showCloud') !== false)).slice();
@@ -2033,7 +2045,7 @@
       body.className = 'nav-section-body';
       body.dataset.section = sec.id;
       for (const it of items) {
-        if (sec.id === 'quick') body.append(quickItemEl(it));
+        if (sec.id === 'quick') { const q = quickItemEl(it); SS.decorateNav(q, it, 'quick'); body.append(q); }
         else if (sec.id === 'tags') body.append(tagItemEl(it));
         else {
           const icon = I.place(it.icon);
@@ -2053,6 +2065,7 @@
             n.classList.add('ejectable');
             n.setAttribute('aria-keyshortcuts', 'Meta+E');
           }
+          SS.decorateNav(w.firstElementChild, it, sec.id);
           body.append(w);
           S.roots.push({ path: it.path, node: w.firstElementChild, icon });
         }
@@ -2079,7 +2092,7 @@
     const body = $('.nav-section-body[data-section="quick"]', el.nav);
     if (!quickSection() || !body) { buildNav(); if (S.cur) syncTree(S.cur); return; }
     body.textContent = '';
-    for (const it of quickItems()) body.append(quickItemEl(it));
+    for (const it of quickItems()) { const q = quickItemEl(it); SS.decorateNav(q, it, 'quick'); body.append(q); }
   }
   function markQuickCurrent() {
     const sm = S.search && S.search.smart;
@@ -2840,6 +2853,7 @@
       if (it.actionId) m.dataset.actionId = it.actionId;
       if (it.data) for (const [k, v] of Object.entries(it.data)) m.dataset[k] = v;
       if (it.disabled) m.setAttribute('aria-disabled', 'true');
+      if (it.tip) { m.title = it.tip; m.setAttribute('aria-description', it.tip); }   // why an item is disabled (sharepoint.js)
       if (it.sub) m.setAttribute('aria-haspopup', 'menu');
       let icon = '';
       if (it.checked !== undefined) icon = it.checked ? ui('i-check', 'i mi-check') : '';
@@ -3043,6 +3057,7 @@
     } catch (e) { toastError(e); }
   }
   function runMenuItem(it, ctx) {
+    if (typeof it.run === 'function') { it.run(); return; }   // items an extension module adds (sharepoint.js)
     if (it.action === 'tag-toggle') { toggleTag(it.data.tag, it.data.color, it.entries || selectedEntries()); return; }
     if (it.action && it.action.startsWith('view:')) { setView(it.action.slice(5)); return; }
     if (it.action === 'run-action') {
@@ -3081,6 +3096,7 @@
     if (single && ejectableVolume(single.path)) items.push({ action: 'eject', label: 'Eject', icon: 'i-eject', key: '⌘E' });
     if (onDisk && sel.some((e) => e.cloud === 'cloud')) items.push({ action: 'cloud-download', label: 'Download Now', icon: 'i-cloud-down' });
     if (onDisk && sel.some((e) => e.cloud === 'local')) items.push({ action: 'cloud-evict', label: 'Remove Download', icon: 'i-cloud' });
+    if (onDisk && window.StromSharePoint && StromSharePoint.menuItems) items.push(...StromSharePoint.menuItems(sel));   // AD-10: Copy SharePoint Link, Open in SharePoint
     items.push(
       { sep: true },
       { action: 'cut', label: 'Cut', icon: 'i-cut', key: '⌘X', disabled: ro },
@@ -3116,10 +3132,16 @@
       items.push({ sep: true },
         { action: 'mind-related', label: 'Show Related', icon: 'i-mind', key: '⌥⌘R' },
         { action: 'mind-why', label: 'Why Is This Here?', icon: 'i-info', disabled: !single });
+      if (window.StromMeaning) {   // E2 Find Similar, PLAN §3 Link To… (meaning.js)
+        const files = sel.filter((x) => !x.isDir);
+        items.push({ action: 'mind-similar', label: 'Find Similar', icon: 'i-search', disabled: !single || single.isDir },
+          { action: 'mind-link', label: files.length === 2 && sel.length === 2 ? 'Link These Two Files' : 'Link To…', icon: 'i-link', disabled: !(files.length === sel.length && (files.length === 1 || files.length === 2)) });
+      }
       if (single && single.isDir && StromMind.watches && StromMind.watches(single.path)) items.push({ action: 'mind-forget', label: 'Forget in Strom Mind…', icon: 'i-mind' });   // WP O
       if (StromMind.hasModels && StromMind.hasModels()) items.push({ action: 'mind-pack', label: 'Make Context Pack…', icon: 'i-pack' });
       if (window.StromChat && StromChat.available && StromChat.available()) items.push({ action: 'mind-chat-selection', label: sel.length > 1 ? 'Ask About These Files…' : 'Ask About This File…', icon: 'i-chat' });
     }
+    if (window.StromOrganize) { const oi = StromOrganize.rowItems(sel, single, ro); if (oi.length) items.push({ sep: true }, ...oi); }   // §22
     const ctx = { pasteTarget: single && single.isDir ? single.path : null, target: single, entries: sel, x, y };
     showMenu(el.ctx, items, x, y, { onPick: (it) => runMenuItem(it, ctx) });
   }
@@ -3153,6 +3175,8 @@
     ];
     if (S.dual) items.push({ action: 'tool-compare', label: 'Compare folders…', icon: 'i-compare' });
     if (canImportPhone() && S.cur && !S.search && !ro) items.push({ sep: true }, { action: 'import-iphone', label: 'Import from iPhone…', icon: 'i-cloud-down' });
+    if (window.StromOrganize) { const oi = StromOrganize.backgroundItems(ro); if (oi.length) items.push({ sep: true }, ...oi); }   // §22
+    if (S.cur && !S.search && !isArchivePath(S.cur) && window.StromSharePoint && StromSharePoint.menuItems) items.push(...StromSharePoint.menuItems([{ path: S.cur, isDir: true }]));
     items.push({ sep: true }, { action: 'copy-path', label: 'Copy path', icon: 'i-link', sub: copyPathSub });
     showMenu(el.ctx, items, x, y, { onPick: (it) => runMenuItem(it, { target: S.cur ? { path: S.cur, isDir: true } : null, x, y }) });
   }
@@ -3343,13 +3367,21 @@
         else toast('Strom Mind isn’t available', 'error');
         break;
       }
-      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': case 'mind-forget': {
+      case 'mind-similar': case 'mind-jump': case 'mind-link': case 'mind-meaning': {   // E1, E2, ⌘P, PLAN §3 (meaning.js)
+        const MM = window.StromMeaning;
+        if (MM) MM.command(action.slice(5), Object.assign({ entries: ctx.entries || selectedEntries() }, ctx));
+        else toast('Strom Mind isn’t available', 'error');
+        break;
+      }
+      case 'mind-related': case 'mind-inbox': case 'mind-pack': case 'mind-garden': case 'mind-settings': case 'mind-why': case 'mind-reindex': case 'mind-forget': case 'mind-meetings': {
         const M = window.StromMind;
         if (M && typeof M.command === 'function') M.command(action.slice(5), Object.assign({ entries: ctx.entries || selectedEntries() }, ctx));
         else toast('Strom Mind isn’t available', 'error');
         break;
       }
-      default: break;
+      default:
+        if (action.startsWith('organize-') && window.StromOrganize) StromOrganize.command(action, ctx);   // §22 organize.js
+        break;
     }
   }
 
@@ -4157,7 +4189,8 @@
       `<dl class="inf-props">${rows(multi ? [
         ['Items', itemsText(ents.length)],
         ['Size', files.length ? bytesText(files.reduce((a, x) => a + (x.size || 0), 0)) + (ents.length > files.length ? ' (folders: calculating…)' : '') : 'Calculating…'],
-        ['Where', dirname(e.path) || '/', 'inf-path']
+        ['Where', dirname(e.path) || '/', 'inf-path'],
+        ['Stored', SS.commonKind(ents) === null ? 'In more than one place' : '…']
       ] : [
         ['Kind', e.kind || (e.isDir ? 'Folder' : 'File')],
         ['Size', e.isDir ? 'Calculating…' : bytesText(e.size || 0)],
@@ -4165,12 +4198,16 @@
         ['Created', e.ctime || e.btime || e.created ? fmtDateAbs(e.ctime || e.btime || e.created) : ''],
         ['Modified', fmtDateAbs(e.mtime)],
         ['Where', dirname(e.path) || '/', 'inf-path'],
+        ['Stored', '…'],
         ['Link', e.isSymlink ? 'Symbolic link' : ''],
         ['Tags', tags.length ? tags.map((t) => t.name).join(', ') : '']
       ])}</dl>` +
       `<div class="cf-foot"><span></span><button class="btn primary inf-ok" type="button">Done</button></div></div>`;
     $('#inf-title', back).textContent = multi ? `${itemsText(ents.length)}` : StromText.safe(e.name);
     $('.inf-kind', back).textContent = multi ? 'Multiple items' : (e.kind || (e.isDir ? 'Folder' : 'File'));
+    const storedDd = $('dd[data-k="Stored"]', back);   // where the data lives (§15.7); the engine's answer below names the service
+    const showStored = (k, name) => { if (storedDd) storedDd.innerHTML = SS.storedHtml(k, name); };
+    if (storedDd && SS.commonKind(ents) !== null) showStored(SS.commonKind(ents), SS.whereName(e.path));
     if (tags.length) {
       const dd = $('dd[data-k="Tags"]', back);
       dd.innerHTML = tags.map((t) => `<span class="inf-tag"><i class="tag-dot tc-${esc(t.color)}"></i>${esc(t.name)}</span>`).join('');
@@ -4195,6 +4232,7 @@
         const d = await apiGet('/api/info', { path: x.path });
         if (infoState !== st) return;
         total += d.size || 0; items += d.items || 0; trunc = trunc || !!d.truncated;
+        if (!multi && d.stored) showStored(d.stored.kind, d.stored.label);
         if (!multi && d.entry && (d.entry.ctime || d.entry.btime || d.entry.created) && !$('dd[data-k="Created"]', back)) {
           const c = d.entry.ctime || d.entry.btime || d.entry.created;
           const row = document.createElement('div'); row.className = 'inf-row';
@@ -4798,6 +4836,7 @@
     if (mod && !e.shiftKey && code === 'KeyR') { e.preventDefault(); if (!typing) fullRefresh(); return; }
     if (k === 'F5' && !S.dual) { e.preventDefault(); if (!typing) fullRefresh(); return; }
     if (mod && e.shiftKey && !e.altKey && code === 'KeyP') { e.preventDefault(); openTool('palette'); return; }
+    if (mod && !e.shiftKey && !e.altKey && code === 'KeyP') { e.preventDefault(); run('mind-jump'); return; }   // ⌘P jump by meaning (meaning.js)
     if (mod && !e.shiftKey && !e.altKey && (code === 'Comma' || k === ',')) { e.preventDefault(); openTool('settings'); return; }
     if (k === 'F1') { e.preventDefault(); openTool('help'); return; }
     if (mod && !e.shiftKey && !e.altKey && code === 'KeyQ') { e.preventDefault(); quitApp(); return; }
@@ -5515,8 +5554,11 @@
       ['Contains', e.isDir ? '…' : ''],
       ['Modified', fmtDate(e.mtime)],
       ['Link', e.isSymlink ? 'Symbolic link' : ''],
+      ['Stored', '…'],
       ['Location', loc, 'pv-path']
     ]);
+    const pvStored = Array.from(dl.children).find((r) => r.firstChild.textContent === 'Stored');
+    if (pvStored) pvStored.lastChild.innerHTML = SS.storedHtml(SS.kindOf(e), SS.whereName(e.path));
     const stage = el.pvStage;
     const ac = new AbortController();
     pvAbort = ac;
@@ -5641,7 +5683,7 @@
   }
   // §20.5: the passage a chat citation points to — a card above the preview (all kinds) + a highlight inside text previews
   function passageTermsRe(terms) {
-    const t = (terms || []).map((x) => String(x).trim()).filter((x) => x.length >= 2).slice(0, 12)
+    const t = (terms || []).map((x) => String(x).trim()).filter((x) => x.length >= 2).slice(0, 24)
       .sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     return t.length ? new RegExp('(^|[^\\p{L}\\p{N}])(' + t.join('|') + ')', 'giu') : null;   // word starts only
   }
@@ -6207,6 +6249,7 @@
       c('reveal', 'Show in Finder', '', 'i-finder', R('reveal')),
       c('eject', 'Eject', '⌘E', 'i-eject', R('eject'), () => !!ejectTarget()),
       c('connect', 'Connect to Server…', '⌘K', 'i-server', R('connect')),
+      ...(window.StromSharePoint && StromSharePoint.commands ? StromSharePoint.commands(c) : []),   // AD-10 (sharepoint.js)
       ...(bridge() ? [c('share', 'Share…', '', 'i-share', R('share'), () => sel().length > 0 && !sel().some((e) => isArchivePath(e.path)))] : []),
       c('tool-rename', 'Multi-rename', keyLabel('tool-rename'), 'i-rename', R('tool-rename'), () => !ro()),
       c('tool-compare', 'Compare folders', '', 'i-compare', R('tool-compare')),
@@ -6226,6 +6269,12 @@
       c('mind-related', 'Related Items', '⌥⌘R', 'i-mind', R('mind-related')),
       c('mind-inbox', 'Proposals Inbox', '', 'i-inbox', R('mind-inbox')),
       c('mind-ask', 'Ask…', '⌘⇧Space', 'i-sparkle', R('mind-ask')),
+      ...(window.StromMeaning ? [   // E1, E2, ⌘P, PLAN §3 (meaning.js)
+        c('mind-meaning', 'Search by Meaning', '', 'i-search', R('mind-meaning'), () => StromMeaning.available()),
+        c('mind-jump', 'Jump by Meaning…', '⌘P', 'i-sparkle', R('mind-jump'), () => StromMeaning.available()),
+        c('mind-similar', 'Find Similar Files', '', 'i-search', R('mind-similar'), () => StromMeaning.available() && sel().length === 1 && !sel()[0].isDir),
+        c('mind-link', 'Link To…', '', 'i-link', R('mind-link'), () => StromMeaning.available() && sel().length >= 1 && sel().length <= 2 && sel().every((x) => !x.isDir))
+      ] : []),
       ...(chat ? [
         c('mind-chat', 'Chat with Your Files', '⌥⌘J', 'i-chat', R('mind-chat')),
         c('mind-chat-open', 'Open Chat', '', 'i-chat', R('mind-chat-open'))   // Dock menu: always opens (never toggles closed)
@@ -6235,6 +6284,8 @@
         c('mind-garden', 'Run Gardener Now', '', 'i-mind', R('mind-garden'))
       ] : []),
       c('mind-why', 'Why Is This Here?', '', 'i-info', R('mind-why'), () => sel().length > 0),
+      ...(window.StromOrganize ? StromOrganize.commands().map((x) => Object.assign(x, { iconHtml: ui(x.icon) })) : []),   // §22
+      c('mind-meetings', 'Meetings by Date…', '', 'i-mind', R('mind-meetings')),   // §19.20 local connections
       c('mind-reindex', 'Reindex Meaning', '', 'i-refresh', R('mind-reindex')),
       c('mind-settings', 'Intelligence Settings…', '', 'i-gear', R('mind-settings')),
       c('palette', 'Command palette', '⌘⇧P', 'i-command', R('tool-palette')),
@@ -6319,6 +6370,7 @@
       entries: () => onPane(i, () => S.view.slice())
     }),
     undo: () => undo(),
+    refreshUndo: () => scheduleUndoRefresh(0),                 // after an undoable change made outside app.js (meaning.js links)
     undoItems: () => S.undo.slice(),                            // §17.3 newest first
     undoTo: (id, top) => undoTo(id, top),
     // v0.8 workspaces (§17.4) and smart folders (§17.5)
@@ -6368,10 +6420,12 @@
     setVirtualFilter: (fn) => setVirtualFilter(fn),
     virtual: () => (S.search && S.search.virtual ? S.search.virtual : null),
     virtualEntries: () => (S.search && S.search.virtual ? S.entries.slice() : []),
+    search: () => (S.search ? { q: S.search.q || '', content: !!S.search.content, smart: !!S.search.smart, smartName: S.search.smartName || '', tag: S.search.tag || '', virtual: !!S.search.virtual } : null),
     renderMindSection: () => renderUserSections(),
     focusSearch: (mode) => { if (mode) setSearchScope(mode); el.search.focus(); el.search.select(); },
     exitSearch: () => exitSearch(),
     navigateSelect: (dir, paths) => navigate(dir, { select: paths || [] }),
+    tagSearch: (tag) => runTagSearch(String(tag || '')),   // the sidebar's tag view (Tidy Folder with tags offers it)
     menu: (items, x, y, onPick) => showMenu(el.ctx, items, x, y, { onPick }),
     openTool: (name, o) => openTool(name, o),
     announce: (msg) => announce(msg),

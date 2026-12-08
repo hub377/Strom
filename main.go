@@ -41,7 +41,7 @@ import (
 )
 
 // version is the app version (also read by scripts/build-mac.sh).
-const version = "1.2.0"
+const version = "1.3.0"
 
 // build is the build number (CFBundleVersion), set by scripts/build-mac.sh
 // with -ldflags "-X main.build=N".
@@ -559,7 +559,11 @@ func readShellHandshake(in *bufio.Reader, creds *fsapi.Credentials, logger *log.
 		logger.Printf("shell handshake: %v, ignored", err)
 		return
 	}
-	logger.Printf("shell handshake accepted: the native bridge now needs the shell's token")
+	caps := strings.Join(creds.ShellCaps(), ", ")
+	if caps == "" {
+		caps = "none"
+	}
+	logger.Printf("shell handshake accepted: the native bridge now needs the shell's token (native services: %s)", caps)
 	fmt.Fprintln(os.Stdout, "STROM_HANDSHAKE=ok")
 	os.Stdout.Sync()
 }

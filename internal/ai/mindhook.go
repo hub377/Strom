@@ -19,8 +19,8 @@ func init() {
 		s := ForDir(m.Dir())
 		m.SetModels(&MindModels{S: s})
 		m.SetLoadPolicy(&LoadPolicy{S: s})
-		m.SetAskConverter(func(ctx context.Context, q string) (mind.StructuredQuery, error) {
-			return MindAsk(ctx, s, m, q)
+		m.SetAskConverter(func(ctx context.Context, q string, vis mind.Visible) (mind.StructuredQuery, error) {
+			return MindAsk(ctx, s, m, q, vis)
 		})
 		m.SetStatusExtra(func() map[string]any {
 			o := s.Overview(context.Background(), nil, false)
@@ -199,16 +199,28 @@ func uniquePaths(a []string, b ...string) []string {
 // entities and doctypes of Off folders are left out (B-03), and the
 // folders the entity names came from decide the request's level and are
 // what the transparency log lists (B-09).
-func MindAsk(ctx context.Context, s *Service, m *mind.Mind, q string) (mind.StructuredQuery, error) {
+func MindAsk(ctx context.Context, s *Service, m *mind.Mind, q string, vis mind.Visible) (mind.StructuredQuery, error) {
 	gate := newPathGate(s.Privacy)
+	allow := gate.allow
+	if vis != nil {
+		// a scoped client (an agent): only what it may see goes into the
+		// vocabulary, by the names it knows (mind.AgentAskEntities)
+		allow = func(p string) bool { return vis(p) && gate.allow(p) }
+	}
 	var roots []string
 	for _, r := range m.Roots() {
-		if gate.allow(r) {
+		if allow(r) {
 			roots = append(roots, r)
 		}
 	}
 	voc := AskVocabulary{Roots: roots}
-	ents, sources := m.EntitiesFor("", 400, gate.allow)
+	var ents []mind.EntityInfo
+	var sources []string
+	if vis != nil {
+		ents, sources = m.AgentAskEntities(400, vis, gate.allow)
+	} else {
+		ents, sources = m.EntitiesFor("", 400, gate.allow)
+	}
 	for _, e := range ents {
 		if e.Type == mind.TypeYear || e.Type == mind.TypeDoctype {
 			continue
@@ -219,10 +231,19 @@ func MindAsk(ctx context.Context, s *Service, m *mind.Mind, q string) (mind.Stru
 		}
 	}
 	// doctypes are generic words (invoice, contract …); keep those with at least one allowed file
-	for _, e := range m.Entities("", mind.TypeDoctype, 100, gate.allow) {
+	for _, e := range m.Entities("", mind.TypeDoctype, 100, allow) {
 		voc.Doctypes = append(voc.Doctypes, e.Name)
 	}
-	voc.Paths = uniquePaths(s.Privacy.ScopePaths(m.Roots()), gate.sourcePaths(sources)...)
+	scope := m.Roots()
+	if vis != nil {
+		scope = roots
+	}
+	voc.Paths = uniquePaths(s.Privacy.ScopePaths(scope), gate.sourcePaths(sources)...)
+	if vis != nil && len(voc.Paths) == 0 {
+		// nothing the agent sees decides the request's level: never send it
+		// at the level of "/"; Mind.Ask uses the keyword converter instead
+		return mind.StructuredQuery{}, fmt.Errorf("%w: no privacy paths for a scoped question", mind.ErrNoModel)
+	}
 	aq, _, err := s.Ask(ctx, q, voc)
 	if err != nil {
 		return mind.StructuredQuery{}, err

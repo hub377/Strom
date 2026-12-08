@@ -25,7 +25,7 @@ package mind
 //   }
 //
 // Default (no SetModels call, or SetModels(nil)): Lexical{} — hashed TF-IDF
-// 512-dim embeddings (deterministic, model id "lexical:v1"), ExtractJSON →
+// 512-dim embeddings (deterministic, model id "lexical:v2"), ExtractJSON →
 // ErrNoModel, Allowed → (true, false).
 //
 //   type LoadPolicy interface{ MayRun(priority int) bool }
@@ -45,7 +45,7 @@ package mind
 //   m.Digest(max int) GardenDigest                    — compact graph summary for the gardener
 //   m.AddProposals(ps []Proposal, createdBy string)   — validated, suppressed, ≤ 20 per call
 //   m.Query(q StructuredQuery) ([]Result, error)      — structured graph query (Ask)
-//   m.SetAskConverter(func(ctx, q string) (StructuredQuery, error)) — NL→query for /api/mind/ask
+//   m.SetAskConverter(func(ctx, q string, vis Visible) (StructuredQuery, error)) — NL→query for /api/mind/ask (vis: a scoped client's)
 //   m.SetStatusExtra(func() map[string]any)           — merged into GET /api/mind/status under "ai"
 //   m.Dir() string                                     — ConfigDir/mind (ai-log.jsonl lives here too)
 //   m.Roots() []string                                 — watched roots (MCP / privacy scoping)
@@ -80,7 +80,7 @@ const (
 )
 
 // AskConverter turns a natural-language question into a StructuredQuery.
-type AskConverter func(ctx context.Context, q string) (StructuredQuery, error)
+type AskConverter func(ctx context.Context, q string, vis Visible) (StructuredQuery, error)
 
 // alwaysPolicy is the default LoadPolicy.
 type alwaysPolicy struct{}
@@ -96,8 +96,13 @@ func (f LoadPolicyFunc) MayRun(p int) bool { return f(p) }
 // Lexical is the built-in model-free implementation of Models.
 type Lexical struct{}
 
-// LexicalModelID identifies vectors of the built-in lexical engine.
-const LexicalModelID = "lexical:v1"
+// LexicalModelID identifies vectors of the built-in lexical engine. v2
+// (1.3.0, E4) counts words by their key; files with v1 vectors are read
+// again in the background (requeueOldLexical).
+const LexicalModelID = "lexical:v2"
+
+// lexicalOldIDs are the ids of earlier lexical vectors.
+var lexicalOldIDs = map[string]bool{"lexical:v1": true}
 
 // Embed implements Models with the hashed TF-IDF engine.
 func (Lexical) Embed(_ context.Context, _ string, texts []string) ([][]float32, string, error) {

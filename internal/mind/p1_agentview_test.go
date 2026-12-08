@@ -754,7 +754,7 @@ func TestAgentAskModelEntitiesResolveLikeAgentInput(t *testing.T) {
 	}
 	vis := f.sharedOnly()
 	// a converter that copies the question into the entities, as a model may
-	f.m.SetAskConverter(func(ctx context.Context, q string) (StructuredQuery, error) {
+	f.m.SetAskConverter(func(ctx context.Context, q string, _ Visible) (StructuredQuery, error) {
 		return StructuredQuery{Entities: []string{q}}, nil
 	})
 	defer f.m.SetAskConverter(nil)

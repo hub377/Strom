@@ -12,6 +12,12 @@
 
   function editable(el) {
     if (!el) return false;
+    // a field inside a frame of the page (the tree's search box): its own document says where the focus is
+    if (el.tagName === 'IFRAME') {
+      let inner = null;
+      try { inner = el.contentDocument && el.contentDocument.activeElement; } catch (e) { inner = null; }
+      return !!inner && inner !== el && editable(inner);
+    }
     if (el.isContentEditable) return true;
     if (el.tagName === 'TEXTAREA') return !el.readOnly;
     if (el.tagName !== 'INPUT') return false;
@@ -243,6 +249,17 @@
       if (typeof title !== 'string' || !title.trim()) return false;
       post({ cmd: 'notify', kind: String(kind || 'info').slice(0, 40), title: title.slice(0, 120), body: String(body || '').slice(0, 400), force: !!force });
       return true;
+    },
+    // WP N: the menu bar's state, read by the app whenever one of its menus opens (EditMenu.swift): the commands
+    // that do not apply now are shown disabled; edit: the keyboard is in a text field of the page or a Tools
+    // dialog is open, so Cut, Copy, Paste, Select All, Undo and Redo are WebKit's.
+    menuState() {
+      const s = window.strom;
+      if (!s) return { edit: false, disabled: [] };
+      const toolsOpen = !!(window.StromTools && StromTools.isOpen && StromTools.isOpen());
+      let disabled = [];
+      try { disabled = (s.commands() || []).filter((c) => c && c.enabled && !c.enabled()).map((c) => c.id); } catch (e) { disabled = []; }
+      return { edit: editable(document.activeElement) || toolsOpen, disabled };
     },
     // ids of commands that are currently enabled (menu validation)
     enabled() {

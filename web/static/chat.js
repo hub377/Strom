@@ -746,7 +746,7 @@
     return sec;
   }
   function termsRe(terms) {
-    const tt = arr(terms).map((x) => String(x).trim()).filter((x) => x.length >= 2).slice(0, 12).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const tt = arr(terms).map((x) => String(x).trim()).filter((x) => x.length >= 2).slice(0, 24).sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     // terms match at the start of a word only (no lookbehind: WebKit on macOS 12 lacks it)
     return tt.length ? new RegExp('(^|[^\\p{L}\\p{N}])(' + tt.join('|') + ')', 'giu') : null;
   }

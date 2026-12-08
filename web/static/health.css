@@ -1,0 +1,56 @@
+/* health.css: Settings › Health and the Import Configuration window (health.js). Uses the tokens of app.css /
+   tools.css, so it follows light and dark and both looks (mac, classic). */
+
+/* ---- Health pane */
+#modal-root .hl-holder { display: contents; }
+#modal-root .hl-status { align-items: flex-start; }
+#modal-root .hl-status .set-dot { margin-top: 4px; flex: none; }
+#modal-root .hl-status.bad .set-dot { background: #FEBC2E; }
+#modal-root .hl-status.unknown .set-dot { background: var(--muted); }
+#modal-root .hl-text { font-size: 12.5px; line-height: 1.4; max-width: 400px; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+#modal-root .hl-contains { font-size: 12px; color: var(--text-2, var(--muted)); max-width: 400px; }
+#modal-root .hl-contains summary { cursor: default; color: var(--accent); }
+#modal-root .hl-contains summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+#modal-root .hl-contains ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.45; -webkit-user-select: text; user-select: text; }
+
+/* ---- Import Configuration */
+#modal-root .cfg-window .modal-body { display: flex; flex-direction: column; gap: 10px; max-height: min(70vh, 620px); overflow: auto; }
+#modal-root .cfg-intro { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2, var(--muted)); }
+#modal-root .cfg-h { margin: 4px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+#modal-root .cfg-files { display: flex; flex-direction: column; border: 1px solid var(--sep); border-radius: 7px; overflow: hidden; }
+#modal-root .cfg-file { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border: 0; border-top: 1px solid var(--sep);
+  background: transparent; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: default; }
+#modal-root .cfg-file:first-child { border-top: 0; }
+#modal-root .cfg-file:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#modal-root .cfg-file:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#modal-root .cfg-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#modal-root .cfg-file-date { color: var(--muted); flex: none; }
+#modal-root .cfg-file-input { font: inherit; font-size: 12px; }
+#modal-root .cfg-sec { border: 1px solid var(--sep); border-radius: 7px; padding: 6px 10px; }
+#modal-root .cfg-sec summary { display: flex; align-items: center; gap: 10px; cursor: default; list-style: none; }
+#modal-root .cfg-sec summary::-webkit-details-marker { display: none; }
+#modal-root .cfg-sec summary::after { content: '›'; margin-left: auto; color: var(--muted); transition: transform .15s; }
+#modal-root .cfg-sec[open] summary::after { transform: rotate(90deg); }
+#modal-root .cfg-sec summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+#modal-root .cfg-sec-name { font-weight: 600; }
+#modal-root .cfg-sum { font-size: 12px; color: var(--muted); }
+#modal-root .cfg-items { list-style: none; margin: 8px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+#modal-root .cfg-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+#modal-root .cfg-tag { font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
+#modal-root .cfg-item.remove .cfg-tag { background: color-mix(in srgb, #FF5F57 22%, transparent); }
+#modal-root .cfg-item.change .cfg-tag { background: color-mix(in srgb, #FEBC2E 26%, transparent); }
+#modal-root .cfg-name { font-weight: 500; }
+#modal-root .cfg-detail { color: var(--muted); overflow-wrap: anywhere; }
+#modal-root .cfg-missing { font-size: 10.5px; color: #B25000; }
+#modal-root .cfg-privacy { border: 1px solid var(--sep); border-radius: 7px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+#modal-root .cfg-note { margin: 0; font-size: 12px; line-height: 1.4; color: var(--text-2, var(--muted)); }
+#modal-root .cfg-warn { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 6px; font-size: 12px; line-height: 1.4;
+  background: color-mix(in srgb, #FEBC2E 18%, transparent); color: var(--text); }
+#modal-root .cfg-warn .tl-i { flex: none; width: 15px; height: 15px; margin-top: 1px; color: #B25000; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) #modal-root .cfg-missing, html:not([data-theme="light"]) #modal-root .cfg-warn .tl-i { color: #FFB340; }
+}
+html[data-theme="dark"] #modal-root .cfg-missing, html[data-theme="dark"] #modal-root .cfg-warn .tl-i { color: #FFB340; }
+@media (prefers-reduced-motion: reduce) {
+  #modal-root .cfg-sec summary::after { transition: none; }
+}

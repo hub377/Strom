@@ -45,6 +45,7 @@
     frame.addEventListener('load', function () { try { frame.contentWindow.focus(); } catch (e) { /* ignore */ } });
     box.append(bar, frame); document.body.appendChild(box);
     document.addEventListener('keydown', onKey, true);
+    if (window.StromSpaceCam) window.StromSpaceCam.setActive(true);     // E9: the shell forwards trackpad gestures (spacecam.js)
     return true;
   }
   function onKey(e) { if (e.key === 'Escape' && box) { e.preventDefault(); e.stopPropagation(); shut(); } }      // the keyboard is outside the tree's frame: Esc closes the tree
@@ -53,6 +54,7 @@
     if (window.stromPilot && window.stromPilot.isOn()) window.stromPilot.toggle(false);     // no tree, no camera
     document.removeEventListener('keydown', onKey, true);
     box.remove(); box = frame = pilotBtn = pilotNote = null;
+    if (window.StromSpaceCam) window.StromSpaceCam.setActive(false);
     try { if (before && before.focus) before.focus(); } catch (e) { /* ignore */ }
   }
   window.stromTree = { pilotAllowed: function () { return pilotAllowed; }, open: open, close: shut, isOpen: isOpen, toggle: function () { if (box) shut(); else open(); return !!box; },

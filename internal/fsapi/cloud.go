@@ -52,13 +52,15 @@ func (a *API) inCloudDrive(p string) bool {
 	return strings.HasPrefix(p, a.cloudRoot()+"/")
 }
 
-// markCloud sets "cloud":"local" on downloaded entries inside iCloud Drive.
+// markCloud sets "cloud":"local" on downloaded entries inside iCloud Drive
+// and "storage" (where the data lives, storage.go) on every entry.
 func (a *API) markCloud(es []Entry) {
 	for i := range es {
 		if es[i].Cloud == "" && a.inCloudDrive(es[i].Path) {
 			es[i].Cloud = cloudLocal
 		}
 	}
+	a.markStorage(es)
 }
 
 func (a *API) cloudHandler(w http.ResponseWriter, r *http.Request) {

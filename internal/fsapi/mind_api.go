@@ -216,12 +216,29 @@ func (a *API) entriesFor(r *http.Request, paths []string) []Entry {
 }
 
 func (a *API) entryFor(p string) any {
-	if _, err := os.Lstat(p); err != nil {
-		return nil
+	return a.entriesAt([]string{p})[0]
+}
+
+// entriesAt builds the /api/list entry of each path (nil where it no longer
+// exists) in one batch: one markCloud, so one storage classifier resolves
+// each linked parent folder once for all rows (a meaning search answers up
+// to 200 rows on every key).
+func (a *API) entriesAt(paths []string) []any {
+	out := make([]any, len(paths))
+	es := make([]Entry, 0, len(paths))
+	at := make([]int, 0, len(paths))
+	for i, p := range paths {
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		es = append(es, makeEntry(filepath.Dir(p), filepath.Base(p)))
+		at = append(at, i)
 	}
-	es := []Entry{makeEntry(filepath.Dir(p), filepath.Base(p))}
 	a.markCloud(es)
-	return es[0]
+	for k, i := range at {
+		out[i] = es[k]
+	}
+	return out
 }
 
 // mindTarget reads id= or path= (path cleaned/expanded).
@@ -381,16 +398,20 @@ func (a *API) mindRelated(w http.ResponseWriter, r *http.Request) {
 	}
 	vis := a.MCPVisibleFunc(r)
 	fill := func(items []mind.RelItem) []mind.RelItem {
-		out := make([]mind.RelItem, 0, len(items))
+		shown := make([]mind.RelItem, 0, len(items))
+		paths := make([]string, 0, len(items))
 		for _, it := range items {
-			if !vis(it.Path) {
-				continue
+			if vis(it.Path) {
+				shown = append(shown, it)
+				paths = append(paths, it.Path)
 			}
-			it.Entry = a.entryFor(it.Path)
-			if it.Entry == nil {
-				continue
+		}
+		out := make([]mind.RelItem, 0, len(shown))
+		for i, e := range a.entriesAt(paths) {
+			if e != nil {
+				shown[i].Entry = e
+				out = append(out, shown[i])
 			}
-			out = append(out, it)
 		}
 		return out
 	}
@@ -469,8 +490,12 @@ func (a *API) mindEntity(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entity": pg.Entity, "related": pg.Related, "clusters": pg.Clusters,
-		"listing": a.virtualListing(r, pg.List)})
+	out := map[string]any{"entity": pg.Entity, "related": pg.Related, "clusters": pg.Clusters,
+		"listing": a.virtualListing(r, pg.List)}
+	if pg.Conn != nil && !IsMCPRequest(r) { // person, thread or meeting (§19.20): the owner only
+		out["conn"] = pg.Conn
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (a *API) virtualListing(r *http.Request, vl mind.VirtualList) map[string]any {
@@ -588,11 +613,16 @@ func (a *API) mindLink(w http.ResponseWriter, r *http.Request) {
 		fail(w, badRequest("from and to are required"))
 		return
 	}
-	ev, err := m.Link(req.From, req.To, req.Label, req.Type)
+	ev, u, err := m.LinkUndoable(req.From, req.To, req.Label, req.Type)
 	if err != nil {
 		mindFail(w, err)
 		return
 	}
+	other := ev.Other.Name
+	if other == "" {
+		other = linkName(req.To)
+	}
+	a.recordLinkUndo(m, "Link “"+linkName(req.From)+"” to “"+other+"”", req.From, u)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "edge": ev})
 }
 
@@ -610,11 +640,12 @@ func (a *API) mindUnlink(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	n, err := m.Unlink(req.From, req.To, req.Kind)
+	n, u, err := m.UnlinkUndoable(req.From, req.To, req.Kind)
 	if err != nil {
 		mindFail(w, err)
 		return
 	}
+	a.recordLinkUndo(m, "Unlink “"+linkName(req.From)+"” from “"+u.Other()+"”", req.From, u)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": n})
 }
 
@@ -866,16 +897,20 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) fillResults(r *http.Request, rs []mind.Result) []mind.Result {
 	vis := a.MCPVisibleFunc(r)
-	out := make([]mind.Result, 0, len(rs))
+	shown := make([]mind.Result, 0, len(rs))
+	paths := make([]string, 0, len(rs))
 	for _, x := range rs {
-		if !vis(x.Path) {
-			continue
+		if vis(x.Path) {
+			shown = append(shown, x)
+			paths = append(paths, x.Path)
 		}
-		x.Entry = a.entryFor(x.Path)
-		if x.Entry == nil {
-			continue
+	}
+	out := make([]mind.Result, 0, len(shown))
+	for i, e := range a.entriesAt(paths) {
+		if e != nil {
+			shown[i].Entry = e
+			out = append(out, shown[i])
 		}
-		out = append(out, x)
 	}
 	return out
 }
@@ -911,6 +946,15 @@ func (a *API) mindAsk(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		res.Query.Entities = ents
+		// mind.Ask keeps only the agent's own words and folders it can see
+		// (agentAskQuery); a folder is checked here again
+		fs := []string{}
+		for _, f := range res.Query.Folders {
+			if x, err := a.cleanPath(f); err == nil && vis(x) {
+				fs = append(fs, f)
+			}
+		}
+		res.Query.Folders = fs
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"q": res.Q, "query": res.Query, "converter": res.Converter,
 		"results": res.Results, "path": "mind:ask", "virtual": true})

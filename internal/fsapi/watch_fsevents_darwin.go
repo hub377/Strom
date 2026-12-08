@@ -283,3 +283,6 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+// kind names the edit watcher in Settings › Health.
+func (w *fseventsWatcher) kind() string { return "FSEvents" }

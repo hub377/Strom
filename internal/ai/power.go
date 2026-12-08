@@ -14,6 +14,9 @@ type PowerState struct {
 	OnBattery      bool `json:"onBattery"`
 	BatteryPercent int  `json:"batteryPercent"` // -1 = unknown / no battery
 	IdleSeconds    int  `json:"idleSeconds"`    // -1 = unknown
+	// From the Swift shell (AD-7 "power", power_native.go); zero without a shell.
+	LowPower bool   `json:"lowPower,omitempty"` // macOS Low Power Mode
+	Thermal  string `json:"thermal,omitempty"`  // nominal | fair | serious | critical
 }
 
 // PowerProbe reads the power state (behind an interface for tests).
@@ -36,6 +39,11 @@ var (
 )
 
 func (p *SystemPower) State() PowerState {
+	return ShellPower.merge(p.probe(), time.Now())
+}
+
+// probe is pmset and ioreg, read at most every 10 s.
+func (p *SystemPower) probe() PowerState {
 	if runtime.GOOS != "darwin" {
 		return PowerState{BatteryPercent: -1, IdleSeconds: 1 << 30}
 	}
@@ -83,7 +91,9 @@ func ParsePower(pmset, ioreg string) PowerState {
 //   - power-idle: on power and idle ≥ idleSeconds everything runs; on
 //     power but busy only new/changed files; on battery only new files,
 //     at most one item per 5 s, and nothing below the battery threshold.
-//     Intel tier: on battery nothing runs.
+//     Intel tier: on battery nothing runs. Low Power Mode counts as battery;
+//     a thermal state of serious or critical lets nothing run (both from the
+//     Swift shell, AD-7 "power").
 type LoadPolicy struct {
 	S        *Service
 	mu       sync.Mutex
@@ -114,7 +124,10 @@ func (lp *LoadPolicy) MayRun(priority int) bool {
 		return true
 	}
 	st := lp.S.power.State()
-	if !st.OnBattery {
+	if ThermalPauses(st.Thermal) {
+		return false // AD-7 "power": the Mac is hot; indexing waits until it cools down
+	}
+	if !st.OnBattery && !st.LowPower { // Low Power Mode counts as battery (AD-7 "power")
 		idle := st.IdleSeconds < 0 || st.IdleSeconds >= set.LoadPolicy.IdleSeconds
 		return idle || priority >= PriorityNew
 	}

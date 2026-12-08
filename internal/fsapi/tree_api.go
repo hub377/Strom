@@ -16,6 +16,7 @@ import (
 	"strom/internal/ai"
 	"strom/internal/appdirs"
 	"strom/internal/finder"
+	"strom/internal/platform"
 )
 
 // The tree view (Tree and Net): GET /api/tree/data returns the files the tree
@@ -69,6 +70,9 @@ type treeFile struct {
 	People  []string `json:"people"`
 	Uses    []int64  `json:"uses"`
 	Fav     bool     `json:"fav"`
+	// Storage: where the file's data lives ("synced", "online", "network",
+	// "external"; omitted on this Mac's disk), as Entry.Storage.
+	Storage string `json:"storage,omitempty"`
 }
 
 var treeKinds = map[string]string{
@@ -148,7 +152,40 @@ func (a *API) treeRoots(off func(string) bool) (out []string, chosen bool) {
 	return out, chosen
 }
 
+// treeSet is what the tree shows: its places, branches and files.
+type treeSet struct {
+	places  []treePlace
+	topics  []map[string]any
+	files   []treeFile
+	total   int
+	partial bool
+	chosen  bool
+	off     func(string) bool
+}
+
 func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
+	ts := a.treeCollect(r.Context(), true)
+	// what was learned about files that are Off now is never sent (it is
+	// dropped from the file when a folder is set to Off, but a folder can
+	// also become Off by being moved into one)
+	var learned json.RawMessage
+	if data, err := os.ReadFile(a.treeLearnedPath()); err == nil {
+		var l treeLearned
+		if json.Unmarshal(data, &l) == nil {
+			l.drop(ts.off)
+			learned, _ = json.Marshal(l)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"today": time.Now().UnixMilli(), "places": ts.places, "topics": ts.topics, "files": ts.files,
+		"total": ts.total, "partial": ts.partial, "learned": learned,
+		// choose: no folder has been chosen yet, so nothing was read (the tree offers the chooser)
+		"choose": a.opts.PickFolders && !ts.chosen})
+}
+
+// treeCollect reads the files the tree shows. withUse asks the system for
+// the "last used" dates of the newest files (the tree draws them; a Smart
+// Folder made from the tree does not need them).
+func (a *API) treeCollect(ctx context.Context, withUse bool) treeSet {
 	home := a.diagHome()
 	m := a.Mind()
 	off := a.treeOff()
@@ -157,6 +194,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 		path, top string
 		place     int
 		size, mod int64
+		dataless  bool
 	}
 	var all []found
 	deadline := time.Now().Add(treeScanBudget)
@@ -170,7 +208,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 				return nil
 			}
 			scanned++
-			if scanned > treeMaxScan || (scanned%256 == 0 && time.Now().After(deadline)) || r.Context().Err() != nil {
+			if scanned > treeMaxScan || (scanned%256 == 0 && time.Now().After(deadline)) || ctx.Err() != nil {
 				partial = true
 				return filepath.SkipAll
 			}
@@ -197,7 +235,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 			if len(parts) > 1 {
 				top = parts[0]
 			}
-			all = append(all, found{p, top, pi, fi.Size(), fi.ModTime().UnixMilli()})
+			all = append(all, found{p, top, pi, fi.Size(), fi.ModTime().UnixMilli(), platform.IsDataless(fi)})
 			return nil
 		})
 	}
@@ -250,8 +288,8 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 		paths[i] = all[i].path
 	}
 	var use map[string]int64
-	if m != nil && !a.actTestMode() {
-		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	if m != nil && withUse && !a.actTestMode() {
+		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		use = map[string]int64{}
 		for p, fm := range m.FileUse(ctx, paths) {
 			if !fm.LastUsed.IsZero() {
@@ -267,6 +305,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 			Cloud: strings.Contains(r, "/Library/CloudStorage/") || strings.Contains(r, "/Mobile Documents/")}
 	}
 	files := make([]treeFile, 0, len(all))
+	sc := a.newStorageClassifier()
 	for i, f := range all {
 		ti, ok := topicOf[f.top]
 		if !ok {
@@ -308,22 +347,9 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 		}
 		files = append(files, treeFile{ID: i, Name: name, Ext: ext, Kind: kind, Size: f.size, Changed: f.mod, Rel: float64(int(rel*100)) / 100,
 			Topic: ti, Place: f.place, Path: diagClean(home, filepath.Dir(f.path)), Full: f.path, Labels: labels, People: []string{}, Uses: uses})
+		files[len(files)-1].Storage, _ = sc.classify(f.path, f.dataless, false)
 	}
-	// what was learned about files that are Off now is never sent (it is
-	// dropped from the file when a folder is set to Off, but a folder can
-	// also become Off by being moved into one)
-	var learned json.RawMessage
-	if data, err := os.ReadFile(a.treeLearnedPath()); err == nil {
-		var l treeLearned
-		if json.Unmarshal(data, &l) == nil {
-			l.drop(off)
-			learned, _ = json.Marshal(l)
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"today": time.Now().UnixMilli(), "places": places, "topics": topics, "files": files,
-		"total": total, "partial": partial, "learned": learned,
-		// choose: no folder has been chosen yet, so nothing was read (the tree offers the chooser)
-		"choose": a.opts.PickFolders && !chosen})
+	return treeSet{places: places, topics: topics, files: files, total: total, partial: partial, chosen: chosen, off: off}
 }
 
 // treeSlot is the place a branch keeps on the map: which lane, where on the

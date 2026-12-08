@@ -121,11 +121,16 @@ type Mind struct {
 	chatHist    *chatStore
 	keepHistory func() bool
 	ps          *passageStore // §20.2 passages + BM25 (own lock)
+	upg         upgradeState  // M2: the first start after the upgrade (upgrade13.go)
 	rob         *robustState  // WP G: model retries (g_retry.go)
 	// agentIDMu guards agentIDs, the agent ids of the renamed entities for
 	// one state of the graph (p1_agentids.go); a leaf lock taken under mu
 	agentIDMu sync.Mutex
 	agentIDs  agentIDCache
+	// agentKey keys the opaque agent ids of people, threads and meetings
+	// (p1_agentconn.go), read or made once
+	agentKeyOnce sync.Once
+	agentKey     []byte
 
 	mu                                            sync.RWMutex
 	g                                             *Graph
@@ -168,6 +173,12 @@ type Mind struct {
 	learnWatchDirty bool
 	learnMdBusy     bool
 	learnCount      map[string]learnCountEntry
+
+	// local connections (conn_graph.go): settings (own lock) and the
+	// in-memory index of threads and people (guarded by mu)
+	connSt   connState
+	connIxMu sync.Mutex // readers of connIx (writers hold mu)
+	connIx   *connIndex
 }
 
 // Vec is a stored embedding.
@@ -258,13 +269,14 @@ func (m *Mind) Start() {
 	if m.opts.NoWatch {
 		return
 	}
-	m.wg.Add(5)
+	m.wg.Add(6)
 	// each loop is protected (§12.4): a panic is logged and stops only that loop
 	safego.Go("mind.passages", m.passageLoop)
 	safego.Go("mind.passages.maintenance", m.passageMaintLoop)
 	safego.Go("mind.worker", m.workerLoop)
 	safego.Go("mind.maintenance", m.maintenanceLoop)
 	safego.Go("mind.saver", m.saverLoop)
+	safego.Go("mind.upgrade", m.upgradeLoop) // vectors made before word forms (E4), connection files (M2)
 }
 
 // Close writes the snapshot, stops the loops and writes a final snapshot.

@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -38,6 +39,8 @@ var treeGroups = []struct{ id, label, typ string }{
 	{"group:topic", "Topics", TypeTopic},
 	{"group:year", "Years", TypeYear},
 	{"group:doctype", "Document types", TypeDoctype},
+	{"group:thread", "Threads", TypeThread},
+	{"group:meeting", "Meetings", TypeMeeting},
 }
 
 const treeMaxChildren = 200
@@ -64,6 +67,9 @@ func (m *Mind) Tree(parent string, includeHidden bool, scope ...Visible) ([]Tree
 		return m.groupChildrenLocked(parent, includeHidden, vis), nil
 	}
 	n := m.g.Nodes[parent]
+	if vis != nil {
+		n, _ = m.agentByIDLocked(parent) // agent ids
+	}
 	if n == nil || (n.Kind != KindEntity && n.Kind != KindCluster) || len(m.filesV(n.ID, 0, vis)) == 0 {
 		return nil, ErrNotFound
 	}
@@ -73,12 +79,13 @@ func (m *Mind) Tree(parent string, includeHidden bool, scope ...Visible) ([]Tree
 func (m *Mind) treeNodeLocked(n *Node, vis Visible) TreeNode {
 	fs := m.filesV(n.ID, 0, vis)
 	cnt := len(fs)
-	return TreeNode{ID: n.ID, Label: m.labelV(n, fs, vis), Kind: n.Kind, Type: n.Type, Count: cnt, Pinned: n.Pinned, Hidden: n.Hidden,
+	return TreeNode{ID: m.idForLocked(n.ID, vis), Label: m.labelV(n, fs, vis), Kind: n.Kind, Type: n.Type, Count: cnt, Pinned: n.Pinned, Hidden: n.Hidden,
 		Confirmed: n.Confirmed, HasChildren: cnt > 0}
 }
 
 func (m *Mind) groupChildrenLocked(group string, includeHidden bool, vis Visible) []TreeNode {
 	out := []TreeNode{}
+	when := map[string]int64{} // by the id in out
 	want := strings.TrimPrefix(group, "group:")
 	for _, n := range m.g.Nodes {
 		if n.Hidden && !includeHidden {
@@ -95,11 +102,17 @@ func (m *Mind) groupChildrenLocked(group string, includeHidden bool, vis Visible
 		if t.Count == 0 {
 			continue
 		}
+		when[t.ID] = m.agentWhenLocked(n, vis)
 		out = append(out, t)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if want == TypeYear {
 			return out[i].Label > out[j].Label
+		}
+		if want == TypeThread || want == TypeMeeting { // newest first (connWhenOrder)
+			if a, b := when[out[i].ID], when[out[j].ID]; a != b {
+				return a > b
+			}
 		}
 		if out[i].Pinned != out[j].Pinned {
 			return out[i].Pinned
@@ -107,7 +120,10 @@ func (m *Mind) groupChildrenLocked(group string, includeHidden bool, vis Visible
 		if out[i].Count != out[j].Count {
 			return out[i].Count > out[j].Count
 		}
-		return strings.ToLower(out[i].Label) < strings.ToLower(out[j].Label)
+		if a, b := strings.ToLower(out[i].Label), strings.ToLower(out[j].Label); a != b || vis == nil {
+			return a < b
+		}
+		return out[i].ID < out[j].ID
 	})
 	if len(out) > treeMaxChildren {
 		out = out[:treeMaxChildren]
@@ -127,7 +143,7 @@ func (m *Mind) subEntitiesLocked(n *Node, vis Visible) []string {
 		rank = typeRank(n.Type)
 	}
 	var out []string
-	for _, t := range m.topEntitiesLocked(fs, 0) {
+	for _, t := range m.topEntitiesV(fs, 0, vis) {
 		e := m.g.Nodes[t.id]
 		if e == nil || e.ID == n.ID || t.n < 2 || float64(t.n) < 0.3*float64(len(fs)) || typeRank(e.Type) <= rank {
 			continue
@@ -166,7 +182,6 @@ func (m *Mind) nodeChildrenLocked(n *Node, includeHidden bool, vis Visible) []Tr
 			}
 		}
 		t.Count = c
-		t.ID = e.ID
 		out = append(out, t)
 	}
 	files := m.filesByDateLocked(m.filesV(n.ID, 0, vis))
@@ -187,8 +202,8 @@ func (m *Mind) filesByDateLocked(ids []string) []*Node {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Mtime != out[j].Mtime {
-			return out[i].Mtime > out[j].Mtime
+		if a, b := fileWhen(out[i]), fileWhen(out[j]); a != b {
+			return a > b
 		}
 		return out[i].ID < out[j].ID
 	})
@@ -206,7 +221,7 @@ func monthGroups(files []*Node) []Group {
 	var out []Group
 	idx := map[string]int{}
 	for _, f := range files {
-		t := time.UnixMilli(f.Mtime)
+		t := time.UnixMilli(fileWhen(f))
 		k := t.Format("2006-01")
 		i, ok := idx[k]
 		if !ok {
@@ -296,9 +311,15 @@ type EntityInfo struct {
 
 func (m *Mind) entityInfoLocked(n *Node, vis Visible) EntityInfo {
 	al := append([]string{}, n.Aliases...)
+	name := n.Name
+	if vis != nil {
+		// aliases may come from files agents cannot see; a person, thread
+		// or meeting is named from the connection files the agent sees
+		al, name = []string{}, m.agentEntityNameLocked(n, vis)
+	}
 	// for an agent the id made from the current name: the engine id may
 	// spell an earlier name (p1_agentids.go)
-	return EntityInfo{ID: m.idForLocked(n.ID, vis), Name: n.Name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
+	return EntityInfo{ID: m.idForLocked(n.ID, vis), Name: name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
 		Confirmed: n.Confirmed, Pinned: n.Pinned, Hidden: n.Hidden, Origin: n.Origin}
 }
 
@@ -318,18 +339,18 @@ func (m *Mind) Entities(q, typ string, limit int, scope ...Visible) []EntityInfo
 		if n.Kind != KindEntity || (typ != "" && n.Type != typ) {
 			continue
 		}
+		info := m.entityInfoLocked(n, vis)
+		if info.Count == 0 && (!n.Confirmed || vis != nil) {
+			continue
+		}
 		if fq != "" {
-			hit := strings.Contains(Fold(n.Name), fq)
+			hit := strings.Contains(Fold(info.Name), fq) // an agent's name for a scoped client
 			for _, a := range n.Aliases {
 				hit = hit || vis == nil && strings.Contains(Fold(a), fq)
 			}
 			if !hit {
 				continue
 			}
-		}
-		info := m.entityInfoLocked(n, vis)
-		if info.Count == 0 && (!n.Confirmed || vis != nil) {
-			continue
 		}
 		out = append(out, info)
 	}
@@ -360,6 +381,9 @@ type EntityPage struct {
 	List     VirtualList  `json:"list"`
 	Related  []EntityInfo `json:"related"`
 	Clusters []Brief      `json:"clusters"`
+	// Conn: the person, thread or meeting from local connections (the
+	// owner only; agents never get it)
+	Conn *ConnInfo `json:"conn,omitempty"`
 }
 
 // Entity returns the entity page (timeline by month, doctype filter).
@@ -379,8 +403,11 @@ func (m *Mind) Entity(nameOrID, doctype string, scope ...Visible) (EntityPage, e
 		return EntityPage{}, ErrNotFound
 	}
 	pg := EntityPage{Entity: m.entityInfoLocked(n, vis), List: vl, Related: []EntityInfo{}, Clusters: []Brief{}}
+	if vis == nil {
+		pg.Conn = m.connInfoLocked(n)
+	}
 	fs := m.filesV(n.ID, 0, vis)
-	for _, t := range m.topEntitiesLocked(fs, 12) {
+	for _, t := range m.topEntitiesV(fs, 12, vis) {
 		if e := m.g.Nodes[t.id]; e != nil && e.ID != n.ID && e.Type != TypeDoctype {
 			info := m.entityInfoLocked(e, vis)
 			info.Count = t.n
@@ -430,9 +457,9 @@ func (m *Mind) Clusters(includeHidden bool, scope ...Visible) []ClusterInfo {
 			continue
 		}
 		ci := ClusterInfo{ID: n.ID, Label: m.labelV(n, fs, vis), Size: len(fs), Pinned: n.Pinned, Hidden: n.Hidden, Confirmed: n.Confirmed, Entities: []string{}}
-		for _, t := range m.topEntitiesLocked(fs, 4) {
+		for _, t := range m.topEntitiesV(fs, 4, vis) {
 			if e := m.g.Nodes[t.id]; e != nil && e.Type != TypeDoctype {
-				ci.Entities = append(ci.Entities, e.Name)
+				ci.Entities = append(ci.Entities, m.agentEntityNameLocked(e, vis))
 			}
 		}
 		out = append(out, ci)
@@ -452,86 +479,16 @@ func (m *Mind) Clusters(includeHidden bool, scope ...Visible) []ClusterInfo {
 // "about" (to = id or name; an unknown name with typ creates the entity) or
 // file→cluster "belongs".
 func (m *Mind) Link(from, to, label, typ string) (EdgeView, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f := m.resolveTargetLocked(from)
-	if f == nil || f.Kind != KindFile {
-		return EdgeView{}, errBad("from must be a known file")
-	}
-	t := m.resolveTargetLocked(to)
-	now := m.nowMs()
-	if t == nil && typ != "" && !filepath.IsAbs(to) {
-		if !validEntityType(typ) {
-			return EdgeView{}, errBad("type must be one of %s", strings.Join(EntityTypes, ", "))
-		}
-		t = m.g.ensureEntity(typ, to, "user", now)
-	}
-	if t == nil {
-		return EdgeView{}, errBad("to must be a known file, entity or cluster (or give type to create an entity)")
-	}
-	if len(label) > 200 {
-		label = label[:200]
-	}
-	kind := EdgeLinked
-	switch t.Kind {
-	case KindEntity:
-		kind = EdgeAbout
-		t.Confirmed = true
-	case KindCluster:
-		kind = EdgeBelongs
-	case KindFile:
-	default:
-		return EdgeView{}, errBad("cannot link to a folder")
-	}
-	delete(m.never, "block|"+f.ID+"|"+t.ID)
-	text := "you linked it on " + m.now().Format("2 Jan")
-	e := m.g.setEdge(kind, f.ID, t.ID, 1, SrcUser, now, Evidence{Kind: EvUser, Text: text, Time: now})
-	if e == nil {
-		return EdgeView{}, errBad("cannot link an item to itself")
-	}
-	if label != "" {
-		e.Label = label
-	}
-	m.recordChangeLocked(Change{Time: now, Op: "linked", Path: f.Path, ID: f.ID})
-	m.dirty = true
-	safego.Detached("mind.emit", func() { m.emit("graph", nil) })
-	return EdgeView{Kind: e.Kind, From: e.From, To: e.To, Other: m.briefLocked(t), Outgoing: true, Weight: e.Weight, Source: e.Source,
-		Label: e.Label, Updated: e.Updated, Why: m.whyEdgeLocked(e, f.ID), Evidence: cloneEvidence(e.Evidence)}, nil
+	ev, _, err := m.LinkUndoable(from, to, label, typ)
+	return ev, err
 }
 
 // Unlink removes edges between from and to (of kind, or the user-facing
 // kinds linked/about/belongs). Machine-made about/belongs edges are blocked
 // so rules and clustering don't recreate them. Returns the number removed.
 func (m *Mind) Unlink(from, to, kind string) (int, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	f := m.resolveTargetLocked(from)
-	t := m.resolveTargetLocked(to)
-	if f == nil || t == nil {
-		return 0, ErrNotFound
-	}
-	n := 0
-	for _, e := range m.g.edgesOf(f.ID) {
-		if e.Other(f.ID) != t.ID {
-			continue
-		}
-		if kind != "" && e.Kind != kind {
-			continue
-		}
-		if kind == "" && e.Kind != EdgeLinked && e.Kind != EdgeAbout && e.Kind != EdgeBelongs && e.Kind != EdgeSimilar {
-			continue
-		}
-		if e.Kind == EdgeAbout || e.Kind == EdgeBelongs {
-			m.never["block|"+e.From+"|"+e.To] = true
-		}
-		m.g.removeEdgeKey(edgeKey(e.Kind, e.From, e.To))
-		n++
-	}
-	if n > 0 {
-		m.dirty = true
-		safego.Detached("mind.emit", func() { m.emit("graph", nil) })
-	}
-	return n, nil
+	n, _, err := m.UnlinkUndoable(from, to, kind)
+	return n, err
 }
 
 // SetPinned pins (freezes) or unpins a cluster or entity.
@@ -664,7 +621,25 @@ func parseDate(s string, end bool) (time.Time, error) {
 
 // Query runs a structured query over live files.
 func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
-	vis := firstVis(scope)
+	return m.query(q, queryOpts{}, firstVis(scope))
+}
+
+// queryOpts are the options of search by meaning (meaning.go) on top of
+// Query: lexOnly never asks a model for the query vector (search as you
+// type, and a build without models), content adds the files whose text
+// matches (BM25 over the passages) as candidates, and clusters names the
+// cluster of each hit in its "why". softDoctypes are document types named
+// by words of a search that asks more than the type: such a word is not a
+// filter but a word of the text that a file of that type also matches
+// (doctype → the folded words; meaning.go).
+type queryOpts struct {
+	lexOnly      bool
+	content      map[string]contentHit // by path
+	clusters     bool
+	softDoctypes map[string][]string
+}
+
+func (m *Mind) query(q StructuredQuery, o queryOpts, vis Visible) ([]Result, error) {
 	limit := q.Limit
 	if limit <= 0 || limit > 500 {
 		limit = 100
@@ -685,7 +660,12 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 	// query vector (semantic part): computed before taking the lock
 	var qv *Vec
 	if len(textToks) > 0 {
-		vs, model, err := m.getModels().Embed(bg(), "", []string{q.Text})
+		var vs [][]float32
+		var model string
+		err := ErrNoModel
+		if !o.lexOnly {
+			vs, model, err = m.getModels().Embed(bg(), "", []string{q.Text})
+		}
 		if err != nil || len(vs) != 1 {
 			vs, model, _ = Lexical{}.Embed(bg(), "", []string{q.Text})
 		}
@@ -701,10 +681,10 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 			return []Result{}, nil // unknown entity: nothing matches
 		}
 		set := map[string]bool{}
-		for _, f := range m.g.filesOf(e.ID, 0) {
+		for _, f := range m.filesV(e.ID, 0, vis) {
 			if cand == nil || cand[f] {
 				set[f] = true
-				why[f] = append(why[f], "about "+e.Name)
+				why[f] = append(why[f], "about "+m.agentEntityNameLocked(e, vis))
 			}
 		}
 		cand = set
@@ -742,15 +722,17 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 				continue
 			}
 		}
+		isType := func(d string) bool {
+			if strings.EqualFold(n.Doctype, d) {
+				return true
+			}
+			e := m.g.lookupEntity(d)
+			return e != nil && e.Type == TypeDoctype && m.g.edge(EdgeAbout, id, e.ID) != nil
+		}
 		if len(q.Doctypes) > 0 {
 			ok := false
 			for _, d := range q.Doctypes {
-				if strings.EqualFold(n.Doctype, d) {
-					ok = true
-				}
-				if e := m.g.lookupEntity(d); e != nil && e.Type == TypeDoctype && m.g.edge(EdgeAbout, id, e.ID) != nil {
-					ok = true
-				}
+				ok = ok || isType(d)
 			}
 			if !ok {
 				continue
@@ -766,29 +748,72 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 				hay[t] = true
 			}
 			for _, e := range m.g.edgesOf(id, EdgeAbout) {
-				if en := m.g.Nodes[e.To]; en != nil && e.From == id {
-					for _, t := range Tokens(en.Name) {
+				if en := m.g.Nodes[e.To]; en != nil && e.From == id && m.agentLinkShownLocked(e, n, en, vis) {
+					for _, t := range Tokens(m.agentEntityNameLocked(en, vis)) {
 						hay[t] = true
 					}
 				}
 			}
-			hits := 0
+			var matched []string
 			for _, t := range textToks {
 				if hay[t] {
-					hits++
+					if !containsStr(matched, t) {
+						matched = append(matched, t)
+					}
+					continue
+				}
+				// another form of the word (E4); keys start like the word, so
+				// only words with the same first letters are compared
+				if len(t) < matchKeyMin {
+					continue
+				}
+				for h := range hay {
+					if len(h) >= matchKeyMin && h[:3] == t[:3] && sameWordForm(t, h) {
+						if !containsStr(matched, t) {
+							matched = append(matched, t)
+						}
+						break
+					}
 				}
 			}
+			// a word that names a document type is matched by a file of
+			// that type, whatever its text says
+			for d, words := range o.softDoctypes {
+				if !isType(d) {
+					continue
+				}
+				for _, w := range words {
+					if containsStr(textToks, w) && !containsStr(matched, w) {
+						matched = append(matched, w)
+					}
+				}
+			}
+			if len(o.softDoctypes) > 0 { // in the order of the search
+				sort.SliceStable(matched, func(i, j int) bool {
+					return slices.Index(textToks, matched[i]) < slices.Index(textToks, matched[j])
+				})
+			}
+			hits := len(matched)
 			sem := 0.0
 			if v, ok := m.vecs[id]; ok && qv != nil && v.Model == qv.Model {
 				sem = Cosine(v.V, qv.V)
 			}
-			frac := float64(hits) / float64(len(textToks))
-			if frac < 0.5 && sem < 0.35 {
+			ch, inText := o.content[n.Path]
+			frac := float64(hits) / float64(len(dedupe(textToks)))
+			if frac < 0.5 && sem < 0.35 && !inText {
 				continue
 			}
 			score = frac*2 + sem
 			if hits > 0 {
-				why[id] = append(why[id], sprintf("matches %d of %d words", hits, len(textToks)))
+				why[id] = append(why[id], "matches "+quoteList(matched, 4))
+			}
+			if inText {
+				score += ch.Score
+				if t := without(ch.Terms, matched); len(t) > 0 {
+					why[id] = append(why[id], "its text mentions "+quoteList(t, 4))
+				} else if hits == 0 {
+					why[id] = append(why[id], "its text matches")
+				}
 			}
 			if sem >= 0.35 {
 				why[id] = append(why[id], sprintf("similar meaning (%d %%)", int(sem*100+0.5)))
@@ -803,8 +828,13 @@ func (m *Mind) Query(q StructuredQuery, scope ...Visible) ([]Result, error) {
 		r := Result{ID: id, Path: n.Path, Name: n.Name, Score: round3(score), Why: strings.Join(why[id], " · "), Summary: n.Summary,
 			Doctype: n.Doctype, Mtime: n.Mtime, Size: n.Size, Entities: []string{}}
 		for _, e := range m.g.edgesOf(id, EdgeAbout) {
-			if en := m.g.Nodes[e.To]; en != nil && e.From == id && en.Type != TypeDoctype && len(r.Entities) < 6 {
-				r.Entities = append(r.Entities, en.Name)
+			if en := m.g.Nodes[e.To]; en != nil && e.From == id && en.Type != TypeDoctype && len(r.Entities) < 6 && m.agentLinkShownLocked(e, n, en, vis) {
+				r.Entities = append(r.Entities, m.agentEntityNameLocked(en, vis))
+			}
+		}
+		if o.clusters && vis == nil {
+			if c := m.clusterOfLocked(id); c != nil {
+				r.Why = joinWhy(r.Why, "in “"+c.DisplayName()+"”")
 			}
 		}
 		out = append(out, r)
@@ -847,7 +877,16 @@ func (m *Mind) KeywordQuery(q string) StructuredQuery { return m.keywordQuery(q,
 // keywordQuery is KeywordQuery for a client: for a scoped client (vis set)
 // entity names only, never aliases.
 func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
+	sq, _ := m.keywordQueryWords(q, vis)
+	return sq
+}
+
+// keywordQueryWords is keywordQuery that also returns the words of q it
+// took as each document type (doctype → folded tokens), so that search by
+// meaning can treat them as words again (softDoctypes).
+func (m *Mind) keywordQueryWords(q string, vis Visible) (StructuredQuery, map[string][]string) {
 	var sq StructuredQuery
+	docWords := map[string][]string{}
 	toks := Tokens(q)
 	used := make([]bool, len(toks))
 	now := m.now()
@@ -881,13 +920,17 @@ func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 			if len(phrase) < 2 {
 				continue
 			}
-			if id, ok := m.g.alias[phrase]; ok && (vis == nil || m.g.isNameKey(phrase)) {
+			// as written or in another form of each word (E4)
+			if id, _, ok := m.g.entityByForm(toks[i:j], vis != nil); ok {
 				e := m.g.Nodes[id]
-				if e == nil {
-					continue
+				if e == nil || vis != nil && isConnEntity(e) {
+					continue // agents name people, threads and meetings by their ids only
 				}
 				if e.Type == TypeDoctype {
-					sq.Doctypes = append(sq.Doctypes, e.Name)
+					if !containsFold(sq.Doctypes, e.Name) {
+						sq.Doctypes = append(sq.Doctypes, e.Name)
+					}
+					docWords[e.Name] = append(docWords[e.Name], toks[i:j]...)
 				} else if e.Type == TypeYear {
 					sq.From, sq.To = e.Name, e.Name
 				} else {
@@ -914,6 +957,7 @@ func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 			if !containsFold(sq.Doctypes, d) {
 				sq.Doctypes = append(sq.Doctypes, d)
 			}
+			docWords[d] = append(docWords[d], t)
 			continue
 		}
 		if askFiller[t] || stopWords[t] || len(t) < 2 {
@@ -922,7 +966,7 @@ func (m *Mind) keywordQuery(q string, vis Visible) StructuredQuery {
 		rest = append(rest, t)
 	}
 	sq.Text = strings.Join(rest, " ")
-	return sq
+	return sq, docWords
 }
 
 // Ask converts q (model converter if installed, else keywords) and runs it.
@@ -940,7 +984,8 @@ func (m *Mind) Ask(ctx context.Context, q string, limit int, scope ...Visible) (
 	m.cfgMu.RUnlock()
 	res := AskResult{Q: q, Converter: "keyword"}
 	if conv != nil {
-		if sq, err := conv(ctx, q); err == nil && m.agentQueryEntities(&sq, firstVis(scope)) {
+		if sq, err := conv(ctx, q, firstVis(scope)); err == nil && m.agentQueryEntities(&sq, firstVis(scope)) {
+			m.agentAskQuery(&sq, q, firstVis(scope))
 			sq.Limit = limit
 			if rs, err := m.Query(sq, scope...); err == nil && len(rs) > 0 {
 				res.Query, res.Converter, res.Results = sq, "model", rs
@@ -1001,19 +1046,18 @@ func firstVis(scope []Visible) Visible {
 	return nil
 }
 
-// filesV is filesOf restricted to visible files.
+// filesV is filesOf restricted to the files a scoped client sees through
+// (agentMembersLocked: visible files, no link made from a "where from", and
+// none for a connection entity whose connection files are all hidden).
 func (m *Mind) filesV(id string, minW float64, vis Visible) []string {
-	fs := m.g.filesOf(id, minW)
 	if vis == nil {
-		return fs
+		return m.g.filesOf(id, minW)
 	}
-	out := fs[:0:0]
-	for _, f := range fs {
-		if n := m.g.Nodes[f]; n != nil && vis(n.Path) {
-			out = append(out, f)
-		}
+	n := m.g.Nodes[id]
+	if n == nil {
+		return nil
 	}
-	return out
+	return m.agentMembersLocked(n, minW, vis)
 }
 
 // labelV is the display name of an entity/cluster for a scoped client: a
@@ -1021,8 +1065,11 @@ func (m *Mind) filesV(id string, minW float64, vis Visible) []string {
 // from hidden files, or name an entity by a name it had when the clusters
 // were made); user labels and entity names are kept.
 func (m *Mind) labelV(n *Node, visibleFiles []string, vis Visible) string {
+	if vis != nil && isConnEntity(n) {
+		return m.agentEntityNameLocked(n, vis)
+	}
 	if vis == nil || n.Kind != KindCluster || n.UserLabel {
 		return n.DisplayName()
 	}
-	return m.labelForFilesLocked(visibleFiles)
+	return m.labelForFilesV(visibleFiles, vis)
 }

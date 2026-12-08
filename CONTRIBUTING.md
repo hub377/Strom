@@ -32,6 +32,8 @@ for every build option, and [DESIGN.md](docs/DESIGN.md) for the specification.
 4. Update the documentation: `README.md`, `docs/USER_GUIDE.md`, `PRIVACY.md` if storage or network behaviour
    changes, and an entry in `CHANGELOG.md`.
 5. If the interface changed, regenerate the screenshots with `python3 scripts/docs_screenshots.py`.
+   If you changed the Swift shell (`macos/`), add what to try by hand to
+   [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md).
 6. After code changes, refresh the code map with `graphify update .` (see [CLAUDE.md](CLAUDE.md)).
 
 ## Test data and examples

@@ -24,7 +24,17 @@ import (
 )
 
 // passageMigrations[n] converts an index of format n to format n+1.
-var passageMigrations = map[int]func(*passageIndexDisk) error{}
+var passageMigrations = map[int]func(*passageIndexDisk) error{1: passageIndex1to2}
+
+// passageIndex1to2: format 2 (1.3.0, E4) indexes word keys ("~rechnung")
+// and each passage's language beside the words. The word index of format 1
+// has neither, so it is dropped here and built again from the stored
+// passages when the index is loaded (no file is read again); file list,
+// failures, vectors and on-demand roots are kept as they are.
+func passageIndex1to2(d *passageIndexDisk) error {
+	d.BM = nil
+	return nil
+}
 
 // snapshotMigrations[n] converts a graph snapshot of format n to n+1.
 var snapshotMigrations = map[int]func(*snapshot) error{}

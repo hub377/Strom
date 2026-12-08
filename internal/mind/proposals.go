@@ -1398,7 +1398,7 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 		}
 		prop := &Proposal{Kind: PropEntity, Entity: &EntityRef{Name: name, Type: TypeTopic}, Targets: targets,
 			Confidence: math.Min(0.85, 0.45+0.03*float64(len(o.files))+0.05*float64(len(o.folders)))}
-		ev, nameOnly := m.topicEvidenceLocked(name, t, o.files, (*Node).DisplayName)
+		ev, nameOnly := m.topicEvidenceLocked(name, t, o.files, (*Node).DisplayName, nil)
 		if nameOnly {
 			// the same word in several names is not evidence of a topic
 			prop.confCap = NameOnlyConfidenceCap
@@ -1414,7 +1414,7 @@ func (m *Mind) genEntitiesLocked() []*Proposal {
 // signal (the word in their summaries, or a group most of them already
 // belong to, named with name). nameOnly is true when the names are all there
 // is. AgentProposal computes it again from the files an agent can see.
-func (m *Mind) topicEvidenceLocked(word, t string, files []string, name func(*Node) string) (ev []string, nameOnly bool) {
+func (m *Mind) topicEvidenceLocked(word, t string, files []string, name func(*Node) string, vis Visible) (ev []string, nameOnly bool) {
 	folders := map[string]bool{}
 	content := 0
 	for _, id := range files {
@@ -1427,7 +1427,7 @@ func (m *Mind) topicEvidenceLocked(word, t string, files []string, name func(*No
 	if content >= 3 {
 		return append(ev, sprintf("also in the summary of %d of these files", content)), false
 	}
-	if k, g := m.sharedGroupLocked(files); g != nil && k*10 >= len(files)*6 {
+	if k, g := m.sharedGroupLocked(files, vis); g != nil && k*10 >= len(files)*6 {
 		return append(ev, sprintf("%d of these files are also about %s", k, name(g))), false
 	}
 	return ev, true
@@ -1435,16 +1435,18 @@ func (m *Mind) topicEvidenceLocked(word, t string, files []string, name func(*No
 
 // sharedGroupLocked returns the largest number of the files that already
 // belong to one entity (not a year or document type) or one cluster, and
-// that entity or cluster (nil when there is none).
-func (m *Mind) sharedGroupLocked(files []string) (int, *Node) {
+// that entity or cluster (nil when there is none). For a scoped client (vis
+// set) only the links it may see count (agentLinkShownLocked).
+func (m *Mind) sharedGroupLocked(files []string, vis Visible) (int, *Node) {
 	cnt := map[string]int{}
 	for _, f := range files {
 		seen := map[string]bool{}
+		fn := m.g.Nodes[f]
 		for _, e := range m.g.edgesOf(f, EdgeAbout, EdgeBelongs) {
 			if e.From != f || seen[e.To] {
 				continue
 			}
-			if t := m.g.Nodes[e.To]; t != nil && t.Type != TypeYear && t.Type != TypeDoctype {
+			if t := m.g.Nodes[e.To]; t != nil && t.Type != TypeYear && t.Type != TypeDoctype && m.agentLinkShownLocked(e, fn, t, vis) {
 				seen[e.To] = true
 				cnt[e.To]++
 			}
@@ -1702,19 +1704,10 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64, vis Vi
 			continue
 		}
 		en := m.g.Nodes[a.To]
-		if en == nil || en.Type == TypeYear || en.Type == TypeDoctype {
+		if en == nil || en.Type == TypeYear || en.Type == TypeDoctype || !m.agentLinkShownLocked(a, n, en, vis) {
 			continue
 		}
-		fs := m.g.filesOf(en.ID, 0.5)
-		if vis != nil {
-			var shown []string
-			for _, f := range fs {
-				if vis(m.g.Nodes[f].Path) {
-					shown = append(shown, f)
-				}
-			}
-			fs = shown
-		}
+		fs := m.filesV(en.ID, 0.5, vis) // a scoped client's: the files it sees the entity through
 		if len(fs) > 300 {
 			continue
 		}
@@ -1734,7 +1727,7 @@ func (m *Mind) placeCandidateLocked(n *Node, s Settings, minVote float64, vis Vi
 				w := 0.6 * math.Min(1, float64(c)/4)
 				votes[p] += w
 				total += w
-				why[p] = append(why[p], sprintf("%d files about %s are there", c, en.Name))
+				why[p] = append(why[p], sprintf("%d files about %s are there", c, m.agentEntityNameLocked(en, vis)))
 				signal(p, "entity")
 			}
 		}
@@ -1912,15 +1905,19 @@ func (m *Mind) genClustersLocked() []*Proposal {
 // clusterEvidenceLocked is the evidence of a cluster proposal for files fs
 // (the entities most of them are about, by their current names, and the
 // folders they are in) and the number of those folders.
-func (m *Mind) clusterEvidenceLocked(fs []string) ([]string, int) {
+func (m *Mind) clusterEvidenceLocked(fs []string) ([]string, int) { return m.clusterEvidenceV(fs, nil) }
+
+// clusterEvidenceV is clusterEvidenceLocked for a client: for a scoped
+// client only from the links it may see, entities by the names it knows.
+func (m *Mind) clusterEvidenceV(fs []string, vis Visible) ([]string, int) {
 	folders := map[string]bool{}
 	for _, f := range fs {
 		folders[m.parentOf(f)] = true
 	}
 	ev := []string{}
-	for _, t := range m.topEntitiesLocked(fs, 3) {
+	for _, t := range m.topEntitiesV(fs, 3, vis) {
 		if e := m.g.Nodes[t.id]; e != nil {
-			ev = append(ev, sprintf("%d files are about %s", t.n, e.Name))
+			ev = append(ev, sprintf("%d files are about %s", t.n, m.agentEntityNameLocked(e, vis)))
 		}
 	}
 	ev = append(ev, sprintf("spread over %d folder(s)", len(folders)))
