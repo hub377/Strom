@@ -305,11 +305,13 @@ button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disab
 #more-menu .menu-item.checked:hover, #view-menu .view-opt.checked:hover { background: var(--accent); }
 .menu-sep { margin: 5px 10px; background: var(--sep); }
 .menu-title { padding: 6px 10px 3px; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--muted); }
-#toast { border-radius: var(--radius-ctl); }
+#toast { border-radius: 18px; }      /* a capsule when it is one line, still round when a long message wraps */
+#toast.error, #toast.warning { border-left: .5px solid var(--glass-edge); }      /* the icon carries the colour: no stripe on a rounded edge */
 #jobs { border-radius: 18px; }
 #confirm { background: rgba(0, 0, 0, .18); }
 .confirm-box { border-radius: 22px; width: min(400px, 100%); }
 .confirm-main { flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 22px 22px 12px; }
+.confirm-body { align-self: stretch; }      /* full width: long text wraps and a long path ellipsizes instead of running out of the box */
 .confirm-icon { width: 52px; height: 52px; border-radius: 14px; }
 .confirm-icon svg { width: 28px; height: 28px; }
 #confirm-title { font-size: 13px; font-weight: 700; }
