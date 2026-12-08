@@ -314,12 +314,17 @@ func (m *Mind) clusterLabelLocked(id string) string {
 }
 
 // labelForFilesLocked names a group of files after its dominant entities.
-func (m *Mind) labelForFilesLocked(fs []string) string {
+func (m *Mind) labelForFilesLocked(fs []string) string { return m.labelForFilesV(fs, nil) }
+
+// labelForFilesV is labelForFilesLocked for a client: for a scoped client
+// (vis set) only from the links it may see, with entities by the names it
+// knows them by (p1_agentconn.go).
+func (m *Mind) labelForFilesV(fs []string, vis Visible) string {
 	g := m.g
 	if len(fs) == 0 {
 		return "Group"
 	}
-	top := m.topEntitiesLocked(fs, 6)
+	top := m.topEntitiesV(fs, 6, vis)
 	var parts []string
 	var year string
 	for _, te := range top {
@@ -334,8 +339,8 @@ func (m *Mind) labelForFilesLocked(fs []string) string {
 			}
 		case TypeDoctype:
 		default:
-			if len(parts) < 2 && !containsFold(parts, e.Name) {
-				parts = append(parts, e.Name)
+			if name := m.agentEntityNameLocked(e, vis); len(parts) < 2 && !containsFold(parts, name) {
+				parts = append(parts, name)
 			}
 		}
 	}

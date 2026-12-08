@@ -37,6 +37,13 @@ type P1Ref struct {
 	Members []string
 	// ByID is true when the text was a node id (not a path or a name).
 	ByID bool
+	// agent are the member paths that count for a scoped client (no link
+	// made from a "where from"); for a person, thread or meeting from local
+	// connections conn is set and connFiles are its connection files: it is
+	// shown only through one of them (p1_agentconn.go).
+	agent     []string
+	conn      bool
+	connFiles []string
 }
 
 // Shown reports whether the object may be shown to a client with vis.
@@ -48,7 +55,15 @@ func (r P1Ref) Shown(vis Visible) bool {
 	case KindFile, KindFolder:
 		return vis(r.Path)
 	}
-	for _, p := range r.Members {
+	if r.conn {
+		for _, p := range r.connFiles {
+			if vis(p) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range r.agent {
 		if vis(p) {
 			return true
 		}
@@ -59,8 +74,14 @@ func (r P1Ref) Shown(vis Visible) bool {
 // VisibleMembers returns the member paths a client may see.
 func (r P1Ref) VisibleMembers(vis Visible) []string {
 	out := []string{}
-	for _, p := range r.Members {
-		if vis == nil || vis(p) {
+	if vis == nil {
+		return append(out, r.Members...)
+	}
+	if !r.Shown(vis) {
+		return out
+	}
+	for _, p := range r.agent {
+		if vis(p) {
 			out = append(out, p)
 		}
 	}
@@ -106,8 +127,21 @@ func (m *Mind) p1RefLocked(n *Node, byID bool) P1Ref {
 				r.Members = append(r.Members, fn.Path)
 			}
 		}
+		r.conn = isConnEntity(n)
+		for _, e := range m.g.edgesOf(n.ID, EdgeAbout, EdgeBelongs) {
+			f := m.g.Nodes[e.From]
+			if e.To != n.ID || f == nil || f.Kind != KindFile || f.Gone != 0 || whereFromLink(e, f) {
+				continue
+			}
+			r.agent = append(r.agent, f.Path)
+			if r.conn && connFileLink(e, f) {
+				r.connFiles = append(r.connFiles, f.Path)
+			}
+		}
+		sort.Strings(r.agent)
 	default:
 		r.Members = []string{n.Path}
+		r.agent = r.Members
 	}
 	return r
 }
@@ -168,14 +202,17 @@ func (m *Mind) agentShownLocked(n *Node, vis Visible) bool {
 // made from entity names when the clusters are made, and it would keep the
 // earlier name of an entity renamed since.
 func (m *Mind) agentLabelLocked(n *Node, vis Visible) string {
-	if vis == nil || n.Kind != KindCluster {
+	if vis == nil || (n.Kind != KindCluster && !isConnEntity(n)) {
 		return n.DisplayName()
+	}
+	if n.Kind != KindCluster {
+		return m.agentEntityNameLocked(n, vis) // made from its visible connection files
 	}
 	seen := m.filesV(n.ID, 0, vis)
 	if n.UserLabel && len(seen) == len(m.g.filesOf(n.ID, 0)) {
 		return n.DisplayName()
 	}
-	return m.labelForFilesLocked(seen)
+	return m.labelForFilesV(seen, vis)
 }
 
 // AgentLabel returns the label of an entity or cluster id for a scoped
@@ -203,10 +240,23 @@ func (m *Mind) agentNodeCopyLocked(n *Node, vis Visible) Node {
 	c := cloneNode(n)
 	c.Toks = nil
 	c.ID = m.idForLocked(n.ID, vis)
+	if vis != nil {
+		// a file saved from a mail names the sender in its "where from";
+		// addresses and message ids of a mail are not given out either
+		// (p1_agentconn.go)
+		c.WhereFroms = nil
+		if c.Conn != nil {
+			c.Conn.From, c.Conn.Name, c.Conn.MsgID, c.Conn.Refs = "", "", "", nil
+		}
+	}
 	if n.Kind == KindEntity || n.Kind == KindCluster {
 		c.Aliases, c.Frozen = nil, nil
 		c.People, c.Place = nil, "" // attendees and place may come from files agents cannot see
 		c.Name = m.agentLabelLocked(n, vis)
+		if isConnEntity(n) {
+			v := m.connAgentLocked(n, vis)
+			c.When, c.Until = v.when, v.until
+		}
 		if n.Kind == KindCluster {
 			c.Label = c.Name
 		}
@@ -227,9 +277,9 @@ func (m *Mind) agentEdgeOKLocked(e *Edge, n *Node, vis Visible) (*Node, bool) {
 	case aggN && aggO:
 		return nil, false
 	case aggO: // file → aggregate: n is a visible member itself
-		return o, e.From == n.ID && m.agentShownLocked(o, vis)
+		return o, e.From == n.ID && m.agentShownLocked(o, vis) && (vis == nil || !whereFromLink(e, n))
 	case aggN: // aggregate → member file
-		return o, vis == nil || vis(o.Path)
+		return o, vis == nil || vis(o.Path) && !whereFromLink(e, o)
 	}
 	return o, vis == nil || vis(o.Path)
 }
@@ -237,6 +287,9 @@ func (m *Mind) agentEdgeOKLocked(e *Edge, n *Node, vis Visible) (*Node, bool) {
 // agentWhyEdgeLocked explains e (seen from node id) without naming anything
 // that is not shown.
 func (m *Mind) agentWhyEdgeLocked(e *Edge, id string, vis Visible) string {
+	if f, t := m.g.Nodes[e.From], m.g.Nodes[e.To]; vis != nil && e.Kind == EdgeAbout && isConnEntity(t) {
+		return m.agentConnWhyLocked(e, f, t, vis)
+	}
 	if e.Kind == EdgeBelongs {
 		c := m.g.Nodes[e.To]
 		parts := []string{"member of “" + m.agentLabelLocked(c, vis) + "”"}
@@ -256,7 +309,7 @@ func (m *Mind) agentContextsLocked(n *Node, vis Visible) []Context {
 			continue
 		}
 		o := m.g.Nodes[e.To]
-		if o == nil || o.Hidden || !m.agentShownLocked(o, vis) {
+		if o == nil || o.Hidden || !m.agentShownLocked(o, vis) || vis != nil && whereFromLink(e, n) {
 			continue
 		}
 		out = append(out, Context{Brief: m.agentBriefLocked(o, vis), Weight: round3(e.Weight), Source: e.Source, Why: m.agentWhyEdgeLocked(e, n.ID, vis)})
@@ -332,7 +385,7 @@ func (m *Mind) AgentNode(idOrPath string, vis Visible) (NodeView, error) {
 		}
 		nv.Edges = append(nv.Edges, EdgeView{Kind: e.Kind, From: m.idForLocked(e.From, vis), To: m.idForLocked(e.To, vis), Other: m.agentBriefLocked(o, vis), Outgoing: e.From == n.ID,
 			Weight: round3(e.Weight), Source: e.Source, Label: e.Label, Count: e.Count, Updated: e.Updated,
-			Why: m.agentWhyEdgeLocked(e, persp, vis), Evidence: cloneEvidence(e.Evidence)})
+			Why: m.agentWhyEdgeLocked(e, persp, vis), Evidence: agentEvidence(e, vis != nil && (isConnEntity(o) || isConnEntity(n)))})
 	}
 	return nv, nil
 }
@@ -549,7 +602,7 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 		for _, id := range files {
 			folders[m.parentOf(id)] = true
 		}
-		ev, nameOnly := m.topicEvidenceLocked(p.Entity.Name, Fold(p.Entity.Name), files, label)
+		ev, nameOnly := m.topicEvidenceLocked(p.Entity.Name, Fold(p.Entity.Name), files, label, vis)
 		c := m.adjustLocked(p.Kind, p.Features, math.Min(0.85, 0.45+0.03*float64(len(files))+0.05*float64(len(folders))))
 		if nameOnly {
 			c = math.Min(c, NameOnlyConfidenceCap)
@@ -576,7 +629,7 @@ func (m *Mind) agentRulesViewLocked(p *Proposal, vis Visible, label func(*Node) 
 	case p.CreatedBy == "rules" && p.Kind == PropCluster:
 		// the label and the evidence name entities as they were called when
 		// the proposal was made (genClustersLocked)
-		ev, _ := m.clusterEvidenceLocked(m.agentFilesLocked(p.Targets, vis))
+		ev, _ := m.clusterEvidenceV(m.agentFilesLocked(p.Targets, vis), vis)
 		v = agentRulesView{true, ev, p.Confidence, m.agentClusterLabelLocked(p, vis)}
 	}
 	if v.set && v.evidence == nil {
@@ -758,7 +811,7 @@ func (m *Mind) agentClusterLabelLocked(p *Proposal, vis Visible) string {
 	if n := m.g.Nodes[p.To]; n != nil && n.Kind == KindCluster {
 		return m.agentLabelLocked(n, vis)
 	}
-	return m.labelForFilesLocked(m.agentFilesLocked(p.Targets, vis))
+	return m.labelForFilesV(m.agentFilesLocked(p.Targets, vis), vis)
 }
 
 // agentFilesLocked are the ids of the live files among ids that vis shows.
@@ -797,7 +850,7 @@ func (m *Mind) agentLinkSupportLocked(p *Proposal, vis Visible, label func(*Node
 		if o.Gone != 0 || o.Kind != KindFile {
 			continue
 		}
-		if a := m.g.edge(EdgeAbout, o.ID, to.ID); a == nil || a.Weight < 0.5 {
+		if a := m.g.edge(EdgeAbout, o.ID, to.ID); a == nil || a.Weight < 0.5 || whereFromLink(a, o) {
 			continue
 		}
 		n++ // counted per relation, as the rules do
