@@ -138,6 +138,7 @@ func (a *API) finderGet(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	snap := st.svc.Snapshot(ctx)
+	snap.Tags = a.withStromTags(snap.Tags) // tags Tidy Folder wrote that Finder does not list yet
 	out := struct {
 		finder.Snapshot
 		// SettingsURL opens Full Disk Access when the favorites could not
