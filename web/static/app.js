@@ -1726,7 +1726,8 @@
     n.dataset.path = item.path;
     n.style.setProperty('--depth', depth);
     // indentation compresses after 7 levels so deep labels stay readable (QA-06)
-    n.style.setProperty('--indent', (6 + Math.min(depth, 7) * 14 + Math.max(0, depth - 7) * 5) + 'px');
+    // (the step is --sb-indent: System Settings › Appearance › Sidebar icon size, sidebarsize.js)
+    n.style.setProperty('--indent', `calc(${6 + Math.max(0, depth - 7) * 5}px + ${Math.min(depth, 7)} * var(--sb-indent, 16px))`);
     n.setAttribute('role', 'treeitem');
     if (item.hasChildren !== false) n.setAttribute('aria-expanded', 'false');
     n.setAttribute('aria-level', String(depth + 1));

@@ -26,6 +26,14 @@ type Prefs struct {
 	RemoveOldTrashItems    bool   `json:"removeOldTrashItems"`
 	WarnOnEmptyTrash       bool   `json:"warnOnEmptyTrash"`
 	ShowDevices            bool   `json:"showDevices"`
+	// SidebarSize is System Settings › Appearance › Sidebar icon size
+	// (NSGlobalDomain NSTableViewDefaultSizeMode 1/2/3): small|medium|large.
+	// Finder's sidebar follows it, and so does Strom's (DESIGN 11.2).
+	SidebarSize string `json:"sidebarSize"`
+	// MacOSMajor is the macOS major version (26 for macOS 26), 0 when
+	// unknown or off macOS. macOS 26 changed the sidebar's metrics (larger
+	// rows and symbols at the same text size), so the page needs both.
+	MacOSMajor int `json:"macOSMajor,omitempty"`
 }
 
 // DefaultPrefs are macOS's defaults when a key is absent.
@@ -36,7 +44,52 @@ func DefaultPrefs(home string) Prefs {
 		ExtensionChangeWarning: true,
 		WarnOnEmptyTrash:       true,
 		ShowDevices:            true,
+		SidebarSize:            "medium",
 	}
+}
+
+// SidebarSizes are the values of Prefs.SidebarSize, in the order of
+// NSTableViewDefaultSizeMode 1, 2, 3.
+var SidebarSizes = []string{"small", "medium", "large"}
+
+// sidebarSize maps NSTableViewDefaultSizeMode (1 small, 2 medium, 3 large;
+// an integer, or a string from older exports) to a SidebarSizes value. ok is
+// false for anything else, which leaves macOS's default (medium).
+func sidebarSize(v any) (string, bool) {
+	var n int64
+	switch x := v.(type) {
+	case int64:
+		n = x
+	case int:
+		n = int64(x)
+	case float64:
+		if x != float64(int64(x)) {
+			return "", false
+		}
+		n = int64(x)
+	case string:
+		i, err := strconv.Atoi(strings.TrimSpace(x))
+		if err != nil {
+			return "", false
+		}
+		n = int64(i)
+	default:
+		return "", false
+	}
+	if n < 1 || n > 3 {
+		return "", false
+	}
+	return SidebarSizes[n-1], true
+}
+
+// validSidebarSize reports whether s is one of SidebarSizes.
+func validSidebarSize(s string) bool {
+	for _, v := range SidebarSizes {
+		if s == v {
+			return true
+		}
+	}
+	return false
 }
 
 // boolPref interprets the many spellings defaults uses for booleans.
@@ -81,6 +134,9 @@ func NormalizePrefs(finder, global map[string]any, home string) Prefs {
 	setBool(&p.RemoveOldTrashItems, finder, "FXRemoveOldTrashItems")
 	setBool(&p.WarnOnEmptyTrash, finder, "WarnOnEmptyTrash")
 	setBool(&p.ShowDevices, finder, "SidebarDevicesSectionDisclosedState")
+	if v, ok := sidebarSize(global["NSTableViewDefaultSizeMode"]); ok {
+		p.SidebarSize = v
+	}
 
 	if s, ok := finder["FXPreferredViewStyle"].(string); ok {
 		switch s {
@@ -175,4 +231,30 @@ func applyPrefsOverlay(p *Prefs, m map[string]any) {
 	b(&p.RemoveOldTrashItems, "removeOldTrashItems")
 	b(&p.WarnOnEmptyTrash, "warnOnEmptyTrash")
 	b(&p.ShowDevices, "showDevices")
+	if v, ok := m["sidebarSize"].(string); ok && validSidebarSize(v) {
+		p.SidebarSize = v
+	}
+	if v, ok := m["macOSMajor"].(float64); ok && v >= 0 && v < 1000 && v == float64(int(v)) {
+		p.MacOSMajor = int(v)
+	}
+}
+
+// systemVersionFile is where macOS keeps its version (a variable for tests).
+var systemVersionFile = "/System/Library/CoreServices/SystemVersion.plist"
+
+// MacOSMajor returns the major version from a SystemVersion.plist
+// (ProductVersion "26.1" → 26), 0 when it cannot be told.
+func MacOSMajor(plist []byte) int {
+	pl, err := ParsePlist(plist)
+	if err != nil {
+		return 0
+	}
+	m, _ := pl.(map[string]any)
+	v, _ := m["ProductVersion"].(string)
+	major, _, _ := strings.Cut(strings.TrimSpace(v), ".")
+	n, err := strconv.Atoi(major)
+	if err != nil || n < 0 || n > 999 {
+		return 0
+	}
+	return n
 }

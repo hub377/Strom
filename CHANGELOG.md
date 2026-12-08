@@ -5,6 +5,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Fixed: the sidebar was smaller than Finder's.** On macOS 26 and later Finder's sidebar has taller rows and
+  larger icons; Strom's now has the same, and it follows System Settings › Appearance › **Sidebar icon size**
+  (Small, Medium, Large) like Finder: row height, icons, text, section titles and the folder tree's indent
+  change with it, in both looks and in Tree and Net (on macOS 13–15 with that version's sizes). Change the setting
+  while Strom runs and the sidebar follows when you come back to the window.
 * **Fixed: Homebrew needed `--HEAD`.** `brew install hub377/strom/strom-dev` now builds the latest
   release (1.3.0) without extra options, and `brew update && brew upgrade strom-dev` updates it.
   `--HEAD` still builds the newest code on `main`.

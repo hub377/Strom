@@ -24,6 +24,9 @@ model at all. English-only UI. No update notifications. Speculative features are
 
 **After 1.3.0** (what remains, 2026-12-08):
 
+* ~~**Sidebar size like Finder's**~~ done (DESIGN §11.2 "Sidebar size"): the sidebar follows System Settings ›
+  Appearance › Sidebar icon size.
+
 * **SharePoint online** (AD-10, second part): designed (DESIGN §15.8), not built; needs a Microsoft 365 account to
   test.
 * **Swift items that need a Mac:** the 1.3.0 Swift additions (Edit menu in native text fields, menu validation, Full

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -554,7 +555,13 @@ func TestTreePageIsCompleteLocalAndClean(t *testing.T) {
 		names = append(names, m[1])
 	}
 	for _, n := range names {
-		data, err := fs.ReadFile(static, "tree/"+n)
+		// a shared page script may be named from the parent folder (../sidebarsize.js), never from outside the app
+		p := path.Clean("tree/" + n)
+		if p == ".." || strings.HasPrefix(p, "../") {
+			t.Errorf("tree/%s points outside the app", n)
+			continue
+		}
+		data, err := fs.ReadFile(static, p)
 		if err != nil {
 			t.Errorf("tree/%s is named but not in the app: %v", n, err)
 			continue

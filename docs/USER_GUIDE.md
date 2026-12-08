@@ -54,6 +54,10 @@ toolbar in the title bar and system symbols. **Classic** is Strom's original win
 labelled command bar. **Appearance** is System (follows the Mac), Light or Dark, and applies at once to the
 whole window, including menus, tools, Tree and Net, and Quick Look.
 
+The sidebar has the size of Finder's: it follows System Settings › Appearance › **Sidebar icon size**
+(Small, Medium, Large), in both looks. Change it there and Strom's sidebar follows as soon as you come back to
+the window.
+
 ![Strom in dark mode with two panes](images/dual-pane-dark.png)
 
 ---

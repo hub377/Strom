@@ -439,7 +439,11 @@ func (s *Service) loadPrefs(ctx context.Context) (Prefs, []string) {
 	}
 	fd := read("export", "com.apple.finder", "-")
 	gd := read("export", "-g", "-")
-	return NormalizePrefs(fd, gd, home), warns
+	p := NormalizePrefs(fd, gd, home)
+	if data, err := os.ReadFile(systemVersionFile); err == nil {
+		p.MacOSMajor = MacOSMajor(data)
+	}
+	return p, warns
 }
 
 // jsonToPlist converts JSON numbers (float64) that are integral to int64 so
