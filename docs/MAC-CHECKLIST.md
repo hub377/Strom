@@ -1,6 +1,8 @@
 # Mac test checklist (1.3.0 shell work)
 
-The Swift changes of 1.3.0 were written without a Mac or a Swift compiler, so they need one pass by hand. Build
+The Swift changes of 1.3.0 were written without a Mac or a Swift compiler, so they need one pass by hand. (The
+shell before them, with the 1.2.0 Trust changes, built with `swiftc` on the owner's Mac on 2026-12-07; these
+additions have not been compiled yet.) Build
 first, then try each item in the app window. `bash check-strom.sh --full` prints sections 1–3 of this list at the end
 of its report.
 

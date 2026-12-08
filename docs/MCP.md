@@ -55,6 +55,10 @@ The rules for agents:
 - `strom_context_pack` made by an agent is a list of references: no file copies are written, at most 10 packs, each expires after 7 days.
 - `strom_chat` works only with "Agents may use Strom's model" turned on (Settings › Intelligence › Agents).
 - `strom_open` only asks Strom to show a file or folder the agent may see, and is rate-limited.
+- Everything else in Strom is closed to agents, including what is new in 1.3.0: Collect, Tidy Folder, topic tags
+  and Smart Folders, Strom Health and its report, configuration export and import, SharePoint addresses, the
+  storage marks' details and the connection settings. An agent searches by meaning with `strom_search` and
+  `strom_ask`, inside the folders it may see.
 
 ## What agents can do
 

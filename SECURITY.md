@@ -46,12 +46,13 @@ The engine has three credentials, one per job ([PLAN.md](docs/PLAN.md) AD-1, [DE
   you). It can check that Strom runs, show a file in the window, and call the agent routes, which see only the
   folders you share with agents. Everything else is refused. A file it shows opens in a new tab, in the
   background once you have used the window, so it never replaces your selection while you work with it.
-* **The Strom app** will get a credential of its own, sent to the engine through a private pipe. It alone will
-  reach the bridge through which the app answers model and PDF-text requests for the engine.
+* **The Strom app** sends a credential of its own to the engine through a private pipe when it starts it. It
+  alone reaches the bridge through which the app answers model and PDF-text requests for the engine.
 
-Still open (until the Strom app sends its own credential; the engine already accepts it): the app of this
-version reads the window's token from the start page, so the bridge also accepts the window's token while the
-engine runs inside the app. A program on the same Mac cannot get that token any more, but the window's own
-scripts can reach the bridge. Programs running under your account can of course read your files directly;
+Still open: an app of 1.2.0 or older sends no credential of its own, so for such an app the bridge also accepts
+the window's token while the engine runs inside it (never once an app has sent its own). A program on the same
+Mac cannot get that token, but the window's own scripts could then reach the bridge. The 1.3.0 app's side of this
+was built on a Mac; its manual checks are listed in [docs/MAC-CHECKLIST.md](docs/MAC-CHECKLIST.md) and
+`scripts/mac-check.sh`. Programs running under your account can of course read your files directly;
 what the engine no longer does is give them more than the command-line credential allows. Reports about other
 ways to reach the engine are welcome.
