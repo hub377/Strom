@@ -48,7 +48,8 @@ func TestTagsListingOfSharedNameValueStaysSmall(t *testing.T) {
 	finder.SetTagTestMode(true)
 	p := f.write("Downloads/invoice.pdf", "x")
 	val := sharedNameTags(600, 1200) // about 3 KB
-	if err := platform.SetXattr(p, finder.TagXattr, val); err != nil {
+	// the name ReadTags reads: the user.* name in test mode, on a Mac too
+	if err := platform.SetXattr(p, finder.TagAttrName(), val); err != nil {
 		t.Skipf("cannot store a %d-byte attribute: %v", len(val), err)
 	}
 	body, _ := json.Marshal(map[string]any{"paths": []string{p}})
