@@ -111,6 +111,7 @@
 .mind-bar-lead svg { width: 14px; height: 14px; color: var(--accent); }
 .mind-bar-lead strong { font-weight: 600; }
 .mind-bar-dim, .mind-dim { color: var(--muted); }
+.mind-bar-note { color: var(--muted); font-style: italic; flex: 1 1 14em; min-width: 0; }
 .mind-bar-end { margin-left: auto; display: flex; gap: 6px; }
 .mind-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--sep-strong); background: var(--field); color: var(--text-2); font: inherit; font-size: 11px; white-space: nowrap; }
 .mind-chip.static { background: var(--active); border-color: transparent; }

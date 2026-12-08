@@ -89,6 +89,7 @@
       load: async function () {
         const d = await API.search(q, { limit: 100 });
         this.query = (d && d.query) || null;
+        this.note = (d && d.note) || '';   // the word index is being rebuilt: shown in the bar (mind.js)
         return { entries: entriesOf(d) };
       }
     };
@@ -125,6 +126,7 @@
       empty: 'Strom Mind found nothing similar to this file yet.',
       load: async function () {
         const d = await API.similar(path);
+        this.note = (d && d.note) || '';
         return { entries: entriesOf(d) };
       }
     };
@@ -200,6 +202,7 @@
       try { d = await API.search(q, { limit: 12 }); } catch (err) { if (my === seq) hint(notAvail(err) ? 'Search by meaning isn’t available.' : errText(err)); return; }
       if (my !== seq || !kit.isActive(ctx)) return;
       render(entriesOf(d));
+      if (d && d.note) { list.appendChild(h('div', { class: 'pal-empty mj-note', role: 'note', text: d.note })); status.textContent += '. ' + d.note; }
     }
     async function go(i, open) {
       const it = items[i];

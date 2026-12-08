@@ -957,6 +957,7 @@
       lead.append(sv('i-cluster'), h('strong', { text: spec.name }), h('span', { class: 'mind-chip static', text: 'Cluster' }));
     }
     bar.appendChild(lead);
+    if (spec.note && (spec.kind === 'meaning' || spec.kind === 'similar')) bar.appendChild(h('span', { class: 'mind-bar-note', role: 'status', text: spec.note }));   // word index being rebuilt (M3)
     if (spec.kind === 'entity' && spec.conn && window.StromConnections) window.StromConnections.barExtra(spec, bar);   // §19.21
     if (spec.kind === 'entity' || spec.kind === 'cluster') {
       // timeline grouping by month (newest first) — click a month to show only it
