@@ -499,12 +499,12 @@
   const MIN_W = { name: 140, loc: 90, mtime: 90, kind: 70, size: 60 };
   // dual panes are narrow: like Total Commander they drop the Type column
   // narrow panes drop the Type column first (QA2-14), like Total Commander's dual mode
-  const narrowList = () => (el.list && el.list.clientWidth ? el.list.clientWidth : 1000) < (S.search || S.branch ? 900 : 720);
+  // (also when the columns as sized don't fit, e.g. beside a side panel: the Size column is not cut off at the edge)
+  const allCols = () => (S.search || S.branch ? ['name', 'loc', 'mtime', 'kind', 'size'] : ['name', 'mtime', 'kind', 'size']);
+  const narrowList = () => (el.list && el.list.clientWidth ? el.list.clientWidth : 1000) <
+    Math.max(S.search || S.branch ? 900 : 720, allCols().reduce((s, c) => s + (colW(c) || 0), 16));
   const showKind = () => !S.dual && !narrowList();
-  const activeCols = () => {
-    const c = S.search || S.branch ? ['name', 'loc', 'mtime', 'kind', 'size'] : ['name', 'mtime', 'kind', 'size'];
-    return showKind() ? c : c.filter((x) => x !== 'kind');
-  };
+  const activeCols = () => (showKind() ? allCols() : allCols().filter((x) => x !== 'kind'));
   // the date column is never narrower than a formatted date (locale dependent)
   let dateMinW = 0;
   function dateColMin() {

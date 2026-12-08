@@ -109,9 +109,10 @@ code, kbd, pre, .mono, .pv-text { font-family: var(--font-mono); }
 }
 #app:has(> #main.with-preview) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w); }
 #app:has(> #main.with-chat) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) var(--chat-w, 360px); }
-#app:has(> #main.with-preview.with-chat) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w) var(--chat-w, 360px); }
+#app:has(> #main.with-preview.with-chat) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 min(var(--pv-w), 27vw) min(var(--chat-w, 360px), 29vw); }
 #app:has(> #main.with-related) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) var(--rel-w, 300px); }
-#app:has(> #main.with-preview.with-related) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w) var(--rel-w, 300px); }
+/* two side panels: each gives way in a narrow window, so the file list keeps room (they are full width from 1280 pt) */
+#app:has(> #main.with-preview.with-related) { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 min(var(--pv-w), 27vw) min(var(--rel-w, 300px), 24vw); }
 #main { display: contents; }
 #toolbar { grid-row: 1; grid-column: 3 / -1; }
 #tabs { grid-row: 2; grid-column: 3 / -1; }

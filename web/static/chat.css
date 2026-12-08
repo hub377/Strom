@@ -9,7 +9,7 @@
 
 /* ---------- Chat panel: right column like Related ---------- */
 #main.with-chat { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) var(--chat-w, 360px); }
-#main.with-preview.with-chat { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 var(--pv-w) var(--chat-w, 360px); }
+#main.with-preview.with-chat { grid-template-columns: var(--nav-w) 0 minmax(0, 1fr) 0 min(var(--pv-w), 27vw) min(var(--chat-w, 360px), 29vw); }   /* both give way in a narrow window */
 #chat {
   min-width: 0; min-height: 0; outline: none; overflow: hidden;
   display: flex; flex-direction: column;
