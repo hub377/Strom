@@ -168,6 +168,12 @@ type Mind struct {
 	learnWatchDirty bool
 	learnMdBusy     bool
 	learnCount      map[string]learnCountEntry
+
+	// local connections (conn_graph.go): settings (own lock) and the
+	// in-memory index of threads and people (guarded by mu)
+	connSt   connState
+	connIxMu sync.Mutex // readers of connIx (writers hold mu)
+	connIx   *connIndex
 }
 
 // Vec is a stored embedding.

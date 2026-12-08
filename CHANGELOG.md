@@ -95,6 +95,11 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   or a narrowed Tree/Net view (a branch, typed words) as a Smart Folder that
   shows the current files each time it opens.
 
+* **New: mail, calendars, contacts and transcripts as people, threads and meetings.** Strom Mind reads
+  `.eml`, Outlook `.msg`, `.ics`, `.vcf` and `.vtt` files in the folders it reads (no account, no network) and
+  shows people (one per e-mail address, never matched by name alone), threads and meetings in the sidebar, each
+  with its own page. Settings › Intelligence › Connections turns each kind on or off and detects such files in a
+  folder you choose; Meetings by Date lists meetings by month. Their text is searchable too.
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,

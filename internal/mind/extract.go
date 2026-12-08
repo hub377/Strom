@@ -138,6 +138,7 @@ var textExts = map[string]string{
 	"ini": "text", "toml": "text", "rtf": "rtf", "eml": "eml",
 	"docx": "docx", "docm": "docx", "dotx": "docx", "xlsx": "xlsx", "xlsm": "xlsx", "pptx": "pptx", "pptm": "pptx",
 	"odt": "odt", "ods": "ods", "odp": "odp", "pdf": "pdf",
+	"msg": "msg", "ics": "ics", "vcf": "vcf", "vtt": "vtt", // local connections (conn_parse.go)
 }
 
 // osOnlyExts are extracted only with the macOS fallbacks.
@@ -278,6 +279,8 @@ func extractKind(ctx context.Context, path, kind string) ([]Segment, error) {
 			return nil, err
 		}
 		return extractEML(b)
+	case "msg", "ics", "vcf", "vtt":
+		return extractConn(path, kind)
 	}
 	b, err := readLimited(path, min(MaxExtractFile, 4*MaxExtractText))
 	if err != nil {

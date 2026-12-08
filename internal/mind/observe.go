@@ -722,6 +722,9 @@ func (m *Mind) syncMetadata(since time.Time) {
 			us = append(us, used{n, a.LastUsed})
 		}
 		m.deriveFromWhereLocked(n)
+		if n.Conn == nil && len(a.WhereFroms) > 0 {
+			m.connApplyLocked(n, nil, m.nowMs()) // saved from a mail: its sender and thread
+		}
 	}
 	sort.Slice(us, func(i, j int) bool { return us[i].t.Before(us[j].t) })
 	for i := range us {

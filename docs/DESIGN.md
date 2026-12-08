@@ -1433,6 +1433,62 @@ Code: `internal/mind/meaning.go` (engine), `internal/mind/views.go` (`Query` →
 **UI.** Search scope `#search-scope .scope-opt[data-scope=meaning]` "Meaning", shown with Strom Mind; Ask is shown only when the build has models (otherwise ⌘⇧Space and the Ask command focus Meaning). Meaning searches 350 ms after typing (≥ 2 characters) without taking the focus from the field (Enter moves it to the list) and shows a virtual folder (`mind:meaning:<q>` in the tab history, restored by `StromMeaning.restore`); not remembered as the default scope. The bar above the list shows "Understood as" chips; Find Similar shows "Similar to <name>". Rows with a `why` show it after the name (`.row-why`, gives way first when space is short), in the name's tooltip and in the row's VoiceOver label (`why: …`). Mixed mode (localStorage `strom.meaning.mix`, Settings › Intelligence › Index "Add matches by meaning to name searches", off by default): a Names search appends `POST /api/mind/search {folder: current}` results (≤ 30) not already listed; refreshes re-run both. Context menu (Strom Mind block): **Find Similar** (one file), **Link To…** / **Link These Two Files**; Meaning sidebar file menu: Find Similar. Command palette: Search by Meaning, Jump by Meaning… (⌘P), Find Similar Files, Link To…. **⌘P** opens `.modal[data-modal=mind-jump]` (palette look, combobox/listbox, ↑↓, ↵ reveal, ⌘↵ open, 12 results, 150 ms debounce). **Link To…** `.modal[data-modal=mind-link]`: combobox over entities (`/api/mind/entities`, not years/doctypes) and files (`/api/mind/search`), plus "New topic/project/customer/person “text”" when no entity has the typed name; "Linked by you" lists the file's user edges (linked/about/belongs) with Unlink. Every link/unlink toast has Undo (= ⌘Z) and refreshes the page's undo list (`strom.refreshUndo`).
 
 **Tests.** `internal/mind/meaning_test.go`: no `Embed` call during search or Similar, Off files dropped from both and unknown to Similar, a scoped client sees only its files, no cluster names and no entity ids, folder filter, bad input; a link that took over a machine edge is undone to that edge. `internal/fsapi/meaning_api_test.go`: content match with the matched words in the why, entity query and chips, folder, Off never found (also by name), empty → 400, agents 403; Similar (why, not itself, 404, agents 403); link file→file and file→new entity on the journal and undone by `POST /api/undo`, unlink of a machine edge undone with the block lifted, an empty unlink not recorded. Smoke (`scripts/smoke_normal.py`): Meaning scope shown and Ask hidden in a normal build, a meaning search lists a file whose name does not match with its why, ⌘P finds it.
+### 19.21 Local connections (1.3.0, internal/mind/conn_*.go)
+
+Mail (`.eml`, `.msg`), calendars (`.ics`), contacts (`.vcf`) and meeting transcripts (`.vtt`) in the watched folders
+become people, threads and meetings. Local files only: no account, no network, no model.
+
+**Reading.** `connParseFile` runs in an extractor slot (`goExtractSlots`) under `ExtractTimeout` with a panic guard,
+after the read gate (`readLimited` → `checkReadable`, so a dataless file is never read; an unreadable file keeps
+what it gave before). Inputs are limited before parsing: `.eml` headers 256 KB (`maxConnHeader`), `.msg` up to
+`MaxExtractFile`, the others `4 × MaxExtractText`. Caps: 200 addresses per mail or event, 12 references (root +
+newest), 500 events and 2000 cards per file, 64 KB per unfolded line, 16 levels of BEGIN/END (deeper components are
+skipped), 100 speakers. `.msg` (MS-CFB + MS-OXMSG, `conn_msg.go`): header, DIFAT chain, FAT, directory (at most
+65 536 entries), mini stream; every sector chain and the directory tree are walked with a visited set, streams are
+cut at 8 MB, recipients at 500, attachments at 200 (names only; an embedded message is never descended into). The
+transport headers (`PR_TRANSPORT_MESSAGE_HEADERS`) win for ids, addresses and date; otherwise the MAPI properties
+(subject, sender SMTP, recipients with type, Bcc dropped, submit/delivery time, `PR_INTERNET_MESSAGE_ID`,
+`PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES`). Body: plain, else HTML, else compressed RTF (MS-OXRTFCP LZFu,
+output capped at the declared size and `4 × MaxExtractText`). The passage index extracts `.msg`, `.ics` (one
+segment per event, loc `event:YYYY-MM-DD`), `.vcf` and `.vtt` (five-minute segments, loc `at:H:MM:SS`) through
+`extractConn`; `.eml` keeps `extractEML`. Doctypes: Email, Calendar, Contact, Transcript. Tests: `conn_test.go`,
+`conn_msg_test.go` (a test compound-file writer), `conn_fuzz_test.go` (corrupted `.msg`: FAT and DIFAT loops,
+directory cycles, huge sizes, an RTF bomb, 300 random corruptions; huge, many and badly encoded headers, deep MIME,
+200 000 nested BEGINs, 8 MB lines; each bounded in time and allocation; `FuzzConnParse`).
+
+**Graph** (`conn_graph.go`). Everything lives in the graph: the file node's `Conn` (`ConnMeta`: kind, message id,
+references, subject, sender, date, count) and entity nodes with `Origin: "connection"`, linked only by `about`
+edges from files (evidence kind `connection`), never entity to entity — so the Off purge (`purgeMatching`) and
+Forget remove them with their files, and turning a kind off (`SetConnKinds`) removes them at once
+(`connClearLocked`; orphans dropped). The message-id, subject, address and day indexes (`connIndex`) are in memory
+only, rebuilt from the graph after a load (guarded by `mu`; readers also take `connIxMu`).
+
+* Person `e:person:@<address>`: one normalised address (`normEmail`: lower case, no `mailto:`, one `@`); aliases are
+  the addresses. `Graph.indexNode` indexes a connection entity by its address aliases only, never by its name, so a
+  display name or subject never links a file by the dictionary rule, and merge proposals skip connection entities.
+  A contact card joins its addresses (an address another person already has stays there). Name: a card's FN wins,
+  else the first display name; a name the owner gave (Confirmed) stays.
+* Thread `e:thread:<hash(root id)>`: Message-ID, In-Reply-To and References; mails that show two threads to be one
+  merge them. A mail without known references joins the thread with the same normalised subject (`normSubject`:
+  Re/Fwd/AW/WG/SV/Odp … and list tags stripped) only when it shares a participant. `When` = newest message.
+* Meeting `e:meeting:<hash(UID|RECURRENCE-ID or start)>` with `When`, `Until`, `Place`, `People` (attendee
+  addresses). A transcript (`e:meeting:t…`, date from the file name, a NOTE line or the file's day) joins the
+  event of the same local day whose title shares ≥ 50 % of its words, in either order of reading.
+* A file whose `kMDItemWhereFroms` names a sender or a `message:` link (Mail attachments) is linked to that person and
+  thread when they are known; nobody is created from metadata.
+* Lists by `fileWhen` (a mail's sent date, a transcript's day, else mtime); Threads and Meetings groups in the
+  meaning tree, newest first.
+
+**Settings and views.** `connections.json` (`{"off": [...]}`; all kinds on by default). Routes (owner only, closed to
+agents and the client token): `GET/POST /api/mind/connections` (kinds, counts by extension, top folders, people,
+threads and meetings with live files), `POST /api/mind/connections/detect {folder}` (a picked folder listed by name
+only, at most 50 000 entries and 8 levels, hidden, ignored and Off folders skipped; Off as the folder itself is
+refused), `GET /api/mind/connections/meetings?from&to&limit`. `/api/mind/entity` carries `conn` (`ConnInfo`: a
+person's addresses, mail/sent/contact counts, threads and meetings; a thread's messages oldest first and people; a
+meeting's time, place and attendees) for the owner only; agents never get it, and their node copies drop `People`
+and `Place`. UI: `web/static/connections.js` / `connections.css` (Settings › Intelligence › Connections
+`#conn-kind-<ext>`, `#conn-detect-path`, `#conn-detect`, `#conn-add-root`, `#conn-meetings`; the entity bar's
+`.conn-bar`; the `conn-meetings` window; palette command `mind-meetings`); `web/jstest/connections.test.js`.
 
 ## 20. v1.1 — Chat with your files (grounded answers with sources)
 

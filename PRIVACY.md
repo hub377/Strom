@@ -72,6 +72,13 @@ An answer still being written when you delete or clear its conversation,
 forget or set to Off a folder it draws on, or delete Strom Mind's data is not
 kept.
 
+From mail, calendar, contact and transcript files (`.eml`, `.msg`, `.ics`,
+`.vcf`, `.vtt`) in the folders it reads, Strom Mind also keeps the e-mail
+addresses and names of senders, recipients, attendees and contacts, message
+ids and subjects, and meeting times and places (Settings › Intelligence ›
+Connections turns each kind off). It connects to no mail or calendar account.
+Agents never get the addresses, attendee lists or message lists.
+
 Every folder has a privacy level; subfolders inherit it.
 
 | Level | Strom Mind reads the content | Model on this Mac | Model server elsewhere, cloud model | Agents |

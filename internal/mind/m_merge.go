@@ -75,8 +75,8 @@ func (m *Mind) genMergesLocked() []*Proposal {
 	type bucketKey struct{ typ, key string }
 	buckets := map[bucketKey][]*Node{}
 	for _, n := range m.g.Nodes {
-		if n.Kind != KindEntity || n.Type == TypeYear || n.Type == TypeDoctype {
-			continue
+		if n.Kind != KindEntity || n.Type == TypeYear || n.Type == TypeDoctype || n.Origin == OriginConnection {
+			continue // people from connections are one person per address, never merged by name
 		}
 		k, _ := mergeKey(n.Name)
 		if len(k) < 3 {
