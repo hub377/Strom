@@ -123,9 +123,13 @@ code, kbd, pre, .mono, .pv-text { font-family: var(--font-mono); }
 /* ---------- sidebar ---------- */
 #nav {
   position: relative; z-index: 1;
-  padding: calc(var(--nav-top, 12px) + var(--sb-inset)) 10px 16px calc(10px + var(--sb-inset));
+  padding: var(--nav-top, 12px) 10px 16px 10px;
   background: var(--sidebar); color: var(--sidebar-text);
-  border-right: var(--sb-inset) solid transparent; background-clip: padding-box;     /* the scroll bar stays inside the glass */
+  /* the scroll box is exactly the floating glass panel: a transparent border as wide as the inset on every side and
+     the panel's corner radius inside it, so items, hover/selection backgrounds and the scroll bar are clipped to the
+     panel and never scroll out below its rounded bottom edge onto the window frame */
+  border: var(--sb-inset) solid transparent; background-clip: padding-box;
+  border-radius: calc(var(--sb-radius) + var(--sb-inset));
   --ico-sm: none; --ico-lg: none; --ico-sym: inline;      /* place icons: SF Symbols, accent-tinted */
 }
 html[data-glass] body, html[data-glass] #app { background: transparent; }
@@ -269,6 +273,8 @@ body.dual .pane.inactive .pane-head { background: var(--content); }
 #nav::-webkit-scrollbar, .file-list::-webkit-scrollbar { width: 11px; height: 11px; }
 #nav::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb { border: 3px solid transparent; background-clip: padding-box; border-radius: 8px; }
 #nav::-webkit-scrollbar-track, #nav::-webkit-scrollbar-corner { background: transparent; }
+/* on the floating glass panel the thumb stops short of the rounded bottom corner (the top is under the toolbar fade) */
+html[data-glass="liquid"] #nav::-webkit-scrollbar-track { margin-bottom: calc(var(--sb-radius) / 2); }
 /* items scroll away under the window buttons with a soft edge, as in Finder */
 html.native-shell:not([data-fullscreen]) #nav {
   -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--bar-h) - 6px), #000 calc(var(--bar-h) + 10px));
