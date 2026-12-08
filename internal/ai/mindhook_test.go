@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -312,5 +313,28 @@ func TestAskConverterScopedVocabulary(t *testing.T) {
 	all := f.requests()
 	if last := all[len(all)-1].Raw; !strings.Contains(strings.ToLower(last), "testco") {
 		t.Errorf("owner vocabulary: %.500s", last)
+	}
+}
+
+// An agent whose folders hold no Mind root and no file behind the
+// vocabulary gives the request no privacy paths: the model is not asked
+// (never at the level of "/"), and Mind.Ask falls back to keywords.
+func TestAskConverterScopedWithoutPathsUsesKeywords(t *testing.T) {
+	f := ollamaFake(t, `{"text":"plan"}`)
+	m, s, root := mindFixture(t, f.URL)
+	empty := filepath.Join(root, "Nothing here")
+	vis := mind.Visible(func(p string) bool { return p == empty || strings.HasPrefix(p, empty+string(filepath.Separator)) })
+	before := len(f.requests()) // the fixture's indexing asked the model already
+	if _, err := MindAsk(context.Background(), s, m, "plan", vis); !errors.Is(err, mind.ErrNoModel) {
+		t.Fatalf("scoped ask without paths: %v", err)
+	}
+	res, err := m.Ask(context.Background(), "plan", 10, vis)
+	if err != nil || res.Converter != "keyword" {
+		t.Fatalf("Mind.Ask: %v %+v", err, res)
+	}
+	for _, r := range f.requests()[before:] {
+		if r.Path == "/api/chat" {
+			t.Errorf("the model was asked: %.300s", r.Raw)
+		}
 	}
 }

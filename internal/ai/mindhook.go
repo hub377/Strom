@@ -239,6 +239,11 @@ func MindAsk(ctx context.Context, s *Service, m *mind.Mind, q string, vis mind.V
 		scope = roots
 	}
 	voc.Paths = uniquePaths(s.Privacy.ScopePaths(scope), gate.sourcePaths(sources)...)
+	if vis != nil && len(voc.Paths) == 0 {
+		// nothing the agent sees decides the request's level: never send it
+		// at the level of "/"; Mind.Ask uses the keyword converter instead
+		return mind.StructuredQuery{}, fmt.Errorf("%w: no privacy paths for a scoped question", mind.ErrNoModel)
+	}
 	aq, _, err := s.Ask(ctx, q, voc)
 	if err != nil {
 		return mind.StructuredQuery{}, err
