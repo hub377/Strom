@@ -198,7 +198,7 @@ func TestTidyTagPlanReusesExistingTags(t *testing.T) {
 	if err := finder.WriteTags(x, []finder.Tag{{Name: "Image", Color: "red"}, {Name: "Keep", Color: "blue"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.api.writeStromTags([]finder.Tag{{Name: "spreadsheets", Color: "green"}}); err != nil {
+	if err := f.api.writeStromTags([]stromTagEntry{{Name: "spreadsheets", Color: "green"}}); err != nil {
 		t.Fatal(err)
 	}
 	tp := f.tagPlan(dir, "kind", "tags").Tagging
@@ -431,5 +431,60 @@ func TestTidyTagApplyRefuses(t *testing.T) {
 	}
 	if code := f.post("/api/organize/tidy/apply", map[string]any{"path": dir}, nil); code != 400 {
 		t.Errorf("nothing to do: %d", code)
+	}
+}
+
+func listedTags(f *fixture) map[string]bool {
+	out := map[string]bool{}
+	for _, t := range f.api.stromTags() {
+		out[t.Name] = true
+	}
+	return out
+}
+
+func addedEdit(p, name string) []tagEdit {
+	return []tagEdit{{path: p, after: []finder.Tag{{Name: name, Color: "none"}}}}
+}
+
+// Strom's tag list counts which jobs listed a tag: undoing one job keeps a
+// tag another job's files still carry.
+func TestStromTagListPerJob(t *testing.T) {
+	f := newFixture(t)
+	a, b := f.mkdir("A"), f.mkdir("B")
+	want := []finder.Tag{{Name: "Project Alpha", Color: "none"}}
+	j1 := f.api.addStromTags(want, addedEdit(filepath.Join(a, "x.txt"), "Project Alpha"), a)
+	j2 := f.api.addStromTags(want, addedEdit(filepath.Join(b, "y.txt"), "Project Alpha"), b)
+	if j1 == "" || j2 == "" || j1 == j2 || !listedTags(f)["Project Alpha"] {
+		t.Fatalf("jobs %q %q, list %v", j1, j2, listedTags(f))
+	}
+	f.api.removeStromTagRefs(j1)
+	if !listedTags(f)["Project Alpha"] {
+		t.Fatal("undoing one job dropped a tag another job's files still carry")
+	}
+	f.api.removeStromTagRefs(j2)
+	if listedTags(f)["Project Alpha"] {
+		t.Fatal("the tag stays listed after both jobs were undone")
+	}
+}
+
+// Names in Strom's tag list go when the only folders they were written in
+// are set to Off or forgotten ("Off folders forget names too").
+func TestStromTagListForgetsOffAndForgottenFolders(t *testing.T) {
+	f := newFixture(t)
+	a, b, c := f.mkdir("Docs/A"), f.mkdir("Docs/B"), f.mkdir("Docs/C")
+	f.api.addStromTags([]finder.Tag{{Name: "Alpha"}}, addedEdit(filepath.Join(a, "x"), "Alpha"), a)
+	f.api.addStromTags([]finder.Tag{{Name: "Shared"}}, addedEdit(filepath.Join(a, "x"), "Shared"), a)
+	f.api.addStromTags([]finder.Tag{{Name: "Shared"}}, addedEdit(filepath.Join(b, "y"), "Shared"), b)
+	f.api.addStromTags([]finder.Tag{{Name: "Gamma"}}, addedEdit(filepath.Join(c, "z"), "Gamma"), c)
+	if code := f.post("/api/mind/privacy", map[string]string{"path": a, "level": "off"}, nil); code != 200 {
+		t.Fatalf("privacy %d", code)
+	}
+	got := listedTags(f)
+	if got["Alpha"] || !got["Shared"] || !got["Gamma"] {
+		t.Fatalf("after Off: %v", got)
+	}
+	f.api.forgetStromTags(c) // what "Forget this folder" calls
+	if got := listedTags(f); got["Gamma"] || !got["Shared"] {
+		t.Fatalf("after forget: %v", got)
 	}
 }

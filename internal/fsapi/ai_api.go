@@ -316,6 +316,7 @@ func (a *API) aiPrivacy(w http.ResponseWriter, r *http.Request) {
 		// already), the rest goes on in the background.
 		runBounded(r.Context(), treeDropWait, func() (struct{}, error) {
 			a.treeDrop(a.treeOff(), "a folder set to Off")
+			a.purgeStromTags(a.treeOff()) // Tidy's tag names written in it
 			return struct{}{}, nil
 		})
 	}
