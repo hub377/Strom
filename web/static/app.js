@@ -6,6 +6,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const I = window.StromIcons;
+  const SS = window.StromStorage;   // where an item's data lives: marks, path bar chip, legend (storage.js, §15.7)
   const meta = (n) => { const m = document.querySelector(`meta[name="${n}"]`); return m ? (m.getAttribute('content') || '') : ''; };
   const TOKEN = meta('strom-token');
   const START = meta('strom-start');
@@ -594,7 +595,7 @@
   // VoiceOver label for a row / tile: "report.pdf, PDF document, 2.1 MB, modified 11/17/2026, 10:40 AM, tags Red"
   function ariaLabel(e) {
     const t = tagCache.get(e.path);
-    return [StromText.safe(e.name), e.kind || (e.isDir ? 'Folder' : 'File'), e.cloud === 'cloud' ? 'in iCloud, not downloaded' : '', e.isDir ? '' : fmtSize(e.size || 0), e.mtime ? 'modified ' + fmtDate(e.mtime) : '',
+    return [StromText.safe(e.name), e.kind || (e.isDir ? 'Folder' : 'File'), SS.ariaPart(e), e.isDir ? '' : fmtSize(e.size || 0), e.mtime ? 'modified ' + fmtDate(e.mtime) : '',
       t && t.length ? 'tags ' + t.map((x) => x.name).join(', ') : '', e.why ? 'why: ' + StromText.safe(e.why) : ''].filter(Boolean).join(', ');
   }
   function shownName(e) {
@@ -603,14 +604,15 @@
     return dot > 0 && e.name.slice(dot + 1).toLowerCase() === String(e.ext).toLowerCase() ? e.name.slice(0, dot) : e.name;
   }
 
-  // iCloud Drive: item not downloaded (§15.3)
-  const cloudBadge = (e) => (e.cloud === 'cloud' ? `<span class="cloud-badge" title="In iCloud — not downloaded">${ui('i-cloud-down')}</span>` : '');
+  // where the item lives: synced / online only / network share (§15.7, storage.js)
+  const cloudBadge = (e) => SS.badgeHtml(e);
   function rowHtml(e) {
     let cls = 'row';
     if (S.sel.has(e.path)) cls += ' selected';
     if (isCut(e.path)) cls += ' cut';
     if (e.hidden) cls += ' is-hidden';
     if (S.focus === e.path) cls += ' focus';
+    cls += SS.rowClass(e);
     const p = esc(e.path);
     const icon = I.svg(I.forEntry(e)) + (e.isSymlink ? '<svg class="lnk" aria-hidden="true"><use href="#ft-link"/></svg>' : '');
     const badge = e.archive ? '<svg class="arc" aria-hidden="true"><use href="#ft-arcbadge"/></svg>' : '';
@@ -662,6 +664,7 @@
     if (isCut(e.path)) cls += ' cut';
     if (e.hidden) cls += ' is-hidden';
     if (S.focus === e.path) cls += ' focus';
+    cls += SS.rowClass(e);
     const p = esc(e.path);
     const iconId = e.archive ? 'ft-archive' : I.forEntry(e);
     const icon = I.svg(iconId) + (e.isSymlink ? '<svg class="lnk" aria-hidden="true"><use href="#ft-link"/></svg>' : '');
@@ -675,7 +678,8 @@
   function renderList(opts = {}) {
     const t0 = performance.now();
     cancelRename(true);
-    const base = S.search && typeof S.search.vfilter === 'function' ? S.entries.filter(S.search.vfilter) : S.entries;   // §19.5 entity page filters
+    let base = S.search && typeof S.search.vfilter === 'function' ? S.entries.filter(S.search.vfilter) : S.entries;   // §19.5 entity page filters
+    if (SS.filterMode() === 'local') base = base.filter((e) => SS.passes(e, 'local'));   // "Only on this Mac" (§15.7)
     S.view = sortEntries(S.filter ? base.filter(filterFn(S.filter)) : base);
     const index = new Map();
     for (let i = 0; i < S.view.length; i++) index.set(S.view[i].path, i);
@@ -1214,7 +1218,7 @@
     if (S.search) { S.search = null; S.searchSeq++; }
     if (!bg) { if (el.search.value) { S.searchSeq++; el.search.value = ''; } el.searchClear.hidden = true; }
     else if (activeTab()) activeTab().searchText = '';
-    S.cur = data.path; S.parent = data.parent; S.entries = data.entries || [];
+    S.cur = data.path; S.parent = data.parent; S.entries = data.entries || []; S.stored = data.stored || null;
     if (prev !== S.cur) { S.branch = false; setFilter('', false); }
     if (activeTab()) { activeTab().loaded = true; activeTab().cur = S.cur; }
     if (opts.hIndex !== undefined) S.hIndex = opts.hIndex;
@@ -1276,7 +1280,7 @@
     if (S.branch) return ['/api/list', { path: S.cur, hidden: hiddenParam(), recursive: '1', limit: 20000 }];
     return ['/api/list', { path: S.cur, hidden: hiddenParam() }];
   }
-  const entriesSig = (arr) => { let h = arr.length + ':'; for (const e of arr) h += e.path + '|' + e.mtime + '|' + e.size + '|' + (e.cloud || '') + '\n'; return h; };
+  const entriesSig = (arr) => { let h = arr.length + ':'; for (const e of arr) h += e.path + '|' + e.mtime + '|' + e.size + '|' + (e.cloud || '') + (e.storage || '') + '\n'; return h; };
 
   async function refresh(opts = {}) {
     const pi = opts.pane !== undefined && P[opts.pane] ? opts.pane : inS;
@@ -1305,7 +1309,7 @@
       // with the new seq; its late answer must not overwrite the new folder's listing
       if (st.seq !== S.navSeq || st.cur !== S.cur || st.search !== !!S.search || st.branch !== !!S.branch) return;
       const entries = d.entries || [];
-      if (!st.search && !st.branch) S.parent = d.parent;
+      if (!st.search && !st.branch) { S.parent = d.parent; if (d.stored) S.stored = d.stored; }
       if (st.search) { S.search.truncated = !!d.truncated; if (d.engine) S.search.engine = d.engine; }
       if (st.branch) S.branchTruncated = !!d.truncated;
       // live refreshes (SSE / focus) of an unchanged folder must not disturb the view or an inline rename
@@ -1384,8 +1388,10 @@
       }
       const ro = $('.crumb-ro', el.address);
       if (ro) ro.remove();
+      SS.renderChip(el.address, el.bc, null, '');
       return;
     }
+    SS.renderChip(el.address, el.bc, S.stored && !S.branch ? S.stored : null, S.cur);
     for (const p of ancestors(S.cur)) {
       const c = document.createElement('button');
       c.type = 'button'; c.tabIndex = -1;
@@ -1471,7 +1477,7 @@
   });
   el.address.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest('.crumb, .crumb-sep, .crumb-overflow, #address-input, .addr-icon, #search-save, #search-close')) return;
+    if (e.target.closest('.crumb, .crumb-sep, .crumb-overflow, #address-input, .addr-icon, #search-save, #search-close, .crumb-st')) return;
     e.preventDefault();
     editAddress();
   });
@@ -2024,6 +2030,7 @@
     const nav = el.nav;
     nav.textContent = '';
     S.roots = [];
+    SS.setPlaces(S.places);
     const collapsed = store.get('navCollapsed', {});
     const sections = ((S.places && S.places.sections) || []).filter((sec) => (sec.id !== 'volumes' || (settingVal('showVolumes') !== false && finderPref('showDevices', true) !== false)) &&
       (sec.id !== 'cloud' || settingVal('showCloud') !== false)).slice();
@@ -2038,7 +2045,7 @@
       body.className = 'nav-section-body';
       body.dataset.section = sec.id;
       for (const it of items) {
-        if (sec.id === 'quick') body.append(quickItemEl(it));
+        if (sec.id === 'quick') { const q = quickItemEl(it); SS.decorateNav(q, it, 'quick'); body.append(q); }
         else if (sec.id === 'tags') body.append(tagItemEl(it));
         else {
           const icon = I.place(it.icon);
@@ -2058,6 +2065,7 @@
             n.classList.add('ejectable');
             n.setAttribute('aria-keyshortcuts', 'Meta+E');
           }
+          SS.decorateNav(w.firstElementChild, it, sec.id);
           body.append(w);
           S.roots.push({ path: it.path, node: w.firstElementChild, icon });
         }
@@ -2084,7 +2092,7 @@
     const body = $('.nav-section-body[data-section="quick"]', el.nav);
     if (!quickSection() || !body) { buildNav(); if (S.cur) syncTree(S.cur); return; }
     body.textContent = '';
-    for (const it of quickItems()) body.append(quickItemEl(it));
+    for (const it of quickItems()) { const q = quickItemEl(it); SS.decorateNav(q, it, 'quick'); body.append(q); }
   }
   function markQuickCurrent() {
     const sm = S.search && S.search.smart;
@@ -4177,7 +4185,8 @@
       `<dl class="inf-props">${rows(multi ? [
         ['Items', itemsText(ents.length)],
         ['Size', files.length ? bytesText(files.reduce((a, x) => a + (x.size || 0), 0)) + (ents.length > files.length ? ' (folders: calculating…)' : '') : 'Calculating…'],
-        ['Where', dirname(e.path) || '/', 'inf-path']
+        ['Where', dirname(e.path) || '/', 'inf-path'],
+        ['Stored', SS.commonKind(ents) === null ? 'In more than one place' : '…']
       ] : [
         ['Kind', e.kind || (e.isDir ? 'Folder' : 'File')],
         ['Size', e.isDir ? 'Calculating…' : bytesText(e.size || 0)],
@@ -4185,12 +4194,16 @@
         ['Created', e.ctime || e.btime || e.created ? fmtDateAbs(e.ctime || e.btime || e.created) : ''],
         ['Modified', fmtDateAbs(e.mtime)],
         ['Where', dirname(e.path) || '/', 'inf-path'],
+        ['Stored', '…'],
         ['Link', e.isSymlink ? 'Symbolic link' : ''],
         ['Tags', tags.length ? tags.map((t) => t.name).join(', ') : '']
       ])}</dl>` +
       `<div class="cf-foot"><span></span><button class="btn primary inf-ok" type="button">Done</button></div></div>`;
     $('#inf-title', back).textContent = multi ? `${itemsText(ents.length)}` : StromText.safe(e.name);
     $('.inf-kind', back).textContent = multi ? 'Multiple items' : (e.kind || (e.isDir ? 'Folder' : 'File'));
+    const storedDd = $('dd[data-k="Stored"]', back);   // where the data lives (§15.7); the engine's answer below names the service
+    const showStored = (k, name) => { if (storedDd) storedDd.innerHTML = SS.storedHtml(k, name); };
+    if (storedDd && SS.commonKind(ents) !== null) showStored(SS.commonKind(ents), SS.whereName(e.path));
     if (tags.length) {
       const dd = $('dd[data-k="Tags"]', back);
       dd.innerHTML = tags.map((t) => `<span class="inf-tag"><i class="tag-dot tc-${esc(t.color)}"></i>${esc(t.name)}</span>`).join('');
@@ -4215,6 +4228,7 @@
         const d = await apiGet('/api/info', { path: x.path });
         if (infoState !== st) return;
         total += d.size || 0; items += d.items || 0; trunc = trunc || !!d.truncated;
+        if (!multi && d.stored) showStored(d.stored.kind, d.stored.label);
         if (!multi && d.entry && (d.entry.ctime || d.entry.btime || d.entry.created) && !$('dd[data-k="Created"]', back)) {
           const c = d.entry.ctime || d.entry.btime || d.entry.created;
           const row = document.createElement('div'); row.className = 'inf-row';
@@ -5536,8 +5550,11 @@
       ['Contains', e.isDir ? '…' : ''],
       ['Modified', fmtDate(e.mtime)],
       ['Link', e.isSymlink ? 'Symbolic link' : ''],
+      ['Stored', '…'],
       ['Location', loc, 'pv-path']
     ]);
+    const pvStored = Array.from(dl.children).find((r) => r.firstChild.textContent === 'Stored');
+    if (pvStored) pvStored.lastChild.innerHTML = SS.storedHtml(SS.kindOf(e), SS.whereName(e.path));
     const stage = el.pvStage;
     const ac = new AbortController();
     pvAbort = ac;

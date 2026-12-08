@@ -590,7 +590,7 @@
         ctx.font = '400 ' + fs.toFixed(1) + 'px ' + fText;
         var nw = ctx.measureText(f.name).width, ew = ctx.measureText('.' + f.ext).width, szT = '', dtT = '', szW = 0, dtW = 0, mfs = fs * 0.9;
         if (full) { szT = SD.fmtSize(f.size); dtT = SD.fmtDate(f.changed); ctx.font = '400 ' + mfs.toFixed(1) + 'px ' + fText; szW = Math.max(ctx.measureText(szT).width, mfs * 4.4); dtW = ctx.measureText(dtT).width; }
-        var ih = fs * 1.15, nameX = x0r + pad + ih * 0.39 + gap * 0.7, favW = f.fav ? fs * 1.1 : 0, tagW = f.labels && f.labels.length ? fs * (0.5 + 0.45 * Math.min(3, f.labels.length)) : 0, rw = nameX - x0r + nw + ew + favW + tagW + (full ? gap * 2 + szW + gap + dtW : 0) + pad;
+        var ih = fs * 1.15, nameX = x0r + pad + ih * 0.39 + gap * 0.7, favW = f.fav ? fs * 1.1 : 0, tagW = f.labels && f.labels.length ? fs * (0.5 + 0.45 * Math.min(3, f.labels.length)) : 0, stW = f.storage === 'synced' || f.storage === 'online' || f.storage === 'network' ? fs * 1.3 : 0, rw = nameX - x0r + nw + ew + favW + tagW + stW + (full ? gap * 2 + szW + gap + dtW : 0) + pad;
         var pa = Math.min(1, al * 1.5), rad = Math.min(7, rh * 0.28);
         capsule(x0r, y0r, rw, rh, rad);
         ctx.shadowColor = SHADOW; ctx.shadowBlur = sel ? 12 : 8; ctx.shadowOffsetY = sel ? 3 : 2; ctx.globalAlpha = pa;
@@ -606,10 +606,11 @@
           var tx2 = nameX + nw + ew + (f.fav ? favW : 0) + fs * 0.35;
           f.labels.slice(0, 3).forEach(function (lb, ti) { var tc = StromClassic.tagColor(lb); if (!tc || !TAGRGB[tc]) return; ctx.beginPath(); ctx.arc(tx2 + ti * fs * 0.45, p.y, fs * 0.26, 0, 6.2832); ctx.fillStyle = 'rgb(' + TAGRGB[tc] + ')'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = sel ? 'rgb(' + ONACC + ')' : GROUNDC; ctx.stroke(); });
         }
+        if (stW) storageMark(f.storage, nameX + nw + ew + (f.fav ? favW : 0) + tagW + fs * 0.75, p.y, fs * 0.42, sel ? 'rgba(' + ONACC + ',' + ta + ')' : 'rgba(' + SOFT + ',' + pa + ')');
         if (f.fav) { ctx.font = '400 ' + (fs * 0.85).toFixed(1) + 'px ' + fText; ctx.fillStyle = sel ? 'rgba(' + ONACC + ',' + ta + ')' : 'rgba(' + AMBER + ',' + pa + ')'; ctx.fillText('★', nameX + nw + ew + fs * 0.3, p.y + 0.5); }
         if (full) {
           ctx.font = '400 ' + mfs.toFixed(1) + 'px ' + fText; ctx.fillStyle = 'rgba(' + soft + ',' + ta * sa + ')';
-          var cx2 = nameX + nw + ew + favW + tagW + gap * 2;
+          var cx2 = nameX + nw + ew + favW + tagW + stW + gap * 2;
           ctx.textAlign = 'right'; ctx.fillText(szT, cx2 + szW, p.y + 0.5); ctx.textAlign = 'left'; ctx.fillText(dtT, cx2 + szW + gap, p.y + 0.5);
         }
         l.rr = [x0r, y0r, x0r + rw, y0r + rh]; l.sw = rw; l.sh = rh;
@@ -1263,16 +1264,30 @@
     if (S.held != null && byId[S.held].tp === tp) hold(null);
     haptics.push('thud'); updateTray(); rank(); renderValues(); findContent(); invalidate();
   }
+  // the storage marks of Folders, drawn small: cloud outline (synced), cloud with an arrow (online only), network drive
+  function storageMark(kind, x, y, r, col) {
+    ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, r * 0.22); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+    if (kind === 'network') {
+      ctx.rect(x - r, y - r, 2 * r, r * 1.1); ctx.moveTo(x, y + r * 0.1); ctx.lineTo(x, y + r * 0.7); ctx.moveTo(x - r, y + r * 0.9); ctx.lineTo(x + r, y + r * 0.9);
+    } else {
+      ctx.arc(x - r * 0.45, y + r * 0.1, r * 0.5, Math.PI * 0.5, Math.PI * 1.5); ctx.arc(x + r * 0.05, y - r * 0.25, r * 0.6, Math.PI, Math.PI * 1.9);
+      ctx.arc(x + r * 0.55, y + r * 0.15, r * 0.45, Math.PI * 1.5, Math.PI * 0.5); ctx.closePath();
+      if (kind === 'online') { ctx.moveTo(x, y - r * 0.1); ctx.lineTo(x, y + r * 1.1); ctx.moveTo(x - r * 0.35, y + r * 0.75); ctx.lineTo(x, y + r * 1.1); ctx.lineTo(x + r * 0.35, y + r * 0.75); }
+    }
+    ctx.stroke(); ctx.restore();
+  }
   function restore(tp) { tp.pruned = false; contentList = null; updateTray(); rank(); renderValues(); invalidate(); }
   function ago(ms) {
     var d = Math.floor((now - (now % SD.DAY) - (ms - (ms % SD.DAY))) / SD.DAY);
     return d <= 0 ? 'today' : (d === 1 ? 'yesterday' : (d < 14 ? d + ' days ago' : (d < 70 ? Math.round(d / 7) + ' weeks ago' : Math.round(d / 30.4) + ' months ago')));
   }
+  // where the file's data lives (DESIGN §15.7; the engine's treeFile.storage)
+  var STORED = { synced: 'On this Mac and online (synced)', online: 'Online only, not downloaded — Strom Mind skips it', network: 'On a network share — not on this Mac', external: 'On another disk connected to this Mac' };
   function fillCard(f) {
     $('pane-name').textContent = SD.fullName(f);
     var kv = $('pane-kv'), n = f.uses.length; kv.textContent = '';
     [['Opened', n ? n + (n === 1 ? ' time, ' : ' times, last ') + ago(f.uses[0]) : 'never'], ['Modified', fmtWhen(f.changed)], 
-      ['Labels', f.labels.length ? f.labels.join(', ') : 'none'], ['From', f.people.join(', ')], ['Kind', typeOf(f)], ['Size', SD.fmtSize(f.size)], ['Where', SD.EXPERIMENTAL ? SD.PLACES[f.place].name + ' › ' + data.topics[f.topic].name : (f.path || SD.PLACES[f.place].name).split('/').filter(function (s) { return s && s !== '~'; }).join(' › ')]]
+      ['Labels', f.labels.length ? f.labels.join(', ') : 'none'], ['From', f.people.join(', ')], ['Kind', typeOf(f)], ['Size', SD.fmtSize(f.size)], ['Stored', STORED[f.storage] || 'On this Mac'], ['Where', SD.EXPERIMENTAL ? SD.PLACES[f.place].name + ' › ' + data.topics[f.topic].name : (f.path || SD.PLACES[f.place].name).split('/').filter(function (s) { return s && s !== '~'; }).join(' › ')]]
       .filter(function (r) { return SD.EXPERIMENTAL || r[0] !== 'From'; })
       .forEach(function (r) { kv.appendChild(mk('dt', '', r[0])); kv.appendChild(mk('dd', '', r[1])); });
     $('pane-icon').innerHTML = bigIcon(f);

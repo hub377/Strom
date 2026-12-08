@@ -251,6 +251,11 @@ frame on the engine's origin; external URLs were already limited to `http`, `htt
 AD-7 services (trash, keychain, power, thumbnails, eject, iCloud); FSEvents instead of polling (G2-17);
 `fsapi` typed state and test mode (H-07); the extensions E1–E7 below; SharePoint through OneDrive (AD-10, E8).
 
+* **Storage marks** (owner request: "make also some distinction (colour/graphic) for objects that are internet …
+  essential"): done — every item shows whether it is only on this Mac, synced, online only, on a network share or on
+  another disk (lists, sidebar, path bar, Get Info, preview, Tree and Net), with a legend and an "Only on this Mac"
+  filter (DESIGN §15.7).
+
 Trackpad bridge (Swift, for E9): the shell forwards what a web page never sees, AppKit's `smartMagnify(with:)`,
 `quickLook(with:)` and `swipe(with:)`, and as a fallback `magnify(with:)` and `rotate(with:)`, to
 `StromSpaceCam.gesture(kind, x, y, value)`; and it plays the trackpad's haptics (`NSHapticFeedbackManager`) when

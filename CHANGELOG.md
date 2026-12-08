@@ -16,6 +16,20 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   preview and the Related or Chat panel open in a narrow window, the file list
   shrank to a sliver, and beside a side panel the Size column could be cut
   off. The palette said "New hTML page" and "New rich Text document".
+* **New: see where your files are.** Every item now shows where its data
+  lives, everywhere it appears (lists, icons, search results, the sidebar, the
+  path bar, Get Info, the preview pane, Tree and Net): no mark for items only
+  on this Mac, a cloud outline for items synced with iCloud Drive, OneDrive,
+  SharePoint, Google Drive, Dropbox or Box, a cloud with an arrow and a dimmed
+  icon for items that are online only, and a network drive for items on a
+  network share. The path bar names the service, share or disk of the folder
+  you are in; Get Info says “Stored: …” in words; the tooltip of an
+  online-only item adds that Strom Mind skips files that are not on this Mac.
+  Shapes, tooltips and VoiceOver text carry the meaning, not colour alone.
+  “Where Your Files Are” (command palette, Settings › General, a click on the
+  path bar label) explains the marks, and “Show Only Items on This Mac” hides
+  online-only and network items in a window. Strom only looks at paths and the
+  flags it already reads, so nothing is downloaded to tell.
 * **New: Cloud in the sidebar.** Like Finder, the sidebar shows your cloud
   storage in its own section: iCloud Drive (moved there from Quick access) and
   every provider macOS keeps in `~/Library/CloudStorage` — OneDrive, synced

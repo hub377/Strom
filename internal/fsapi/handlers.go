@@ -42,6 +42,9 @@ type place struct {
 	Ejectable bool `json:"ejectable,omitempty"`
 	// Unreachable marks a volume that did not answer in time (A-11).
 	Unreachable bool `json:"unreachable,omitempty"`
+	// Storage says where the place's data lives (storage.go): "synced",
+	// "network", "external"; omitted on this Mac's own disk.
+	Storage string `json:"storage,omitempty"`
 }
 
 type section struct {
@@ -90,13 +93,15 @@ func (a *API) places(w http.ResponseWriter, r *http.Request) {
 		{Name: "Macintosh HD", Path: "/", Icon: "disk"},
 		{Name: username, Path: home, Icon: "home"},
 	}
+	cloud, vols := <-cloudCh, listVolumes(volumesRoot)
+	a.markPlaceStorage(quick, cloud, vols)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"home": home,
 		"sections": []section{
 			{"quick", "Quick access", quick},
-			{"cloud", "Cloud", <-cloudCh}, // iCloud Drive + ~/Library/CloudStorage
+			{"cloud", "Cloud", cloud}, // iCloud Drive + ~/Library/CloudStorage
 			{"mac", "This Mac", mac},
-			{"volumes", "Volumes", listVolumes(volumesRoot)},
+			{"volumes", "Volumes", vols},
 		},
 	})
 }
@@ -211,7 +216,7 @@ func (a *API) list(w http.ResponseWriter, r *http.Request) {
 			m.ObserveVisit(p)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": p, "parent": parent, "entries": entries})
+	writeJSON(w, http.StatusOK, map[string]any{"path": p, "parent": parent, "entries": entries, "stored": a.storedOf(p, false)})
 }
 
 // listDir returns the sorted entries of dir. It uses one getdents pass and
@@ -1096,6 +1101,13 @@ func (a *API) branch(w http.ResponseWriter, r *http.Request, p string) {
 				e.Cloud = cloudLocal
 			}
 			out = append(out, branchEntry{e, d.rel})
+		}
+	}
+	if len(out) > 0 {
+		c := a.newStorageClassifier()
+		for i := range out {
+			e := &out[i].Entry
+			e.Storage, _ = c.classify(e.Path, e.Cloud == cloudNotDownloaded, e.IsSymlink)
 		}
 	}
 	var parent any

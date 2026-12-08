@@ -1958,7 +1958,10 @@
     { id: 'tools:help', label: 'Keyboard Shortcuts', shortcut: 'F1', icon: 'keyboard', aliases: ['help', 'shortcuts', 'keyboard-shortcuts', 'keyboard-help'], run: () => open('help') },
     { id: 'tools:health', label: 'Strom Health', icon: 'pulse', aliases: ['health', 'strom-health'], run: () => open('settings', { pane: 'health' }) },
     { id: 'tools:config-import', label: 'Import Configuration…', icon: 'download', aliases: ['config-import', 'import-configuration'], run: () => open('config-import') },
-    { id: 'tools:about', label: 'About Strom', icon: 'info', aliases: ['about', 'about-strom'], run: () => open('about') }
+    { id: 'tools:about', label: 'About Strom', icon: 'info', aliases: ['about', 'about-strom'], run: () => open('about') },
+    // §15.7 where files are (storage.js)
+    { id: 'storage:legend', label: 'Where Your Files Are', icon: 'info', aliases: ['storage-legend'], run: () => window.StromStorage && window.StromStorage.openLegend() },
+    { id: 'storage:only-local', label: 'Show Only Items on This Mac (on/off)', icon: 'shield', aliases: ['storage-filter'], run: () => window.StromStorage && window.StromStorage.setFilter(window.StromStorage.filterMode() === 'local' ? 'all' : 'local') }
   ];
   const labelKey = (l) => String(l || '').toLocaleLowerCase(LOCALE).replace(/[…\.]+$/, '').trim();
 
@@ -2262,6 +2265,12 @@
       if (name === 'path') return path ? 'Finder default (' + basename(String(path).replace(/^file:\/\//, '')) + ')' : 'Finder default';
       return name ? 'Finder default (' + name + ')' : 'Finder default';
     }
+    // §15.7: what the cloud / network marks next to names mean (storage.js)
+    function storageRow() {
+      const b = h('button', { type: 'button', class: 'set-push', id: 'set-storage-legend' }, 'Where your files are…');
+      b.addEventListener('click', () => { if (window.StromStorage) window.StromStorage.openLegend(); });
+      return h('div', {}, b, h('div', { class: 'set-note', text: 'A cloud outline marks items synced with a cloud service, a cloud with an arrow items that are online only, a network drive items on a network share. Items on this Mac have no mark.' }));
+    }
     function paneGeneral() {
       const path = h('input', { type: 'text', id: 'set-new-window-path', class: 'set-input', value: state.newWindowPath || '', placeholder: '~/Projects', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Custom folder' });
       const commitPath = () => { const v = typedPath(path.value); if (v !== (state.newWindowPath || '')) save({ newWindowPath: v }); };
@@ -2281,7 +2290,9 @@
         sep(),
         row('Sorting:', checkbox('set-folders-first', 'foldersFirst', 'Keep folders on top')),
         row('Opening:', checkbox('set-single-click', 'singleClick', 'Open items with a single click')),
-        row('Trash:', checkbox('set-confirm-trash', 'confirmTrash', 'Ask before moving items to the Trash'))
+        row('Trash:', checkbox('set-confirm-trash', 'confirmTrash', 'Ask before moving items to the Trash')),
+        sep(),
+        row('Storage marks:', storageRow())
       ];
     }
     // "Why are my Finder favorites missing?": what /api/finder reported (warnings, and per-file details when present)
