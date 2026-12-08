@@ -10,6 +10,15 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
   the Homebrew tap and install guide, hiding the Recovery and Preboot
   volumes like Finder, and the code map (graphify).
+* **Fixed: sidebar items spilled out below the rounded sidebar.** In the Mac
+  look on macOS 26, a long sidebar (for example an opened Macintosh HD or
+  Library folder) drew its last items below the rounded bottom edge of the
+  glass sidebar, over the window frame. The sidebar now scrolls inside the
+  glass panel only, and its scroll bar stops short of the rounded corner.
+* **Fixed: rows showed through the status bar of the inactive pane.** In dual
+  pane, the dimmed status bar of the pane you are not working in was
+  see-through, so the rows scrolling under it showed through its text. The
+  bar is solid again; only its text is dimmed.
 * **Fixed: a folder rule redid a run you had just undone.** When you pressed
   ⌘Z after a rule moved, renamed or trashed an item, the item came back, but
   the rule saw it as a new item and handled it again: a move or rename a few
