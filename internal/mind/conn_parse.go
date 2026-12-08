@@ -675,7 +675,6 @@ func qpDecode(s string) []byte {
 
 var (
 	vttVoiceRe = regexp.MustCompile(`<v(?:\.[^ >]*)?\s+([^>]{1,80})>`)
-	vttTagRe   = regexp.MustCompile(`</?[a-zA-Z][^>]{0,200}>|<\d{1,2}:\d{2}[^>]{0,20}>`)
 	vttDateRe  = regexp.MustCompile(`((?:19|20)\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])`)
 	vttTimeRe  = regexp.MustCompile(`^\s*(?:(\d{1,3}):)?(\d{2}):(\d{2})[.,](\d{3})\s+-->`)
 	vttSpeakRe = regexp.MustCompile(`^([\p{L}][\p{L}\p{M} .'\-]{0,60}):\s+\S`)
@@ -710,6 +709,9 @@ func parseVTT(b []byte, name string) (*connTranscript, error) {
 	budget := newTextBudget()
 	for _, ln := range strings.Split(s, "\n") {
 		ln = strings.TrimRight(ln, "\r")
+		if len(ln) > 4096 { // a cue line is short; a crafted one is cut
+			ln = truncateUTF8(ln, 4096)
+		}
 		if strings.TrimSpace(ln) == "" {
 			inCue, inNote = false, false
 			continue
@@ -750,7 +752,7 @@ func parseVTT(b []byte, name string) (*connTranscript, error) {
 		if m := vttVoiceRe.FindStringSubmatch(ln); m != nil {
 			speaker = strings.TrimSpace(m[1])
 		}
-		text := html2text(vttTagRe.ReplaceAllString(ln, ""))
+		text := html2text(stripCueTags(ln))
 		if speaker == "" {
 			if m := vttSpeakRe.FindStringSubmatch(text); m != nil {
 				speaker = strings.TrimSpace(m[1])
@@ -771,6 +773,36 @@ func parseVTT(b []byte, name string) (*connTranscript, error) {
 	flush()
 	sort.Strings(tr.Speakers)
 	return tr, nil
+}
+
+// stripCueTags removes WebVTT cue tags (<v Name>, <b>, </i>, <00:01.000>)
+// in one pass: a "<" starts a tag when a letter, "/" or digit follows and a
+// ">" closes it within 200 bytes.
+func stripCueTags(s string) string {
+	if !strings.Contains(s, "<") {
+		return s
+	}
+	next := make([]int, len(s)+1) // position of the next '>' at or after i
+	next[len(s)] = -1
+	for i := len(s) - 1; i >= 0; i-- {
+		if s[i] == '>' {
+			next[i] = i
+		} else {
+			next[i] = next[i+1]
+		}
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '<' && i+1 < len(s) {
+			c := s[i+1]
+			if j := next[i+1]; j > 0 && j-i <= 201 && (c == '/' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') {
+				i = j
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 func html2text(s string) string {
