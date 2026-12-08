@@ -2836,6 +2836,7 @@
       if (it.actionId) m.dataset.actionId = it.actionId;
       if (it.data) for (const [k, v] of Object.entries(it.data)) m.dataset[k] = v;
       if (it.disabled) m.setAttribute('aria-disabled', 'true');
+      if (it.tip) { m.title = it.tip; m.setAttribute('aria-description', it.tip); }   // why an item is disabled (sharepoint.js)
       if (it.sub) m.setAttribute('aria-haspopup', 'menu');
       let icon = '';
       if (it.checked !== undefined) icon = it.checked ? ui('i-check', 'i mi-check') : '';
@@ -3039,6 +3040,7 @@
     } catch (e) { toastError(e); }
   }
   function runMenuItem(it, ctx) {
+    if (typeof it.run === 'function') { it.run(); return; }   // items an extension module adds (sharepoint.js)
     if (it.action === 'tag-toggle') { toggleTag(it.data.tag, it.data.color, it.entries || selectedEntries()); return; }
     if (it.action && it.action.startsWith('view:')) { setView(it.action.slice(5)); return; }
     if (it.action === 'run-action') {
@@ -3077,6 +3079,7 @@
     if (single && ejectableVolume(single.path)) items.push({ action: 'eject', label: 'Eject', icon: 'i-eject', key: '⌘E' });
     if (onDisk && sel.some((e) => e.cloud === 'cloud')) items.push({ action: 'cloud-download', label: 'Download Now', icon: 'i-cloud-down' });
     if (onDisk && sel.some((e) => e.cloud === 'local')) items.push({ action: 'cloud-evict', label: 'Remove Download', icon: 'i-cloud' });
+    if (onDisk && window.StromSharePoint && StromSharePoint.menuItems) items.push(...StromSharePoint.menuItems(sel));   // AD-10: Copy SharePoint Link, Open in SharePoint
     items.push(
       { sep: true },
       { action: 'cut', label: 'Cut', icon: 'i-cut', key: '⌘X', disabled: ro },
@@ -3149,6 +3152,7 @@
     ];
     if (S.dual) items.push({ action: 'tool-compare', label: 'Compare folders…', icon: 'i-compare' });
     if (canImportPhone() && S.cur && !S.search && !ro) items.push({ sep: true }, { action: 'import-iphone', label: 'Import from iPhone…', icon: 'i-cloud-down' });
+    if (S.cur && !S.search && !isArchivePath(S.cur) && window.StromSharePoint && StromSharePoint.menuItems) items.push(...StromSharePoint.menuItems([{ path: S.cur, isDir: true }]));
     items.push({ sep: true }, { action: 'copy-path', label: 'Copy path', icon: 'i-link', sub: copyPathSub });
     showMenu(el.ctx, items, x, y, { onPick: (it) => runMenuItem(it, { target: S.cur ? { path: S.cur, isDir: true } : null, x, y }) });
   }
@@ -6203,6 +6207,7 @@
       c('reveal', 'Show in Finder', '', 'i-finder', R('reveal')),
       c('eject', 'Eject', '⌘E', 'i-eject', R('eject'), () => !!ejectTarget()),
       c('connect', 'Connect to Server…', '⌘K', 'i-server', R('connect')),
+      ...(window.StromSharePoint && StromSharePoint.commands ? StromSharePoint.commands(c) : []),   // AD-10 (sharepoint.js)
       ...(bridge() ? [c('share', 'Share…', '', 'i-share', R('share'), () => sel().length > 0 && !sel().some((e) => isArchivePath(e.path)))] : []),
       c('tool-rename', 'Multi-rename', keyLabel('tool-rename'), 'i-rename', R('tool-rename'), () => !ro()),
       c('tool-compare', 'Compare folders', '', 'i-compare', R('tool-compare')),

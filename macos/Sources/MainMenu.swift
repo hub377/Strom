@@ -174,6 +174,7 @@ enum MainMenu {
             cmd("Go to Folder…", "edit-address", "g", [.command, .shift]),
             finderFolder,
             cmd("Connect to Server…", "connect", "k"),
+            cmd("Open SharePoint Link…", "sharepoint-open", ""),
             sep(),
             cmd("Ask Strom…", "mind-ask", space, [.command, .shift]),
         ])
