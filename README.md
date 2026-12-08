@@ -129,19 +129,20 @@ More screenshots and every feature in detail: **[User guide](docs/USER_GUIDE.md)
 
 ```sh
 brew tap hub377/strom https://github.com/hub377/Strom
-brew install --HEAD hub377/strom/strom-dev
+brew install hub377/strom/strom-dev
 ln -sfn /opt/homebrew/opt/strom-dev/Strom.app /Applications/Strom.app
 open /Applications/Strom.app
 ```
 
-This builds Strom on your Mac from the latest code on `main` (about a minute) and installs the app and the
+This builds the latest release of Strom on your Mac (about a minute) and installs the app and the
 `strom` command-line tool. The link puts Strom in `/Applications`, so Spotlight, Launchpad and the Dock find
 it. If `/Applications/Strom.app` is already a copy (from a DMG or `build-strom.sh`), move it to the Trash
 before running the `ln` line.
 
 | Task | Command |
 |---|---|
-| Update to the latest version | `brew upgrade --fetch-HEAD strom-dev`, then quit and reopen Strom |
+| Update to the latest release | `brew update && brew upgrade strom-dev`, then quit and reopen Strom |
+| Follow the newest code on `main` | `brew reinstall --HEAD strom-dev` once, then `brew upgrade --fetch-HEAD strom-dev` |
 | Uninstall | `brew uninstall strom-dev` and delete the link `/Applications/Strom.app` |
 | Remove all data | see [PRIVACY.md › Deleting everything](PRIVACY.md#deleting-everything) |
 

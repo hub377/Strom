@@ -16,7 +16,7 @@ This document is for developers and whoever publishes releases. To simply instal
 | Interface | `web/static/` | HTML, CSS and JavaScript, embedded in the engine |
 | Mac app | `macos/Sources/` | Swift/AppKit app: window, menus, Dock, Quick Look, drag and drop, and the bridge to native services |
 | Tooling | `scripts/`, `build-strom.sh`, `check*.sh` | Build, test, smoke test, release |
-| Homebrew tap | `Formula/strom-dev.rb` | Builds from `main` on the user's Mac |
+| Homebrew tap | `Formula/strom-dev.rb` | Builds the latest release tag on the user's Mac (`--HEAD`: `main`); bump `tag` and `revision` with each release |
 
 Go packages: `fsapi` (file operations and the HTTP API), `mind` (Strom Mind), `ai` (language models,
 experimental), `mcp` (agents, experimental), `finder`, `platform`, `cli`, `appdirs`. The full specification is
