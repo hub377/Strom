@@ -3616,6 +3616,7 @@
     const list = hook('smartFolders', []) || [];
     const editing = opts.id ? list.find((x) => x.id === opts.id) : null;
     if (opts.id && !editing) { toast('This Smart Folder no longer exists', 'error'); return; }
+    if (editing && (editing.meaning || editing.tree) && OPENERS['smart-meaning']) { OPENERS['smart-meaning'](opts); return; }   // §22: made from meaning or the tree (organize.js)
     const ctx = openModal({ name: 'smart', title: editing ? 'Edit Smart Folder' : 'New Smart Folder', icon: 'smart', size: 'md' });
     if (!ctx) return;
     const src = editing || { name: opts.query ? opts.query : '', scope: opts.scope ? tildify(opts.scope) : '~', query: opts.query || '', contents: !!opts.contents, kinds: [], tags: [], modifiedWithinDays: null, sizeMin: null };

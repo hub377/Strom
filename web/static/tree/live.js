@@ -118,6 +118,25 @@
     document.body.appendChild(s);
   }).catch(function (e) { wait.remove(); bare(); message('The tree could not read your files: ' + (e && e.message || e)); });
 
+  // Save as Smart Folder (DESIGN §22.4): what the tree is narrowed to (the branch in front, the typed words) becomes a
+  // Smart Folder in Folders. The button shows only while the tree is narrowed; the window asks for the name.
+  function narrowState() {
+    var T = window.StromTree; if (!T || !T.S) return null;
+    return { by: T.S.by, branch: T.S.focus ? T.S.focus.name : '', words: T.S.query || '' };
+  }
+  function updateSave() {
+    var b = $('save-smart'); if (!b) return;
+    var st = narrowState();
+    b.hidden = !(host.StromOrganize && st && (st.branch || st.words.trim()));
+  }
+  var saveTimer2 = 0;
+  function laterSave() { clearTimeout(saveTimer2); saveTimer2 = setTimeout(updateSave, 60); }
+  ['input', 'click', 'keyup', 'pointerup'].forEach(function (t) { document.addEventListener(t, laterSave, true); });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#save-smart')) return;
+    var st = narrowState(); if (st && host.StromOrganize) host.StromOrganize.saveTree(st);
+  });
+
   // ⌥⌘T closes the tree from inside its frame too (the menu item does the same in the app)
   document.addEventListener('keydown', function (e) {
     if (e.metaKey && e.altKey && !e.shiftKey && !e.ctrlKey && e.code === 'KeyT') { e.preventDefault(); host.stromTree.close(); }

@@ -3130,6 +3130,7 @@
       if (StromMind.hasModels && StromMind.hasModels()) items.push({ action: 'mind-pack', label: 'Make Context Pack…', icon: 'i-pack' });
       if (window.StromChat && StromChat.available && StromChat.available()) items.push({ action: 'mind-chat-selection', label: sel.length > 1 ? 'Ask About These Files…' : 'Ask About This File…', icon: 'i-chat' });
     }
+    if (window.StromOrganize) { const oi = StromOrganize.rowItems(sel, single, ro); if (oi.length) items.push({ sep: true }, ...oi); }   // §22
     const ctx = { pasteTarget: single && single.isDir ? single.path : null, target: single, entries: sel, x, y };
     showMenu(el.ctx, items, x, y, { onPick: (it) => runMenuItem(it, ctx) });
   }
@@ -3163,6 +3164,7 @@
     ];
     if (S.dual) items.push({ action: 'tool-compare', label: 'Compare folders…', icon: 'i-compare' });
     if (canImportPhone() && S.cur && !S.search && !ro) items.push({ sep: true }, { action: 'import-iphone', label: 'Import from iPhone…', icon: 'i-cloud-down' });
+    if (window.StromOrganize) { const oi = StromOrganize.backgroundItems(ro); if (oi.length) items.push({ sep: true }, ...oi); }   // §22
     items.push({ sep: true }, { action: 'copy-path', label: 'Copy path', icon: 'i-link', sub: copyPathSub });
     showMenu(el.ctx, items, x, y, { onPick: (it) => runMenuItem(it, { target: S.cur ? { path: S.cur, isDir: true } : null, x, y }) });
   }
@@ -3365,7 +3367,9 @@
         else toast('Strom Mind isn’t available', 'error');
         break;
       }
-      default: break;
+      default:
+        if (action.startsWith('organize-') && window.StromOrganize) StromOrganize.command(action, ctx);   // §22 organize.js
+        break;
     }
   }
 
@@ -6258,6 +6262,7 @@
         c('mind-garden', 'Run Gardener Now', '', 'i-mind', R('mind-garden'))
       ] : []),
       c('mind-why', 'Why Is This Here?', '', 'i-info', R('mind-why'), () => sel().length > 0),
+      ...(window.StromOrganize ? StromOrganize.commands().map((x) => Object.assign(x, { iconHtml: ui(x.icon) })) : []),   // §22
       c('mind-reindex', 'Reindex Meaning', '', 'i-refresh', R('mind-reindex')),
       c('mind-settings', 'Intelligence Settings…', '', 'i-gear', R('mind-settings')),
       c('palette', 'Command palette', '⌘⇧P', 'i-command', R('tool-palette')),
@@ -6392,6 +6397,7 @@
     setVirtualFilter: (fn) => setVirtualFilter(fn),
     virtual: () => (S.search && S.search.virtual ? S.search.virtual : null),
     virtualEntries: () => (S.search && S.search.virtual ? S.entries.slice() : []),
+    search: () => (S.search ? { q: S.search.q || '', content: !!S.search.content, smart: !!S.search.smart, smartName: S.search.smartName || '', tag: S.search.tag || '', virtual: !!S.search.virtual } : null),
     renderMindSection: () => renderUserSections(),
     focusSearch: (mode) => { if (mode) setSearchScope(mode); el.search.focus(); el.search.select(); },
     exitSearch: () => exitSearch(),

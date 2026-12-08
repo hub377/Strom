@@ -801,6 +801,7 @@
       items.push({ action: 'open', label: 'Open', icon: n.kind === 'cluster' ? 'i-cluster' : 'i-entity' },
         { action: 'open-tab', label: 'Open in new tab', icon: 'i-tab' },
         !modelsOn() ? null : { action: 'pack', label: 'Make Context Pack…', icon: 'i-pack' },
+        ...(window.StromOrganize ? [{ sep: true }, ...StromOrganize.topicItems(n)] : []),   // §22 Collect, Finder tag, Smart Folder
         { sep: true },
         { action: 'pin', label: n.pinned ? 'Unpin' : 'Pin (keep as it is)', icon: n.pinned ? 'i-unpin' : 'i-pin' });
       if (n.kind === 'cluster' || n.kind === 'entity') items.push({ action: 'rename', label: 'Rename…', icon: 'i-rename', key: 'F2' });
@@ -815,6 +816,7 @@
         else if (it.action === 'open') openNode(n);
         else if (it.action === 'open-tab') { if (has('newTab')) S().newTab(null, true); setTimeout(() => openNode(n), 200); }
         else if (it.action === 'pack') openPack({ source: n.kind === 'cluster' ? { cluster: n.id, name: n.name } : { entity: entityRef(n), name: n.name } });
+        else if (/^org-/.test(it.action) && window.StromOrganize) StromOrganize.topicCommand(it.action, n, n.kind === 'entity' ? entityRef(n) : '');
         else if (it.action === 'pin') { await API.pin(Object.assign(n.kind === 'cluster' ? { cluster: n.id } : { entity: n.id }, { pinned: !n.pinned })); toast(n.pinned ? `Unpinned ${quote(n.name)}` : `Pinned ${quote(n.name)} — Strom won’t reorganize it`); await loadTree(); renderSection(); }
         else if (it.action === 'rename') renameNode(n);
         else if (it.action === 'hide') { await API.hide(n.id, !n.hidden); await loadTree(); renderSection(); toast(n.hidden ? `${quote(n.name)} is shown again` : `Hid ${quote(n.name)}`); }
@@ -999,7 +1001,15 @@
     }
     const packBtn = h('button', { type: 'button', class: 'mind-btn', id: 'mind-bar-pack', title: 'Make a context pack for an LLM from these files' }, sv('i-pack'), h('span', { text: 'Context Pack' }));
     packBtn.addEventListener('click', () => openPack({ source: spec.kind === 'entity' ? { entity: spec.entityName, name: spec.name } : spec.kind === 'cluster' ? { cluster: spec.clusterId, name: spec.name } : { ask: spec.q, name: spec.q, paths: all.map((e) => e.path) } }));
-    if (modelsOn() && spec.kind !== 'meaning' && spec.kind !== 'similar') bar.appendChild(h('div', { class: 'mind-bar-end' }, packBtn));
+    const end = h('div', { class: 'mind-bar-end' });
+    if (window.StromOrganize) {   // §22: Collect what is shown, the topic as a Finder tag, the view as a Smart Folder
+      const ob = (id, icon, label, title, cmd) => { const b = h('button', { type: 'button', class: 'mind-btn', id, title }, sv(icon), h('span', { text: label })); b.addEventListener('click', () => StromOrganize.command(cmd)); return b; };
+      end.appendChild(ob('mind-bar-collect', 'i-folder-line', 'Collect', 'Collect these files into a folder (copies, moved or aliases)', 'organize-collect'));
+      if (spec.kind === 'entity' || spec.kind === 'cluster') end.appendChild(ob('mind-bar-tag', 'i-tag', 'Tag', 'Write this topic as a Finder tag onto its files', 'organize-tag'));
+      end.appendChild(ob('mind-bar-smart', 'i-smart', 'Save', 'Save as a Smart Folder that always shows the current files', 'organize-save-smart'));
+    }
+    if (modelsOn() && spec.kind !== 'meaning' && spec.kind !== 'similar') end.appendChild(packBtn);
+    if (end.childNodes.length) bar.appendChild(end);
     pane.insertBefore(bar, $('.qf-bar', pane) || list);
   }
   function applyBarFilter() {

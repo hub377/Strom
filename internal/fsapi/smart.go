@@ -60,6 +60,12 @@ type SmartFolder struct {
 	Tags               []string `json:"tags"`
 	ModifiedWithinDays *int64   `json:"modifiedWithinDays"`
 	SizeMin            *int64   `json:"sizeMin"`
+	// Meaning and Tree make a smart folder from Strom Mind (a meaning
+	// search, an entity, a cluster) or from a narrowed Tree/Net view
+	// instead of a file search (smart_meaning.go). At most one of them;
+	// the file-search fields are then unused.
+	Meaning *SmartMeaning `json:"meaning,omitempty"`
+	Tree    *SmartTree    `json:"tree,omitempty"`
 }
 
 // FinderSavedSearch is a Finder saved search file.
@@ -185,6 +191,12 @@ func normalizeSmart(list []SmartFolder) error {
 		}
 		if m := s.SizeMin; m != nil && *m < 0 {
 			return fmt.Errorf("smart folder “%s”: sizeMin must not be negative", who)
+		}
+		if s.Meaning != nil || s.Tree != nil {
+			if err := normalizeSmartSource(s); err != nil {
+				return fmt.Errorf("smart folder “%s”: %v", who, err)
+			}
+			continue
 		}
 		if s.Query == "" && len(s.Kinds) == 0 && len(s.Tags) == 0 && s.ModifiedWithinDays == nil && s.SizeMin == nil {
 			return fmt.Errorf("smart folder “%s”: add search text or at least one condition", who)
@@ -595,6 +607,10 @@ func (a *API) smartRun(w http.ResponseWriter, r *http.Request) {
 	}
 	if sf == nil {
 		writeErr(w, http.StatusNotFound, "Smart folder not found")
+		return
+	}
+	if sf.Meaning != nil || sf.Tree != nil {
+		a.smartRunSource(w, r, sf, showHidden, limit)
 		return
 	}
 	root, err := a.cleanPath(sf.Scope)
