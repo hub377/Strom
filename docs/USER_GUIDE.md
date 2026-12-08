@@ -198,6 +198,34 @@ timeline and filters by document type.
 
 ![The Website Redesign cluster](images/clusters.png)
 
+### Search by meaning
+
+Choose **Meaning** in the search field (next to Names and Contents), or press ⌘⇧Space in a version of Strom
+without language models. Strom Mind then searches every folder it reads while you type, and finds files by their
+names, by the people, projects and topics they are about and by the words in their text. Words like "last year"
+or "invoices" narrow the search to a time or a kind of document. The results are ordinary files: open them, drag
+them, use their context menu. Next to each name Strom says **why** it matched, for example *matches “harbour”,
+“budget” · in “Notes”*. Esc closes the results. A folder set to Off never appears, not even by name.
+
+To see matches by meaning together with a normal name search, turn on **Add matches by meaning to name searches**
+in Settings › Intelligence › Index: they are listed after the files whose names match, inside the current folder.
+
+**Jump by Meaning** (⌘P) is the quick version: type what the file is about, then ↵ shows it in its folder and ⌘↵
+opens it.
+
+### Find Similar
+
+Right-click a file and choose **Find Similar** (also in the command palette and on files in the Meaning section).
+Strom lists the files most like it, each with why: similar words, people, projects and topics they share, the same
+cluster, or that you linked them or used them together.
+
+### Link and unlink
+
+**Link To…** (context menu or command palette) connects a file to another file or to a person, project or topic
+(an existing one, or a new one you name). Select two files and choose **Link These Two Files** to link them at
+once. The dialog also lists the links you made, each with **Unlink**. Links only tell Strom Mind what belongs
+together; nothing changes on disk, and ⌘Z undoes a link or an unlink.
+
 ### Related and Why
 
 - **Related** (⌥⌘R): what the selected file belongs to, its versions, what it came from and what you use with
@@ -231,6 +259,14 @@ once. The file manager still lists the files as usual. When you rename a folder 
 level goes with it as far as it is stricter than its new place: an Off or Local folder never becomes more open, but
 a Cloud folder moved into a Local one is Local until you set it again. Details:
 [PRIVACY.md › Strom Mind](../PRIVACY.md#strom-mind).
+
+### What Strom Mind skips
+
+Settings › Intelligence › Index › **Skip** lists what Strom Mind never reads: names such as `node_modules`,
+patterns such as `*.tmp` (`*` and `?` match any characters) and folders (a path starting with `/` or `~`, with
+everything inside it). Add your own and press **Skip**; Strom Mind forgets what it knew about them. The × stops
+skipping one, **Restore Defaults** brings back the built-in list. **Files per folder** is the most files Strom Mind
+reads in each folder it reads (200,000 unless you change it).
 
 ### Forget a folder, delete Strom Mind data
 
@@ -493,6 +529,7 @@ Press **F1** or **?** in Strom for the complete list.
 | ⌘I | Get Info | ⌥⌘R | Related files |
 | / | Quick filter | ⌃⌥1 … 9 | Run action 1 to 9 |
 | ⌥⌘T | Tree and Net | F1 / ? | Keyboard shortcuts |
+| | | ⌘P | Jump by meaning |
 
 | Mouse | |
 |---|---|

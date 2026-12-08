@@ -5,6 +5,26 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: search by meaning.** The search field has a third choice, **Meaning**,
+  next to Names and Contents. It searches every folder Strom reads as you type
+  and finds files by their names, the people, projects and topics in them and
+  the words in their text. Results are normal file rows, and each says why it
+  matched (the words it matched, what it is about, its cluster). It works
+  without any language model. Settings › Intelligence › Index can also add
+  matches by meaning below a name search. In a build without models, Ask
+  (⌘⇧Space) now opens Meaning.
+* **New: Find Similar.** Right-click a file (or use the command palette) to
+  list the files most like it, with why: similar words, the people, projects
+  and topics they share, the same cluster, files you linked or used together.
+* **New: Jump by Meaning (⌘P).** A quick way to a file when you remember what
+  it is about but not its name. ↵ shows it in its folder, ⌘↵ opens it.
+* **New: Link To… and Unlink.** Link a file to another file, a person, a
+  project or a topic, or select two files and choose Link These Two Files.
+  Links and unlinks are undone with ⌘Z like any other change.
+* **New: what Strom Mind skips.** Settings › Intelligence › Index lists the
+  names, patterns and folders Strom Mind never reads, where you can add and
+  remove them, and how many files it reads at most in each folder.
+
 * **Credit.** The README and this changelog name [@jvr-epiuse](https://github.com/jvr-epiuse), who
   contributed sort by date, dark mode and the native Mac look in 1.2.0.
   They also name [@schrfre](https://github.com/schrfre), who contributed the smoother Settings window,
