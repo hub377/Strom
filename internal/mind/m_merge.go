@@ -231,6 +231,7 @@ func (m *Mind) undoMergeLocked(u *AcceptUndo) (string, error) {
 			delete(g.alias, a)
 		}
 	}
+	g.aliasGen++
 	g.indexNode(keep)
 	restored := 0
 	for i := len(u.Merged) - 1; i >= 0; i-- {

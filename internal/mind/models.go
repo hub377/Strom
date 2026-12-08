@@ -25,7 +25,7 @@ package mind
 //   }
 //
 // Default (no SetModels call, or SetModels(nil)): Lexical{} — hashed TF-IDF
-// 512-dim embeddings (deterministic, model id "lexical:v1"), ExtractJSON →
+// 512-dim embeddings (deterministic, model id "lexical:v2"), ExtractJSON →
 // ErrNoModel, Allowed → (true, false).
 //
 //   type LoadPolicy interface{ MayRun(priority int) bool }
@@ -96,8 +96,13 @@ func (f LoadPolicyFunc) MayRun(p int) bool { return f(p) }
 // Lexical is the built-in model-free implementation of Models.
 type Lexical struct{}
 
-// LexicalModelID identifies vectors of the built-in lexical engine.
-const LexicalModelID = "lexical:v1"
+// LexicalModelID identifies vectors of the built-in lexical engine. v2
+// (1.3.0, E4) counts words by their key; files with v1 vectors are read
+// again in the background (requeueOldLexical).
+const LexicalModelID = "lexical:v2"
+
+// lexicalOldIDs are the ids of earlier lexical vectors.
+var lexicalOldIDs = map[string]bool{"lexical:v1": true}
 
 // Embed implements Models with the hashed TF-IDF engine.
 func (Lexical) Embed(_ context.Context, _ string, texts []string) ([][]float32, string, error) {
