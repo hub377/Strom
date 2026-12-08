@@ -112,7 +112,7 @@ var doctypeExts = map[string]string{
 	"mp4": "Video", "mov": "Video", "m4v": "Video", "mkv": "Video",
 	"mp3": "Audio", "m4a": "Audio", "wav": "Audio",
 	"zip": "Archive", "7z": "Archive", "rar": "Archive", "tar": "Archive", "gz": "Archive",
-	"eml": "Email", "msg": "Email",
+	"eml": "Email", "msg": "Email", "ics": "Calendar", "vcf": "Contact", "vtt": "Transcript",
 }
 
 // doctypeWord maps a folded token (singular or English plural) to a doctype.

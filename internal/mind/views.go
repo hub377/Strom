@@ -38,6 +38,8 @@ var treeGroups = []struct{ id, label, typ string }{
 	{"group:topic", "Topics", TypeTopic},
 	{"group:year", "Years", TypeYear},
 	{"group:doctype", "Document types", TypeDoctype},
+	{"group:thread", "Threads", TypeThread},
+	{"group:meeting", "Meetings", TypeMeeting},
 }
 
 const treeMaxChildren = 200
@@ -100,6 +102,11 @@ func (m *Mind) groupChildrenLocked(group string, includeHidden bool, vis Visible
 	sort.Slice(out, func(i, j int) bool {
 		if want == TypeYear {
 			return out[i].Label > out[j].Label
+		}
+		if want == TypeThread || want == TypeMeeting { // newest first (connWhenOrder)
+			if a, b := m.g.Nodes[out[i].ID].When, m.g.Nodes[out[j].ID].When; a != b {
+				return a > b
+			}
 		}
 		if out[i].Pinned != out[j].Pinned {
 			return out[i].Pinned
@@ -187,8 +194,8 @@ func (m *Mind) filesByDateLocked(ids []string) []*Node {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
-		if out[i].Mtime != out[j].Mtime {
-			return out[i].Mtime > out[j].Mtime
+		if a, b := fileWhen(out[i]), fileWhen(out[j]); a != b {
+			return a > b
 		}
 		return out[i].ID < out[j].ID
 	})
@@ -206,7 +213,7 @@ func monthGroups(files []*Node) []Group {
 	var out []Group
 	idx := map[string]int{}
 	for _, f := range files {
-		t := time.UnixMilli(f.Mtime)
+		t := time.UnixMilli(fileWhen(f))
 		k := t.Format("2006-01")
 		i, ok := idx[k]
 		if !ok {
@@ -360,6 +367,9 @@ type EntityPage struct {
 	List     VirtualList  `json:"list"`
 	Related  []EntityInfo `json:"related"`
 	Clusters []Brief      `json:"clusters"`
+	// Conn: the person, thread or meeting from local connections (the
+	// owner only; agents never get it)
+	Conn *ConnInfo `json:"conn,omitempty"`
 }
 
 // Entity returns the entity page (timeline by month, doctype filter).
@@ -379,6 +389,9 @@ func (m *Mind) Entity(nameOrID, doctype string, scope ...Visible) (EntityPage, e
 		return EntityPage{}, ErrNotFound
 	}
 	pg := EntityPage{Entity: m.entityInfoLocked(n, vis), List: vl, Related: []EntityInfo{}, Clusters: []Brief{}}
+	if vis == nil {
+		pg.Conn = m.connInfoLocked(n)
+	}
 	fs := m.filesV(n.ID, 0, vis)
 	for _, t := range m.topEntitiesLocked(fs, 12) {
 		if e := m.g.Nodes[t.id]; e != nil && e.ID != n.ID && e.Type != TypeDoctype {

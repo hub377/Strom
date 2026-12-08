@@ -205,6 +205,7 @@ func (m *Mind) agentNodeCopyLocked(n *Node, vis Visible) Node {
 	c.ID = m.idForLocked(n.ID, vis)
 	if n.Kind == KindEntity || n.Kind == KindCluster {
 		c.Aliases, c.Frozen = nil, nil
+		c.People, c.Place = nil, "" // attendees and place may come from files agents cannot see
 		c.Name = m.agentLabelLocked(n, vis)
 		if n.Kind == KindCluster {
 			c.Label = c.Name
