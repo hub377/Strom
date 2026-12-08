@@ -333,6 +333,8 @@ button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disab
 .btn:hover, #modal-root .tl-btn:hover:not(:disabled), #modal-root .set-push:hover { background: var(--active); }
 .btn.primary, #modal-root .tl-btn.primary { background: var(--accent); color: #fff; box-shadow: none; }
 .btn.primary:hover, #modal-root .tl-btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+/* a default button that can't be used yet looks like any disabled button (its label stays readable on glass) */
+#modal-root .tl-btn.primary:disabled { background: var(--field); color: var(--disabled); box-shadow: inset 0 0 0 .5px var(--sep); opacity: 1; }
 #modal-root .tl-btn.subtle { background: transparent; box-shadow: none; }
 #modal-root .tl-btn.sm { height: 24px; }
 /* text fields and pop-up buttons */
