@@ -6,8 +6,10 @@ package fsapi
 //	POST /api/organize/collect    {paths|entity|cluster|q, dest, folder?, mode, dryRun?}
 //	     dryRun → {dest, folder, target, mode, items:[CollectItem], count, skipped}
 //	     else   → 202 {id, job, preview}
-//	POST /api/organize/tidy/plan  {path, by?}   → TidyPlan (nothing changes)
-//	POST /api/organize/tidy/apply {path, moves:[{source, folder}]} → 202 {id, job}
+//	POST /api/organize/tidy/plan  {path, by?, mode?} → TidyPlan (nothing changes)
+//	     mode: folders (default) | tags | both; tags and both add plan.tagging
+//	POST /api/organize/tidy/apply {path, moves?:[{source, folder}], tags?:[{source, tags:[{name,color}]}]}
+//	     → 202 {id, job}
 //	POST /api/organize/tag        {entity|cluster|paths, tag?, color?, dryRun?}
 //	     → {tag, files:[{path,name,has}], add, errors?}
 //
@@ -68,9 +70,11 @@ type orgStep struct {
 
 // orgSpec is the validated plan of an "organize" job.
 type orgSpec struct {
-	label string
-	dirs  []string // folders to make, parents first (existing ones are used)
-	steps []orgStep
+	label    string
+	dirs     []string // folders to make, parents first (existing ones are used)
+	steps    []orgStep
+	tags     []orgTagStep // Finder tags to add first (Tidy with tags)
+	listTags []finder.Tag // tags to list in the sidebar (not known to Finder)
 }
 
 func (a *API) startOrganize(spec *orgSpec, title, dest string) *job {
@@ -86,7 +90,9 @@ func (j *job) runOrganize() error {
 	sp := j.org
 	u := &jobUndo{}
 	var made []madeDir
+	var edits []tagEdit
 	defer func() {
+		listed := j.a.addStromTags(sp.listTags, edits)
 		j.a.NotifyChanged(u.changed...)
 		var targets []string
 		for _, mv := range u.moves {
@@ -98,10 +104,10 @@ func (j *job) runOrganize() error {
 		if len(u.created) > 0 {
 			j.a.observeOp("copy", u.created)
 		}
-		j.a.recordOrganizeUndo(sp.label, u, made)
+		j.a.recordOrganizeUndo(sp.label, u, made, edits, listed)
 	}()
 	counts := make([]JobCounts, len(sp.steps))
-	var total JobCounts
+	total := JobCounts{Items: int64(len(sp.tags))}
 	for i, s := range sp.steps {
 		if s.mode == "link" {
 			counts[i] = JobCounts{Items: 1}
@@ -114,6 +120,26 @@ func (j *job) runOrganize() error {
 		}
 	}
 	j.setTotal(total)
+	var cum JobCounts
+	for _, t := range sp.tags {
+		if err := j.wait(); err != nil {
+			return err
+		}
+		j.setCurrent(t.path)
+		e, added, err := orgAddTags(t)
+		res := JobResult{Source: t.path, Target: t.path, Tags: added}
+		if err != nil {
+			res.Error, res.Target = errMessage(err), ""
+		} else if e != nil {
+			edits = append(edits, *e)
+			u.changed = append(u.changed, filepath.Dir(t.path))
+		} else {
+			res.Skipped = true // it has every tag already
+		}
+		j.addResult(res)
+		cum = addCounts(cum, JobCounts{Items: 1})
+		j.syncDone(cum)
+	}
 	for _, d := range sp.dirs {
 		fi, err := os.Lstat(d)
 		switch {
@@ -135,7 +161,6 @@ func (j *job) runOrganize() error {
 		made = append(made, md)
 		u.changed = append(u.changed, filepath.Dir(d))
 	}
-	var cum JobCounts
 	for i, s := range sp.steps {
 		if err := j.wait(); err != nil {
 			return err
@@ -200,11 +225,14 @@ type madeDir struct {
 // copies, links and moves are undone like any job's (undoJob), then the
 // folders it made are moved to the Trash, newest first, if they are the
 // same folders and empty again (a Finder .DS_Store aside). A folder that
-// holds something else now stays.
-func (a *API) recordOrganizeUndo(label string, u *jobUndo, made []madeDir) {
-	if u.empty() && len(made) == 0 {
+// holds something else now stays. Last, the tags the job added are removed
+// as the change they were (tagEdit.undo: tags set since stay, an old list
+// is never written back) and the tags it listed in the sidebar go again.
+func (a *API) recordOrganizeUndo(label string, u *jobUndo, made []madeDir, edits []tagEdit, listed []string) {
+	if u.empty() && len(made) == 0 && len(edits) == 0 {
 		return
 	}
+	edits = append([]tagEdit(nil), edits...)
 	var created []string
 	var sigs []treeSig
 	for _, p := range u.created {
@@ -222,15 +250,23 @@ func (a *API) recordOrganizeUndo(label string, u *jobUndo, made []madeDir) {
 	for _, d := range made {
 		paths = append(paths, d.path)
 	}
+	for _, e := range edits {
+		paths = append(paths, e.path)
+	}
 	made = append([]madeDir(nil), made...)
 	a.RecordUndoEx(label, UndoSourceUser, paths, func() error {
+		var dirs []string
+		defer func() { a.NotifyChanged(dirs...) }()
 		if len(created)+len(moves)+len(replaced) > 0 {
 			if err := a.undoJob(label, created, sigs, moves, nil, replaced); err != nil {
+				// the moves that could not go back keep their files where
+				// they are; the tags still come off wherever they can
+				if len(edits) > 0 {
+					a.undoOrganizeTags(label, edits, listed, &dirs)
+				}
 				return err
 			}
 		}
-		var dirs []string
-		defer func() { a.NotifyChanged(dirs...) }()
 		for i := len(made) - 1; i >= 0; i-- {
 			d := made[i]
 			if !orgEmptySame(d) {
@@ -239,6 +275,9 @@ func (a *API) recordOrganizeUndo(label string, u *jobUndo, made []madeDir) {
 			if _, _, err := a.trashItem(d.path); err == nil {
 				dirs = append(dirs, filepath.Dir(d.path))
 			}
+		}
+		if len(edits) > 0 {
+			return a.undoOrganizeTags(label, edits, listed, &dirs)
 		}
 		return nil
 	})
@@ -551,15 +590,28 @@ type TidyPlan struct {
 	Stays  []TidyItem  `json:"stays"`  // loose files no group takes
 	Kept   int         `json:"kept"`   // folders, links and hidden items: never moved
 	Topics bool        `json:"topics"` // whether Strom Mind's topics were available
+	Mode   string      `json:"mode"`   // folders|tags|both
+	// Tagging is the tag plan (modes tags and both): the tags proposed and
+	// each file with the tags it gets (organize_tags.go).
+	Tagging *TidyTagPlan `json:"tagging,omitempty"`
 }
 
 func (a *API) orgTidyPlan(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
 		By   string `json:"by"`
+		Mode string `json:"mode"`
 	}
 	if err := decode(w, r, &req); err != nil {
 		fail(w, err)
+		return
+	}
+	switch req.Mode {
+	case "":
+		req.Mode = "folders"
+	case "folders", "tags", "both":
+	default:
+		fail(w, badRequest("Invalid mode: %s (folders, tags, both)", req.Mode))
 		return
 	}
 	switch req.By {
@@ -575,7 +627,7 @@ func (a *API) orgTidyPlan(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	plan, err := a.tidyPlan(dir, req.By)
+	plan, err := a.tidyPlanMode(dir, req.By, req.Mode)
 	if err != nil {
 		fail(w, err)
 		return
@@ -630,18 +682,20 @@ func tidyKind(name string) string {
 	return ""
 }
 
-func (a *API) tidyPlan(dir, by string) (TidyPlan, error) {
-	plan := TidyPlan{Path: dir, By: by, Groups: []TidyGroup{}, Stays: []TidyItem{}}
+// tidyFiles lists the loose files directly in dir that Tidy may move or
+// tag (sorted by name), the folders already there (folded name → name) and
+// how many items it leaves alone (folders, links, hidden items). Only
+// Lstat: a cloud-only file is never opened.
+func tidyFiles(dir string) (files []TidyItem, existing map[string]string, kept int, err error) {
 	des, err := os.ReadDir(dir)
 	if err != nil {
-		return plan, err
+		return nil, nil, 0, err
 	}
-	existing := map[string]string{} // folded name → the folder's own name
-	var files []TidyItem
+	existing = map[string]string{}
 	for _, de := range des {
 		name := de.Name()
 		if strings.HasPrefix(name, ".") || platform.IsStagingName(name) {
-			plan.Kept++
+			kept++
 			continue
 		}
 		fi, err := de.Info() // Lstat: a cloud-only file is never opened
@@ -650,19 +704,37 @@ func (a *API) tidyPlan(dir, by string) (TidyPlan, error) {
 		}
 		if fi.IsDir() && !isPackageName(name) {
 			existing[foldName(name)] = name
-			plan.Kept++
+			kept++
 			continue
 		}
 		if !fi.Mode().IsRegular() && !fi.IsDir() { // links, FIFOs…: left alone
-			plan.Kept++
+			kept++
 			continue
 		}
 		files = append(files, TidyItem{Path: filepath.Join(dir, name), Name: name, Cloud: isCloudOnly(fi), Mtime: fi.ModTime().UnixMilli()})
 	}
 	if len(files) > orgMaxItems {
-		return plan, badRequest("This folder has too many items to tidy at once (max. %d)", orgMaxItems)
+		return nil, nil, 0, badRequest("This folder has too many items to tidy at once (max. %d)", orgMaxItems)
 	}
 	sort.Slice(files, func(i, j int) bool { return foldName(files[i].Name) < foldName(files[j].Name) })
+	return files, existing, kept, nil
+}
+
+// tidyDirSegs are the folded names of the folders on the way to dir: a
+// topic named like one of them says nothing about how to split dir.
+func tidyDirSegs(dir string) map[string]bool {
+	segs := map[string]bool{}
+	for _, s := range strings.Split(dir, string(filepath.Separator)) {
+		if s != "" {
+			segs[foldName(s)] = true
+		}
+	}
+	return segs
+}
+
+// tidyGroups proposes the folders for files (the folder plan of Tidy).
+func (a *API) tidyGroups(plan TidyPlan, files []TidyItem, existing map[string]string) TidyPlan {
+	dir, by := plan.Path, plan.By
 	groups := map[string]*TidyGroup{}
 	var order []string
 	add := func(folder, reason, topic string, it TidyItem) {
@@ -691,12 +763,7 @@ func (a *API) tidyPlan(dir, by string) (TidyPlan, error) {
 				paths[i] = f.Path
 			}
 			topics := m.FileTopics(paths)
-			segs := map[string]bool{}
-			for _, s := range strings.Split(dir, string(filepath.Separator)) {
-				if s != "" {
-					segs[foldName(s)] = true
-				}
-			}
+			segs := tidyDirSegs(dir)
 			type cand struct {
 				ref   mind.TopicRef
 				files []int
@@ -796,7 +863,7 @@ func (a *API) tidyPlan(dir, by string) (TidyPlan, error) {
 		}
 		return foldName(plan.Groups[i].Folder) < foldName(plan.Groups[j].Folder)
 	})
-	return plan, nil
+	return plan
 }
 
 func tidyReasonRank(r string) int {
@@ -816,6 +883,7 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 			Source string `json:"source"`
 			Folder string `json:"folder"`
 		} `json:"moves"`
+		Tags []tidyTagReq `json:"tags"`
 	}
 	if err := decodeBulk(w, r, &req); err != nil {
 		fail(w, err)
@@ -826,39 +894,30 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if len(req.Moves) == 0 {
-		fail(w, badRequest("Nothing to move"))
+	if len(req.Moves) == 0 && len(req.Tags) == 0 {
+		fail(w, badRequest("Nothing to move or tag"))
 		return
 	}
-	if len(req.Moves) > orgMaxItems {
+	if len(req.Moves) > orgMaxItems || len(req.Tags) > orgMaxItems {
 		fail(w, badRequest("Too many items (max. %d)", orgMaxItems))
 		return
 	}
 	spec := &orgSpec{}
+	// the tags first: they are written before anything moves (and go with
+	// the file when it moves), and undone after the moves are undone
+	if spec.tags, spec.listTags, err = a.tidyTagSteps(dir, req.Tags); err != nil {
+		fail(w, err)
+		return
+	}
 	seenDir := map[string]string{} // folded folder name → its path
 	seenSrc := map[string]bool{}
 	for _, mv := range req.Moves {
-		src, err := a.cleanPath(mv.Source)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		// only what lies directly in the folder, only into a folder directly in it
-		if filepath.Dir(src) != dir || seenSrc[src] {
-			fail(w, badRequest("Only items in “%s” can be tidied: %s", filepath.Base(dir), src))
-			return
-		}
-		seenSrc[src] = true
-		fi, err := os.Lstat(src)
+		src, err := a.tidySource(dir, mv.Source, seenSrc)
 		if err != nil {
 			fail(w, err)
 			return
 		}
 		name := filepath.Base(src)
-		if strings.HasPrefix(name, ".") || (fi.IsDir() && !isPackageName(name)) || (!fi.Mode().IsRegular() && !fi.IsDir()) {
-			fail(w, badRequest("“%s” is not moved by Tidy Folder (folders, links and hidden items stay)", name))
-			return
-		}
 		folder := strings.TrimSpace(mv.Folder)
 		if orgFolderName(folder) != folder || folder == "" {
 			fail(w, badRequest("Invalid folder name: %s", mv.Folder))
@@ -893,9 +952,40 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 		}
 		spec.steps = append(spec.steps, orgStep{src: src, dir: target, mode: "move"})
 	}
-	spec.label = "Tidy “" + filepath.Base(dir) + "”"
-	j := a.startOrganize(spec, "Tidying “"+filepath.Base(dir)+"”", dir)
+	label, title := "Tidy “"+filepath.Base(dir)+"”", "Tidying “"+filepath.Base(dir)+"”"
+	switch {
+	case len(spec.tags) > 0 && len(spec.steps) > 0:
+		label, title = "Tidy and tag “"+filepath.Base(dir)+"”", "Tidying and tagging “"+filepath.Base(dir)+"”"
+	case len(spec.tags) > 0:
+		label, title = "Tag the files in “"+filepath.Base(dir)+"”", "Tagging the files in “"+filepath.Base(dir)+"”"
+	}
+	spec.label = label
+	j := a.startOrganize(spec, title, dir)
 	writeJSON(w, http.StatusAccepted, map[string]any{"id": j.id, "job": j.view()})
+}
+
+// tidySource checks one item of a Tidy apply: it lies directly in dir, is
+// named once, and is a loose file or a package (folders, links and hidden
+// items stay).
+func (a *API) tidySource(dir, raw string, seen map[string]bool) (string, error) {
+	src, err := a.cleanPath(raw)
+	if err != nil {
+		return "", err
+	}
+	// only what lies directly in the folder, only into a folder directly in it
+	if filepath.Dir(src) != dir || seen[src] {
+		return "", badRequest("Only items in “%s” can be tidied: %s", filepath.Base(dir), src)
+	}
+	seen[src] = true
+	fi, err := os.Lstat(src)
+	if err != nil {
+		return "", err
+	}
+	name := filepath.Base(src)
+	if strings.HasPrefix(name, ".") || (fi.IsDir() && !isPackageName(name)) || (!fi.Mode().IsRegular() && !fi.IsDir()) {
+		return "", badRequest("“%s” is not moved or tagged by Tidy Folder (folders, links and hidden items stay)", name)
+	}
+	return src, nil
 }
 
 // ---------------------------------------------------------------- topics as Finder tags

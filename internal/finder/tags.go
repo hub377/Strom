@@ -309,6 +309,39 @@ func UpdateTags(path string, add []Tag, remove []string) (before, after []Tag, e
 	return cur, next, nil
 }
 
+// AddTags adds the tags path does not have yet (names compared
+// case-insensitively) and leaves every tag it already has exactly as it is,
+// its colour included (UpdateTags would recolour it). It returns the list
+// before and after, read under one lock; when nothing is missing nothing is
+// written and after equals before.
+func AddTags(path string, add []Tag) (before, after []Tag, err error) {
+	mu := tagLock(path)
+	mu.Lock()
+	defer mu.Unlock()
+	cur, err := ReadTags(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	next := append([]Tag{}, cur...)
+	for _, a := range add {
+		a = NormalizeTag(a)
+		if a.Name == "" {
+			continue
+		}
+		if _, there := findTag(next, a.Name); !there {
+			next = append(next, a)
+		}
+	}
+	if len(next) == len(cur) {
+		return cur, cur, nil
+	}
+	next = cleanTags(next)
+	if err := writeTags(path, next); err != nil {
+		return nil, nil, err
+	}
+	return cur, next, nil
+}
+
 // TagsEqual reports whether a and b hold the same tags in the same order.
 func TagsEqual(a, b []Tag) bool {
 	if len(a) != len(b) {

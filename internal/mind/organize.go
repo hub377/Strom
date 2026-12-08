@@ -66,3 +66,25 @@ func (m *Mind) SourcePaths(req PackRequest, scope ...Visible) (paths []string, k
 	paths, kind, _, name, err = m.packSources(req, scope)
 	return paths, kind, name, err
 }
+
+// SameName reports whether two names are the same words in any word form
+// ("Invoice" and "invoices", "Rechnung" and "Rechnungen", "Project Alpha"
+// and "project-alpha"): as many word tokens, each pair forms of one word
+// (the word-form keys of the passage index, at least matchKeyMin letters
+// long). Tidy Folder uses it to merge proposed tags and to reuse a tag the
+// user already has instead of making a variant of it.
+func SameName(a, b string) bool {
+	ta, tb := Tokens(a), Tokens(b)
+	if len(ta) == 0 || len(tb) == 0 {
+		return len(ta) == len(tb) && Fold(a) == Fold(b)
+	}
+	if len(ta) != len(tb) {
+		return false
+	}
+	for i := range ta {
+		if !sameWordForm(ta[i], tb[i]) {
+			return false
+		}
+	}
+	return true
+}

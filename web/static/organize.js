@@ -55,6 +55,114 @@
     for (const m of moves) { const k = m.folder.toLowerCase(); if (!seen.has(k)) seen.set(k, m.folder); }
     return [...seen.values()];
   }
+  // ---- Tidy with Finder tags (DESIGN §22.5). edit adds: offTags: Set(index), tagNames: { index: name },
+  // colors: { index: colour }; offItems (shared with the folder half) switches a file off for both halves.
+  const TAG_MAX = 255;
+  // a reason the typed tag name can't be used, or ''
+  function tagProblem(s) {
+    const v = String(s == null ? '' : s).trim();
+    if (!v) return 'Enter a tag name';
+    if (/[\u0000\n\r]/.test(v)) return 'A tag name can’t contain a line break';
+    if (v.length > TAG_MAX) return 'A tag name can have at most 255 characters';
+    return '';
+  }
+  // the tags of an edited tag plan after renames, drops and merges: two tags renamed alike (any case) become one,
+  // with the first colour that is not 'none'. → { list: [{ name, color, indexes }], of: Map(original name → final
+  // tag or null) }
+  function tagFinal(tagging, edit) {
+    const e = edit || {};
+    const list = [], byKey = new Map(), of = new Map();
+    ((tagging && tagging.tags) || []).forEach((t, i) => {
+      if (e.offTags && e.offTags.has(i)) { of.set(t.name, null); return; }
+      const name = String((e.tagNames && e.tagNames[i] != null ? e.tagNames[i] : t.name) || '').trim();
+      const color = (e.colors && e.colors[i]) || t.color || 'none';
+      if (tagProblem(name)) { of.set(t.name, null); return; }
+      const k = name.toLowerCase();
+      let f = byKey.get(k);
+      if (!f) { f = { name, color, indexes: [] }; byKey.set(k, f); list.push(f); }
+      else if (f.color === 'none' && color !== 'none') f.color = color;
+      f.indexes.push(i);
+      of.set(t.name, f);
+    });
+    return { list, of };
+  }
+  // the final tags one file carries (proposed ones it gets or has), and which of them it gets now (not had before)
+  function fileTags(file, fin) {
+    const own = new Set((file.own || []).map((x) => String(x).toLowerCase()));
+    const seen = new Set(), all = [], add = [];
+    for (const n of (file.tags || []).concat(file.has || [])) {
+      const f = fin.of.get(n);
+      if (!f || seen.has(f.name.toLowerCase())) continue;
+      seen.add(f.name.toLowerCase());
+      all.push(f);
+      if (!own.has(f.name.toLowerCase())) add.push(f);
+    }
+    return { all, add };
+  }
+  // the tag writes of an edited plan for /api/organize/tidy/apply: files switched off get nothing, and a file never
+  // gets a tag it has already (any case): it keeps that one exactly as it is
+  function tagWrites(tagging, edit) {
+    const e = edit || {};
+    const fin = tagFinal(tagging, e);
+    const out = [];
+    for (const f of (tagging && tagging.files) || []) {
+      if (e.offItems && e.offItems.has(f.path)) continue;
+      const { add } = fileTags(f, fin);
+      if (add.length) out.push({ source: f.path, tags: add.map((t) => ({ name: t.name, color: t.color })) });
+    }
+    return out;
+  }
+  // per proposed tag (by index): the files that carry it afterwards and the files that get it now
+  function tagCounts(tagging, edit) {
+    const e = edit || {};
+    const fin = tagFinal(tagging, e);
+    const out = ((tagging && tagging.tags) || []).map(() => ({ count: 0, add: 0 }));
+    for (const f of (tagging && tagging.files) || []) {
+      if (e.offItems && e.offItems.has(f.path)) continue;
+      const own = new Set((f.own || []).map((x) => String(x).toLowerCase()));
+      const done = new Set();
+      for (const n of (f.tags || []).concat(f.has || [])) {
+        const i = ((tagging && tagging.tags) || []).findIndex((t) => t.name === n);
+        const t = fin.of.get(n);
+        if (i < 0 || !t || done.has(i)) continue;
+        done.add(i);
+        out[i].count++;
+        if (!own.has(t.name.toLowerCase())) out[i].add++;
+      }
+    }
+    return out;
+  }
+  // problems of an edited tag plan (tags switched on with an unusable name)
+  function tagProblems(tagging, edit) {
+    const e = edit || {};
+    const out = [];
+    ((tagging && tagging.tags) || []).forEach((t, i) => {
+      if (e.offTags && e.offTags.has(i)) return;
+      const p = tagProblem(e.tagNames && e.tagNames[i] != null ? e.tagNames[i] : t.name);
+      if (p) out.push({ index: i, problem: p });
+    });
+    return out;
+  }
+  // the sentence for the tag half: "Adds 3 tags to 7 files"
+  function tagSummary(writes) {
+    const names = new Set();
+    let adds = 0;
+    for (const w of writes || []) for (const t of w.tags) { names.add(t.name.toLowerCase()); adds++; }
+    if (!adds) return 'No tags will be added.';
+    return `Adds ${plural(names.size, 'tag')} to ${plural((writes || []).length, 'file')}`;
+  }
+  // the tag the toast offers to show: the first of order (the plan's order: entities, then broad tags) that was
+  // written, else the one most files got
+  function topTag(writes, order) {
+    const written = new Set();
+    for (const w of writes || []) for (const t of w.tags) written.add(t.name);
+    for (const name of order || []) if (written.has(name)) return name;
+    const n = new Map();
+    for (const w of writes || []) for (const t of w.tags) n.set(t.name, (n.get(t.name) || 0) + 1);
+    let best = '', c = 0;
+    for (const [k, v] of n) if (v > c) { best = k; c = v; }
+    return best;
+  }
   // the tree's branch names of its kinds → the engine's kind ids (treedata.js KINDS)
   const TREE_KINDS = { Documents: 'doc', Sheets: 'sheet', PDFs: 'pdf', Slides: 'deck', Other: 'other' };
   // a Smart Folder from a narrowed tree: { by, branch, words } (branch: the name the tree shows), or null when the
@@ -104,7 +212,7 @@
   }
   function base(p) { const s = String(p || '').replace(/\/+$/, ''); return s.slice(s.lastIndexOf('/') + 1) || s; }
 
-  const pure = { folderName, folderProblem, tidyMoves, tidyProblems, tidyFolders, treeSmart, meaningSmart, freeName, collectSummary };
+  const pure = { folderName, folderProblem, tidyMoves, tidyProblems, tidyFolders, tagProblem, tagFinal, fileTags, tagWrites, tagCounts, tagProblems, tagSummary, topTag, treeSmart, meaningSmart, freeName, collectSummary };
   if (typeof module === 'object' && module.exports) { module.exports = pure; return; }
 
   // ------------------------------------------------------------------ the page
@@ -260,45 +368,113 @@
   }
 
   // ------------------------------------------------------------------ Tidy Folder
-  function openTidy(path) {
+  const TIDY_RESULT = [['folders', 'Folders', 'Move the files into new folders'], ['tags', 'Tags', 'Nothing moves: each file gets Finder tags'], ['both', 'Folders and Tags', 'Move the files into folders and tag them']];
+  const TIDY_HINT = {
+    folders: 'Only files lying directly in this folder move, and only into folders in it. Folders, links and hidden items stay. Rename a folder, or switch off what should stay.',
+    tags: 'Nothing moves: the files lying directly in this folder get Finder tags, so Finder, Spotlight and the sidebar’s Tags find them. Rename or drop a tag, pick a colour, or switch off a file. Tags a file has already stay as they are.',
+    both: 'Files lying directly in this folder move into folders in it and get Finder tags. Folders, links and hidden items stay; tags a file has already stay as they are.'
+  };
+  // a tag as a small chip: its colour dot and its name; had = the file has it already (kept as it is)
+  function tagChip(t, had) {
+    return h('span', { class: 'org-chip' + (had ? ' had' : ''), title: had ? `Has ${quote(t.name)} already: kept as it is` : `Gets the tag ${quote(t.name)}` },
+      h('i', { class: 'tag-dot tc-' + (t.color || 'none'), 'aria-hidden': 'true' }), h('span', { text: t.name }));
+  }
+  function openTidy(path, opts) {
     const kit = K();
     if (!kit || !path) return;
     const ctx = kit.openModal({ name: 'org-tidy', title: 'Tidy ' + quote(base(path)), icon: 'tree', size: 'lg' });
     if (!ctx) return;
-    let by = 'auto', plan = null, edit = null, seq = 0;
+    let by = 'auto', mode = (opts && TIDY_RESULT.some(([v]) => v === opts.mode)) ? opts.mode : 'folders', plan = null, edit = null, seq = 0;
     const tree = h('div', { class: 'org-tree', id: 'org-tidy-tree', role: 'tree', 'aria-label': 'Proposed folders' });
+    const tagsBox = h('div', { class: 'org-tags', id: 'org-tidy-tags', role: 'group', 'aria-label': 'Proposed tags', hidden: true });
     const sum = h('p', { class: 'org-sum', id: 'org-tidy-sum', role: 'status', 'aria-live': 'polite' });
-    const BY = [['auto', 'Suggested', 'Topics Strom Mind knows, then kinds'], ['topic', 'Topics'], ['kind', 'Kinds'], ['year', 'Years']];
+    const hint = h('p', { class: 'tl-hint org-hint', id: 'org-tidy-hint', text: TIDY_HINT[mode] });
+    const BY = [['auto', 'Suggested', 'Topics Strom Mind knows, then kinds (and years for tags)'], ['topic', 'Topics'], ['kind', 'Kinds'], ['year', 'Years']];
     ctx.body.classList.add('org-body');
     ctx.body.append(
+      h('div', { class: 'org-row org-mode' }, h('span', { class: 'tl-label', text: 'Organise with' }), segs('Organise with', TIDY_RESULT, mode, (v) => { mode = v; hint.textContent = TIDY_HINT[v]; load(); })),
       h('div', { class: 'org-row org-mode' }, h('span', { class: 'tl-label', text: 'Group by' }), segs('Group by', BY, by, (v) => { by = v; load(); })),
-      h('p', { class: 'tl-hint org-hint', text: 'Only files lying directly in this folder move, and only into folders in it. Folders, links and hidden items stay. Rename a folder, or switch off what should stay.' }),
-      tree, sum);
+      hint, tagsBox, tree, sum);
     const go = kit.btn('Tidy', { primary: true, id: 'org-tidy-go', disabled: true });
     ctx.foot.append(h('span', { class: 'tl-grow' }), kit.btn('Cancel', { onClick: () => ctx.close() }), go);
     async function load() {
       const my = ++seq;
       tree.textContent = ''; tree.append(h('div', { class: 'tl-loading' }, h('span', { class: 'tl-spin' }), h('span', { text: 'Looking at the folder…' })));
+      tagsBox.hidden = true;
       go.disabled = true;
-      try { plan = await api('POST', '/api/organize/tidy/plan', { path, by }); }
+      try { plan = await api('POST', '/api/organize/tidy/plan', { path, by, mode }); }
       catch (e) { if (my !== seq) return; plan = null; tree.textContent = ''; sum.textContent = errText(e); sum.classList.add('error'); return; }
       if (my !== seq) return;
-      edit = { offGroups: new Set(), offItems: new Set(), names: {} };
+      edit = { offGroups: new Set(), offItems: new Set(), names: {}, offTags: new Set(), tagNames: {}, colors: {} };
       sum.classList.remove('error');
       render();
     }
+    const tagging = () => (plan && plan.tagging) || { tags: [], files: [] };
+    const fileOf = new Map();
     function render() {
       tree.textContent = '';
+      fileOf.clear();
+      for (const f of tagging().files) fileOf.set(f.path, f);
+      renderTags();
+      if (mode === 'tags') { renderTagFiles(); update(); return; }
+      tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Proposed folders');
       const rootRow = h('div', { class: 'org-node root', role: 'treeitem', 'aria-level': '1', 'aria-expanded': 'true' }, kit.icon('folder'), h('strong', { text: base(path) }), h('span', { class: 'org-from', text: tildify(path) }));
       tree.append(rootRow);
       if (!plan.groups.length) tree.append(h('div', { class: 'tl-empty', text: by === 'topic' && !plan.topics ? 'Strom Mind knows nothing about this folder yet (or its privacy is Off).' : 'Nothing to tidy: no loose files group well here.' }));
       plan.groups.forEach((g, i) => tree.append(groupNode(g, i)));
       if (plan.stays.length) {
         const st = h('div', { class: 'org-group stays', role: 'group', 'aria-label': 'Stays where it is' }, h('div', { class: 'org-node grp', role: 'treeitem', 'aria-level': '2' }, h('span', { class: 'org-stays-l', text: `Stays where it is (${plan.stays.length})` })));
-        for (const it of plan.stays.slice(0, 200)) st.append(h('div', { class: 'org-node file off', role: 'treeitem', 'aria-level': '3' }, fileIcon(it), h('span', { class: 'org-name', text: it.name }), it.cloud ? cloudMark() : null));
+        for (const it of plan.stays.slice(0, 200)) {
+          const row = h('div', { class: 'org-node file off', role: 'treeitem', 'aria-level': '3' }, fileIcon(it), h('span', { class: 'org-name', text: it.name }), it.cloud ? cloudMark() : null);
+          if (mode === 'both') row.append(h('span', { class: 'org-chips', 'data-path': it.path }));
+          st.append(row);
+        }
         tree.append(st);
       }
       update();
+    }
+    // the proposed tags: switch, colour, name, why, how many files
+    function renderTags() {
+      tagsBox.textContent = '';
+      tagsBox.hidden = mode === 'folders';
+      if (mode === 'folders') return;
+      const tp = tagging();
+      tagsBox.append(h('div', { class: 'org-tags-h' }, h('span', { class: 'tl-label', text: 'Tags' }),
+        h('span', { class: 'org-count', text: tp.dropped ? `${plural(tp.tags.length, 'tag')}; ${tp.dropped} more left out to keep it readable` : plural(tp.tags.length, 'tag') })));
+      if (!tp.tags.length) {
+        tagsBox.append(h('div', { class: 'tl-empty', text: by === 'topic' && !plan.topics ? 'Strom Mind knows nothing about this folder yet (or its privacy is Off).' : 'No tags to propose: the files here share no topic, kind or year that tells them apart.' }));
+        return;
+      }
+      const list = h('div', { class: 'org-tag-list', role: 'list' });
+      tp.tags.forEach((t, i) => {
+        const cb = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Add the tag ' + t.name });
+        const dot = h('i', { class: 'tag-dot big tc-' + (t.color || 'none'), 'aria-hidden': 'true' });
+        const name = h('input', { type: 'text', class: 'tl-input org-tname', value: t.name, maxlength: '255', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Tag name', 'data-tag': String(i) });
+        const color = h('select', { class: 'tl-select org-tcolor', 'aria-label': 'Colour of the tag ' + t.name }, COLORS.map(([v, label]) => h('option', { value: v, text: label, selected: v === (t.color || 'none') })));
+        const reason = t.reason === 'topic' ? 'topic' : t.reason === 'kind' ? 'kind' : 'year';
+        const cnt = h('span', { class: 'org-count', 'data-count': String(i) });
+        const row = h('div', { class: 'org-tag', role: 'listitem' }, cb, dot, name, color, h('span', { class: 'org-badge ' + reason, text: reason }),
+          t.exists ? h('span', { class: 'org-badge', title: 'You have this tag already: it is used as it is, not made again', text: 'yours' }) : null, cnt);
+        cb.addEventListener('change', () => { if (cb.checked) edit.offTags.delete(i); else edit.offTags.add(i); row.classList.toggle('off', !cb.checked); name.disabled = color.disabled = !cb.checked; update(); });
+        name.addEventListener('input', () => { edit.tagNames[i] = name.value; update(); });
+        name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!go.disabled) go.click(); } });
+        color.addEventListener('change', () => { edit.colors[i] = color.value; dot.className = 'tag-dot big tc-' + color.value; update(); });
+        list.append(row);
+      });
+      tagsBox.append(list);
+    }
+    // mode tags: every loose file with the tags it gets
+    function renderTagFiles() {
+      tree.setAttribute('role', 'list'); tree.setAttribute('aria-label', 'Files and their tags');
+      const files = tagging().files;
+      if (!files.length) { tree.append(h('div', { class: 'tl-empty', text: 'No loose files here to tag.' })); return; }
+      for (const f of files.slice(0, 600)) {
+        const fcb = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Tag ' + f.name });
+        const row = h('div', { class: 'org-item', role: 'listitem' }, fcb, fileIcon(f), h('span', { class: 'org-name', title: f.path, text: f.name }), f.cloud ? cloudMark() : null, h('span', { class: 'org-chips', 'data-path': f.path }));
+        fcb.addEventListener('change', () => { if (fcb.checked) edit.offItems.delete(f.path); else edit.offItems.add(f.path); row.classList.toggle('skip', !fcb.checked); update(); });
+        tree.append(row);
+      }
+      if (files.length > 600) tree.append(h('div', { class: 'org-more', text: `and ${files.length - 600} more` }));
     }
     function groupNode(g, i) {
       const wrap = h('div', { class: 'org-group', role: 'group' });
@@ -311,8 +487,9 @@
         h('span', { class: 'org-count', text: plural(g.items.length, 'file') }));
       const files = h('div', { class: 'org-files' });
       for (const it of g.items) {
-        const fcb = h('input', { type: 'checkbox', checked: true, 'aria-label': 'Move ' + it.name });
+        const fcb = h('input', { type: 'checkbox', checked: true, 'aria-label': (mode === 'both' ? 'Move and tag ' : 'Move ') + it.name });
         const row = h('div', { class: 'org-node file', role: 'treeitem', 'aria-level': '3' }, fcb, fileIcon(it), h('span', { class: 'org-name', title: it.path, text: it.name }), it.cloud ? cloudMark() : null);
+        if (mode === 'both') row.append(h('span', { class: 'org-chips', 'data-path': it.path }));
         fcb.addEventListener('change', () => { if (fcb.checked) edit.offItems.delete(it.path); else edit.offItems.add(it.path); row.classList.toggle('off', !fcb.checked); update(); });
         files.append(row);
       }
@@ -323,37 +500,83 @@
       wrap.append(head, files);
       return wrap;
     }
+    function current() {
+      const moves = mode === 'tags' ? [] : tidyMoves(plan, edit);
+      const writes = mode === 'folders' ? [] : tagWrites(tagging(), edit);
+      return { moves, writes };
+    }
     function update() {
       if (!plan) return;
-      const moves = tidyMoves(plan, edit);
-      const probs = tidyProblems(plan, edit);
+      const { moves, writes } = current();
+      const probs = (mode === 'tags' ? [] : tidyProblems(plan, edit));
+      const tprobs = mode === 'folders' ? [] : tagProblems(tagging(), edit);
       for (const inp of tree.querySelectorAll('.org-gname')) inp.classList.toggle('invalid', probs.some((p) => String(p.index) === inp.dataset.group));
+      for (const inp of tagsBox.querySelectorAll('.org-tname')) inp.classList.toggle('invalid', tprobs.some((p) => String(p.index) === inp.dataset.tag));
+      if (mode !== 'folders') {
+        const counts = tagCounts(tagging(), edit);
+        for (const c of tagsBox.querySelectorAll('[data-count]')) { const n = counts[+c.dataset.count] || { count: 0, add: 0 }; c.textContent = plural(n.count, 'file') + (n.count > n.add ? ` (${n.count - n.add} have it)` : ''); }
+        const fin = tagFinal(tagging(), edit);
+        for (const box of tree.querySelectorAll('.org-chips')) {
+          const f = fileOf.get(box.dataset.path);
+          box.textContent = '';
+          if (!f || edit.offItems.has(f.path)) continue;
+          const { all, add } = fileTags(f, fin);
+          for (const t of all) box.append(tagChip(t, !add.includes(t)));
+          box.parentElement.setAttribute('aria-description', all.length ? 'Tags: ' + all.map((t) => t.name).join(', ') : 'No tags');
+        }
+      }
       const folders = tidyFolders(moves);
-      if (probs.length) { sum.textContent = probs[0].problem; sum.classList.add('error'); }
+      const files = new Set(moves.map((m) => m.source).concat(writes.map((w) => w.source)));
+      const p = probs[0] || tprobs[0];
+      if (p) { sum.textContent = p.problem; sum.classList.add('error'); }
       else {
         sum.classList.remove('error');
-        sum.textContent = moves.length ? `Moves ${plural(moves.length, 'file')} into ${plural(folders.length, 'folder')}${plan.stays.length ? `; ${plan.stays.length} stay` : ''}. Undo (⌘Z) puts everything back in one step.` : 'Nothing will move.';
+        const mv = moves.length ? `Moves ${plural(moves.length, 'file')} into ${plural(folders.length, 'folder')}` : '';
+        const tg = writes.length ? tagSummary(writes) : '';
+        if (mode === 'folders') sum.textContent = moves.length ? `${mv}${plan.stays.length ? `; ${plan.stays.length} stay` : ''}. Undo (⌘Z) puts everything back in one step.` : 'Nothing will move.';
+        else if (mode === 'tags') sum.textContent = writes.length ? `${tg}. Nothing moves. Undo (⌘Z) removes exactly these tags in one step.` : 'No tags will be added.';
+        else sum.textContent = files.size ? `${[mv, tg.replace(/^Adds/, mv ? 'adds' : 'Adds')].filter(Boolean).join(' and ')}. Undo (⌘Z) takes it all back in one step.` : 'Nothing will change.';
       }
-      go.disabled = !moves.length || probs.length > 0;
-      go.querySelector('span').textContent = moves.length ? 'Tidy ' + plural(moves.length, 'File') : 'Tidy';
+      go.disabled = !files.size || !!p;
+      const verb = mode === 'folders' ? 'Tidy' : mode === 'tags' ? 'Tag' : 'Tidy and Tag';
+      go.querySelector('span').textContent = files.size ? verb + ' ' + plural(files.size, 'File') : verb;
     }
     go.addEventListener('click', async () => {
-      const moves = tidyMoves(plan, edit);
-      if (!moves.length || tidyProblems(plan, edit).length) return;
+      if (!plan) return;
+      const { moves, writes } = current();
+      if ((!moves.length && !writes.length) || (mode !== 'tags' && tidyProblems(plan, edit).length) || (mode !== 'folders' && tagProblems(tagging(), edit).length)) return;
       ctx.setBusy(true); go.disabled = true;
+      const top = topTag(writes, tagFinal(tagging(), edit).list.map((t) => t.name));
       try {
-        const r = await api('POST', '/api/organize/tidy/apply', { path, moves });
+        const body = { path };
+        if (moves.length) body.moves = moves;
+        if (writes.length) body.tags = writes;
+        const r = await api('POST', '/api/organize/tidy/apply', body);
         ctx.setBusy(false); ctx.close();
-        toast(`Tidying ${quote(base(path))}…`);
+        toast(writes.length && !moves.length ? `Tagging the files in ${quote(base(path))}…` : `Tidying ${quote(base(path))}…`);
         follow(r.id, (j) => {
-          const o = jobOutcome(j);
-          if (j.state === 'done' && !o.bad) toast(`Tidied ${quote(base(path))}: ${plural(o.ok, 'file')} moved. ⌘Z puts them back.`, 'success', 9000);
-          else if (j.state === 'done') toast(`Moved ${o.ok}, ${o.bad} couldn’t be moved`, 'warning', 9000);
-          else if (j.state === 'failed') toast(j.error || 'Tidy failed', 'error');
+          const o = tidyOutcome(j);
+          const show = top && has('tagSearch') ? { label: 'Show ' + quote(top), run: () => S().tagSearch(top) } : moves.length ? { label: 'Show', run: () => S().navigate(path) } : undefined;
+          if (j.state === 'failed') { toast(j.error || 'Tidy failed', 'error'); return; }
+          if (j.state !== 'done') return;
+          const parts = [];
+          if (o.moved) parts.push(`${plural(o.moved, 'file')} moved`);
+          if (o.tagged) parts.push(`${plural(o.tagged, 'file')} tagged`);
+          if (!o.bad) toast(`Tidied ${quote(base(path))}: ${parts.join(', ') || 'nothing changed'}. ⌘Z takes it back.`, 'success', 9000, show);
+          else toast(`${parts.join(', ') || 'Nothing changed'}; ${o.bad} couldn’t be done: ${(j.results.find((x) => x.error) || {}).error || ''}`, 'warning', 9000, show);
         });
       } catch (e) { ctx.setBusy(false); sum.textContent = errText(e); sum.classList.add('error'); go.disabled = false; }
     });
     load();
+  }
+  // a Tidy job's results: tag results name the file twice (source = target), moves name where it went
+  function tidyOutcome(j) {
+    const res = j.results || [];
+    return {
+      moved: res.filter((r) => !r.error && !r.skipped && r.target && r.target !== r.source).length,
+      tagged: res.filter((r) => !r.error && r.tags && r.tags.length).length,
+      bad: res.filter((r) => r.error).length
+    };
   }
 
   // ------------------------------------------------------------------ topics as Finder tags
@@ -507,11 +730,11 @@
     if (!src) { toast('Select items, or open search results, an entity or a topic first'); return; }
     openCollect(src);
   }
-  function tidy(entries) {
+  function tidy(entries, mode) {
     const sel = entries && entries.length ? entries : (has('selection') ? S().selection() : []);
     const p = sel.length === 1 && sel[0].isDir && !sel[0].isPackage ? sel[0].path : (!view().sr && has('current') ? S().current() : '');
     if (!p || (has('isArchivePath') && S().isArchivePath(p))) { toast('Open or select a folder to tidy'); return; }
-    openTidy(p);
+    openTidy(p, mode ? { mode } : undefined);
   }
   function saveView() {
     const sf = meaningSmart(view().v);
@@ -528,6 +751,7 @@
     switch (id) {
       case 'organize-collect': collect(ctx.entries); break;
       case 'organize-tidy': tidy(ctx.entries); break;
+      case 'organize-tidy-tags': tidy(ctx.entries, 'tags'); break;
       case 'organize-save-smart': saveView(); break;
       case 'organize-tag': tagView(); break;
       default: break;
@@ -540,6 +764,7 @@
     return [
       c('organize-collect', 'Collect into Folder…', 'i-folder-line', () => !!collectSource()),
       c('organize-tidy', 'Tidy Folder…', 'i-sparkle', () => !view().sr && !ro() && !!(has('current') && S().current())),
+      c('organize-tidy-tags', 'Tidy Folder with Tags…', 'i-tag', () => !view().sr && !ro() && !!(has('current') && S().current())),
       c('organize-save-smart', 'Save as Smart Folder…', 'i-smart', () => !!meaningSmart(view().v)),
       c('organize-tag', 'Write Topic as Finder Tag…', 'i-tag', () => { const v = view().v; return !!v && (v.kind === 'entity' || v.kind === 'cluster'); })
     ];
@@ -580,7 +805,7 @@
     const t = T();
     if (!t || typeof t.register !== 'function') return false;
     t.register('org-collect', (o) => openCollect(o));
-    t.register('org-tidy', (o) => openTidy(o && o.path));
+    t.register('org-tidy', (o) => openTidy(o && o.path, o));
     t.register('org-tag', (o) => openTopicTag(o));
     t.register('org-smart', (o) => openSaveSmart(o && o.smart, o && o.what));
     t.register('smart-meaning', (o) => openEditSmart(o));

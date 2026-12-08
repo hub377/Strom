@@ -90,6 +90,8 @@ type JobResult struct {
 	Error   string `json:"error,omitempty"`
 	Warning string `json:"warning,omitempty"`
 	Skipped bool   `json:"skipped,omitempty"`
+	// Tags are the Finder tags the item got (Tidy Folder with tags).
+	Tags []string `json:"tags,omitempty"`
 }
 
 // JobConflict describes the name conflict a job is waiting on.

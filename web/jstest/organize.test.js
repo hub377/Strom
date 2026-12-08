@@ -87,3 +87,79 @@ test('the Collect summary says what happens, what is left out, renamed and downl
   assert.match(O.collectSummary({ mode: 'link', target: '/x/Links', count: 1, items: [{}] }), /1 item will be linked into “Links”/);
   assert.match(O.collectSummary({ mode: 'move', count: 0, items: [] }), /Nothing can be collected/);
 });
+
+// ---- Tidy with Finder tags (DESIGN §22.5)
+const tagging = {
+  tags: [
+    { name: 'Project Alpha', color: 'none', reason: 'topic', count: 3, add: 3 },
+    { name: 'PDFs', color: 'none', reason: 'kind', count: 2, add: 2 },
+    { name: '2021', color: 'none', reason: 'year', count: 2, add: 1 },
+    { name: 'Image', color: 'red', reason: 'kind', count: 1, add: 0, exists: true }
+  ],
+  files: [
+    { path: '/d/a.pdf', name: 'a.pdf', tags: ['Project Alpha', 'PDFs', '2021'], own: ['Keep'] },
+    { path: '/d/b.pdf', name: 'b.pdf', tags: ['Project Alpha', 'PDFs'], has: ['2021'], own: ['2021'] },
+    { path: '/d/c.txt', name: 'c.txt', tags: ['Project Alpha'] },
+    { path: '/d/x.jpg', name: 'x.jpg', tags: [], has: ['Image'], own: ['Image'] }
+  ]
+};
+const noEdit = () => ({ offItems: new Set(), offTags: new Set(), tagNames: {}, colors: {} });
+
+test('an untouched tag plan writes every proposed tag a file has not got', () => {
+  const w = O.tagWrites(tagging, noEdit());
+  assert.deepStrictEqual(w.map((x) => [x.source, x.tags.map((t) => t.name)]), [
+    ['/d/a.pdf', ['Project Alpha', 'PDFs', '2021']],
+    ['/d/b.pdf', ['Project Alpha', 'PDFs']],
+    ['/d/c.txt', ['Project Alpha']]
+  ]);
+  assert.strictEqual(w[0].tags[0].color, 'none');
+  assert.strictEqual(O.tagSummary(w), 'Adds 3 tags to 3 files');
+  assert.strictEqual(O.topTag(w), 'Project Alpha');
+  assert.strictEqual(O.topTag(w, ['2021', 'Project Alpha']), '2021');
+});
+
+test('a tag a file has already is never written again (any case), so it keeps its colour', () => {
+  const e = noEdit(); e.tagNames[0] = 'keep';
+  const w = O.tagWrites(tagging, e);
+  assert.deepStrictEqual(w.find((x) => x.source === '/d/a.pdf').tags.map((t) => t.name), ['PDFs', '2021']);
+  assert.deepStrictEqual(w.find((x) => x.source === '/d/c.txt').tags.map((t) => t.name), ['keep']);
+});
+
+test('dropping a tag, switching off a file and picking a colour', () => {
+  const e = noEdit(); e.offTags.add(1); e.offItems.add('/d/c.txt'); e.colors[0] = 'green';
+  const w = O.tagWrites(tagging, e);
+  assert.deepStrictEqual(w.map((x) => x.source), ['/d/a.pdf', '/d/b.pdf']);
+  assert.deepStrictEqual(w[0].tags, [{ name: 'Project Alpha', color: 'green' }, { name: '2021', color: 'none' }]);
+  const c = O.tagCounts(tagging, e);
+  assert.deepStrictEqual(c[0], { count: 2, add: 2 });
+  assert.deepStrictEqual(c[1], { count: 0, add: 0 });
+  assert.deepStrictEqual(c[2], { count: 2, add: 1 });
+});
+
+test('two tags renamed alike become one tag with the first real colour', () => {
+  const e = noEdit(); e.tagNames[1] = 'project alpha'; e.colors[1] = 'blue';
+  const fin = O.tagFinal(tagging, e);
+  assert.strictEqual(fin.list.length, 3);
+  assert.deepStrictEqual(fin.list[0], { name: 'Project Alpha', color: 'blue', indexes: [0, 1] });
+  const w = O.tagWrites(tagging, e);
+  assert.deepStrictEqual(w[0].tags.map((t) => t.name), ['Project Alpha', '2021']);
+});
+
+test('a renamed tag goes on the files that had the old one too; they keep theirs', () => {
+  const e = noEdit(); e.tagNames[3] = 'Photos';
+  const w = O.tagWrites(tagging, e);
+  assert.deepStrictEqual(w.find((x) => x.source === '/d/x.jpg').tags, [{ name: 'Photos', color: 'red' }]);
+  const { all, add } = O.fileTags(tagging.files[3], O.tagFinal(tagging, noEdit()));
+  assert.deepStrictEqual([all.length, add.length], [1, 0]);
+});
+
+test('tag names: not empty, one line, not too long', () => {
+  assert.strictEqual(O.tagProblem('Project Alpha'), '');
+  assert.strictEqual(O.tagProblem('  '), 'Enter a tag name');
+  assert.match(O.tagProblem('a\nb'), /line break/);
+  assert.match(O.tagProblem('x'.repeat(256)), /255/);
+  const e = noEdit(); e.tagNames[2] = ''; e.tagNames[1] = ''; e.offTags.add(1);
+  assert.deepStrictEqual(O.tagProblems(tagging, e).map((p) => p.index), [2]);
+  assert.strictEqual(O.tagWrites(tagging, e).some((w) => w.tags.some((t) => t.name === '')), false);
+  assert.strictEqual(O.tagSummary([]), 'No tags will be added.');
+});

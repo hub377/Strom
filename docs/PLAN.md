@@ -344,7 +344,8 @@ more it will be shown at the beginning as a highway to most used files and favor
   context menu, Collect).
 
 Accepted by the owner on 2026-11-28 (to be placed in releases): ~~**Tidy Folder** (a proposed structure for a messy
-folder, shown whole, undone in one step)~~ (done in 1.3.0, DESIGN §22) · ~~**topics written as Finder tags**~~ (done in
+folder, shown whole, undone in one step)~~ (done in 1.3.0, DESIGN §22; on the owner's request of 2026-12-08 also with Finder tags instead of or as well as
+folders: done in 1.3.0, DESIGN §22.5) · ~~**topics written as Finder tags**~~ (done in
 1.3.0) · **⌘P jump by meaning** (done in 1.3.0, DESIGN §19.19) · ~~**save a narrowed tree as a smart folder**~~ (done in 1.3.0, also for a meaning search) · **hands in front of the camera** as an experiment (an optional switch, off by
 default, on-device hand pose, nothing stored; after the tree is in the app; needs full Xcode) · local connections
 (accepted 2026-11-26; done in 1.3.0). Declined: folders by example · per-client approval list of agents.

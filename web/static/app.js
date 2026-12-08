@@ -6425,6 +6425,7 @@
     focusSearch: (mode) => { if (mode) setSearchScope(mode); el.search.focus(); el.search.select(); },
     exitSearch: () => exitSearch(),
     navigateSelect: (dir, paths) => navigate(dir, { select: paths || [] }),
+    tagSearch: (tag) => runTagSearch(String(tag || '')),   // the sidebar's tag view (Tidy Folder with tags offers it)
     menu: (items, x, y, onPick) => showMenu(el.ctx, items, x, y, { onPick }),
     openTool: (name, o) => openTool(name, o),
     announce: (msg) => announce(msg),
