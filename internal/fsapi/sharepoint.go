@@ -1,6 +1,6 @@
 package fsapi
 
-// SharePoint through OneDrive (AD-10 first part, E8; DESIGN §11.6). No
+// SharePoint through OneDrive (AD-10 first part, E8; DESIGN §15.3). No
 // sign-in, no network: Strom learns which SharePoint library sits in which
 // local folder from what OneDrive already keeps on this Mac.
 //

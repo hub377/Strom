@@ -1,5 +1,5 @@
 /*
- * sharepoint.js: SharePoint through OneDrive (AD-10 first part, E8; DESIGN §11.6). No sign-in and nothing leaves
+ * sharepoint.js: SharePoint through OneDrive (AD-10 first part, E8; DESIGN §15.3). No sign-in and nothing leaves
  * the Mac: the engine reads which SharePoint library OneDrive syncs into which folder (GET /api/sharepoint) and
  * looks pasted links up there (POST /api/sharepoint/resolve).
  *   * File › Open SharePoint Link… and the command palette: paste a link, Strom opens the folder (and selects the

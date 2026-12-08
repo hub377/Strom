@@ -407,6 +407,17 @@ Files with Mask and the others) for that.
   outside Strom.
 - Files that exist only in the cloud (iCloud or OneDrive placeholders) are never downloaded in the background.
   The preview shows a **Download** button instead.
+- **SharePoint through OneDrive.** Libraries you sync with OneDrive (the library's **Sync** button, or **Add
+  shortcut to My files**) are normal folders in the Cloud section. **Go › Open SharePoint Link…** (or the command
+  palette) opens a pasted SharePoint or Teams link in its synced folder and selects the file. If the library isn't
+  synced, Strom says so and offers **Open in Browser**, where you choose Sync or Add shortcut to My files once.
+  Right-click an item in a synced library for **Copy SharePoint Link** and **Open in SharePoint** (in your own
+  OneDrive: Copy OneDrive Link). Strom knows a library's address from OneDrive's settings on this Mac; when it can
+  only match a folder by its name ("Project Alpha - Documents"), it tells you the match isn't certain, and the two
+  menu items stay off with the reason as their tooltip. Sharing links that name the item only by a code
+  (`/:f:/s/…`) can't be followed locally: open them in the browser. No sign-in, nothing is sent anywhere, and files
+  that are only in the cloud are not downloaded. If you use the Mac App Store version of OneDrive, macOS may ask
+  once whether Strom may read OneDrive's data when you first open a link.
 - Finder › right-click › **Services** › **Open in Strom**. If it is missing, enable it once in System Settings ›
   Keyboard › Keyboard Shortcuts › Services.
 - **Dock menu:** New Tab, Open Finder's Folder, pinned and recent folders.
