@@ -89,7 +89,9 @@ func (a *API) archList(w http.ResponseWriter, r *http.Request, p string) bool {
 		}
 	}
 	sortEntries(entries)
-	writeJSON(w, http.StatusOK, map[string]any{"path": ix.vpath(n), "parent": archParent(ix, n), "entries": entries})
+	a.markStorage(entries) // an archive's items live where the archive does
+	writeJSON(w, http.StatusOK, map[string]any{"path": ix.vpath(n), "parent": archParent(ix, n), "entries": entries,
+		"stored": a.storedOf(ix.vpath(n), false)})
 	return true
 }
 
@@ -248,6 +250,8 @@ func (a *API) archInfo(w http.ResponseWriter, p string) bool {
 	} else {
 		resp.Items, resp.Size = 1, n.size
 	}
+	resp.Stored = a.storedOf(p, false)
+	resp.Entry.Storage = storageKind(resp.Stored)
 	writeJSON(w, http.StatusOK, resp)
 	return true
 }

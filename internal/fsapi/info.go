@@ -13,6 +13,8 @@ type infoResp struct {
 	Items     int64 `json:"items"`
 	Size      int64 `json:"size"`
 	Truncated bool  `json:"truncated"`
+	// Stored says where the item's data lives (storage.go).
+	Stored storedDesc `json:"stored"`
 }
 
 func (a *API) info(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +35,12 @@ func (a *API) info(w http.ResponseWriter, r *http.Request) {
 		if e.Cloud == "" && a.inCloudDrive(p) {
 			e.Cloud = cloudLocal
 		}
-		resp := infoResp{Entry: e}
+		k, l := a.newStorageClassifier().classify(p, e.Cloud == cloudNotDownloaded, e.IsSymlink)
+		e.Storage = k
+		resp := infoResp{Entry: e, Stored: storedDesc{Kind: "local"}}
+		if k != "" {
+			resp.Stored = storedDesc{Kind: k, Label: l}
+		}
 		fi, err := os.Stat(p) // the requested item itself may be a symlink
 		if err == nil && fi.IsDir() {
 			resp.Items, resp.Size, resp.Truncated = dirUsage(r.Context(), p, a.opts.InfoBudget)

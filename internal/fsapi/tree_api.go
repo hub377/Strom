@@ -16,6 +16,7 @@ import (
 	"strom/internal/ai"
 	"strom/internal/appdirs"
 	"strom/internal/finder"
+	"strom/internal/platform"
 )
 
 // The tree view (Tree and Net): GET /api/tree/data returns the files the tree
@@ -69,6 +70,9 @@ type treeFile struct {
 	People  []string `json:"people"`
 	Uses    []int64  `json:"uses"`
 	Fav     bool     `json:"fav"`
+	// Storage: where the file's data lives ("synced", "online", "network",
+	// "external"; omitted on this Mac's disk), as Entry.Storage.
+	Storage string `json:"storage,omitempty"`
 }
 
 var treeKinds = map[string]string{
@@ -157,6 +161,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 		path, top string
 		place     int
 		size, mod int64
+		dataless  bool
 	}
 	var all []found
 	deadline := time.Now().Add(treeScanBudget)
@@ -197,7 +202,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 			if len(parts) > 1 {
 				top = parts[0]
 			}
-			all = append(all, found{p, top, pi, fi.Size(), fi.ModTime().UnixMilli()})
+			all = append(all, found{p, top, pi, fi.Size(), fi.ModTime().UnixMilli(), platform.IsDataless(fi)})
 			return nil
 		})
 	}
@@ -267,6 +272,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 			Cloud: strings.Contains(r, "/Library/CloudStorage/") || strings.Contains(r, "/Mobile Documents/")}
 	}
 	files := make([]treeFile, 0, len(all))
+	sc := a.newStorageClassifier()
 	for i, f := range all {
 		ti, ok := topicOf[f.top]
 		if !ok {
@@ -308,6 +314,7 @@ func (a *API) treeData(w http.ResponseWriter, r *http.Request) {
 		}
 		files = append(files, treeFile{ID: i, Name: name, Ext: ext, Kind: kind, Size: f.size, Changed: f.mod, Rel: float64(int(rel*100)) / 100,
 			Topic: ti, Place: f.place, Path: diagClean(home, filepath.Dir(f.path)), Full: f.path, Labels: labels, People: []string{}, Uses: uses})
+		files[len(files)-1].Storage, _ = sc.classify(f.path, f.dataless, false)
 	}
 	// what was learned about files that are Off now is never sent (it is
 	// dropped from the file when a folder is set to Off, but a folder can
