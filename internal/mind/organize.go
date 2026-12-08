@@ -6,7 +6,10 @@ package mind
 // so a cloud-only file is never downloaded, and a file set to Off is not in
 // the graph at all.
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 // TopicRef is an entity or a cluster a file belongs to.
 type TopicRef struct {
@@ -20,7 +23,37 @@ type TopicRef struct {
 // FileTopics returns, for each path the graph knows, the entities (no years
 // or document types, nothing hidden) and clusters it belongs to, strongest
 // first. Paths the graph does not know are left out.
-func (m *Mind) FileTopics(paths []string) map[string][]TopicRef {
+func (m *Mind) FileTopics(paths []string) map[string][]TopicRef { return m.fileTopics(paths, false) }
+
+// TagTopics is FileTopics for names that are written into the files as
+// Finder tags (Tidy Folder with tags, DESIGN §22.5), where every program
+// and agent that lists the files can read them. It leaves out what local
+// mail connections made: threads and meetings, people known only by an
+// address, any connection entity the owner has not renamed or confirmed,
+// and every link made from a file's "where from".
+func (m *Mind) TagTopics(paths []string) map[string][]TopicRef { return m.fileTopics(paths, true) }
+
+// tagSafe reports whether entity or cluster t, linked to file f by e, may
+// become a Finder tag.
+func tagSafe(t *Node, e *Edge, f *Node) bool {
+	if whereFromLink(e, f) {
+		return false
+	}
+	if t.Kind != KindEntity {
+		return true
+	}
+	switch {
+	case t.Type == TypeThread || t.Type == TypeMeeting:
+		return false
+	case t.Type == TypePerson && (emailRe.MatchString(t.Name) || strings.ContainsAny(t.Name, "<>@")):
+		return false
+	case t.Origin == OriginConnection && !t.Confirmed:
+		return false
+	}
+	return true
+}
+
+func (m *Mind) fileTopics(paths []string, forTags bool) map[string][]TopicRef {
 	out := map[string][]TopicRef{}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -35,7 +68,7 @@ func (m *Mind) FileTopics(paths []string) map[string][]TopicRef {
 				continue
 			}
 			t := m.g.Nodes[e.To]
-			if t == nil || t.Hidden {
+			if t == nil || t.Hidden || (forTags && !tagSafe(t, e, n)) {
 				continue
 			}
 			switch {

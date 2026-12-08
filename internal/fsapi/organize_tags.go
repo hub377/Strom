@@ -211,7 +211,7 @@ func (a *API) tidyTagPlan(dir, by string, files []TidyItem, folders map[string]s
 			if tidyTopicsTest != nil {
 				ft, topics = tidyTopicsTest(paths), true
 			} else if m := a.Mind(); m != nil {
-				ft, topics = m.FileTopics(paths), true
+				ft, topics = m.TagTopics(paths), true // no mail threads, addresses or where-from links as tags
 			}
 		}
 		if topics {
