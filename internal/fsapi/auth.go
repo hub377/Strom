@@ -34,6 +34,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -121,6 +122,7 @@ type Credentials struct {
 	once    map[string]time.Time // single-use launch keys and their expiry
 	shell   string               // set by the stdin handshake
 	acked   bool                 // a handshake was accepted
+	caps    map[string]bool      // native services the shell announced (AD-7)
 }
 
 // NewSecret returns 32 random bytes as 64 hex digits (the log redacts this form).
@@ -199,11 +201,26 @@ func (c *Credentials) CheckLaunchKey(k string, consume bool) bool {
 	return false
 }
 
-// Handshake is the first stdin line a Swift shell sends (AD-1).
+// Handshake is the first stdin line a Swift shell sends (AD-1). Caps are the
+// native services it offers (AD-7: "power", …); an older shell sends none.
 type Handshake struct {
-	V          int    `json:"v"`
-	ShellToken string `json:"shellToken"`
-	LaunchKey  string `json:"launchKey"`
+	V          int      `json:"v"`
+	ShellToken string   `json:"shellToken"`
+	LaunchKey  string   `json:"launchKey"`
+	Caps       []string `json:"caps,omitempty"`
+}
+
+// validCap: a service name, [a-z][a-z0-9-]{0,31}.
+func validCap(s string) bool {
+	if s == "" || len(s) > 32 || s[0] < 'a' || s[0] > 'z' {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // ErrHandshake: the line is not a valid handshake.
@@ -238,6 +255,12 @@ func (c *Credentials) ApplyHandshake(line []byte) error {
 	}
 	c.acked = true
 	c.shell = h.ShellToken
+	c.caps = map[string]bool{}
+	for _, name := range h.Caps {
+		if validCap(name) && len(c.caps) < 16 { // a name it cannot be is ignored, never the handshake
+			c.caps[name] = true
+		}
+	}
 	if h.LaunchKey != "" {
 		if c.keys == nil {
 			c.keys = map[string]bool{}
@@ -245,6 +268,18 @@ func (c *Credentials) ApplyHandshake(line []byte) error {
 		c.keys[h.LaunchKey] = true
 	}
 	return nil
+}
+
+// ShellCaps returns the native services the shell announced, sorted.
+func (c *Credentials) ShellCaps() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, 0, len(c.caps))
+	for name := range c.caps {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // HasShellToken reports whether a shell handshake was accepted.

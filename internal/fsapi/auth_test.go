@@ -39,7 +39,7 @@ var authTable = map[string]string{
 /api/mind/passages /api/mind/proposals /api/mind/proposals/ /api/mind/related /api/mind/why /api/search /api/text`,
 	RouteShell: `
 /api/mind/apple /api/mind/apple/next /api/mind/apple/result /api/mind/native /api/mind/native/next
-/api/mind/native/result`,
+/api/mind/native/result /api/native/power`,
 	RouteClient: `/api/handover /api/ping /api/remote`,
 }
 

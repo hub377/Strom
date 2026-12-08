@@ -306,7 +306,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         // A write to an engine that already died must not end the app with SIGPIPE.
         signal(SIGPIPE, SIG_IGN)
         if !shellToken.isEmpty, !launchKey.isEmpty {
-            let line = "{\"v\":1,\"shellToken\":\"\(shellToken)\",\"launchKey\":\"\(launchKey)\"}\n"
+            // AD-7: caps are the native services this shell offers (Power.swift)
+            let line = "{\"v\":1,\"shellToken\":\"\(shellToken)\",\"launchKey\":\"\(launchKey)\",\"caps\":[\"\(PowerBridge.capability)\"]}\n"
             do {
                 try input.fileHandleForWriting.write(contentsOf: Data(line.utf8))
             } catch {
@@ -367,6 +368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         StromServerInfo.shared.set(base: origin, token: shellToken)
         AppleModelBridge.shared.start()   // §19.8/§19.14: no-op without FoundationModels
         NativeExtractBridge.shared.start()   // §20.6: PDFKit text for the chat index
+        PowerBridge.shared.start()   // AD-7: Low Power Mode and the thermal state for the indexing (Power.swift)
     }
 
     /// Loads the page once per engine start (a reload after a WebContent crash reuses launchURL).
@@ -457,6 +459,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
                     StromServerInfo.shared.set(base: base, token: token)
                     AppleModelBridge.shared.start()   // §19.8/§19.14: no-op without FoundationModels
                     NativeExtractBridge.shared.start()   // §20.6: PDFKit text for the chat index
+                    PowerBridge.shared.start()   // AD-7 (Power.swift)
                 } else if attempt < 5 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                         self?.fetchToken(page: page, base: base, attempt: attempt + 1)

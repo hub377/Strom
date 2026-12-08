@@ -23,6 +23,7 @@
 		E9A1D0C0DE00000000000B01 /* EditMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A1D0C0DE00000000000B02 /* EditMenu.swift */; };
 		E9A1D0C0DE00000000000C01 /* FullDiskAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A1D0C0DE00000000000C02 /* FullDiskAccess.swift */; };
 		E9A1D0C0DE00000000000D01 /* Trackpad.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A1D0C0DE00000000000D02 /* Trackpad.swift */; };
+		E9A1D0C0DE00000000000E01 /* Power.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A1D0C0DE00000000000E02 /* Power.swift */; };
 		62163B4B847B5379CADB4108 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCFFF1D277C4AE0994A81702 /* main.swift */; };
 		49148D9B554693A39240CCD4 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9CBDCEE648CA08941C92CD63 /* AppIntents.framework */; };
 		203BB4901FE2F32E230F228E /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F86B07665090A83495C679B9 /* Cocoa.framework */; };
@@ -49,6 +50,7 @@
 		E9A1D0C0DE00000000000B02 /* EditMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditMenu.swift; sourceTree = "<group>"; };
 		E9A1D0C0DE00000000000C02 /* FullDiskAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullDiskAccess.swift; sourceTree = "<group>"; };
 		E9A1D0C0DE00000000000D02 /* Trackpad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trackpad.swift; sourceTree = "<group>"; };
+		E9A1D0C0DE00000000000E02 /* Power.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Power.swift; sourceTree = "<group>"; };
 		BCFFF1D277C4AE0994A81702 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		9CBDCEE648CA08941C92CD63 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		F86B07665090A83495C679B9 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
@@ -121,6 +123,7 @@
 				E9A1D0C0DE00000000000B02 /* EditMenu.swift */,
 				E9A1D0C0DE00000000000C02 /* FullDiskAccess.swift */,
 				E9A1D0C0DE00000000000D02 /* Trackpad.swift */,
+				E9A1D0C0DE00000000000E02 /* Power.swift */,
 				BCFFF1D277C4AE0994A81702 /* main.swift */,
 			);
 			path = Sources;
@@ -210,6 +213,7 @@
 				E9A1D0C0DE00000000000B01 /* EditMenu.swift in Sources */,
 				E9A1D0C0DE00000000000C01 /* FullDiskAccess.swift in Sources */,
 				E9A1D0C0DE00000000000D01 /* Trackpad.swift in Sources */,
+				E9A1D0C0DE00000000000E01 /* Power.swift in Sources */,
 				62163B4B847B5379CADB4108 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
