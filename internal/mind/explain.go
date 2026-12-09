@@ -17,6 +17,8 @@ type Brief struct {
 	Name  string `json:"name"`
 	Path  string `json:"path,omitempty"`
 	Count int    `json:"count,omitempty"`
+	// Location: where a cluster's files live (entity pages; locality.go).
+	Location *LocInfo `json:"location,omitempty"`
 }
 
 func (m *Mind) briefLocked(n *Node) Brief {

@@ -121,6 +121,9 @@ type Node struct {
 	// clusters
 	Label     string `json:"label,omitempty"`
 	UserLabel bool   `json:"userLabel,omitempty"`
+	// Loc: where the cluster's files live ("" this Mac, "cloud:<label>",
+	// "network:<share>"; locality.go)
+	Loc string `json:"loc,omitempty"`
 
 	Pinned  bool     `json:"pinned,omitempty"`
 	Hidden  bool     `json:"hidden,omitempty"`

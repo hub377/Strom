@@ -57,6 +57,9 @@ type snapshot struct {
 	// Retry: files waiting for another model attempt (WP G; absent in
 	// snapshots written before 1.2.0, which load unchanged).
 	Retry map[string]retryEntry `json:"retry,omitempty"`
+	// LocSplit: clusters made before groups were kept apart by location
+	// have been split (locality.go; absent in older snapshots).
+	LocSplit bool `json:"locSplit,omitempty"`
 }
 
 // writeFileAtomic and writeStreamAtomic write durably (temp file, fsync,
@@ -103,7 +106,7 @@ func (m *Mind) Save() error {
 	}
 	snap := snapshot{Version: snapshotVersion, Saved: m.nowMs(), Stats: map[string]*Stat{}, Rejected: map[string]int64{},
 		Never: map[string]bool{}, NextProp: m.nextProp, NextCluster: m.nextClus, LastDecay: m.lastDecay,
-		LastCluster: m.lastCluster, LastScan: m.lastScan, LastPropose: m.lastPropose}
+		LastCluster: m.lastCluster, LastScan: m.lastScan, LastPropose: m.lastPropose, LocSplit: m.locSplit}
 	for _, id := range sortedKeys(m.g.Nodes) {
 		n := cloneNode(m.g.Nodes[id])
 		snap.Nodes = append(snap.Nodes, &n)
@@ -264,6 +267,7 @@ func (m *Mind) load() error {
 	}
 	m.pruneStoresLocked() // caps and expiry (WP G, g_caps.go)
 	m.nextProp, m.nextClus = snap.NextProp, snap.NextCluster
+	m.locSplit = snap.LocSplit
 	if m.pruneUndoLocked() {
 		m.dirty = true
 	}
