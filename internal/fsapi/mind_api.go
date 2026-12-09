@@ -109,6 +109,7 @@ func (a *API) Mind() *mind.Mind {
 			Home:       a.opts.Home,
 			PickedOnly: a.opts.PickFolders,
 			Ops:        mindOps{a},
+			Locality:   a.mindLocality, // groups never mix this Mac, clouds and shares
 			Emit: func(what string, data map[string]any) {
 				ev := map[string]any{"type": "mind", "what": what}
 				for k, v := range data {
@@ -517,8 +518,30 @@ func (a *API) virtualListing(r *http.Request, vl mind.VirtualList) map[string]an
 			groups = append(groups, g)
 		}
 	}
-	return map[string]any{"path": "mind:" + vl.ID, "parent": nil, "virtual": true, "id": vl.ID, "title": vl.Title,
+	out := map[string]any{"path": "mind:" + vl.ID, "parent": nil, "virtual": true, "id": vl.ID, "title": vl.Title,
 		"kind": vl.Kind, "type": vl.Type, "entries": entries, "groups": groups, "doctypes": vl.Doctypes}
+	// where the files are (DESIGN §19.21): a cluster's location, and the
+	// listed files per location for the view's filter
+	if vl.Location != nil {
+		out["location"] = vl.Location
+	}
+	places := make([]mind.LocCount, 0, len(vl.Places))
+	for _, pl := range vl.Places {
+		ps := []string{}
+		for _, p := range pl.Paths {
+			if have[p] {
+				ps = append(ps, p)
+			}
+		}
+		if len(ps) > 0 {
+			pl.Paths, pl.Count = ps, len(ps)
+			places = append(places, pl)
+		}
+	}
+	if len(places) > 0 {
+		out["places"] = places
+	}
+	return out
 }
 
 func (a *API) mindEntities(w http.ResponseWriter, r *http.Request) {

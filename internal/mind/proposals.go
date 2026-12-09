@@ -1037,8 +1037,12 @@ func (m *Mind) applyGraphLocked(p *Proposal) (string, error) {
 			c.Label, c.Name, c.UserLabel = l, l, true
 		}
 		c.Confirmed = true
-		for _, f := range files() {
+		fs := files()
+		for _, f := range fs {
 			m.setEdgeRecLocked(u, EdgeBelongs, f, c.ID, now, ev, false)
+		}
+		if u.Created { // a group the owner confirmed is where most of its files are (locality.go)
+			c.Loc = m.majorityLocLocked(fs)
 		}
 		u.After = nodeState(c)
 		p.Undo = u

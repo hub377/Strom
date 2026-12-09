@@ -247,3 +247,21 @@ button.mind-chip:hover { border-color: var(--accent); }
 #modal-root .mind-undo-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 12px; }
 #modal-root .mind-left { color: var(--text-2); font-size: 11px; }
 #modal-root tr.mind-log-row.left td:first-child { box-shadow: inset 2px 0 0 #E2A31B; }
+
+/* where a group is (mindloc.js, DESIGN §19.21): cloud and network groups carry the storage marks' glyph and colour
+   (storage.css) in place of the cluster icon, and their cloud's name after the label */
+.mind-node.mk-away .tree-icon { display: grid; place-items: center; width: var(--sb-file, 20px); height: var(--sb-file, 20px); flex: none; }
+.mind-node.mk-away .tree-icon svg.mind-loc-icon { width: calc(var(--sb-file, 20px) - 3px); height: calc(var(--sb-file, 20px) - 3px); }
+.mind-node.mk-away.st-synced .tree-icon svg.mind-loc-icon, .mind-bar-lead svg.mind-loc-icon.st-synced { color: var(--st-synced); }
+.mind-node.mk-away.st-network .tree-icon svg.mind-loc-icon, .mind-bar-lead svg.mind-loc-icon.st-network { color: var(--st-network); }
+.mind-node.mk-away > .nav-label { flex: 0 1 auto; min-width: 2.5em; }
+.mind-loc-label { flex: 0 10 auto; min-width: 0; margin-left: 2px; margin-right: auto; padding: 0 6px; height: 16px; line-height: 16px; border-radius: 8px; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--st-chip-bg); }
+.mind-loc-label.st-network { background: var(--st-chip-net-bg); }
+.mind-loc-mark { margin-right: auto; opacity: .9; }
+.mind-node.has-away > .nav-label { flex: 0 1 auto; }
+.mind-bar .mind-loc-chip { cursor: default; margin: 0; max-width: 420px; }
+.mind-bar .mind-loc-chip:hover { filter: none; }
+.mind-where { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mind-where-chip { gap: 4px; }
+.mind-where-chip .st-glyph { width: 12px; height: 12px; }
+.mind-where-chip.on .st-glyph { color: inherit; }

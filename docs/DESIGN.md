@@ -1640,6 +1640,82 @@ hidden files, no address in what the graph says about people) and `internal/fsap
 agent route and the MCP tools and resources over a fixture with hidden mail, calendar and card, a visible reply,
 transcript and an owner's link).
 
+### 19.21 Groups by location (internal/mind/locality.go, internal/fsapi/mind_locality.go, web/static/mindloc.js)
+
+The owner must see at a glance what is on this Mac and what is online, so a generated group never mixes the two.
+
+**Model.** Every file has a *location*, the location of its folder: this Mac (the internal disk and other local
+disks), one cloud (iCloud Drive, each folder of `~/Library/CloudStorage`, SharePoint libraries included; synced and
+online-only alike) or one network share. A location has a key: `""` (this Mac), `cloud:<provider label>`
+(`cloud:OneDrive – ExampleOrg`, `cloud:iCloud Drive`) or `network:<share name>`. The key is the label, not a path:
+the spellings of one cloud (the home folder and its real path, a provider folder that is a link, Desktop and
+Documents kept by iCloud) are one location. A cluster keeps its key as `Node.Loc`. Entities (projects, customers,
+people, document types, years, threads, meetings) are concepts, not locations: they stay single.
+
+**Hook.** `mind` does not import `fsapi`. `Options.Locality func(dir string) Location` (`{Kind, Label, Root}`; also
+`SetLocality`) is fed by the storage classifier (§15.7): `API.mindLocality` classifies a folder by its spelling
+(`/Volumes/<x>` through the cached volume locality, the synced-root prefix list), and a folder in no known place is
+resolved through symbolic links once (an alias such as `~/OneDrive`) under the volume probe deadline; a probe that
+runs into the deadline counts as "not on this Mac" (only that stalls). No file is opened, nothing is downloaded.
+`mind` caches the answer per folder for 10 minutes (`locTTL`) and asks for all folders outside its lock before
+reclustering (`warmLocality`). Without a hook every file is on this Mac and nothing changes (tests, other hosts).
+
+**Clustering.** Label propagation runs apart per location in one pass: file–file edges are used only inside one
+location, entity and folder hubs exist once per location (the hub of "Project Alpha" on this Mac is not the hub of
+"Project Alpha" in OneDrive), the share limits (`maxClusterShare`) count per location, and the location is part of
+the community key, so a group is of one location whatever the graph holds. With everything on this Mac the result
+is the one before.
+
+**Identity and migration** (`applyClustersLocked`). A group is compared with an existing cluster by the cluster's
+members *in the group's location* (Jaccard ≥ 0.6), the cluster's own location first. So
+
+* a cluster whose folder moved into a cloud keeps its id, label, pin and place, and gets the new `Loc`;
+* a cluster made by 1.3.0 or earlier, with files here and in a cloud, splits on the next reclustering: the part on this
+  Mac keeps the id (and with it the user's label, the pin, blocks and proposals that name the id); each other part
+  becomes a new cluster that **takes over** the user's label, "hidden" and "confirmed" — "Project Alpha" and
+  "Project Alpha" marked with its cloud. A part with fewer than three files forms no group;
+* once (`snapshot.locSplit`), memberships of source `user` whose file is elsewhere move to a twin cluster in that
+  location (same label, pin, hidden, confirmed): a pin had frozen every member as the user's, so a pinned mixed
+  cluster splits this way. An accept made before that names the old cluster in its undo record; undoing it after
+  the split no longer finds those memberships and reports that.
+* After that one pass a link the owner makes across locations (file → cluster) is his decision and stays; the
+  cluster keeps its location and the views say "1 of 5 files is in OneDrive – ExampleOrg". A cluster the owner
+  confirms from a proposal is where most of its files are (this Mac when any is here).
+
+**API.** `ClusterInfo.location` is always present: `{"kind": "local"}`, `{"kind": "cloud", "label": …}` or
+`{"kind": "network", "label": …}`; other features use it to tell whether a group is online (the warning before
+files leave this Mac). `TreeNode.location` (clusters), `TreeNode.places` / `EntityInfo.places` / `ClusterInfo.places`
+(`[{kind, label, count}]`, this Mac first, absent when every file is on this Mac), the virtual listing's `location`
+and `places` with `paths` (the page's filter), `Brief.location` on entity pages. Clusters are ordered: this Mac,
+then per cloud by name, then network shares (`locLess`). `/api/tree/data`: a branch is a top folder *of one
+location*; the cloud branch is named "Project Alpha (OneDrive – ExampleOrg)" and carries `location`
+("Loose files" and "Other folders" likewise), so a Smart Folder saved from a branch keeps meaning one location.
+
+**Agents.** A scoped client sees the same separation and the kind, but the label only when it may see the folder
+that makes the location (`Location.Root`: the provider's folder, the volume's root): a label can hold an account
+name ("Google Drive – alice@example.com"). An agent whose scope is a folder inside the provider's gets
+`{"kind": "cloud"}`. Counts and places are made from the files it sees. No route was added.
+
+**Privacy.** Groups form from what the graph already holds. Off folders are not in it; online-only files are in
+it by name and metadata only and are never read (§21.3), and the hook reads no file.
+
+**Page** (`mindloc.js`, logic tested in `web/jstest/mindloc.test.js`). Cloud and network groups take the storage
+marks' glyph and colour (§15.7: cloud outline, network drive) in place of the cluster icon in the Meaning sidebar
+and in the virtual folder bar, followed by the provider's name, compact ("OneDrive") unless two labels start the
+same way; tooltip and `aria-description` name the provider in full. An entity with files elsewhere carries the
+small mark with "3 of 12 files are in OneDrive – ExampleOrg"; its page and a cluster with linked files from
+elsewhere get the **Where** chips (Everywhere · On this Mac · per cloud), applied on the page with the month
+filter. Tree and Net draw the mark before the branch's name and explain it in the legend; the legend "Where your
+files are" has a line about groups.
+
+**Tests.** `internal/mind/locality_test.go`: the property (random fixtures with links, similar files and one entity
+across four locations: no cluster ever holds files of two locations, over two runs), no hook = one location, the
+split of a mixed cluster with a user label (and a restart), end to end through `Recluster`, the pinned cluster's
+one split and a later link that stays, a moved cluster, entity counts (list, page, tree), the order, the agent's
+view. `internal/fsapi/mind_locality_test.go`: the hook over the storage fixture (provider folders, the `~/OneDrive`
+alias, iCloud Drive, a network share, another disk), the API (owner and agent with a sub-folder or the provider's
+folder in scope), Tree and Net branches.
+
 ## 20. v1.1 — Chat with your files (grounded answers with sources)
 
 **Goal.** Ask questions about the *contents* of your files and get answers with sources — "What did we agree with Examplecorp about the payroll go-live?" — using Ollama by default, any configured model, or **no model at all** (extractive answers). Same privacy rules as §19.8 (Off never used; Local → local models only; Cloud → cloud allowed), transparency log, MCP scoping.

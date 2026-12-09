@@ -27,6 +27,9 @@ model at all. English-only UI. No update notifications. Speculative features are
 * ~~**Sidebar size like Finder's**~~ done (DESIGN §11.2 "Sidebar size"): the sidebar follows System Settings ›
   Appearance › Sidebar icon size.
 
+* ~~**Cloud groups**~~ done (owner request of 2026-12-09, DESIGN §19.21): clusters are made apart for this Mac, each
+  cloud and each network share, and cloud clusters carry the cloud icon and the cloud's name.
+
 * **SharePoint online** (AD-10, second part): designed (DESIGN §15.8), not built; needs a Microsoft 365 account to
   test.
 * **Swift items that need a Mac:** the 1.3.0 Swift additions (Edit menu in native text fields, menu validation, Full

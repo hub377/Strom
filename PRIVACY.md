@@ -70,6 +70,13 @@ Folders an earlier version of Strom read by default (Documents, Desktop,
 Downloads) are not treated as your choice: after the update nothing is read
 until you choose. It works without any model and without the network.
 
+**Groups never mix this Mac with a cloud.** A cluster Strom Mind makes holds
+only files on this Mac, or only files of one cloud (iCloud Drive, a OneDrive,
+SharePoint, Google Drive, Dropbox or Box folder), or only files of one
+network share, and cloud and network clusters are marked as such. To tell
+where a folder is, Strom looks at its path and at the list of cloud folders
+in your Library; it opens no file and downloads nothing for it.
+
 What it keeps, on this Mac only: names and locations of files, dates and
 sizes, the text of documents (for search and chat), short summaries, the
 names of customers, projects, people and topics found in them, and numeric
@@ -289,6 +296,12 @@ pack made
 by an agent is a list of references; no copies are written. The chat tool
 answers only with "Agents may use Strom's model" turned on in Settings ›
 Intelligence › Agents.
+
+An agent sees clusters kept apart in the same way, and whether a cluster is
+in a cloud or on a network share. It is told which cloud ("OneDrive –
+ExampleOrg"; such a name can hold an account) only when the cloud's own
+folder is among the folders it may see; with only a folder inside it in
+scope it learns "in a cloud" and no more than the paths it already sees.
 
 The agent itself may be a cloud service: what it reads from the folders you
 allowed leaves your Mac with it.

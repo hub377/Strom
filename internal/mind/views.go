@@ -29,6 +29,13 @@ type TreeNode struct {
 	HasChildren bool       `json:"hasChildren"`
 	Path        string     `json:"path,omitempty"`
 	Children    []TreeNode `json:"children,omitempty"`
+	// Location: where a cluster's files live (clusters only; locality.go).
+	Location *LocInfo `json:"location,omitempty"`
+	// Places: the files per location, this Mac first; absent when all are
+	// on this Mac. For an entity (a concept, not a location) it tells how
+	// many of its files are in a cloud; for a cluster, the files the user
+	// linked from elsewhere.
+	Places []LocCount `json:"places,omitempty"`
 }
 
 var treeGroups = []struct{ id, label, typ string }{
@@ -79,8 +86,14 @@ func (m *Mind) Tree(parent string, includeHidden bool, scope ...Visible) ([]Tree
 func (m *Mind) treeNodeLocked(n *Node, vis Visible) TreeNode {
 	fs := m.filesV(n.ID, 0, vis)
 	cnt := len(fs)
-	return TreeNode{ID: m.idForLocked(n.ID, vis), Label: m.labelV(n, fs, vis), Kind: n.Kind, Type: n.Type, Count: cnt, Pinned: n.Pinned, Hidden: n.Hidden,
-		Confirmed: n.Confirmed, HasChildren: cnt > 0}
+	t := TreeNode{ID: m.idForLocked(n.ID, vis), Label: m.labelV(n, fs, vis), Kind: n.Kind, Type: n.Type, Count: cnt, Pinned: n.Pinned, Hidden: n.Hidden,
+		Confirmed: n.Confirmed, HasChildren: cnt > 0, Places: m.placesLocked(fs, vis, false)}
+	if n.Kind == KindCluster {
+		li := m.clusterLocationLocked(n, fs, vis)
+		t.Location = &li
+		t.Places = m.clusterPlacesLocked(fs, li, vis)
+	}
+	return t
 }
 
 func (m *Mind) groupChildrenLocked(group string, includeHidden bool, vis Visible) []TreeNode {
@@ -108,6 +121,11 @@ func (m *Mind) groupChildrenLocked(group string, includeHidden bool, vis Visible
 	sort.Slice(out, func(i, j int) bool {
 		if want == TypeYear {
 			return out[i].Label > out[j].Label
+		}
+		if want == "clusters" { // groups on this Mac first, then per cloud, then network shares
+			if a, b := *out[i].Location, *out[j].Location; a != b {
+				return locLess(a, b)
+			}
 		}
 		if want == TypeThread || want == TypeMeeting { // newest first (connWhenOrder)
 			if a, b := when[out[i].ID], when[out[j].ID]; a != b {
@@ -182,6 +200,7 @@ func (m *Mind) nodeChildrenLocked(n *Node, includeHidden bool, vis Visible) []Tr
 			}
 		}
 		t.Count = c
+		t.Places = nil // the count is the part inside the parent; the places would be the whole entity's
 		out = append(out, t)
 	}
 	files := m.filesByDateLocked(m.filesV(n.ID, 0, vis))
@@ -243,6 +262,11 @@ type VirtualList struct {
 	Paths    []string `json:"paths"`
 	Groups   []Group  `json:"groups"`
 	Doctypes []Count  `json:"doctypes"`
+	// Location: where a cluster's files live. Places: the listed files per
+	// location with their paths (the view's "On this Mac" / per-cloud
+	// filter); absent when all are on this Mac.
+	Location *LocInfo   `json:"location,omitempty"`
+	Places   []LocCount `json:"places,omitempty"`
 }
 
 // Count is a name with a number.
@@ -286,8 +310,15 @@ func (m *Mind) List(idOrName, doctype string, scope ...Visible) (VirtualList, er
 	if vl.Groups == nil {
 		vl.Groups = []Group{}
 	}
+	var shown []string
 	for _, f := range files {
 		vl.Paths = append(vl.Paths, f.Path)
+		shown = append(shown, f.ID)
+	}
+	vl.Places = m.placesLocked(shown, vis, true)
+	if n.Kind == KindCluster {
+		li := m.clusterLocationLocked(n, m.filesV(n.ID, 0, vis), vis)
+		vl.Location = &li
 	}
 	for _, k := range sortedKeys(dcount) {
 		vl.Doctypes = append(vl.Doctypes, Count{k, dcount[k]})
@@ -307,6 +338,9 @@ type EntityInfo struct {
 	Pinned    bool     `json:"pinned"`
 	Hidden    bool     `json:"hidden"`
 	Origin    string   `json:"origin,omitempty"`
+	// Places: the entity's files per location, this Mac first; absent when
+	// all are on this Mac (locality.go).
+	Places []LocCount `json:"places,omitempty"`
 }
 
 func (m *Mind) entityInfoLocked(n *Node, vis Visible) EntityInfo {
@@ -319,8 +353,9 @@ func (m *Mind) entityInfoLocked(n *Node, vis Visible) EntityInfo {
 	}
 	// for an agent the id made from the current name: the engine id may
 	// spell an earlier name (p1_agentids.go)
-	return EntityInfo{ID: m.idForLocked(n.ID, vis), Name: name, Type: n.Type, Aliases: al, Count: len(m.filesV(n.ID, 0, vis)),
-		Confirmed: n.Confirmed, Pinned: n.Pinned, Hidden: n.Hidden, Origin: n.Origin}
+	fs := m.filesV(n.ID, 0, vis)
+	return EntityInfo{ID: m.idForLocked(n.ID, vis), Name: name, Type: n.Type, Aliases: al, Count: len(fs),
+		Confirmed: n.Confirmed, Pinned: n.Pinned, Hidden: n.Hidden, Origin: n.Origin, Places: m.placesLocked(fs, vis, false)}
 }
 
 // Entities lists entities matching q (name/alias substring, folded) and type.
@@ -425,6 +460,8 @@ func (m *Mind) Entity(nameOrID, doctype string, scope ...Visible) (EntityPage, e
 			cfs := m.filesV(id, 0, vis)
 			b := m.briefLocked(c)
 			b.Name, b.Count = m.labelV(c, cfs, vis), len(cfs)
+			li := m.clusterLocationLocked(c, cfs, vis)
+			b.Location = &li
 			pg.Clusters = append(pg.Clusters, b)
 		}
 	}
@@ -440,9 +477,16 @@ type ClusterInfo struct {
 	Hidden    bool     `json:"hidden"`
 	Confirmed bool     `json:"confirmed"`
 	Entities  []string `json:"entities"`
+	// Location: where the cluster's files live: {"kind": "local"} on this
+	// Mac, "cloud" with the provider's label, or "network" with the share's
+	// (locality.go). A cluster is never of two locations.
+	Location LocInfo `json:"location"`
+	// Places: files per location, when the user linked files from elsewhere.
+	Places []LocCount `json:"places,omitempty"`
 }
 
-// Clusters lists clusters (largest first).
+// Clusters lists clusters: those on this Mac first, then per cloud and
+// network share; in each the largest first.
 func (m *Mind) Clusters(includeHidden bool, scope ...Visible) []ClusterInfo {
 	vis := firstVis(scope)
 	m.mu.RLock()
@@ -456,7 +500,9 @@ func (m *Mind) Clusters(includeHidden bool, scope ...Visible) []ClusterInfo {
 		if len(fs) == 0 && vis != nil {
 			continue
 		}
-		ci := ClusterInfo{ID: n.ID, Label: m.labelV(n, fs, vis), Size: len(fs), Pinned: n.Pinned, Hidden: n.Hidden, Confirmed: n.Confirmed, Entities: []string{}}
+		ci := ClusterInfo{ID: n.ID, Label: m.labelV(n, fs, vis), Size: len(fs), Pinned: n.Pinned, Hidden: n.Hidden, Confirmed: n.Confirmed, Entities: []string{},
+			Location: m.clusterLocationLocked(n, fs, vis)}
+		ci.Places = m.clusterPlacesLocked(fs, ci.Location, vis)
 		for _, t := range m.topEntitiesV(fs, 4, vis) {
 			if e := m.g.Nodes[t.id]; e != nil && e.Type != TypeDoctype {
 				ci.Entities = append(ci.Entities, m.agentEntityNameLocked(e, vis))
@@ -465,6 +511,9 @@ func (m *Mind) Clusters(includeHidden bool, scope ...Visible) []ClusterInfo {
 		out = append(out, ci)
 	}
 	sort.Slice(out, func(i, j int) bool {
+		if out[i].Location != out[j].Location { // this Mac first, then per cloud
+			return locLess(out[i].Location, out[j].Location)
+		}
 		if out[i].Size != out[j].Size {
 			return out[i].Size > out[j].Size
 		}

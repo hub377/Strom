@@ -132,6 +132,9 @@ The mark sits right after the name, in every view, in search results, in the sid
 - The colours repeat the shapes; nothing relies on colour alone.
 - **Show Only Items on This Mac** (command palette, ⌘⇧P) hides online-only items and network shares in this window
   until you turn it off; a label “Only on this Mac ×” in the path bar reminds you and turns it off.
+- **Groups follow the same marks.** A group that Strom Mind makes is never a mix: a group with the cloud mark
+  holds only files in that cloud, a group with the network drive only files on that share, and a group without a
+  mark only files on this Mac (see [Meaning in the sidebar](#meaning-in-the-sidebar)).
 - The same explanation: command palette › **Where Your Files Are**, or Settings › General › Storage marks.
 
 ![A synced OneDrive folder: a cloud outline marks synced items, a cloud with an arrow and a dimmed icon marks items that are online only](images/storage-marks.png)
@@ -337,6 +340,26 @@ The **Meaning** section is a computed tree of **clusters** (groups of files that
 project), years and document types. A file can appear under several topics while existing once on disk. You can
 pin, rename or hide branches. Click a cluster or an entity to see its files as a virtual folder, with a month
 timeline and filters by document type.
+
+**Groups on this Mac and groups in a cloud are kept apart.** Strom Mind never puts files on this Mac and files in
+a cloud (iCloud Drive, OneDrive, SharePoint, Google Drive, Dropbox, Box) or on a network share into one cluster. A
+topic that lives in both places shows as two clusters: “Project Alpha”, and “Project Alpha” with a **cloud icon**
+and the name of its cloud (“OneDrive”). Clusters on this Mac come first, then each cloud, then network shares.
+Hold the pointer over the cloud icon for the full name (“OneDrive – ExampleOrg”); VoiceOver reads it with the
+cluster. The page of a cloud cluster shows the same mark and name above its files.
+
+Projects, customers, people, years and document types are ideas, not places, so each stays one entry. When some of
+its files are in a cloud, a small cloud mark says how many (“3 of 12 files are in OneDrive – ExampleOrg”), and its
+page gets a **Where** filter: Everywhere, On this Mac, or one cloud.
+
+After an update, clusters made earlier that mixed both places are split the next time Strom Mind regroups (within
+the hour): the part on this Mac keeps the cluster, with its name and pin; the cloud part becomes a cluster of its
+own and takes over the name you gave. A file you link to a cluster yourself stays there, wherever it is stored; the
+cluster then says how many of its files are elsewhere. Tree and Net do the same with folders: a folder that exists
+on this Mac and in a cloud is two branches, the cloud one named “Project Alpha (OneDrive – ExampleOrg)” with the
+cloud mark.
+
+![Clusters on this Mac and in clouds](images/cloud-groups.png)
 
 Below the clusters, **People**, **Threads** and **Meetings** appear once Strom Mind has read mail, calendar,
 contact or transcript files (see [Connections](#mail-calendars-contacts-and-transcripts-connections)).

@@ -364,7 +364,9 @@
     var fw = soft ? '500 12px ' : '600 13px ';
     ctx.font = fw + fText; var nw = ctx.measureText(name).width;
     ctx.font = '400 12px ' + fText; var cw = count ? ctx.measureText(count).width + 6 : 0;
-    var w = 10 + nw + cw + 10, h = 22, x0 = side < 0 ? x - 10 - w : x + 10, y0 = y - h / 2;
+    // a branch in a cloud or on a network share carries the storage mark before its name (DESIGN §19.21)
+    var bl = !soft && S.by === 'folder' && SD.BRANCH_LOC ? SD.BRANCH_LOC[name] : null, mw = bl ? 17 : 0;
+    var w = 10 + mw + nw + cw + 10, h = 22, x0 = side < 0 ? x - 10 - w : x + 10, y0 = y - h / 2;
     if (x0 < 4) x0 = 4; if (x0 + w > W - 4) x0 = W - 4 - w;
     if (!force && !free(x0 - 4, y0 - 3, x0 + w + 4, y0 + h + 3)) return null;
     take(x0, y0, x0 + w, y0 + h);
@@ -377,8 +379,9 @@
     else { ctx.fillStyle = over ? 'rgba(' + PANEL + ',0.97)' : 'rgba(' + GROUNDRGB + ',0.86)'; ctx.fill(); }
     ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     ctx.font = fw + fText; ctx.fillStyle = lit ? 'rgb(' + ONACC + ')' : 'rgba(' + (soft ? SOFT : INK) + ',' + a + ')';
-    ctx.fillText(name, x0 + 10, y0 + h / 2 + 0.5);
-    if (count) { ctx.font = '400 12px ' + fText; ctx.fillStyle = lit ? 'rgba(' + ONACC + ',0.8)' : 'rgba(' + SOFT + ',' + a + ')'; ctx.fillText(count, x0 + 10 + nw + 6, y0 + h / 2 + 0.5); }
+    if (bl) storageMark(bl.kind === 'network' ? 'network' : 'synced', x0 + 10 + 6, y0 + h / 2, 6, ctx.fillStyle);
+    ctx.fillText(name, x0 + 10 + mw, y0 + h / 2 + 0.5);
+    if (count) { ctx.font = '400 12px ' + fText; ctx.fillStyle = lit ? 'rgba(' + ONACC + ',0.8)' : 'rgba(' + SOFT + ',' + a + ')'; ctx.fillText(count, x0 + 10 + mw + nw + 6, y0 + h / 2 + 0.5); }
     return [x0, y0, x0 + w, y0 + h];
   }
   // A small document icon in the kind's system colour, as Finder shows an icon; h is its height.
@@ -1819,6 +1822,7 @@
     if (S.related) rows = [['mid', 'The file in the middle is the one you asked about.'], ['ring', 'Around it: the files opened in the same sitting, the strongest at the top.'], ['num', 'The number on a link is how often the two were opened together.'], ['x', 'Wrong link? Hold a file and press × beside it under “Opened together with”.']];
     else if (S.face === 'net') rows = [['mid', 'The middle is your search.'], ['near', 'Nearer the middle = used more.'], ['dir', 'A direction is a branch (' + cat + '); a file keeps its direction.'], ['link', 'A dashed line links files opened together.'], ['dot', 'A dot’s colour is the kind of file.']];
     else rows = [['up', 'Up is newer: the trunk is time, today at the top.'], ['dir', 'A branch is a ' + cat + '. Older branches reach further out.'], ['limb', 'A limb is a place (Documents, OneDrive…).'], ['bright', 'A bright path is a file you use a lot; an amber path is a favorite.'], ['link', 'A dashed line links files opened together.'], ['dot', 'A dot’s colour is the kind of file.'], ['pin', 'A place is kept: a file stays where it is until you move it.']];
+    if (!S.related && S.by === 'folder' && SD.BRANCH_LOC && Object.keys(SD.BRANCH_LOC).length) rows.push(['cloud', 'A branch with a cloud or a network drive holds only files stored there (its name says where); every other branch holds only files on this Mac.']);
     box.textContent = ''; box.appendChild(mk('h4', '', S.related ? 'How to read Related' : (S.face === 'net' ? 'How to read the Net' : 'How to read the Tree')));
     rows.forEach(function (r) { var d = mk('div', 'lg-row'); d.appendChild(mk('i', 'lg-i lg-' + r[0])); d.appendChild(mk('span', '', r[1])); box.appendChild(d); });
   }
