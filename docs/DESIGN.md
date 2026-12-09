@@ -1694,7 +1694,11 @@ location*; the cloud branch is named "Project Alpha (OneDrive – ExampleOrg)" a
 **Agents.** A scoped client sees the same separation and the kind, but the label only when it may see the folder
 that makes the location (`Location.Root`: the provider's folder, the volume's root): a label can hold an account
 name ("Google Drive – alice@example.com"). An agent whose scope is a folder inside the provider's gets
-`{"kind": "cloud"}`. Counts and places are made from the files it sees. No route was added.
+`{"kind": "cloud"}`. Counts and places are made from the files it sees. No route was added. `Root` is
+always the provider's folder with symbolic links resolved (remembered per root), whichever spelling the folder asked
+about had (a home behind a link such as `/var` → `/private/var`, the `~/OneDrive` alias); the scope check
+(`mcpScope.visible`) accepts both spellings of a folder in scope, so the decision does not depend on how the home or
+the scope is spelled.
 
 **Privacy.** Groups form from what the graph already holds. Off folders are not in it; online-only files are in
 it by name and metadata only and are never read (§21.3), and the hook reads no file.
@@ -1709,12 +1713,13 @@ filter. Tree and Net draw the mark before the branch's name and explain it in th
 files are" has a line about groups.
 
 **Tests.** `internal/mind/locality_test.go`: the property (random fixtures with links, similar files and one entity
-across four locations: no cluster ever holds files of two locations, over two runs), no hook = one location, the
+across four locations: no cluster ever holds files of two locations, over two runs; it asserts nothing about which
+groups form), a built fixture in which every location gets exactly its group, no hook = one location, the
 split of a mixed cluster with a user label (and a restart), end to end through `Recluster`, the pinned cluster's
 one split and a later link that stays, a moved cluster, entity counts (list, page, tree), the order, the agent's
 view. `internal/fsapi/mind_locality_test.go`: the hook over the storage fixture (provider folders, the `~/OneDrive`
 alias, iCloud Drive, a network share, another disk), the API (owner and agent with a sub-folder or the provider's
-folder in scope), Tree and Net branches.
+folder in scope; the same with a home behind a symbolic link, scope in either spelling), Tree and Net branches.
 
 ## 20. v1.1 — Chat with your files (grounded answers with sources)
 
