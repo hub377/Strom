@@ -293,6 +293,44 @@ Intelligence › Agents.
 The agent itself may be a cloud service: what it reads from the folders you
 allowed leaves your Mac with it.
 
+## What can leave this Mac, and when Strom asks
+
+Strom has no upload code and no SharePoint, OneDrive, iCloud, Google Drive, Dropbox or Box client. Connecting a
+cloud service on this Mac never makes Strom copy anything into it. Data can still leave this Mac in one way: when
+something is written into a folder that such a service syncs, or onto a network share. That service, not Strom,
+then uploads it. So Strom asks before it writes anything there that is not in that service already.
+
+The question names the service and the number of items ("3 items will leave this Mac: “Reports” is synced with
+OneDrive – ExampleOrg"), the default button is Cancel, and nothing is written, staged or queued before you answer.
+**Don't ask again for this folder** allows that folder and the folders inside it; the list is in Settings ›
+Privacy & Security with **Ask Again** for each, is stored only on this Mac
+(`leave-allowed.json` in the data folder) and is not part of a configuration export. Strom does not ask when
+nothing leaves: a move or copy inside one service, from a synced folder to this Mac, onto another local disk,
+renaming, pinning, the Trash, or linking a file to a topic. Agents (MCP) can never answer the question: a write
+of theirs into a synced folder or share is refused unless you allowed that folder.
+
+| What | Could it leave this Mac? | What Strom does |
+|---|---|---|
+| Copy, move, paste, drag and drop (lists, sidebar, path bar, tabs, other pane, from Finder) | Yes, when the destination is synced or on a share and the items are not in that service | Asks before the job starts |
+| Collect into Folder (copies, move, aliases) | Yes, same rule; an alias carries the path of its original | The preview says so; asks before it starts |
+| Extract, Compress into another folder | Yes, same rule | Asks |
+| Compare and Sync folders | Yes, for the side that is synced or on a share | Asks, per direction |
+| Tidy Folder into folders | No: files only move inside the folder they are in | Nothing to ask |
+| Tidy Folder with tags, Write Topic as Finder Tag | Yes, when the files are synced: tags travel with a file, and tag names can tell topics, people and projects | The preview says how many files are synced; asks |
+| Tags you set yourself (Tags menu, a rule's tag action) | Yes, on synced files, with the name you typed | Not asked: you chose the tag for that file |
+| Folder rules: move, copy, extract to, compress to | Yes, and they run without you | Asked once when the rule is saved or turned on; a rule whose destination you have not allowed does nothing and says why in Test and in the rule log |
+| Folder rule "Propose a place" with auto-file, and accepting a filing proposal | Yes, when the proposed folder is synced | Auto-file leaves the proposal in the inbox; accepting it asks |
+| Shortcuts actions and Finder Services that copy, move, compress or extract | Yes, same rule; nobody can be asked there | Refused with the explanation unless you allowed the folder |
+| Agents (MCP): proposals to file, context packs | Yes | Refused unless you allowed the folder; an agent can't confirm |
+| Context packs (experimental build) | Yes, when the pack folder is synced (iCloud Desktop & Documents, a OneDrive folder backup): CONTEXT.md holds summaries and snippets, "copies" the files, also from *Local* folders | The dialog says so; asks, and offers to keep packs in Strom's own folder (`packs` in the data folder) |
+| Diagnostics export, Health report, configuration export (with privacy levels: the names of your private folders) | Yes, when Downloads is synced | Asks, and offers a folder of Strom's own (Logs, `exports`) |
+| New folder, new empty file, rename, Trash, Undo | Only a name you typed, in a folder you are in; Undo puts things back where they were | Not asked |
+| While a copy runs: the hidden temporary item `.strom-tmp-…` next to the destination | Yes, in a synced folder a provider may start uploading the partial item; it is renamed into place when complete and removed when cancelled | Created only where the content is going anyway: after you agreed, or inside the same service |
+| Thumbnails, Quick Look and open-from-archive copies | No: the system's temporary folder and Strom's caches | — |
+| Strom's index, settings, rules, logs, undo journal | No: `~/Library/Application Support/Strom`, Caches and Logs, which no service syncs | — |
+| iPhone Inbox (rule template) | The folder "Strom Inbox" is in iCloud Drive by design, so that the iPhone can save into it; items are filed from it to where they belong | Filing into a synced folder asks like any other |
+| Custom actions and scripts, Shortcuts, other apps you open a file with | Whatever they do | Outside Strom's control |
+
 ## Your files
 
 Strom reads and changes files only when you ask it to (browsing, copying,

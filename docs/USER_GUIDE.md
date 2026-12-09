@@ -171,6 +171,32 @@ The mark sits right after the name, in every view, in search results, in the sid
 
 ![The command palette filtered to commands about folders](images/command-palette.png)
 
+
+### Before anything leaves this Mac
+
+Strom never uploads anything itself. But an item you put into a synced folder (iCloud Drive, OneDrive, SharePoint,
+Google Drive, Dropbox, Box) is uploaded by that service, and an item on a network share can be opened by whoever
+can open the share. So Strom asks first:
+
+* **When.** Copy, move, paste, drag and drop, Collect into Folder, Extract, Compress and Sync ask when the
+  destination is synced or on a share and the items are not in that service already. Tidy Folder with tags and
+  Write Topic as Finder Tag ask when the files are synced, because tags travel with a file. Saving the
+  diagnostics, the Health report or the configuration asks when Downloads is synced, and a context pack asks when
+  the pack folder is; both offer a folder of Strom's own instead (**Save on This Mac**, **Keep Packs on This Mac**).
+* **What you see.** The service, the number of items and the folder, for example "3 items will leave this Mac:
+  “Reports” is synced with OneDrive – ExampleOrg". **Cancel** is the default button; nothing is written before you
+  answer. Previews (Collect, Tidy, tags) say it before you start.
+* **Don't ask again for this folder.** Allows that folder and the folders inside it. Settings › Privacy & Security
+  lists them under **Allowed without asking**; **Ask Again** takes one back. The list stays on this Mac and is not
+  in a configuration export.
+* **Folder rules.** A rule runs by itself, so Strom asks once, when you save or turn on a rule that moves, copies,
+  extracts or compresses into a synced folder or share. A rule whose destination you have not allowed does nothing
+  there; Test and the rule log say why.
+* **When Strom does not ask.** Moving or copying inside one service, from a synced folder to this Mac, onto
+  another disk connected to this Mac, renaming, new folders, the Trash, pinning, and linking a file to a topic:
+  nothing leaves this Mac.
+* **Agents.** An agent (MCP) can't answer the question. What it asks for is refused unless you allowed the folder.
+
 ### Collect, Tidy Folder and topic tags
 
 Each of these shows first what it will do, and nothing changes until you confirm. Collect and Tidy run as one

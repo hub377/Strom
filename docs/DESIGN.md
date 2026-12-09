@@ -1936,3 +1936,97 @@ PLAN §4 E3 and the extras accepted on 2026-11-28. Engine `internal/fsapi/organi
 * One undo entry (`recordOrganizeUndo` with the tag edits): moves back (`undoJob`), made folders to the Trash, then each `tagEdit.undo` (`finder.RevertTags`: removes what the job added if still there, never writes the old list back, so tags set since stay). If moving back fails, the tags are still reverted where possible. Edits that fail on an item that is still there are recorded again as their own entry.
 * Strom's tag list `ConfigDir/organize-tags.json` `{tags:[{name, color, refs:[{job, dir}]}]}` (≤ 200): tags the job actually wrote that Finder's `KnownTags` does not hold are listed (spelt as written) with a reference for the job (a token) and its folder; a tag already listed gets one more reference. Undo takes off the job's references only, and a tag leaves the list with its last one, so a tag another job's files carry stays. Setting a folder to Off (`POST /api/mind/privacy`, with the tree's drop) and Forget this folder take off the references in it (`purgeStromTags`, `forgetStromTags`): Off folders forget names too; `GET /api/finder` appends them to `tags` (Finder's first, no case duplicates), so the sidebar's Tags section lists them; a `finder` event refreshes the page.
 * Page: the Tidy dialog gets an **Organise with** segmented group (Folders | Tags | Folders and Tags; `openTidy(path, {mode})`, palette `organize-tidy-tags`). For tags: a list of the proposed tags (checkbox, colour dot, editable name, colour select, reason badge, "yours" for a reused tag, live count) above either the file list with tag chips (*tags*) or the folder tree with chips on each file (*both*); one file checkbox switches the file off for both halves. Pure helpers `tagFinal` (renames, drops, merges alike names, first real colour), `fileTags`, `tagWrites` (never a tag the file has, any case), `tagCounts`, `tagProblems`, `tagSummary`, `topTag`. The toast offers **Show “tag”** (`strom.tagSearch`, the sidebar's tag view) for the first tag in plan order.
+
+## 23. Leave guard: what can leave this Mac (`leaveguard.go`, `leaveguard.js`)
+
+Owner's concern: "if I connect to SharePoint somewhere else, no files and documents may be replicated there." Strom
+has no cloud client (the only HTTP clients are the model providers in `internal/ai` and the CLI/MCP talking to the
+local engine). Local data reaches a cloud only when it is written into a folder a provider syncs, or onto a share.
+The guard makes every such write an explicit decision.
+
+### 23.1 Rule
+
+`leaveInfo(sources, dest, what)`: `dest` is classified with the storage index of §15.7 (`leaveStored`: the path
+itself, else the nearest existing folder above it with links resolved, so a destination that is still to be created
+and an alias such as `~/OneDrive` are judged right). Kinds that count: `synced`/`online` (one kind) and `network`;
+this Mac's disk and other local disks (`external`) never ask. A source counts when it is not in the same kind and
+label (same provider account, same share); an item inside an archive lives where the archive lives. Result
+`LeaveInfo {items, kind, label, dest, what}` with `what` = `files | tags | export | pack | rule`; `items` counts
+top-level items. `leaveInfoInPlace` (tags) counts the files that are synced themselves; `leaveInfoContent`
+(exports, packs) is content Strom produces.
+
+`leaveDecide`: fine when nothing leaves, when `dest` is on the allow-list, or when the request carries
+`X-Strom-Leave-OK: 1` **and** comes from the window or the shell (`leaveCanConfirm`: not an agent request, not the
+client token). Otherwise `409 {"error","code":"leaves_mac","leave":LeaveInfo}`; for a caller that can't confirm
+`403` with the same body. `fail()` writes it; exports and packs add `"localDir"`, a rule save adds `"leaveAll"`.
+`X-Strom-Leave-Local: 1` is the other answer for exports and packs: use Strom's own folder.
+
+Allow-list: `<data folder>/leave-allowed.json` (0600, atomic) `{"allowed":[{path,kind,label,at}]}`. An entry covers
+the folder and everything inside (compared on the given and the resolved path). Only a synced or share folder can
+be added. Unreadable file = nothing allowed. Not in `configBuild`, so never exported or imported.
+
+Routes (UI only; in `p1DeniedRoutes` and `authTable`): `GET /api/leave`, `POST /api/leave {"allow"|"revoke"}`,
+`POST /api/leave/check {"sources","dest","what"}` → `{"leave","allowed","stored","text"}` (no write; used by the
+pack dialog).
+
+### 23.2 Where it is applied
+
+| Feature | Call site | Notes |
+|---|---|---|
+| copy, move (sync endpoints) | `transfer` | before the first item |
+| jobs copy / move / compress / extract | `jobsHandler` → `jobLeaveGuard` | after validation, before the job exists: nothing staged or queued |
+| `/api/compress`, `/api/extract` | handlers | |
+| Collect | `orgCollect` | dry run returns `leave`, `leaveText`, `leaveAllowed`; modes copy, move and link |
+| Tidy | `orgTidyPlan` / `orgTidyApply` | moves stay inside the folder (verified: `tidySource` requires `Dir(src) == dir`, the target is a folder directly in it), so only tags are guarded (`what: "tags"`) |
+| Write Topic as Finder Tag | `orgTag` | dry run returns `leave…` |
+| Sync | `syncRun` | per direction: copy-right against the right root, copy-left against the left |
+| Rules | `rulesHandler` (save), `ruleExec.step`, `proposePlace` | below |
+| Filing proposals | `mindProposal` accept, `agentPropose` | accept asks; an agent's place proposal into a destination that is not allowed is refused |
+| Context packs | `mindPack`, `agentPack` → `packLeaveGuard` | every written pack (CONTEXT.md and context.json hold extracted text); dry run ("Copy as Context") writes nothing |
+| Exports | `exportLeaveGuard` in diagnostics, Health report, configuration export | `localDir`: Logs or `<data>/exports` |
+
+Rules run unattended, so nobody can be asked at run time. Decision: a rule writes into a synced folder or share
+only when that destination is on the allow-list. Saving a list with an **enabled** rule whose move/copy/extract-to/
+compress-to destination leaves this Mac (`rulesLeavePending`; the fixed part of `to` above the first token,
+`ruleLeaveDest`) answers 409 with `what: "rule"`; the confirmed save puts the destinations on the allow-list. At
+run time (`leaveUnattended`, also for Run Now and for rules that reached `rules.json` another way) the action is
+not done and the result says why (`ruleLeaveText`); the dry run shows the same text. `propose-place` with auto-file
+leaves the proposal in the inbox.
+
+Shortcuts intents and Services start jobs with the shell's credential and send no confirmation: they get the
+409 text (which says to do it in the window or allow the folder) as their error. No Swift change.
+
+Not guarded, on purpose: new empty folder/file, rename, Trash, Undo (puts back), pins, tags the owner sets by hand
+(`/api/tags/set`, a rule's `tag` action: the owner typed the name for those files), custom actions and scripts.
+There is no "new file from template" feature. Linking a file to a topic (`/api/mind/link`) writes only the graph.
+Drops: every drop target is a folder on disk (`dropTargetFrom`) and ends in `transfer()` → jobs API; Quick access
+pins; Chat attaches; tags and topics in the sidebar take no drop. So a drop warns exactly when the engine says the
+write leaves this Mac.
+
+Staging (§21): new items are written as `.strom-tmp-<hex>` (batch rename: `.strom-rename-`) next to the
+destination and renamed when complete; the journal is in the data folder. Inside a synced folder a provider may
+upload the partial temp item (iCloud Drive, OneDrive, Dropbox and Google Drive do not all skip dot-files). The
+guard runs before `stageNew`/`CopyTreeCtl`, so a temp item appears in a synced folder only after the owner agreed
+to send that content there; a cancelled job removes it. Thumbnails, Quick Look and archive previews use
+`os.MkdirTemp("")` and the caches; nothing else of Strom's is left in user folders.
+
+### 23.3 Page
+
+`app.js` `api()` is the one place that asks: on `409 leaves_mac` it calls `StromLeave.ask(body, strConfirm)`
+(`leaveguard.js`), posts `/api/leave {allow}` when the box was ticked, and sends the same request again with the
+answer's header; Cancel rejects with "Cancelled — nothing was sent to <label>". `strConfirm` gained `check`
+(checkbox, part of the Tab ring, Space toggles), `altLabel` (third button), `note` and `focusCancel`; with them it
+resolves `{ok, alt, checked}`. Dialog texts per `what` in `StromLeave.dialog`. Previews use
+`StromLeave.previewNote` (`.leave-note`, role note). Settings › Privacy & Security: `StromLeave.settingsRows`
+(`#set-leave-list`, `.leave-item`, `.leave-revoke` "Ask Again"). Styles in `leaveguard.css` (theme variables and
+the storage mark colours only).
+
+### 23.4 Tests
+
+`leaveguard_test.go`: the canary (fixture home with `~/Library/CloudStorage/OneDrive-ExampleOrg` and a Local
+folder; every write feature without the confirmation → 409 and an unchanged synced tree, with an agent's header →
+403, confirmed → done), no false positives (inside one provider, to this Mac, another local disk, local aliases,
+mkdir, rename, pins), another provider and a share, the allow-list (agents can't set it, not exported, revoke),
+who can confirm, rules (save, dry run, unattended), Tidy tags, link and packs, place proposals, exports.
+`web/jstest/leaveguard.test.js`: dialog texts, answers, previews, and the wiring (one guarded path for every drop).
+

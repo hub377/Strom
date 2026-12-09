@@ -286,6 +286,11 @@ of polling (G2-17);
   essential"): done — every item shows whether it is only on this Mac, synced, online only, on a network share or on
   another disk (lists, sidebar, path bar, Get Info, preview, Tree and Net), with a legend and an "Only on this Mac"
   filter (DESIGN §15.7).
+* **Leave guard** (owner concern: "if I connect to SharePoint somewhere else, no files and documents may be
+  replicated there"): done — every write that would put local data into a synced folder or onto a share asks first
+  (one dialog for copy, move, drop, Collect, extract, compress, sync, tags, packs, exports), rules need the
+  destination allowed once, agents can't confirm, the allowed folders are listed in Settings › Privacy & Security;
+  audit table in PRIVACY.md, canary test (DESIGN §23).
 * **Snapshot review, search by meaning** (M1, m1, m5): done — a search by meaning is saved as a Smart Folder and
   run again by meaning (Save is offered only where a view has a saved form); its text search uses word forms and a
   document-type word filters only when nothing else is asked; result rows get their entries in one batch (DESIGN
