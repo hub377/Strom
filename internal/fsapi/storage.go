@@ -77,6 +77,8 @@ type storageState struct {
 	mu   sync.Mutex
 	idx  *storageIndex
 	vols map[string]volLoc
+	// realRoots: synced roots with links resolved (mind_locality.go)
+	realRoots map[string]string
 	// probe stalls (Settings › Health): a probe that ran into the volume
 	// probe deadline (a stalled cloud provider or network volume)
 	stalls    int

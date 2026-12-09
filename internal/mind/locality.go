@@ -46,8 +46,10 @@ type Location struct {
 	Kind string
 	// Label names the cloud or share ("OneDrive – ExampleOrg").
 	Label string
-	// Root is the folder that makes it so (the provider's folder, the
-	// volume's root). A scoped client is told Label only when it may see Root.
+	// Root is the folder that makes it so (the provider's folder with links
+	// resolved, the volume's root). A scoped client is told Label only when
+	// it may see Root; its Visible must accept either spelling of a folder
+	// reached through a link (the host's scope check does).
 	Root string
 }
 
