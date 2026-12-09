@@ -11,16 +11,16 @@ import (
 
 func TestNormEmailAndSubject(t *testing.T) {
 	for in, want := range map[string]string{
-		"Alice@Example.COM":          "alice@example.com",
-		"mailto:bob@example.com":     "bob@example.com",
-		"<carol@example.com>":        "carol@example.com",
-		"Alice Example":              "",
-		"a@b":                        "",
-		"two@example.com x@example.com":   "",
-		"weird@@example.com":         "",
-		"dave+tag@mail.example.com":  "dave+tag@mail.example.com",
-		strings.Repeat("a", 300):     "",
-		"/O=EXCHANGELABS/CN=RECIPIE": "",
+		"Alice@Example.COM":             "alice@example.com",
+		"mailto:bob@example.com":        "bob@example.com",
+		"<carol@example.com>":           "carol@example.com",
+		"Alice Example":                 "",
+		"a@b":                           "",
+		"two@example.com x@example.com": "",
+		"weird@@example.com":            "",
+		"dave+tag@mail.example.com":     "dave+tag@mail.example.com",
+		strings.Repeat("a", 300):        "",
+		"/O=EXCHANGELABS/CN=RECIPIE":    "",
 	} {
 		if got := normEmail(in); got != want {
 			t.Errorf("normEmail(%q) = %q, want %q", in, got, want)
