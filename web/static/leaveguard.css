@@ -1,0 +1,36 @@
+/* Strom — leave guard (leaveguard.js, DESIGN §23): the confirmation's extras, the note in previews and the
+   list in Settings › Privacy & Security. Colours come from the storage marks (storage.css) and the theme. */
+
+/* confirmation dialog: "Don't ask again", the explanation of a rule, a third answer */
+#confirm .confirm-check {
+  display: flex; align-items: center; gap: 7px; margin: 10px 0 0; color: var(--text); cursor: default;
+  justify-content: inherit; text-align: left;
+}
+#confirm .confirm-check input { margin: 0; flex: none; accent-color: var(--accent); }
+#confirm .confirm-check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#confirm .confirm-note { margin: 8px 0 0; color: var(--text-2); }
+#confirm .confirm-icon .i { color: var(--st-online); }
+#confirm.three .confirm-actions { flex-wrap: wrap; }
+#confirm.three .confirm-actions .btn { min-width: 0; white-space: nowrap; }
+html[data-look="mac"] #confirm .confirm-check { justify-content: center; }
+html[data-look="mac"] #confirm.three .confirm-actions { flex-direction: column-reverse; }
+html[data-look="mac"] #confirm.three .confirm-actions .btn { flex: none; width: 100%; }
+
+/* previews (Collect, Tidy with tags, Write Topic as Finder Tag) */
+.leave-note {
+  display: flex; align-items: flex-start; gap: 7px; margin: 8px 0 0; padding: 7px 10px; border-radius: 7px;
+  background: var(--st-chip-bg); color: var(--text); font-size: 12px; line-height: 1.4;
+}
+.leave-note .st-glyph { flex: none; margin-top: 2px; color: var(--st-online); }
+.leave-note.allowed { background: transparent; padding-left: 0; color: var(--text-2, var(--muted)); }
+
+/* Settings › Privacy & Security */
+#modal-root .leave-list { max-width: 400px; font-size: 12px; }
+#modal-root .leave-empty { margin: 4px 0 0; color: var(--text-2, var(--muted)); }
+#modal-root .leave-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--sep); }
+#modal-root .leave-item:last-child { border-bottom: 0; }
+#modal-root .leave-glyph { flex: none; color: var(--st-online); }
+#modal-root .leave-what { min-width: 0; flex: 1 1 auto; }
+#modal-root .leave-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+#modal-root .leave-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2, var(--muted)); font-size: 11px; }
+#modal-root .leave-revoke { flex: none; }

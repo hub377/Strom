@@ -225,6 +225,14 @@
   const errText = (e) => (e && e.message) || String(e);
   const tildify = (p) => (K() ? K().tildify(p) : p);
   function api(method, path, body) { return S().api(method, path, body); }
+  // leave guard (leaveguard.js, DESIGN §23): a preview says when files or tags would leave this Mac
+  function leaveNote(after, p) {
+    const box = after.parentNode;
+    const old = box && box.querySelector('.leave-note');
+    if (old) old.remove();
+    const n = p && p.leave && window.StromLeave ? window.StromLeave.previewNote(p.leave, p.leaveAllowed) : null;
+    if (n) after.after(n);
+  }
   function h() { return K().h.apply(null, arguments); }
   function fileIcon(it) {
     const s = h('span', { class: 'org-ficon', 'aria-hidden': 'true' });
@@ -340,6 +348,7 @@
       }
       if (items.length > 400) list.append(h('div', { class: 'org-more', text: `and ${items.length - 400} more` }));
       sum.textContent = collectSummary(p) + (p.count ? ` Undo (⌘Z) takes it all back in one step.` : '');
+      leaveNote(sum, p);
       go.disabled = !p.count;
       go.querySelector('span').textContent = p.count ? { copy: 'Copy', move: 'Move', link: 'Make Aliases' }[mode] + ' ' + plural(p.count, 'Item') : 'Collect';
     }
@@ -415,6 +424,7 @@
       tree.textContent = '';
       fileOf.clear();
       for (const f of tagging().files) fileOf.set(f.path, f);
+      leaveNote(sum, plan);
       renderTags();
       if (mode === 'tags') { renderTagFiles(); update(); return; }
       tree.setAttribute('role', 'tree'); tree.setAttribute('aria-label', 'Proposed folders');
@@ -615,6 +625,7 @@
       const had = last.files.length - last.add;
       sum.textContent = last.add ? `Adds ${quote(last.tag)} to ${plural(last.add, 'file')}${had ? `; ${had} already ${had === 1 ? 'has' : 'have'} it` : ''}. Undo (⌘Z) removes it again.` : last.files.length ? 'Every file already has this tag.' : 'No files.';
       go.disabled = !last.add;
+      leaveNote(sum, last);
     }
     tag.addEventListener('input', later);
     color.addEventListener('change', later);

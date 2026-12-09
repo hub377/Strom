@@ -1427,13 +1427,23 @@
       h('option', { value: 'symlinks', text: 'With links to the files' }),
       h('option', { value: 'copies', text: 'With copies of the files (≤ 50 MB)' }));
     const s0 = st.mindSettings && st.mindSettings.packMode;
+    const packDirRaw = (st.mindSettings && st.mindSettings.packDir) || '~/Documents/Strom Context Packs';
+    const packDir = tildify(packDirRaw).replace(/\/$/, '');
     mode.value = ['none', 'symlinks', 'copies'].includes(s0) ? s0 : 'none';
     const purpose = h('textarea', { id: 'mind-pack-purpose', class: 'tl-input mind-textarea', rows: '2', placeholder: 'What the LLM should help with (optional)', 'aria-label': 'Purpose' });
     ctx.body.append(
       h('p', { class: 'mind-pack-what' }, sv('i-pack'), h('span', { text: what })),
       kit.field('Name', name), kit.field('Files', mode), kit.field('Purpose', purpose),
-      h('p', { class: 'tl-hint', id: 'mind-pack-where', text: `Saved to ~/Documents/Strom Context Packs/${(src.name || 'Context').slice(0, 60)} ${date}/ — Strom never sends packs anywhere by itself.` }));
-    name.addEventListener('input', () => { $('#mind-pack-where').textContent = `Saved to ~/Documents/Strom Context Packs/${name.value.trim() || 'Context'} ${date}/ — Strom never sends packs anywhere by itself.`; });
+      h('p', { class: 'tl-hint', id: 'mind-pack-where', text: `Saved to ${packDir}/${(src.name || 'Context').slice(0, 60)} ${date}/ — Strom never sends packs anywhere by itself.` }));
+    name.addEventListener('input', () => { $('#mind-pack-where').textContent = `Saved to ${packDir}/${name.value.trim() || 'Context'} ${date}/ — Strom never sends packs anywhere by itself.`; });
+    // leave guard (leaveguard.js, DESIGN §23): say so when the pack folder itself is synced or on a share
+    if (window.StromLeave && has('api')) {
+      S().api('POST', '/api/leave/check', { dest: packDirRaw, what: 'pack' }).then((r) => {
+        const where = $('#mind-pack-where');
+        const n = r && r.leave && where ? window.StromLeave.previewNote(r.leave, r.allowed) : null;
+        if (n) { n.id = 'mind-pack-leave'; where.after(n); }
+      }).catch(() => { /* the engine asks in any case */ });
+    }
     const result = h('div', { class: 'mind-pack-result', role: 'status', 'aria-live': 'polite' });
     ctx.body.appendChild(result);
     const body = () => {

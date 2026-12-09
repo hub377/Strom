@@ -2506,6 +2506,8 @@
           row('', note('Needed to move items to the Trash with Put Back support. macOS asks the first time.')),
           auto === false ? row('', openURLButton('Open Automation Settings', AUTOMATION_URL, 'set-open-automation')) : null);
       }
+      // leave guard (leaveguard.js, DESIGN §23): the synced folders Strom may write into without asking
+      if (window.StromLeave) out.push(...window.StromLeave.settingsRows({ row, note, sep, h, api, toast, tildify }));
       out.push(sep(),
         row('Downloaded files:', h('div', { class: 'set-explain' },
           h('p', null, 'When you extract an archive or copy items out of it, Strom passes the archive\'s quarantine flag on to every extracted item, like Archive Utility. Gatekeeper still checks downloaded apps and scripts before they first run.'),
