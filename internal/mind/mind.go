@@ -60,6 +60,11 @@ type Options struct {
 	// without it Documents, Desktop and Downloads are watched from the start
 	// (tests and the test mode of the smoke scripts).
 	PickedOnly bool
+	// Locality tells where the files of a folder live (this Mac, a cloud, a
+	// network share), so that generated groups never mix locations
+	// (locality.go). It must be cheap and read no file. Optional: without
+	// it every file counts as on this Mac.
+	Locality func(dir string) Location
 }
 
 // Settings are the user's Mind scope settings (GET/POST /api/mind/roots).
@@ -132,17 +137,21 @@ type Mind struct {
 	agentKeyOnce sync.Once
 	agentKey     []byte
 
-	mu                                            sync.RWMutex
-	g                                             *Graph
-	vecs                                          map[string]Vec
-	postings                                      map[string]map[string]struct{} // token → file ids
-	stems                                         map[string]map[string]struct{} // version stem → file ids
-	props                                         []*Proposal
-	stats                                         map[string]*Stat
-	rejected                                      map[string]int64 // proposal signature → time
-	never                                         map[string]bool  // kind|folder (kind "*" = all)
-	nextProp                                      int
-	nextClus                                      int
+	mu       sync.RWMutex
+	g        *Graph
+	vecs     map[string]Vec
+	postings map[string]map[string]struct{} // token → file ids
+	stems    map[string]map[string]struct{} // version stem → file ids
+	props    []*Proposal
+	stats    map[string]*Stat
+	rejected map[string]int64 // proposal signature → time
+	never    map[string]bool  // kind|folder (kind "*" = all)
+	nextProp int
+	nextClus int
+	// groups by location (locality.go): the hook's cache, and whether the
+	// one-off split of clusters made before groups were kept apart has run
+	loc                                           locCache
+	locSplit                                      bool
 	lastDecay, lastCluster, lastScan, lastPropose int64
 	uses                                          []useEvent // recent opens (co-use sessions)
 	changes                                       []Change   // recent changes ring
@@ -221,6 +230,7 @@ func New(opts Options) (*Mind, error) {
 		g: newGraph(), vecs: map[string]Vec{}, postings: map[string]map[string]struct{}{},
 		stems: map[string]map[string]struct{}{}, stats: map[string]*Stat{}, rejected: map[string]int64{},
 		never: map[string]bool{}, rob: newRobustState(), q: newWorkQueue(), wake: make(chan struct{}, 1), stop: make(chan struct{}), lastEmit: map[string]time.Time{}}
+	m.loc.fn = opts.Locality
 	m.settings = m.loadSettings()
 	m.loadLearn()
 	m.ps = newPassageStore(filepath.Join(opts.Dir, "passages"))

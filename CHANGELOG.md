@@ -5,6 +5,27 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: Strom asks before anything leaves this Mac.** Strom never uploads anything itself, but a file put into a
+  folder that iCloud Drive, OneDrive, SharePoint, Google Drive, Dropbox or Box syncs, or onto a network share, is
+  no longer only on this Mac. Before a copy, move, paste, drop, Collect, extract, compress or sync does that with
+  items that are not in that service already, Strom now asks, naming the service and the number of items; Cancel
+  is the default. The same applies to Finder tags written by Tidy Folder and Write Topic as Finder Tag onto synced
+  files, to context packs when the pack folder is synced, and to the diagnostics, Health and configuration
+  exports when Downloads is synced (Strom offers a folder of its own instead). A folder rule whose destination is
+  synced must be allowed once when it is saved; otherwise it does nothing and says why. "Don't ask again for this
+  folder" is kept per folder and can be taken back in Settings › Privacy & Security. Nothing is asked when nothing
+  leaves: moving inside one service, copying to this Mac or another disk, renaming, pinning, or linking a file to
+  a topic. Agents can never answer for you. PRIVACY.md lists every case.
+* **New: cloud groups.** Strom Mind no longer puts files on this Mac and files in a cloud into one cluster. Files
+  in iCloud Drive, in each OneDrive, SharePoint, Google Drive, Dropbox or Box folder and on each network share form
+  clusters of their own, shown with a **cloud icon** (a network drive for shares) and the name of the cloud in the
+  Meaning sidebar, on the cluster's page and in Tree and Net; clusters on this Mac come first. A topic that lives in
+  both places is two clusters ("Project Alpha" and "Project Alpha" marked OneDrive). Projects, people, years and
+  document types stay single and say how many of their files are in a cloud ("3 of 12 files are in OneDrive –
+  ExampleOrg"), with a **Where** filter on their page. Existing mixed clusters are split the next time Strom Mind
+  regroups: the part on this Mac keeps the cluster, its name and pin; the cloud part takes over the name you gave.
+  Agents see the same separation, and the cloud's name only when its folder is in their scope. Nothing is read or
+  downloaded for this.
 * **Fixed: the sidebar was smaller than Finder's.** On macOS 26 and later Finder's sidebar has taller rows and
   larger icons; Strom's now has the same, and it follows System Settings › Appearance › **Sidebar icon size**
   (Small, Medium, Large) like Finder: row height, icons, text, section titles and the folder tree's indent

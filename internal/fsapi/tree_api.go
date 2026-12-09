@@ -16,6 +16,7 @@ import (
 	"strom/internal/ai"
 	"strom/internal/appdirs"
 	"strom/internal/finder"
+	"strom/internal/mind"
 	"strom/internal/platform"
 )
 
@@ -250,15 +251,37 @@ func (a *API) treeCollect(ctx context.Context, withUse bool) treeSet {
 		all = all[:treeMaxFiles]
 	}
 
-	// branches: the first folder below a place; the smallest ones share "Other"
+	// branches: the first folder below a place; the smallest ones share
+	// "Other". A branch never mixes locations (DESIGN §19.21): the folder
+	// "Project Alpha" on this Mac and the one in a cloud are two branches,
+	// the second named with its cloud and marked ("location").
+	locs := map[string]mind.Location{} // by folder
+	locOf := func(p string) mind.Location {
+		d := filepath.Dir(p)
+		l, ok := locs[d]
+		if !ok {
+			l = a.mindLocality(d)
+			locs[d] = l
+		}
+		return l
+	}
+	type branch struct {
+		top string
+		loc mind.Location
+	}
+	bkey := func(top string, l mind.Location) string { return top + "\x00" + l.Key() }
 	count := map[string]int{}
+	branches := map[string]branch{}
 	for _, f := range all {
-		count[f.top]++
+		l := locOf(f.path)
+		k := bkey(f.top, l)
+		count[k]++
+		branches[k] = branch{f.top, l}
 	}
 	names := make([]string, 0, len(count))
-	for n := range count {
-		if n != "" {
-			names = append(names, n)
+	for k, b := range branches {
+		if b.top != "" {
+			names = append(names, k)
 		}
 	}
 	sort.Slice(names, func(i, j int) bool {
@@ -269,17 +292,21 @@ func (a *API) treeCollect(ctx context.Context, withUse bool) treeSet {
 	})
 	topicOf := map[string]int{}
 	var topics []map[string]any
-	addTopic := func(name string) int {
-		topics = append(topics, map[string]any{"id": len(topics), "name": name})
+	addTopic := func(name string, l mind.Location) int {
+		t := map[string]any{"id": len(topics), "name": treeBranchName(name, l)}
+		if l.Key() != "" {
+			t["location"] = mind.LocInfo{Kind: l.Kind, Label: l.Label}
+		}
+		topics = append(topics, t)
 		return len(topics) - 1
 	}
-	for i, n := range names {
+	for i, k := range names {
 		if i >= treeMaxTopics {
 			break
 		}
-		topicOf[n] = addTopic(n)
+		topicOf[k] = addTopic(branches[k].top, branches[k].loc)
 	}
-	loose, other := -1, -1
+	loose, other := map[string]int{}, map[string]int{} // per location
 
 	// "last used" is asked of the system for the newest files only: it costs one helper run per 50 files,
 	// and the tree must open quickly. Older files still show what was opened in the tree itself.
@@ -307,18 +334,16 @@ func (a *API) treeCollect(ctx context.Context, withUse bool) treeSet {
 	files := make([]treeFile, 0, len(all))
 	sc := a.newStorageClassifier()
 	for i, f := range all {
-		ti, ok := topicOf[f.top]
+		l := locOf(f.path)
+		ti, ok := topicOf[bkey(f.top, l)]
 		if !ok {
+			shared, name := other, "Other folders"
 			if f.top == "" {
-				if loose < 0 {
-					loose = addTopic("Loose files")
-				}
-				ti = loose
-			} else {
-				if other < 0 {
-					other = addTopic("Other folders")
-				}
-				ti = other
+				shared, name = loose, "Loose files"
+			}
+			if ti, ok = shared[l.Key()]; !ok {
+				ti = addTopic(name, l)
+				shared[l.Key()] = ti
 			}
 		}
 		base := filepath.Base(f.path)
@@ -350,6 +375,18 @@ func (a *API) treeCollect(ctx context.Context, withUse bool) treeSet {
 		files[len(files)-1].Storage, _ = sc.classify(f.path, f.dataless, false)
 	}
 	return treeSet{places: places, topics: topics, files: files, total: total, partial: partial, chosen: chosen, off: off}
+}
+
+// treeBranchName names a branch: the folder, and for a branch that is not on
+// this Mac the cloud or share it is in ("Project Alpha (OneDrive – ExampleOrg)").
+func treeBranchName(name string, l mind.Location) string {
+	if l.Key() == "" {
+		return name
+	}
+	if l.Label == "" {
+		return name + " (" + map[string]string{mind.LocCloud: "cloud", mind.LocNetwork: "network"}[l.Kind] + ")"
+	}
+	return name + " (" + l.Label + ")"
 }
 
 // treeSlot is the place a branch keeps on the map: which lane, where on the

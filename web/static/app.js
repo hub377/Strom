@@ -96,10 +96,11 @@
 
   // ------------------------------------------------------------------ API
   class ApiError extends Error { constructor(msg, status, extra) { super(msg); this.status = status; if (extra && extra.settingsUrl) this.settingsUrl = extra.settingsUrl; if (extra) this.data = extra; } }
-  async function api(method, url, data, signal) {
+  async function api(method, url, data, signal, leaveHeaders) {
+    const url0 = url;
     // a page opened without the launch key has no token (auth.js shows how to open Strom): ask nothing
     if (!TOKEN) throw new ApiError('This page was not opened from Strom.', 403);
-    const opts = { method, headers: { 'X-Strom-Token': TOKEN }, cache: 'no-store' };
+    const opts = { method, headers: { 'X-Strom-Token': TOKEN, ...(leaveHeaders || {}) }, cache: 'no-store' };
     if (signal) opts.signal = signal;
     if (method === 'GET' && data) url += '?' + new URLSearchParams(data).toString();
     else if (data !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(data); }
@@ -112,6 +113,14 @@
     try { json = await res.json(); } catch (e) { if (e && e.name === 'AbortError') throw e; /* non-JSON */ }
     if (!res.ok) {
       if (res.status === 403 && json && json.error === 'invalid token') serverRestarted();
+      // leave guard (leaveguard.js, DESIGN §23): the write would put local data into a synced folder or onto a
+      // share. Ask once, here, for every feature; the answer is sent as a header with the same request again.
+      if (res.status === 409 && json && json.code === 'leaves_mac' && json.leave && !leaveHeaders && window.StromLeave) {
+        const ans = await window.StromLeave.ask(json, strConfirm);
+        if (ans.remember) await api('POST', '/api/leave', { allow: json.leave.dest });
+        if (ans.headers) return api(method, url0, data, signal, ans.headers);
+        throw new ApiError(window.StromLeave.cancelText(json.leave), 409, { ...json, cancelled: true });
+      }
       throw new ApiError((json && json.error) || `Server error (${res.status})`, res.status, json);
     }
     return json;
@@ -5914,13 +5923,15 @@
     return new Promise((resolve) => {
       const prevFocus = document.activeElement;
       confirmState = { resolve: (v) => { finish(v); }, prevFocus, enterHeld: enterDown };
+      let checkEl = null;
       function finish(v) {
         if (!confirmState) return;
         confirmState = null;
         el.confirm.classList.remove('show');
         el.confirm.hidden = true;
         if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') prevFocus.focus({ preventScroll: true });
-        resolve(v);
+        // dialogs with a checkbox or a third answer (leaveguard.js) get the whole answer
+        resolve(o.check || o.altLabel ? { ok: v === true, alt: v === 'alt', checked: !!(checkEl && checkEl.checked && v === true) } : v === true);
       }
       closeMenus();
       el.confirmTitle.textContent = o.title || 'Confirm';
@@ -5947,6 +5958,28 @@
         pth.title = o.path;
         el.confirmText.append(pth);
       }
+      if (o.note) { const n = document.createElement('p'); n.className = 'confirm-note'; n.textContent = o.note; el.confirmText.append(n); }
+      if (o.check) {   // "Don't ask again for this destination"
+        const lab = document.createElement('label');
+        lab.className = 'confirm-check';
+        checkEl = document.createElement('input');
+        checkEl.type = 'checkbox';
+        const sp = document.createElement('span');
+        sp.textContent = o.check;
+        lab.append(checkEl, sp);
+        el.confirmText.append(lab);
+      }
+      const oldAlt = el.confirm.querySelector('.confirm-alt');
+      if (oldAlt) oldAlt.remove();
+      if (o.altLabel) {   // a third answer, e.g. "Keep on This Mac"
+        const alt = document.createElement('button');
+        alt.type = 'button';
+        alt.className = 'btn confirm-alt';
+        alt.textContent = o.altLabel;
+        alt.addEventListener('click', () => confirmState && confirmState.resolve('alt'));
+        el.confirmCancel.before(alt);
+      }
+      el.confirm.classList.toggle('three', !!o.altLabel);
       el.confirmIcon.innerHTML = ui(o.icon || (o.danger ? 'i-warn' : 'i-info'));
       el.confirm.classList.toggle('danger', !!o.danger);
       el.confirmOk.textContent = o.okLabel || 'OK';
@@ -5954,7 +5987,7 @@
       el.confirm.hidden = false;
       void el.confirm.offsetWidth;
       el.confirm.classList.add('show');
-      el.confirmOk.focus();
+      (o.focusCancel ? el.confirmCancel : el.confirmOk).focus();
     });
   }
   function confirmKeydown(e) {
@@ -5962,10 +5995,16 @@
     else if (e.key === 'Enter') {
       e.preventDefault(); e.stopPropagation();
       if (e.repeat || confirmState.enterHeld) return;
-      confirmState.resolve(document.activeElement !== el.confirmCancel);
+      const act = document.activeElement;
+      confirmState.resolve(act === el.confirmCancel ? false : (act && act.classList.contains('confirm-alt') ? 'alt' : true));
     } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault();
-      (document.activeElement === el.confirmOk ? el.confirmCancel : el.confirmOk).focus();
+      // the checkbox and the third button (when there) take part in the cycle
+      const ring = [...el.confirm.querySelectorAll('.confirm-check input, .confirm-alt'), el.confirmCancel, el.confirmOk];
+      const back = e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey);
+      const i = ring.indexOf(document.activeElement);
+      ring[(i + (back ? ring.length - 1 : 1)) % ring.length].focus();
+    } else if (e.key === ' ' && document.activeElement && document.activeElement.matches('.confirm-check input, .btn')) { /* toggles the box, presses the button */
     } else if (!(e.metaKey || e.ctrlKey)) e.preventDefault();
   }
   el.confirmOk.addEventListener('click', () => confirmState && confirmState.resolve(true));

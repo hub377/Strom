@@ -211,7 +211,8 @@
   function legendHtml() {
     return '<h2 class="st-legend-title" id="st-legend-title">Where your files are</h2><dl class="st-legend-list">' +
       LEGEND.map(([k, t, d]) => `<div class="st-legend-row st-${k}"><dt>${glyph(k)}<span>${esc(t)}</span></dt><dd>${esc(d)}</dd></div>`).join('') +
-      '</dl><p class="st-legend-foot">Strom never downloads an online-only file by itself: only opening or copying it, or Download Now, does. Its preview and thumbnail wait until it is downloaded.</p>';
+      '</dl><p class="st-legend-foot">Strom never downloads an online-only file by itself: only opening or copying it, or Download Now, does. Its preview and thumbnail wait until it is downloaded.</p>' +
+      (root && root.StromMindLoc ? `<p class="st-legend-foot st-legend-groups">${esc(root.StromMindLoc.LEGEND_NOTE)}</p>` : '');   // groups by location (mindloc.js)
   }
   let legendEl = null, legendPrev = null;
   function closeLegend() {

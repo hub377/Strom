@@ -334,6 +334,8 @@ const (
 	CodeTimeout      = "timeout"            // 504: a volume or helper did not answer in time
 	CodeNoSpace      = "no_space"           // 507
 	CodeInternal     = "internal"           // 500/502: anything else
+	// CodeLeavesMac ("leaves_mac", leaveguard.go): 409, the write would put
+	// local data into a synced folder or onto a share; the window asks.
 )
 
 // codeForStatus is the default error code of an HTTP status.
@@ -381,7 +383,10 @@ func withCode(code string, err error) error { return &codedError{err, code} }
 // errCode returns the error code for err (see the Code constants).
 func errCode(err error) string {
 	var ce *codedError
+	var lv *leaveError
 	switch {
+	case errors.As(err, &lv):
+		return CodeLeavesMac
 	case errors.As(err, &ce):
 		return ce.code
 	case errors.Is(err, errCloudOnly):
@@ -440,6 +445,11 @@ func writeErrCode(w http.ResponseWriter, status int, code, msg string) {
 
 // fail writes err with an appropriate status code and error code.
 func fail(w http.ResponseWriter, err error) {
+	var le *leaveError
+	if errors.As(err, &le) {
+		leaveFail(w, le) // the leave guard: 409 "leaves_mac" with what would leave
+		return
+	}
 	if errors.Is(err, fs.ErrPermission) {
 		// Actionable: the UI offers a button that opens this pane.
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": errMessage(err), "code": errCode(err), "settingsUrl": FullDiskAccessURL})
@@ -463,7 +473,10 @@ const FullDiskAccessURL = "x-apple.systempreferences:com.apple.preference.securi
 
 func statusOf(err error) int {
 	var he *httpError
+	var lv *leaveError
 	switch {
+	case errors.As(err, &lv):
+		return lv.status()
 	case errors.As(err, &he):
 		return he.status
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):

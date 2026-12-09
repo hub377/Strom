@@ -420,6 +420,24 @@ func (a *API) rulesHandler(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		// leave guard: an enabled rule that moves or copies into a synced
+		// folder or onto a share needs the owner's permission for that
+		// destination once (it runs unattended, nobody can be asked later)
+		if pending := a.rulesLeavePending(req.Rules); len(pending) > 0 {
+			if !leaveConfirmed(r) {
+				le := &leaveError{info: pending[0], agent: !leaveCanConfirm(r)}
+				body := le.body()
+				body["leaveAll"] = pending
+				writeJSON(w, le.status(), body)
+				return
+			}
+			for _, li := range pending {
+				if err := a.leaveAllow(li.Dest); err != nil {
+					fail(w, err)
+					return
+				}
+			}
+		}
 		rules, err := e.save(req.Rules)
 		if err != nil {
 			fail(w, err)

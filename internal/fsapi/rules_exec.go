@@ -978,6 +978,14 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			res.Target = cur
 			return cur, false, false, nil // already there
 		}
+		// leave guard: a rule runs unattended, so it only writes into a
+		// synced folder or onto a share the owner allowed (asked when the
+		// rule is saved; Settings › Privacy & Security). The dry run says so.
+		if lerr := x.a.leaveUnattended([]string{x.leaveSource(cur)}, dir, leaveFiles); lerr != nil {
+			res.Target = filepath.Join(dir, filepath.Base(cur))
+			res.Error = ruleLeaveText(lerr)
+			return cur, false, true, nil
+		}
 		if err := x.mkdirAll(dir); err != nil {
 			return cur, false, true, err
 		}
@@ -1132,6 +1140,10 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 			if dir, err = x.dest(ac.To, cur, fi); err != nil {
 				return cur, false, true, err
 			}
+			if lerr := x.a.leaveUnattended([]string{x.leaveSource(cur)}, dir, leaveFiles); lerr != nil { // leave guard
+				res.Error = ruleLeaveText(lerr)
+				return cur, false, true, nil
+			}
 		}
 		if err := x.mkdirAll(dir); err != nil {
 			return cur, false, true, err
@@ -1162,6 +1174,10 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		if ac.To != "" {
 			if dir, err = x.dest(ac.To, cur, fi); err != nil {
 				return cur, false, true, err
+			}
+			if lerr := x.a.leaveUnattended([]string{x.leaveSource(cur)}, dir, leaveFiles); lerr != nil { // leave guard
+				res.Error = ruleLeaveText(lerr)
+				return cur, false, true, nil
 			}
 		}
 		if err := x.mkdirAll(dir); err != nil {
@@ -1430,6 +1446,10 @@ func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *
 			return cur, false, false, nil
 		}
 		res.Target = p.Dest
+		if lerr := x.a.leaveUnattended([]string{x.leaveSource(cur)}, p.Dest, leaveFiles); lerr != nil && ac.AutoFile {
+			res.Error = ruleLeaveText(lerr)
+			return cur, false, false, nil
+		}
 		if ac.AutoFile && p.Confidence >= minConf {
 			// the item would be moved: later steps see it there
 			return filepath.Join(p.Dest, filepath.Base(cur)), false, false, nil
@@ -1452,6 +1472,13 @@ func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *
 	if !ac.AutoFile || p.Confidence < minConf {
 		return cur, false, false, nil
 	}
+	// leave guard: filed automatically only into a destination that is on
+	// this Mac or that the owner allowed; otherwise the proposal waits in
+	// the inbox, where accepting it asks
+	if lerr := x.a.leaveUnattended([]string{cur}, p.Dest, leaveFiles); lerr != nil {
+		res.Error = ruleLeaveText(lerr)
+		return cur, false, false, nil
+	}
 	ar, err := m.Accept(p.ID)
 	if err != nil {
 		return cur, false, true, err
@@ -1463,4 +1490,23 @@ func (x *ruleExec) proposePlace(ac RuleAction, cur string, fi os.FileInfo, res *
 	res.Target = next
 	x.dirs = append(x.dirs, filepath.Dir(cur), filepath.Dir(next))
 	return next, true, false, nil
+}
+
+// leaveSource is the path that decides where an item comes from: in a dry
+// run cur may be a planned path that does not exist, the item itself counts.
+func (x *ruleExec) leaveSource(cur string) string {
+	if x.dry && x.origin != "" {
+		return x.origin
+	}
+	return cur
+}
+
+// ruleLeaveText is the rule-log and dry-run reason for a destination the
+// owner has not allowed (leaveguard.go).
+func ruleLeaveText(err error) string {
+	var le *leaveError
+	if !errors.As(err, &le) {
+		return "Skipped: " + err.Error()
+	}
+	return "Not done: " + le.info.Text() + " A rule runs by itself, so allow this destination first (save the rule again, or Settings › Privacy & Security)."
 }

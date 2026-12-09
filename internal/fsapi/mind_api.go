@@ -109,6 +109,7 @@ func (a *API) Mind() *mind.Mind {
 			Home:       a.opts.Home,
 			PickedOnly: a.opts.PickFolders,
 			Ops:        mindOps{a},
+			Locality:   a.mindLocality, // groups never mix this Mac, clouds and shares
 			Emit: func(what string, data map[string]any) {
 				ev := map[string]any{"type": "mind", "what": what}
 				for k, v := range data {
@@ -517,8 +518,30 @@ func (a *API) virtualListing(r *http.Request, vl mind.VirtualList) map[string]an
 			groups = append(groups, g)
 		}
 	}
-	return map[string]any{"path": "mind:" + vl.ID, "parent": nil, "virtual": true, "id": vl.ID, "title": vl.Title,
+	out := map[string]any{"path": "mind:" + vl.ID, "parent": nil, "virtual": true, "id": vl.ID, "title": vl.Title,
 		"kind": vl.Kind, "type": vl.Type, "entries": entries, "groups": groups, "doctypes": vl.Doctypes}
+	// where the files are (DESIGN §19.21): a cluster's location, and the
+	// listed files per location for the view's filter
+	if vl.Location != nil {
+		out["location"] = vl.Location
+	}
+	places := make([]mind.LocCount, 0, len(vl.Places))
+	for _, pl := range vl.Places {
+		ps := []string{}
+		for _, p := range pl.Paths {
+			if have[p] {
+				ps = append(ps, p)
+			}
+		}
+		if len(ps) > 0 {
+			pl.Paths, pl.Count = ps, len(ps)
+			places = append(places, pl)
+		}
+	}
+	if len(places) > 0 {
+		out["places"] = places
+	}
+	return out
 }
 
 func (a *API) mindEntities(w http.ResponseWriter, r *http.Request) {
@@ -842,6 +865,13 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		// leave guard: filing into a synced folder or onto a share asks first
+		if p, perr := m.GetProposal(id); perr == nil && p.Kind == mind.PropPlace && p.Dest != "" && p.Status == mind.StatusOpen {
+			if err := a.leaveGuard(r, p.Paths, p.Dest, leaveFiles); err != nil {
+				fail(w, err)
+				return
+			}
+		}
 		res, err := m.AcceptWith(id, opt)
 		if err != nil {
 			if errors.Is(err, mind.ErrNeedsConfirm) {
@@ -1005,6 +1035,20 @@ func (a *API) mindPack(w http.ResponseWriter, r *http.Request) {
 	if IsMCPRequest(r) {
 		a.agentPack(w, r, m, req)
 		return
+	}
+	if !req.DryRun {
+		// "Keep packs on this Mac": the owner chose Strom's own folder
+		if leaveWantsLocal(r) && a.leaveInfoContent(1, m.PackDirNow(), leavePack) != nil {
+			dir := a.LocalPacksDir()
+			if _, err := m.UpdateSettings(mind.SettingsPatch{PackDir: &dir}); err != nil {
+				mindFail(w, err)
+				return
+			}
+		}
+		if err := a.packLeaveGuard(r, m); err != nil {
+			a.packLeaveFail(w, err)
+			return
+		}
 	}
 	res, err := m.MakePack(req, a.mindScope(r))
 	if err != nil {
@@ -1262,6 +1306,14 @@ func (a *API) agentPropose(w http.ResponseWriter, r *http.Request, m *mind.Mind,
 				return
 			}
 			p.Dest = c
+			// leave guard: an agent can't even propose to move local files
+			// into a synced folder or onto a share the owner has not allowed
+			if p.Kind == mind.PropPlace {
+				if err := a.leaveUnattended(targets, c, leaveFiles); err != nil {
+					fail(w, err)
+					return
+				}
+			}
 		}
 		// an agent names entities by its own ids (mind.AgentID): the
 		// proposal keeps the engine's
@@ -1364,6 +1416,12 @@ func (a *API) agentPack(w http.ResponseWriter, r *http.Request, m *mind.Mind, re
 			mindFail(w, mind.ErrNotFound)
 			return
 		}
+	}
+	// leave guard: an agent can't confirm, so a pack folder that is synced
+	// or on a share takes agent packs only once the owner allowed it
+	if err := a.packLeaveGuard(r, m); err != nil {
+		a.packLeaveFail(w, err)
+		return
 	}
 	g := a.mcpGuards()
 	g.packMu.Lock()

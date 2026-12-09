@@ -122,7 +122,7 @@ var tools = []*Tool{
 	},
 	{
 		Name: "strom_clusters", Title: "Clusters",
-		Description: "Strom Mind clusters: computed groups of files with a label (e.g. a project), with size and top entities. Use strom://cluster/<id> for the files of one.",
+		Description: "Strom Mind clusters: computed groups of files with a label (e.g. a project), with size, top entities and location (kind local, cloud or network: a cluster never mixes files on this Mac with files in a cloud or on a network share). Use strom://cluster/<id> for the files of one.",
 		Input:       obj(nil),
 		ReadOnly:    true, Idempotent: true, run: toolClusters,
 	},

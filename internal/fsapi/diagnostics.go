@@ -70,12 +70,18 @@ func (a *API) diagnosticsExport(w http.ResponseWriter, r *http.Request) {
 	home := a.diagHome()
 	d := a.Dirs()
 	dir := filepath.Join(home, "Downloads")
-	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || a.actTestMode() {
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || !exportToDownloads(a) {
 		dir = d.Logs
 		if err := appdirs.EnsurePrivateDir(dir); err != nil {
 			writeErr(w, http.StatusInternalServerError, "Could not create the folder for the export: "+errMessage(err))
 			return
 		}
+	}
+	// leave guard: a synced Downloads folder (a provider's folder backup)
+	// would upload the archive; Strom says so and offers its own logs folder
+	var ok bool
+	if dir, ok = a.exportLeaveGuard(w, r, dir, d.Logs); !ok {
+		return
 	}
 	now := time.Now()
 	out := filepath.Join(dir, "Strom-diagnostics-"+now.Format("2006-01-02-150405")+".zip")

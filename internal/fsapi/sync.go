@@ -370,6 +370,25 @@ func (a *API) syncRun(w http.ResponseWriter, r *http.Request) {
 		}
 		spec.steps = append(spec.steps, syncStep{Rel: rel, Op: it.Op})
 	}
+	// leave guard, per direction: what is copied into a synced side or a
+	// share from a side that is not in the same provider
+	var toRight, toLeft []string
+	for _, st := range spec.steps {
+		switch st.Op {
+		case syncCopyRight:
+			toRight = append(toRight, filepath.Join(left, filepath.FromSlash(st.Rel)))
+		case syncCopyLeft:
+			toLeft = append(toLeft, filepath.Join(right, filepath.FromSlash(st.Rel)))
+		}
+	}
+	if err := a.leaveGuard(r, toRight, right, leaveFiles); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := a.leaveGuard(r, toLeft, left, leaveFiles); err != nil {
+		fail(w, err)
+		return
+	}
 	ctx, cancel := a.jobContext()
 	label := "Synchronizing “" + filepath.Base(left) + "” and “" + filepath.Base(right) + "”"
 	j := &job{a: a, req: jobReq{Kind: "sync", Dest: right, Conflict: policyReplace}, ctx: ctx, cancel: cancel,

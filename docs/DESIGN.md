@@ -1640,6 +1640,87 @@ hidden files, no address in what the graph says about people) and `internal/fsap
 agent route and the MCP tools and resources over a fixture with hidden mail, calendar and card, a visible reply,
 transcript and an owner's link).
 
+### 19.21 Groups by location (internal/mind/locality.go, internal/fsapi/mind_locality.go, web/static/mindloc.js)
+
+The owner must see at a glance what is on this Mac and what is online, so a generated group never mixes the two.
+
+**Model.** Every file has a *location*, the location of its folder: this Mac (the internal disk and other local
+disks), one cloud (iCloud Drive, each folder of `~/Library/CloudStorage`, SharePoint libraries included; synced and
+online-only alike) or one network share. A location has a key: `""` (this Mac), `cloud:<provider label>`
+(`cloud:OneDrive – ExampleOrg`, `cloud:iCloud Drive`) or `network:<share name>`. The key is the label, not a path:
+the spellings of one cloud (the home folder and its real path, a provider folder that is a link, Desktop and
+Documents kept by iCloud) are one location. A cluster keeps its key as `Node.Loc`. Entities (projects, customers,
+people, document types, years, threads, meetings) are concepts, not locations: they stay single.
+
+**Hook.** `mind` does not import `fsapi`. `Options.Locality func(dir string) Location` (`{Kind, Label, Root}`; also
+`SetLocality`) is fed by the storage classifier (§15.7): `API.mindLocality` classifies a folder by its spelling
+(`/Volumes/<x>` through the cached volume locality, the synced-root prefix list), and a folder in no known place is
+resolved through symbolic links once (an alias such as `~/OneDrive`) under the volume probe deadline; a probe that
+runs into the deadline counts as "not on this Mac" (only that stalls). No file is opened, nothing is downloaded.
+`mind` caches the answer per folder for 10 minutes (`locTTL`) and asks for all folders outside its lock before
+reclustering (`warmLocality`). Without a hook every file is on this Mac and nothing changes (tests, other hosts).
+
+**Clustering.** Label propagation runs apart per location in one pass: file–file edges are used only inside one
+location, entity and folder hubs exist once per location (the hub of "Project Alpha" on this Mac is not the hub of
+"Project Alpha" in OneDrive), the share limits (`maxClusterShare`) count per location, and the location is part of
+the community key, so a group is of one location whatever the graph holds. With everything on this Mac the result
+is the one before.
+
+**Identity and migration** (`applyClustersLocked`). A group is compared with an existing cluster by the cluster's
+members *in the group's location* (Jaccard ≥ 0.6), the cluster's own location first. So
+
+* a cluster whose folder moved into a cloud keeps its id, label, pin and place, and gets the new `Loc`;
+* a cluster made by 1.3.0 or earlier, with files here and in a cloud, splits on the next reclustering: the part on this
+  Mac keeps the id (and with it the user's label, the pin, blocks and proposals that name the id); each other part
+  becomes a new cluster that **takes over** the user's label, "hidden" and "confirmed" — "Project Alpha" and
+  "Project Alpha" marked with its cloud. A part with fewer than three files forms no group;
+* once (`snapshot.locSplit`), memberships of source `user` whose file is elsewhere move to a twin cluster in that
+  location (same label, pin, hidden, confirmed): a pin had frozen every member as the user's, so a pinned mixed
+  cluster splits this way. An accept made before that names the old cluster in its undo record; undoing it after
+  the split no longer finds those memberships and reports that.
+* After that one pass a link the owner makes across locations (file → cluster) is his decision and stays; the
+  cluster keeps its location and the views say "1 of 5 files is in OneDrive – ExampleOrg". A cluster the owner
+  confirms from a proposal is where most of its files are (this Mac when any is here).
+
+**API.** `ClusterInfo.location` is always present: `{"kind": "local"}`, `{"kind": "cloud", "label": …}` or
+`{"kind": "network", "label": …}`; other features use it to tell whether a group is online (the warning before
+files leave this Mac). `TreeNode.location` (clusters), `TreeNode.places` / `EntityInfo.places` / `ClusterInfo.places`
+(`[{kind, label, count}]`, this Mac first, absent when every file is on this Mac), the virtual listing's `location`
+and `places` with `paths` (the page's filter), `Brief.location` on entity pages. Clusters are ordered: this Mac,
+then per cloud by name, then network shares (`locLess`). `/api/tree/data`: a branch is a top folder *of one
+location*; the cloud branch is named "Project Alpha (OneDrive – ExampleOrg)" and carries `location`
+("Loose files" and "Other folders" likewise), so a Smart Folder saved from a branch keeps meaning one location.
+
+**Agents.** A scoped client sees the same separation and the kind, but the label only when it may see the folder
+that makes the location (`Location.Root`: the provider's folder, the volume's root): a label can hold an account
+name ("Google Drive – alice@example.com"). An agent whose scope is a folder inside the provider's gets
+`{"kind": "cloud"}`. Counts and places are made from the files it sees. No route was added. `Root` is
+always the provider's folder with symbolic links resolved (remembered per root), whichever spelling the folder asked
+about had (a home behind a link such as `/var` → `/private/var`, the `~/OneDrive` alias); the scope check
+(`mcpScope.visible`) accepts both spellings of a folder in scope, so the decision does not depend on how the home or
+the scope is spelled.
+
+**Privacy.** Groups form from what the graph already holds. Off folders are not in it; online-only files are in
+it by name and metadata only and are never read (§21.3), and the hook reads no file.
+
+**Page** (`mindloc.js`, logic tested in `web/jstest/mindloc.test.js`). Cloud and network groups take the storage
+marks' glyph and colour (§15.7: cloud outline, network drive) in place of the cluster icon in the Meaning sidebar
+and in the virtual folder bar, followed by the provider's name, compact ("OneDrive") unless two labels start the
+same way; tooltip and `aria-description` name the provider in full. An entity with files elsewhere carries the
+small mark with "3 of 12 files are in OneDrive – ExampleOrg"; its page and a cluster with linked files from
+elsewhere get the **Where** chips (Everywhere · On this Mac · per cloud), applied on the page with the month
+filter. Tree and Net draw the mark before the branch's name and explain it in the legend; the legend "Where your
+files are" has a line about groups.
+
+**Tests.** `internal/mind/locality_test.go`: the property (random fixtures with links, similar files and one entity
+across four locations: no cluster ever holds files of two locations, over two runs; it asserts nothing about which
+groups form), a built fixture in which every location gets exactly its group, no hook = one location, the
+split of a mixed cluster with a user label (and a restart), end to end through `Recluster`, the pinned cluster's
+one split and a later link that stays, a moved cluster, entity counts (list, page, tree), the order, the agent's
+view. `internal/fsapi/mind_locality_test.go`: the hook over the storage fixture (provider folders, the `~/OneDrive`
+alias, iCloud Drive, a network share, another disk), the API (owner and agent with a sub-folder or the provider's
+folder in scope; the same with a home behind a symbolic link, scope in either spelling), Tree and Net branches.
+
 ## 20. v1.1 — Chat with your files (grounded answers with sources)
 
 **Goal.** Ask questions about the *contents* of your files and get answers with sources — "What did we agree with Examplecorp about the payroll go-live?" — using Ollama by default, any configured model, or **no model at all** (extractive answers). Same privacy rules as §19.8 (Off never used; Local → local models only; Cloud → cloud allowed), transparency log, MCP scoping.
@@ -1936,3 +2017,97 @@ PLAN §4 E3 and the extras accepted on 2026-11-28. Engine `internal/fsapi/organi
 * One undo entry (`recordOrganizeUndo` with the tag edits): moves back (`undoJob`), made folders to the Trash, then each `tagEdit.undo` (`finder.RevertTags`: removes what the job added if still there, never writes the old list back, so tags set since stay). If moving back fails, the tags are still reverted where possible. Edits that fail on an item that is still there are recorded again as their own entry.
 * Strom's tag list `ConfigDir/organize-tags.json` `{tags:[{name, color, refs:[{job, dir}]}]}` (≤ 200): tags the job actually wrote that Finder's `KnownTags` does not hold are listed (spelt as written) with a reference for the job (a token) and its folder; a tag already listed gets one more reference. Undo takes off the job's references only, and a tag leaves the list with its last one, so a tag another job's files carry stays. Setting a folder to Off (`POST /api/mind/privacy`, with the tree's drop) and Forget this folder take off the references in it (`purgeStromTags`, `forgetStromTags`): Off folders forget names too; `GET /api/finder` appends them to `tags` (Finder's first, no case duplicates), so the sidebar's Tags section lists them; a `finder` event refreshes the page.
 * Page: the Tidy dialog gets an **Organise with** segmented group (Folders | Tags | Folders and Tags; `openTidy(path, {mode})`, palette `organize-tidy-tags`). For tags: a list of the proposed tags (checkbox, colour dot, editable name, colour select, reason badge, "yours" for a reused tag, live count) above either the file list with tag chips (*tags*) or the folder tree with chips on each file (*both*); one file checkbox switches the file off for both halves. Pure helpers `tagFinal` (renames, drops, merges alike names, first real colour), `fileTags`, `tagWrites` (never a tag the file has, any case), `tagCounts`, `tagProblems`, `tagSummary`, `topTag`. The toast offers **Show “tag”** (`strom.tagSearch`, the sidebar's tag view) for the first tag in plan order.
+
+## 23. Leave guard: what can leave this Mac (`leaveguard.go`, `leaveguard.js`)
+
+Owner's concern: "if I connect to SharePoint somewhere else, no files and documents may be replicated there." Strom
+has no cloud client (the only HTTP clients are the model providers in `internal/ai` and the CLI/MCP talking to the
+local engine). Local data reaches a cloud only when it is written into a folder a provider syncs, or onto a share.
+The guard makes every such write an explicit decision.
+
+### 23.1 Rule
+
+`leaveInfo(sources, dest, what)`: `dest` is classified with the storage index of §15.7 (`leaveStored`: the path
+itself, else the nearest existing folder above it with links resolved, so a destination that is still to be created
+and an alias such as `~/OneDrive` are judged right). Kinds that count: `synced`/`online` (one kind) and `network`;
+this Mac's disk and other local disks (`external`) never ask. A source counts when it is not in the same kind and
+label (same provider account, same share); an item inside an archive lives where the archive lives. Result
+`LeaveInfo {items, kind, label, dest, what}` with `what` = `files | tags | export | pack | rule`; `items` counts
+top-level items. `leaveInfoInPlace` (tags) counts the files that are synced themselves; `leaveInfoContent`
+(exports, packs) is content Strom produces.
+
+`leaveDecide`: fine when nothing leaves, when `dest` is on the allow-list, or when the request carries
+`X-Strom-Leave-OK: 1` **and** comes from the window or the shell (`leaveCanConfirm`: not an agent request, not the
+client token). Otherwise `409 {"error","code":"leaves_mac","leave":LeaveInfo}`; for a caller that can't confirm
+`403` with the same body. `fail()` writes it; exports and packs add `"localDir"`, a rule save adds `"leaveAll"`.
+`X-Strom-Leave-Local: 1` is the other answer for exports and packs: use Strom's own folder.
+
+Allow-list: `<data folder>/leave-allowed.json` (0600, atomic) `{"allowed":[{path,kind,label,at}]}`. An entry covers
+the folder and everything inside (compared on the given and the resolved path). Only a synced or share folder can
+be added. Unreadable file = nothing allowed. Not in `configBuild`, so never exported or imported.
+
+Routes (UI only; in `p1DeniedRoutes` and `authTable`): `GET /api/leave`, `POST /api/leave {"allow"|"revoke"}`,
+`POST /api/leave/check {"sources","dest","what"}` → `{"leave","allowed","stored","text"}` (no write; used by the
+pack dialog).
+
+### 23.2 Where it is applied
+
+| Feature | Call site | Notes |
+|---|---|---|
+| copy, move (sync endpoints) | `transfer` | before the first item |
+| jobs copy / move / compress / extract | `jobsHandler` → `jobLeaveGuard` | after validation, before the job exists: nothing staged or queued |
+| `/api/compress`, `/api/extract` | handlers | |
+| Collect | `orgCollect` | dry run returns `leave`, `leaveText`, `leaveAllowed`; modes copy, move and link |
+| Tidy | `orgTidyPlan` / `orgTidyApply` | moves stay inside the folder (verified: `tidySource` requires `Dir(src) == dir`, the target is a folder directly in it), so only tags are guarded (`what: "tags"`) |
+| Write Topic as Finder Tag | `orgTag` | dry run returns `leave…` |
+| Sync | `syncRun` | per direction: copy-right against the right root, copy-left against the left |
+| Rules | `rulesHandler` (save), `ruleExec.step`, `proposePlace` | below |
+| Filing proposals | `mindProposal` accept, `agentPropose` | accept asks; an agent's place proposal into a destination that is not allowed is refused |
+| Context packs | `mindPack`, `agentPack` → `packLeaveGuard` | every written pack (CONTEXT.md and context.json hold extracted text); dry run ("Copy as Context") writes nothing |
+| Exports | `exportLeaveGuard` in diagnostics, Health report, configuration export | `localDir`: Logs or `<data>/exports` |
+
+Rules run unattended, so nobody can be asked at run time. Decision: a rule writes into a synced folder or share
+only when that destination is on the allow-list. Saving a list with an **enabled** rule whose move/copy/extract-to/
+compress-to destination leaves this Mac (`rulesLeavePending`; the fixed part of `to` above the first token,
+`ruleLeaveDest`) answers 409 with `what: "rule"`; the confirmed save puts the destinations on the allow-list. At
+run time (`leaveUnattended`, also for Run Now and for rules that reached `rules.json` another way) the action is
+not done and the result says why (`ruleLeaveText`); the dry run shows the same text. `propose-place` with auto-file
+leaves the proposal in the inbox.
+
+Shortcuts intents and Services start jobs with the shell's credential and send no confirmation: they get the
+409 text (which says to do it in the window or allow the folder) as their error. No Swift change.
+
+Not guarded, on purpose: new empty folder/file, rename, Trash, Undo (puts back), pins, tags the owner sets by hand
+(`/api/tags/set`, a rule's `tag` action: the owner typed the name for those files), custom actions and scripts.
+There is no "new file from template" feature. Linking a file to a topic (`/api/mind/link`) writes only the graph.
+Drops: every drop target is a folder on disk (`dropTargetFrom`) and ends in `transfer()` → jobs API; Quick access
+pins; Chat attaches; tags and topics in the sidebar take no drop. So a drop warns exactly when the engine says the
+write leaves this Mac.
+
+Staging (§21): new items are written as `.strom-tmp-<hex>` (batch rename: `.strom-rename-`) next to the
+destination and renamed when complete; the journal is in the data folder. Inside a synced folder a provider may
+upload the partial temp item (iCloud Drive, OneDrive, Dropbox and Google Drive do not all skip dot-files). The
+guard runs before `stageNew`/`CopyTreeCtl`, so a temp item appears in a synced folder only after the owner agreed
+to send that content there; a cancelled job removes it. Thumbnails, Quick Look and archive previews use
+`os.MkdirTemp("")` and the caches; nothing else of Strom's is left in user folders.
+
+### 23.3 Page
+
+`app.js` `api()` is the one place that asks: on `409 leaves_mac` it calls `StromLeave.ask(body, strConfirm)`
+(`leaveguard.js`), posts `/api/leave {allow}` when the box was ticked, and sends the same request again with the
+answer's header; Cancel rejects with "Cancelled — nothing was sent to <label>". `strConfirm` gained `check`
+(checkbox, part of the Tab ring, Space toggles), `altLabel` (third button), `note` and `focusCancel`; with them it
+resolves `{ok, alt, checked}`. Dialog texts per `what` in `StromLeave.dialog`. Previews use
+`StromLeave.previewNote` (`.leave-note`, role note). Settings › Privacy & Security: `StromLeave.settingsRows`
+(`#set-leave-list`, `.leave-item`, `.leave-revoke` "Ask Again"). Styles in `leaveguard.css` (theme variables and
+the storage mark colours only).
+
+### 23.4 Tests
+
+`leaveguard_test.go`: the canary (fixture home with `~/Library/CloudStorage/OneDrive-ExampleOrg` and a Local
+folder; every write feature without the confirmation → 409 and an unchanged synced tree, with an agent's header →
+403, confirmed → done), no false positives (inside one provider, to this Mac, another local disk, local aliases,
+mkdir, rename, pins), another provider and a share, the allow-list (agents can't set it, not exported, revoke),
+who can confirm, rules (save, dry run, unattended), Tidy tags, link and packs, place proposals, exports.
+`web/jstest/leaveguard.test.js`: dialog texts, answers, previews, and the wiring (one guarded path for every drop).
+

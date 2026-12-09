@@ -27,6 +27,9 @@ model at all. English-only UI. No update notifications. Speculative features are
 * ~~**Sidebar size like Finder's**~~ done (DESIGN §11.2 "Sidebar size"): the sidebar follows System Settings ›
   Appearance › Sidebar icon size.
 
+* ~~**Cloud groups**~~ done (owner request of 2026-12-09, DESIGN §19.21): clusters are made apart for this Mac, each
+  cloud and each network share, and cloud clusters carry the cloud icon and the cloud's name.
+
 * **SharePoint online** (AD-10, second part): designed (DESIGN §15.8), not built; needs a Microsoft 365 account to
   test.
 * **Swift items that need a Mac:** the 1.3.0 Swift additions (Edit menu in native text fields, menu validation, Full
@@ -286,6 +289,11 @@ of polling (G2-17);
   essential"): done — every item shows whether it is only on this Mac, synced, online only, on a network share or on
   another disk (lists, sidebar, path bar, Get Info, preview, Tree and Net), with a legend and an "Only on this Mac"
   filter (DESIGN §15.7).
+* **Leave guard** (owner concern: "if I connect to SharePoint somewhere else, no files and documents may be
+  replicated there"): done — every write that would put local data into a synced folder or onto a share asks first
+  (one dialog for copy, move, drop, Collect, extract, compress, sync, tags, packs, exports), rules need the
+  destination allowed once, agents can't confirm, the allowed folders are listed in Settings › Privacy & Security;
+  audit table in PRIVACY.md, canary test (DESIGN §23).
 * **Snapshot review, search by meaning** (M1, m1, m5): done — a search by meaning is saved as a Smart Folder and
   run again by meaning (Save is offered only where a view has a saved form); its text search uses word forms and a
   document-type word filters only when nothing else is asked; result rows get their entries in one batch (DESIGN

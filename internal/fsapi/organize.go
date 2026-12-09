@@ -478,6 +478,23 @@ func (a *API) orgCollect(w http.ResponseWriter, r *http.Request) {
 	}
 	preview := map[string]any{"dest": dest, "folder": folder, "target": target, "mode": req.Mode, "name": name,
 		"items": items, "count": count, "skipped": len(items) - count}
+	// leave guard: copies, moved items and links (a link carries the path
+	// of its original) put into a synced folder or onto a share
+	var going []string
+	for _, it := range items {
+		if it.Skip == "" {
+			going = append(going, it.Source)
+		}
+	}
+	if li := a.leaveInfo(going, target, leaveFiles); li != nil {
+		preview["leave"], preview["leaveText"], preview["leaveAllowed"] = li, li.Text(), a.leaveAllowed(target)
+		if !req.DryRun {
+			if err := a.leaveDecide(r, li); err != nil {
+				fail(w, err)
+				return
+			}
+		}
+	}
 	if req.DryRun {
 		writeJSON(w, http.StatusOK, preview)
 		return
@@ -595,6 +612,12 @@ type TidyPlan struct {
 	// Tagging is the tag plan (modes tags and both): the tags proposed and
 	// each file with the tags it gets (organize_tags.go).
 	Tagging *TidyTagPlan `json:"tagging,omitempty"`
+	// Leave is set when the files that get tags are synced or on a share:
+	// the tag names go with them (leaveguard.go). LeaveAllowed: the owner
+	// allowed this folder already.
+	Leave        *LeaveInfo `json:"leave,omitempty"`
+	LeaveText    string     `json:"leaveText,omitempty"`
+	LeaveAllowed bool       `json:"leaveAllowed,omitempty"`
 }
 
 func (a *API) orgTidyPlan(w http.ResponseWriter, r *http.Request) {
@@ -632,6 +655,17 @@ func (a *API) orgTidyPlan(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, err)
 		return
+	}
+	if plan.Tagging != nil {
+		var tagged []string
+		for _, f := range plan.Tagging.Files {
+			if len(f.Tags) > 0 {
+				tagged = append(tagged, f.Path)
+			}
+		}
+		if li := a.leaveInfoInPlace(tagged, leaveTags); li != nil {
+			plan.Leave, plan.LeaveText, plan.LeaveAllowed = li, li.Text(), a.leaveAllowed(li.Dest)
+		}
 	}
 	writeJSON(w, http.StatusOK, plan)
 }
@@ -910,6 +944,15 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// leave guard: tags written onto synced files travel with them
+	var tagged []string
+	for _, st := range spec.tags {
+		tagged = append(tagged, st.path)
+	}
+	if err := a.leaveDecide(r, a.leaveInfoInPlace(tagged, leaveTags)); err != nil {
+		fail(w, err)
+		return
+	}
 	seenDir := map[string]string{} // folded folder name → its path
 	seenSrc := map[string]bool{}
 	for _, mv := range req.Moves {
@@ -1055,8 +1098,24 @@ func (a *API) orgTag(w http.ResponseWriter, r *http.Request) {
 			add++
 		}
 	}
+	// leave guard: the tag name goes with the files that are synced
+	var tagged []string
+	for _, f := range files {
+		if !f.Has {
+			tagged = append(tagged, f.Path)
+		}
+	}
+	li := a.leaveInfoInPlace(tagged, leaveTags)
 	if req.DryRun {
-		writeJSON(w, http.StatusOK, map[string]any{"tag": tag, "color": color, "files": files, "add": add, "name": name})
+		out := map[string]any{"tag": tag, "color": color, "files": files, "add": add, "name": name}
+		if li != nil {
+			out["leave"], out["leaveText"], out["leaveAllowed"] = li, li.Text(), a.leaveAllowed(li.Dest)
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	if err := a.leaveDecide(r, li); err != nil {
+		fail(w, err)
 		return
 	}
 	var edits []tagEdit

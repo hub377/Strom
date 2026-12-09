@@ -521,3 +521,6 @@ func (m *Mind) PackFiles(name string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// PackDirNow is the folder new packs are written into.
+func (m *Mind) PackDirNow() string { return m.GetSettings().PackDir }
