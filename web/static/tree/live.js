@@ -103,6 +103,8 @@
     if (!d || !d.files || d.files.length < 3 || !d.topics || !d.topics.length) { bare(); message('There are too few files in the folders you chose to grow a tree. Choose more folders in Settings › Intelligence › Index.'); return; }
     files = d.files;
     files.forEach(function (f) { f.branch = d.topics[f.topic] ? d.topics[f.topic].name : ''; });      // a branch is a folder: the engine names it
+    // a branch never mixes locations (DESIGN §19.21): the engine marks the branches whose files are in a cloud or on a share
+    SD.BRANCH_LOC = {}; d.topics.forEach(function (t) { if (t && t.location && (t.location.kind === 'cloud' || t.location.kind === 'network')) SD.BRANCH_LOC[t.name] = t.location; });
     SD.PLACES.length = 0; d.places.forEach(function (p) { SD.PLACES.push(p); });
     var learned = d.learned || {};
     slots = learned.slots && typeof learned.slots === 'object' ? learned.slots : {};

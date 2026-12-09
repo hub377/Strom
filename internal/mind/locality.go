@@ -1,6 +1,6 @@
 package mind
 
-// Where a group lives (DESIGN §19.22, "Groups by location").
+// Where a group lives (DESIGN §19.21, "Groups by location").
 //
 // Strom Mind never mixes locations in a generated group: files stored in a
 // cloud (iCloud Drive, each provider folder of ~/Library/CloudStorage,
@@ -271,4 +271,15 @@ func (m *Mind) majorityLocLocked(fs []string) string {
 		}
 	}
 	return best
+}
+
+// clusterPlacesLocked is placesLocked for a cluster in location li: nil
+// unless the user linked files from elsewhere (every generated member is
+// in the cluster's own location).
+func (m *Mind) clusterPlacesLocked(fs []string, li LocInfo, vis Visible) []LocCount {
+	ps := m.placesLocked(fs, vis, false)
+	if len(ps) == 1 && ps[0].Kind == li.Kind && ps[0].Label == li.Label {
+		return nil
+	}
+	return ps
 }

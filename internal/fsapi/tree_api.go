@@ -252,7 +252,7 @@ func (a *API) treeCollect(ctx context.Context, withUse bool) treeSet {
 	}
 
 	// branches: the first folder below a place; the smallest ones share
-	// "Other". A branch never mixes locations (DESIGN §19.22): the folder
+	// "Other". A branch never mixes locations (DESIGN §19.21): the folder
 	// "Project Alpha" on this Mac and the one in a cloud are two branches,
 	// the second named with its cloud and marked ("location").
 	locs := map[string]mind.Location{} // by folder

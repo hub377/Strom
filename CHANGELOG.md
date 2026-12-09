@@ -5,6 +5,16 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: cloud groups.** Strom Mind no longer puts files on this Mac and files in a cloud into one cluster. Files
+  in iCloud Drive, in each OneDrive, SharePoint, Google Drive, Dropbox or Box folder and on each network share form
+  clusters of their own, shown with a **cloud icon** (a network drive for shares) and the name of the cloud in the
+  Meaning sidebar, on the cluster's page and in Tree and Net; clusters on this Mac come first. A topic that lives in
+  both places is two clusters ("Project Alpha" and "Project Alpha" marked OneDrive). Projects, people, years and
+  document types stay single and say how many of their files are in a cloud ("3 of 12 files are in OneDrive –
+  ExampleOrg"), with a **Where** filter on their page. Existing mixed clusters are split the next time Strom Mind
+  regroups: the part on this Mac keeps the cluster, its name and pin; the cloud part takes over the name you gave.
+  Agents see the same separation, and the cloud's name only when its folder is in their scope. Nothing is read or
+  downloaded for this.
 * **Fixed: the sidebar was smaller than Finder's.** On macOS 26 and later Finder's sidebar has taller rows and
   larger icons; Strom's now has the same, and it follows System Settings › Appearance › **Sidebar icon size**
   (Small, Medium, Large) like Finder: row height, icons, text, section titles and the folder tree's indent

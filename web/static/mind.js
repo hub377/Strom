@@ -212,6 +212,8 @@
       path: n.path || '', count: typeof n.count === 'number' ? n.count : (typeof n.files === 'number' ? n.files : null),
       pinned: !!n.pinned, hidden: !!n.hidden, virtual: !!(n.virtual || n.multiParent || (Array.isArray(n.parents) && n.parents.length > 1)),
       userLabel: !!n.userLabel, confirmed: !!n.confirmed,
+      location: n.location && typeof n.location === 'object' ? n.location : null,   // clusters: where the group's files are (mindloc.js)
+      places: arr(n.places),                                                         // files per location, when not all are on this Mac
       hasChildren: !!n.hasChildren || arr(n.children).length > 0,
       loaded: arr(n.children).length > 0 || !n.hasChildren,
       children: depth > 6 ? [] : arr(n.children).map((c) => normTreeNode(c, depth + 1)).filter(Boolean)
@@ -636,6 +638,34 @@
     if (n.kind === 'group' || n.kind === 'folder') return 'ft-folder';
     return 'i-entity';
   }
+  // where a group is (mindloc.js): a cloud or network group gets the storage mark as its icon and its cloud's name after
+  // the label; an entity with files in a cloud gets the small mark ("3 of 12 files are in …"). Nothing on this Mac.
+  let locLabels = [];
+  const fromHtml = (html) => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstChild; };
+  function decorateLoc(el, n) {
+    const L = window.StromMindLoc;
+    if (!L) return;
+    const label = $('.nav-label', el);
+    const sum = L.summary(n.places, n.count);
+    const tips = [], says = [];
+    if (n.kind === 'cluster' && !L.isLocal(n.location)) {
+      const g = L.glyphKind(n.location);
+      el.classList.add('mk-away', 'st-' + g);
+      el.dataset.mindLoc = L.key(n.location);
+      const ico = $('.tree-icon', el);
+      if (ico) ico.innerHTML = L.iconHtml(n.location);
+      if (label) label.after(fromHtml(L.labelHtml(n.location, locLabels)));
+      tips.push(L.explain(n.location)); says.push(L.aria(n.location));
+      if (sum && !sum.all) { tips.push(sum.text + '.'); says.push(sum.text); }   // files the user linked from elsewhere
+    } else if (sum && n.kind !== 'file' && n.kind !== 'group') {
+      if (label) label.after(fromHtml(L.markHtml(sum)));
+      el.classList.add('has-away');
+      tips.push(sum.text + '.'); says.push(sum.text);
+    }
+    if (!tips.length) return;
+    el.title = (el.title ? el.title + '\n' : '') + tips.join(' ');
+    el.setAttribute('aria-description', says.join(', '));
+  }
   function renderNodes(nodes, level, out) {
     for (const n of nodes) {
       if (n.hidden && !st.showHidden) continue;
@@ -653,6 +683,7 @@
       });
       el.dataset.mindId = n.id;
       el.dataset.mindKind = n.kind;
+      decorateLoc(el, n);
       if (n.path) el.dataset.mindPath = n.path;
       out.push(el);
       if (expandable) {
@@ -702,6 +733,7 @@
     count(st.tree);
     const mark = (ns) => { for (const n of ns) { if (seen.get(n.id) > 1) n.virtual = true; mark(n.children); } };
     mark(st.tree);
+    locLabels = window.StromMindLoc ? StromMindLoc.labelsOf(st.tree) : [];
     const nodes = [];
     renderNodes(st.tree, 1, nodes);
     body.append(...nodes);
@@ -860,6 +892,7 @@
         if (!this.doctype || !this.doctypes) this.doctypes = arr(L.doctypes);
         this.related = arr(d && d.related);
         this.conn = (d && d.conn) || null;   // §19.20 person, thread or meeting (connections.js)
+        this.places = arr(L.places);          // the listed files per location (mindloc.js)
         const t = this.info && (this.info.type || this.info.entityType);
         this.crumb = name + (t ? ' · ' + (TYPE_LABEL[t] || t) : '') + (this.doctype ? ' · ' + this.doctype : '');
         return { entries: entriesOf(d), truncated: !!(d && d.truncated) };
@@ -872,7 +905,10 @@
       doctype: '',
       load: async function () {
         const d = await API.list(Object.assign({ id }, this.doctype ? { doctype: this.doctype } : {}));
-        if (d && d.title) { this.name = d.title; this.crumb = this.name + ' · cluster' + (this.doctype ? ' · ' + this.doctype : ''); }
+        this.location = (d && d.location) || null;   // where the group's files are (mindloc.js)
+        this.places = arr(d && d.places);
+        const away = window.StromMindLoc && !StromMindLoc.isLocal(this.location) ? ' · ' + StromMindLoc.shortLabel(this.location) : '';
+        if (d && d.title) { this.name = d.title; this.crumb = this.name + ' · cluster' + away + (this.doctype ? ' · ' + this.doctype : ''); }
         this.groups = arr(d && d.groups);
         if (!this.doctype || !this.doctypes) this.doctypes = arr(d && d.doctypes);
         return { entries: entriesOf(d), truncated: !!(d && d.truncated) };
@@ -917,14 +953,18 @@
   }
 
   // the bar above the list for entity pages (timeline by month + doctype chips) and Ask results (interpreted query)
-  let barFilter = { month: '', doctype: '' };
+  let barFilter = { month: '', doctype: '', place: '' };
   let monthPaths = new Map();
+  let barPlaces = [];
   let barKey = '';
   function removeBar() { $$('.mind-bar').forEach((b) => b.remove()); }
   function renderBar(spec) {
     removeBar();
     if (!spec || !['entity', 'ask', 'cluster', 'meaning', 'similar'].includes(spec.kind)) { barKey = ''; return; }
-    if (barKey !== spec.key) { barKey = spec.key; barFilter = { month: '', doctype: '' }; }
+    if (barKey !== spec.key) { barKey = spec.key; barFilter = { month: '', doctype: '', place: '' }; }
+    const ML = window.StromMindLoc;
+    barPlaces = arr(spec.places);
+    if (barFilter.place && !(ML && ML.filterFor(barPlaces, barFilter.place))) barFilter.place = '';   // that location is no longer listed
     const pane = $('.pane.active') || $('.pane');
     const list = pane && $('.file-list', pane);
     if (!list) return;
@@ -937,6 +977,9 @@
       lead.append(sv('i-entity'), h('strong', { text: spec.name }), t ? h('span', { class: 'mind-chip static', text: TYPE_LABEL[t] || t }) : null);
       const al = spec.info && arr(spec.info.aliases);
       if (al.length && !spec.conn) lead.appendChild(h('span', { class: 'mind-bar-dim', text: 'also ' + al.slice(0, 3).join(', ') }));
+      // an entity is a concept, not a place: one page, and a mark when some of its files are in a cloud
+      const sum = ML && ML.summary(spec.places && spec.places.length ? spec.places : (spec.info && spec.info.places), null);
+      if (sum) { const c = fromHtml(ML.chipHtml(sum.kind, sum.text, sum.text + '. Use “Where” to show only one location.')); c.id = 'mind-bar-away'; c.setAttribute('role', 'note'); lead.appendChild(c); }
     } else if (spec.kind === 'similar') {   // E2 (meaning.js)
       lead.append(sv('i-mind'), h('span', { class: 'mind-bar-dim', text: 'Similar to' }), h('strong', { text: basename(spec.path) }),
         h('span', { class: 'mind-bar-dim', text: '· similar words, shared people, projects and topics, the same cluster' }));
@@ -954,7 +997,15 @@
       if (!chips.length) chips.push(quote(spec.q));
       for (const c of chips.filter(Boolean)) lead.appendChild(h('span', { class: 'mind-chip static', text: c }));
     } else {
-      lead.append(sv('i-cluster'), h('strong', { text: spec.name }), h('span', { class: 'mind-chip static', text: 'Cluster' }));
+      const away = ML && !ML.isLocal(spec.location);
+      lead.append(away ? fromHtml(ML.iconHtml(spec.location)) : sv('i-cluster'), h('strong', { text: spec.name }), h('span', { class: 'mind-chip static', text: 'Cluster' }));
+      if (away) {   // a cloud group: named, with the storage mark; its files are all there
+        lead.firstChild.classList.add('st-' + ML.glyphKind(spec.location));
+        const l = ML.norm(spec.location);
+        const c = fromHtml(ML.chipHtml(ML.glyphKind(l), l.label || ML.shortLabel(l), ML.explain(l)));
+        c.id = 'mind-bar-loc'; c.setAttribute('role', 'note'); c.setAttribute('aria-label', ML.aria(l));
+        lead.appendChild(c);
+      }
     }
     bar.appendChild(lead);
     if (spec.note && (spec.kind === 'meaning' || spec.kind === 'similar')) bar.appendChild(h('span', { class: 'mind-bar-note', role: 'status', text: spec.note }));   // word index being rebuilt (M3)
@@ -1001,6 +1052,21 @@
         }
         bar.appendChild(dg);
       }
+      // "Where": show only the files on this Mac, or only those of one cloud (mindloc.js)
+      const choices = ML ? ML.filterChoices(barPlaces) : [];
+      if (choices.length) {
+        const wg = h('div', { class: 'mind-where', role: 'group', 'aria-label': 'Filter by where the files are' });
+        wg.appendChild(h('span', { class: 'mind-bar-dim', text: 'Where:' }));
+        for (const c of choices) {
+          const on = barFilter.place === c.id;
+          const b = h('button', { type: 'button', class: 'mind-chip mind-where-chip' + (on ? ' on' : '') + (c.kind ? ' st-' + c.kind : ''), 'aria-pressed': on ? 'true' : 'false', 'data-where': c.id, title: c.title });
+          if (c.kind) b.appendChild(fromHtml(`<svg class="st-glyph" aria-hidden="true" focusable="false"><use href="#st-${c.kind}"/></svg>`));
+          b.appendChild(h('span', { text: c.id ? `${c.text} (${c.count})` : c.text }));
+          b.addEventListener('click', () => { barFilter.place = c.id; applyBarFilter(); renderBar(spec); });
+          wg.appendChild(b);
+        }
+        bar.appendChild(wg);
+      }
     }
     const packBtn = h('button', { type: 'button', class: 'mind-btn', id: 'mind-bar-pack', title: 'Make a context pack for an LLM from these files' }, sv('i-pack'), h('span', { text: 'Context Pack' }));
     packBtn.addEventListener('click', () => openPack({ source: spec.kind === 'entity' ? { entity: spec.entityName, name: spec.name } : spec.kind === 'cluster' ? { cluster: spec.clusterId, name: spec.name } : { ask: spec.q, name: spec.q, paths: all.map((e) => e.path) } }));
@@ -1017,9 +1083,11 @@
   }
   function applyBarFilter() {
     if (!has('setVirtualFilter')) return;
-    const { month } = barFilter;
+    const { month, place } = barFilter;
     const set = month && monthPaths.get(month);
-    S().setVirtualFilter(month ? (e) => (set ? set.has(e.path) : (e.mtime && monthKey(e.mtime) === month)) : null);
+    const byMonth = month ? (e) => (set ? set.has(e.path) : (e.mtime && monthKey(e.mtime) === month)) : null;
+    const byPlace = place && window.StromMindLoc ? StromMindLoc.filterFor(barPlaces, place) : null;
+    S().setVirtualFilter(byMonth && byPlace ? (e) => byMonth(e) && byPlace(e) : (byMonth || byPlace));
   }
   document.addEventListener('strom:view', (e) => {
     const v = e.detail && e.detail.virtual;

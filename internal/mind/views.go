@@ -91,6 +91,7 @@ func (m *Mind) treeNodeLocked(n *Node, vis Visible) TreeNode {
 	if n.Kind == KindCluster {
 		li := m.clusterLocationLocked(n, fs, vis)
 		t.Location = &li
+		t.Places = m.clusterPlacesLocked(fs, li, vis)
 	}
 	return t
 }
@@ -500,7 +501,8 @@ func (m *Mind) Clusters(includeHidden bool, scope ...Visible) []ClusterInfo {
 			continue
 		}
 		ci := ClusterInfo{ID: n.ID, Label: m.labelV(n, fs, vis), Size: len(fs), Pinned: n.Pinned, Hidden: n.Hidden, Confirmed: n.Confirmed, Entities: []string{},
-			Location: m.clusterLocationLocked(n, fs, vis), Places: m.placesLocked(fs, vis, false)}
+			Location: m.clusterLocationLocked(n, fs, vis)}
+		ci.Places = m.clusterPlacesLocked(fs, ci.Location, vis)
 		for _, t := range m.topEntitiesV(fs, 4, vis) {
 			if e := m.g.Nodes[t.id]; e != nil && e.Type != TypeDoctype {
 				ci.Entities = append(ci.Entities, m.agentEntityNameLocked(e, vis))

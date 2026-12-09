@@ -431,7 +431,7 @@ func TestAgentSeesLocationKindNotAccountLabel(t *testing.T) {
 	}
 	root := filepath.Join(f.home, "Documents", "CloudB")
 	sub := Visible(func(p string) bool { return strings.HasPrefix(p, filepath.Join(root, "Alpha", "Shared")+"/") }) // a folder inside the provider's
-	all := Visible(func(p string) bool { return p == root || strings.HasPrefix(p, root+"/") })                     // the provider's folder itself
+	all := Visible(func(p string) bool { return p == root || strings.HasPrefix(p, root+"/") })                      // the provider's folder itself
 	for name, tc := range map[string]struct {
 		vis   Visible
 		label string

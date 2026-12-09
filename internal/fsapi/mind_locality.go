@@ -1,6 +1,6 @@
 package fsapi
 
-// Where a folder's files live, for Strom Mind's groups (DESIGN §19.22):
+// Where a folder's files live, for Strom Mind's groups (DESIGN §19.21):
 // mind.Options.Locality, fed by the storage classifier (storage.go).
 //
 //	synced / online-only (iCloud Drive, a ~/Library/CloudStorage folder,

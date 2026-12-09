@@ -520,7 +520,7 @@ func (a *API) virtualListing(r *http.Request, vl mind.VirtualList) map[string]an
 	}
 	out := map[string]any{"path": "mind:" + vl.ID, "parent": nil, "virtual": true, "id": vl.ID, "title": vl.Title,
 		"kind": vl.Kind, "type": vl.Type, "entries": entries, "groups": groups, "doctypes": vl.Doctypes}
-	// where the files are (DESIGN §19.22): a cluster's location, and the
+	// where the files are (DESIGN §19.21): a cluster's location, and the
 	// listed files per location for the view's filter
 	if vl.Location != nil {
 		out["location"] = vl.Location
