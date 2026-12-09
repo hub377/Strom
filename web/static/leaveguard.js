@@ -21,9 +21,12 @@
     if (l.kind === 'network') return l.label ? `the network share “${l.label}”` : 'a network share';
     return l.label || 'a cloud service';
   }
-  const consequence = (l) => (l.kind === 'network'
-    ? 'Whoever can open that share can then open them.'
-    : 'They are uploaded and reach every device and person that folder is shared with.');
+  const consequence = (l) => {
+    const one = l.items === 1;
+    if (l.kind === 'network') return `Whoever can open that share can then open ${one ? 'it' : 'them'}.`;
+    return one ? 'It is uploaded and reaches every device and person that folder is shared with.'
+      : 'They are uploaded and reach every device and person that folder is shared with.';
+  };
 
   // options of the confirmation dialog (strom.confirm) for one refusal
   function dialog(body) {

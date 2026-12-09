@@ -22,7 +22,7 @@ test('files into a synced folder: provider, item count, folder, Cancel is the de
   assert.strictEqual(o.focusCancel, true);
   assert.strictEqual(o.check, 'Don’t ask again for this folder');
   assert.strictEqual(o.altLabel, undefined);
-  assert.match(L.dialog(refusal({ items: 1 })).text, /^1 item will leave/);
+  assert.match(L.dialog(refusal({ items: 1 })).text, /^1 item will leave this Mac: .* It is uploaded and reaches/);
 });
 
 test('a network share is named as a share, not as a cloud', () => {
