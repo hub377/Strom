@@ -229,6 +229,13 @@ func (a *API) jobsHandler(w http.ResponseWriter, r *http.Request) {
 			fail(w, err)
 			return
 		}
+		// leave guard (preflight): asked before the job exists, so nothing
+		// is written, staged or queued until the owner agreed
+		if err := a.jobLeaveGuard(r, j.req); err != nil {
+			j.cancel()
+			fail(w, err)
+			return
+		}
 		m.add(j)
 		writeJSON(w, http.StatusAccepted, map[string]any{"id": j.id, "job": j.view()})
 	default:

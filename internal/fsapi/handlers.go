@@ -799,6 +799,10 @@ func (a *API) transfer(w http.ResponseWriter, r *http.Request, move bool) {
 		fail(w, err)
 		return
 	}
+	if err := a.leaveGuard(r, a.cleanPaths(req.Sources), dest, leaveFiles); err != nil {
+		fail(w, err) // leave guard: local items into a synced folder or a share
+		return
+	}
 	results := make([]opResult, 0, len(req.Sources))
 	var copies []string
 	var moves []movePair

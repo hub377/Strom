@@ -48,6 +48,10 @@ func (a *API) compress(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if err := a.leaveGuard(r, srcs, dest, leaveFiles); err != nil {
+		fail(w, err)
+		return
+	}
 	created, err := stageNew(dest, name, false, func(tmp string) error {
 		return writeZipNew(tmp, srcs, commonParent(srcs), nil)
 	}, false)
@@ -216,6 +220,10 @@ func (a *API) extract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := requireDir(dest); err != nil {
+		fail(w, err)
+		return
+	}
+	if err := a.leaveGuard(r, []string{arch}, dest, leaveFiles); err != nil {
 		fail(w, err)
 		return
 	}

@@ -354,6 +354,10 @@ func (a *API) healthReportSave(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "Could not create the folder for the report: "+errMessage(err))
 		return
 	}
+	var ok bool
+	if dir, ok = a.exportLeaveGuard(w, r, dir, a.Dirs().Logs); !ok { // leave guard
+		return
+	}
 	out, err := writeNewFile(dir, "Strom-health-"+now.Format("2006-01-02-150405"), ".txt", []byte(a.healthReport(now)))
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "Could not save the report: "+errMessage(err))
@@ -364,11 +368,15 @@ func (a *API) healthReportSave(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"path": out})
 }
 
+// exportToDownloads: exports go to ~/Downloads, except in test mode (tests
+// of the leave guard replace it).
+var exportToDownloads = func(a *API) bool { return !a.actTestMode() }
+
 // exportDir is ~/Downloads, or (test mode, no Downloads) the logs folder
 // ("Logs") or the data folder's exports folder ("Exports").
 func (a *API) exportDir(fallback string) (string, error) {
 	dir := filepath.Join(a.diagHome(), "Downloads")
-	if fi, err := os.Stat(dir); err == nil && fi.IsDir() && !a.actTestMode() {
+	if fi, err := os.Stat(dir); err == nil && fi.IsDir() && exportToDownloads(a) {
 		return dir, nil
 	}
 	if fallback == "Logs" {

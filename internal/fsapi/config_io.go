@@ -268,6 +268,12 @@ func (a *API) configExportHandler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "Could not create the folder for the export: "+errMessage(err))
 		return
 	}
+	// leave guard: the configuration (with privacy levels: the names of the
+	// folders the owner keeps private) must not land in a synced folder unasked
+	var ok bool
+	if dir, ok = a.exportLeaveGuard(w, r, dir, filepath.Join(a.opts.ConfigDir, "exports")); !ok {
+		return
+	}
 	out, err := writeNewFile(dir, name, ".json", data)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "Could not save the configuration: "+errMessage(err))
