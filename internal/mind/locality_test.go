@@ -66,9 +66,28 @@ func clusterLocs(f *fix) map[string][]string {
 	return out
 }
 
+// noMixedClusters fails when a cluster holds a file of another location than
+// its own, and returns the locations that have clusters.
+func noMixedClusters(t *testing.T, f *fix, what string) map[string]int {
+	t.Helper()
+	seen := map[string]int{}
+	for id, ks := range clusterLocs(f) {
+		seen[ks[0]]++
+		for _, k := range ks[1:] {
+			if k != ks[0] {
+				t.Fatalf("%s: cluster %s (%q) holds a file of %q", what, id, ks[0], k)
+			}
+		}
+	}
+	return seen
+}
+
 // Property: whatever links the files (similar names, shared entities, files
 // used together across locations), no generated cluster holds files of two
-// locations, and its Loc is the location of its files.
+// locations, and its Loc is the location of its files. Which groups form
+// depends on the random links (and on the file ids, which differ from run to
+// run), so nothing is asserted about how many there are: that every location
+// gets its groups is TestEveryLocationGetsItsGroups.
 func TestClustersNeverMixLocations(t *testing.T) {
 	for seed := int64(1); seed <= 6; seed++ {
 		t.Run(fmt.Sprint("seed", seed), func(t *testing.T) {
@@ -100,24 +119,57 @@ func TestClustersNeverMixLocations(t *testing.T) {
 			})
 			for round := 0; round < 2; round++ {
 				f.m.Recluster()
-				cl := clusterLocs(f)
-				if len(cl) == 0 {
-					t.Fatal("no clusters formed")
-				}
-				seen := map[string]bool{}
-				for id, ks := range cl {
-					seen[ks[0]] = true
-					for _, k := range ks[1:] {
-						if k != ks[0] {
-							t.Fatalf("round %d: cluster %s (%q) holds a file of %q", round, id, ks[0], k)
-						}
-					}
-				}
-				if len(seen) < 2 {
-					t.Fatalf("round %d: clusters in one location only: %v", round, seen)
-				}
+				noMixedClusters(t, f, fmt.Sprint("round ", round))
 			}
 		})
+	}
+}
+
+// Every location gets its own groups: in each of the four locations six
+// files that are all linked to each other (and as strongly to the files of
+// the other locations, and all about one project) form a cluster there.
+func TestEveryLocationGetsItsGroups(t *testing.T) {
+	f := newFix(t)
+	f.m.SetLocality(testLocality(f.home))
+	places := []string{"Documents", "Documents/CloudA", "Documents/CloudB", "Documents/Share"}
+	var paths []string
+	for _, place := range places {
+		for i := 0; i < 6; i++ {
+			paths = append(paths, f.write(fmt.Sprintf("%s/Alpha/alpha note %d.txt", place, i), "Project Alpha notes", 0))
+		}
+	}
+	f.index()
+	ids := f.ids(paths)
+	f.locked(func(g *Graph) {
+		now := f.m.nowMs()
+		for _, e := range g.Edges { // only the links made here count: the test decides what is linked
+			if e.Kind == EdgeSimilar || e.Kind == EdgeCoUsed || e.Kind == EdgeVersionOf || e.Kind == EdgeDerived || e.Kind == EdgeLinked {
+				g.removeEdgeKey(edgeKey(e.Kind, e.From, e.To))
+			}
+		}
+		for i := range ids {
+			for j := i + 1; j < len(ids); j++ {
+				g.setEdge(EdgeLinked, ids[i], ids[j], 1, SrcInferred, now) // within and across locations alike
+			}
+		}
+		e := g.ensureEntity(TypeProject, "Project Alpha", "rules", now)
+		for _, id := range ids {
+			g.setEdge(EdgeAbout, id, e.ID, 0.9, SrcInferred, now)
+		}
+	})
+	for round := 0; round < 2; round++ {
+		f.m.Recluster()
+		seen := noMixedClusters(t, f, fmt.Sprint("round ", round))
+		for _, k := range []string{"", "cloud:" + testCloudA, "cloud:" + testCloudB, "network:" + testShare} {
+			if seen[k] != 1 {
+				t.Fatalf("round %d: %d clusters in %q, want 1 (all: %v)", round, seen[k], k, seen)
+			}
+		}
+	}
+	for _, c := range f.m.Clusters(false) {
+		if c.Size != 6 {
+			t.Errorf("cluster %+v, want the six files of its location", c)
+		}
 	}
 }
 
