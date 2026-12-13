@@ -182,8 +182,14 @@ Google Drive, Dropbox, Box) is uploaded by that service, and an item on a networ
 can open the share. So Strom asks first:
 
 * **When.** Copy, move, paste, drag and drop, Collect into Folder, Extract, Compress and Sync ask when the
-  destination is synced or on a share and the items are not in that service already. Tidy Folder with tags and
-  Write Topic as Finder Tag ask when the files are synced, because tags travel with a file. Saving the
+  destination is synced or on a share and the items are not in that service already. Tags ask when the files
+  are synced, because a tag travels with its file and its name can tell a topic, a person or a project: tags
+  you set by hand (**Tags** in the context menu, for one item or a selection), Write Topic as Finder Tag and
+  Tidy Folder with tags. Only files that are synced and get something new count: "2 of these 5 files are synced
+  with OneDrive – ExampleOrg: the tags go with them". Files on this Mac never ask, a file that carries exactly
+  that tag already does not count, and removing a tag never asks. Names Strom proposes ask too when they are
+  created inside a synced folder: the folders Tidy would make, a Collect folder named after a topic, and an
+  accepted rename proposal. Names you type yourself (New Folder, Rename) are yours and are not asked. Saving the
   diagnostics, the Health report or the configuration asks when Downloads is synced, and a context pack asks when
   the pack folder is; both offer a folder of Strom's own instead (**Save on This Mac**, **Keep Packs on This Mac**).
 * **What you see.** The service, the number of items and the folder, for example "3 items will leave this Mac:
@@ -193,11 +199,12 @@ can open the share. So Strom asks first:
   lists them under **Allowed without asking**; **Ask Again** takes one back. The list stays on this Mac and is not
   in a configuration export.
 * **Folder rules.** A rule runs by itself, so Strom asks once, when you save or turn on a rule that moves, copies,
-  extracts or compresses into a synced folder or share. A rule whose destination you have not allowed does nothing
-  there; Test and the rule log say why.
+  extracts or compresses into a synced folder or share, or that tags files in one. A rule whose destination or
+  folder you have not allowed does nothing there; Test and the rule log say why. Removing tags is not asked.
+* **Tidy Folder is off for cloud folders.** See [Tidy Folder](#collect-tidy-folder-and-topic-tags).
 * **When Strom does not ask.** Moving or copying inside one service, from a synced folder to this Mac, onto
-  another disk connected to this Mac, renaming, new folders, the Trash, pinning, and linking a file to a topic:
-  nothing leaves this Mac.
+  another disk connected to this Mac, renaming, new folders, the Trash, pinning, removing a tag, and linking a file
+  to a topic: nothing new leaves this Mac.
 * **Agents.** An agent (MCP) can't answer the question. What it asks for is refused unless you allowed the folder.
 
 ### Collect, Tidy Folder and topic tags
@@ -219,6 +226,15 @@ something new into stays). Nothing is ever replaced: a name that is taken gets a
   a folder or a single file off, then **Tidy**. Only files lying directly in the folder move, and only into
   folders inside it; subfolders, links and hidden items stay. Planning never opens a file, so files that are only
   in the cloud are sorted by their names and are not downloaded.
+
+  **Cloud folders.** Tidy Folder is off for a folder that iCloud Drive, OneDrive, SharePoint, Google Drive,
+  Dropbox or Box syncs, and for a folder on a network share: such folders are usually shared, and new folder
+  names and tags would go with them. There the entry is greyed out and says "Tidy is off for cloud folders. Turn
+  it on in Settings › Privacy & Security." (also in the command palette), and Strom Mind proposes no renaming or
+  filing for such folders. To use Tidy there, switch on Settings › Privacy & Security › **Allow Tidy in cloud
+  folders**. It is off by default, stays on this Mac and is not part of a configuration export. With it on,
+  the preview says "This folder is synced with OneDrive – ExampleOrg: the new folder names go with it", and Strom
+  asks before it starts (see [Before anything leaves this Mac](#before-anything-leaves-this-mac)).
 
   **Organise with** chooses the result: **Folders** (the files move), **Tags** (nothing moves: each file gets
   Finder tags) or **Folders and Tags** (both). **Tidy Folder with Tags…** in the command palette opens it with

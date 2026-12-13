@@ -39,7 +39,7 @@
       check: 'Don’t ask again for this folder' };
     switch (l.what) {
       case 'tags': {
-        // Tidy with tags, Write Topic as Finder Tag, and tags set by hand (Tags menu, context menu, tag editor, shortcuts)
+        // Tidy with tags, Write Topic as Finder Tag, and tags set by hand (the context menu's Tags submenu)
         const one = l.items === 1;
         o.title = 'Tags will leave this Mac';
         o.text = l.of > l.items
@@ -55,7 +55,7 @@
         const one = l.items === 1;
         o.title = one ? 'A name will leave this Mac' : 'Folder names will leave this Mac';
         o.text = `${folder} ${synced}: ${one ? 'the new name goes' : `the ${l.items} new folder names go`} with it. `
-          + `${one ? 'It comes' : 'They come'} from topics, people and projects Strom Mind knows, and everyone that folder is shared with can read ${one ? 'it' : 'them'}.`;
+          + `${one ? 'It' : 'They'} can come from topics, people and projects Strom Mind knows, and everyone that folder is shared with can read ${one ? 'it' : 'them'}.`;
         break;
       }
       case 'export':

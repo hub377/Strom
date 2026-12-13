@@ -600,9 +600,9 @@ func leaveTagNames(t *testing.T, p string) string {
 	return strings.Join(out, ",")
 }
 
-// Tags set by hand (Tags menu, context menu, tag editor, a drop onto a
-// sidebar tag, the keyboard shortcuts: all of them POST /api/tags/set) on
-// files that are synced: the tag name goes with the file, so adding or
+// Tags set by hand (the context menu's Tags submenu for one item or a
+// selection, the Shortcuts action Add Tags: both POST /api/tags/set, the only
+// route that writes tags by hand) on files that are synced: the tag name goes with the file, so adding or
 // recolouring a tag asks. Removing a tag sends nothing new and never asks.
 func TestLeaveTagsByHand(t *testing.T) {
 	f := newLeaveFix(t)

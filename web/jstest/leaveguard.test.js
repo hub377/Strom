@@ -132,7 +132,7 @@ test('a tag set by hand on a mixed selection names how many of the files are syn
 test('names Strom proposes inside a synced folder: dialog and preview say that the names go with it', () => {
   const o = L.dialog(refusal({ what: 'names', items: 3 }));
   assert.strictEqual(o.title, 'Folder names will leave this Mac');
-  assert.match(o.text, /^“Project Alpha” is synced with OneDrive – ExampleOrg: the 3 new folder names go with it\. They come from topics, people and projects/);
+  assert.match(o.text, /^“Project Alpha” is synced with OneDrive – ExampleOrg: the 3 new folder names go with it\. They can come from topics, people and projects/);
   assert.strictEqual(o.okLabel, 'Continue');
   assert.strictEqual(o.focusCancel, true);
   assert.match(L.dialog(refusal({ what: 'names', items: 1 })).text, /the new name goes with it/);

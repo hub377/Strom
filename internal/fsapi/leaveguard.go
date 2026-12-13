@@ -27,6 +27,15 @@ package fsapi
 // Work that runs unattended (folder rules) has nobody to ask: it runs only
 // into destinations on the allow-list and is refused otherwise.
 //
+// Two things go with a file that is synced already, without any copy: a
+// Finder tag (its name can tell a topic, a person or a project) and a name
+// Strom proposes from what Strom Mind knows. Adding or recolouring a tag on
+// synced files asks (by hand, by Tidy, by Write Topic as Finder Tag; a
+// folder rule's tag action needs its folder allowed), removing one does
+// not; names ask when Tidy, Collect or an accepted rename proposal creates
+// them inside a synced folder. Names the owner types (New Folder, Rename)
+// are theirs and never ask.
+//
 //	GET  /api/leave        → {"allowed":[{path,kind,label,at}]}
 //	POST /api/leave        {"allow":path} | {"revoke":path} → same as GET
 //	POST /api/leave/check  {"sources":[…],"dest":path,"what":"files"|"tags"|…}

@@ -16,6 +16,22 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
   folder" is kept per folder and can be taken back in Settings › Privacy & Security. Nothing is asked when nothing
   leaves: moving inside one service, copying to this Mac or another disk, renaming, pinning, or linking a file to
   a topic. Agents can never answer for you. PRIVACY.md lists every case.
+* **New: Tidy Folder is off for cloud folders.** A folder that iCloud Drive, OneDrive, SharePoint, Google Drive,
+  Dropbox or Box syncs, or that is on a network share, is usually shared with others. Tidy Folder (Folders, Tags,
+  Folders and Tags) is no longer offered there: the menu and palette entries are greyed out and say "Tidy is off
+  for cloud folders. Turn it on in Settings › Privacy & Security.", the engine refuses it, and Strom Mind no
+  longer proposes renaming or filing for such folders. Settings › Privacy & Security › **Allow Tidy in cloud
+  folders** switches it on (off by default, kept on this Mac, not part of a configuration export). Folders on
+  this Mac are tidied as before.
+* **New: Strom asks before a tag or a name it proposes goes with a synced file.** A Finder tag travels with a
+  synced file, and its name can tell a topic, a person or a project. Setting a tag by hand (**Tags** in the
+  context menu, for one item or a selection) now asks when a synced file gets a tag it does not carry yet or another
+  colour, naming how many of the selected files are synced ("2 of these 5 files are synced with OneDrive –
+  ExampleOrg: the tags go with them"). Files on this Mac never ask, and removing a tag never asks. A folder rule
+  that tags synced files must be allowed once when it is saved; otherwise it tags nothing there and says why.
+  The same question comes before names Strom proposes are created in a synced folder: the folders Tidy makes
+  (when Tidy is allowed there), a Collect folder named after a topic, and an accepted rename proposal. Names you
+  type yourself (New Folder, Rename) are not asked. "Don't ask again for this folder" works as before.
 * **New: cloud groups.** Strom Mind no longer puts files on this Mac and files in a cloud into one cluster. Files
   in iCloud Drive, in each OneDrive, SharePoint, Google Drive, Dropbox or Box folder and on each network share form
   clusters of their own, shown with a **cloud icon** (a network drive for shares) and the name of the cloud in the
