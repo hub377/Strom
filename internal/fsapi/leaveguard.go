@@ -45,6 +45,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"strom/internal/finder"
 )
 
 func init() {
@@ -75,6 +77,12 @@ const (
 	leaveExport = "export" // a report, diagnostics archive or configuration file
 	leavePack   = "pack"   // a context pack (CONTEXT.md, copies)
 	leaveRule   = "rule"   // a folder rule's destination (allowed once, it runs unattended)
+	// leaveRuleTags: a folder rule that tags the files of a synced folder
+	// (allowed once, like a destination).
+	leaveRuleTags = "ruletags"
+	// leaveNames: folder or file names Strom proposes from what Strom Mind
+	// knows (topics, people, projects), created inside a synced folder.
+	leaveNames = "names"
 )
 
 // LeaveInfo describes what would leave this Mac.
@@ -88,6 +96,12 @@ type LeaveInfo struct {
 	// Dest is the folder the owner can allow.
 	Dest string `json:"dest"`
 	What string `json:"what"`
+	// Of is the number of items the request named, when only some of them
+	// are synced (a mixed selection that gets a tag).
+	Of int `json:"of,omitempty"`
+	// Names is the number of new folder names that go along with the tags
+	// (Tidy Folder, mode Folders and Tags).
+	Names int `json:"names,omitempty"`
 }
 
 // Text is the sentence shown to people (and written to logs).
@@ -105,7 +119,19 @@ func (li LeaveInfo) Text() string {
 	}
 	switch li.What {
 	case leaveTags:
-		return fmt.Sprintf("The tags of %s will leave this Mac: the folder %s, and tags travel with the files.", n, where)
+		also := ""
+		if li.Names > 0 {
+			also = " The new folder names go with it too."
+		}
+		return fmt.Sprintf("The tags of %s will leave this Mac: the folder %s, and tags travel with the files.%s", n, where, also)
+	case leaveRuleTags:
+		return "This rule will write tags onto synced files by itself: the folder " + where + ", and tags travel with the files."
+	case leaveNames:
+		what := "the new folder names go with it"
+		if li.Items == 1 {
+			what = "the new name goes with it"
+		}
+		return "Names Strom proposes will leave this Mac: the folder " + where + ", and " + what + "."
 	case leaveExport:
 		return "This file will leave this Mac: the folder " + where + "."
 	case leaveRule:
@@ -236,6 +262,80 @@ func (a *API) leaveInfoInPlace(paths []string, what string) *LeaveInfo {
 	return li
 }
 
+// leaveInPlacePending is leaveInfoInPlace without the items whose folder
+// the owner allowed: what is left needs the confirmation. total is the
+// number of items the request named (LeaveInfo.Of when only some count).
+func (a *API) leaveInPlacePending(paths []string, total int, what string) *LeaveInfo {
+	var ask []string
+	allowed := map[string]bool{}
+	for _, p := range paths {
+		d := filepath.Dir(p)
+		ok, seen := allowed[d]
+		if !seen {
+			ok = a.leaveAllowed(d)
+			allowed[d] = ok
+		}
+		if !ok {
+			ask = append(ask, p)
+		}
+	}
+	li := a.leaveInfoInPlace(ask, what)
+	if li != nil && total > li.Items {
+		li.Of = total
+	}
+	return li
+}
+
+// leaveDecideInPlace is the guard for something written onto items where
+// they are (tags): nil when none of them is synced or on a share, their
+// folders are allowed, or the owner confirmed.
+func (a *API) leaveDecideInPlace(r *http.Request, paths []string, total int, what string) error {
+	if leaveConfirmed(r) {
+		return nil
+	}
+	li := a.leaveInPlacePending(paths, total, what)
+	if li == nil {
+		return nil
+	}
+	return &leaveError{info: *li, agent: !leaveCanConfirm(r)}
+}
+
+// tagsAddChange reports whether adding the tags changes cur: a tag that is
+// missing, or one that gets another colour. A file that carries exactly
+// these tags already gets nothing new.
+func tagsAddChange(cur, add []finder.Tag) bool {
+	for _, t := range add {
+		t = finder.NormalizeTag(t)
+		if t.Name == "" {
+			continue
+		}
+		found := false
+		for _, c := range cur {
+			if strings.EqualFold(c.Name, t.Name) {
+				found = c.Color == t.Color
+				if !found {
+					return true
+				}
+				break
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	return false
+}
+
+// leaveUnattendedTags is the guard for a folder rule that tags p (in dir,
+// where p lies or will lie): only an allowed folder.
+func (a *API) leaveUnattendedTags(dir string) error {
+	li := a.leaveInfoContent(1, dir, leaveRuleTags)
+	if li == nil || a.leaveAllowed(dir) {
+		return nil
+	}
+	return &leaveError{info: *li, agent: true}
+}
+
 // ---------------------------------------------------------------- the guard
 
 // leaveCanConfirm reports whether r comes from the owner's window (or the
@@ -336,9 +436,24 @@ func (a *API) rulesLeavePending(rules []Rule) []LeaveInfo {
 		if err != nil {
 			continue
 		}
+		at := folder // where the item is when an action runs
 		for _, ac := range r.Actions {
 			switch ac.Type {
-			case "move", "copy":
+			case "tag":
+				// tags written onto synced files travel with them: the
+				// folder they lie in needs the permission (untag sends
+				// nothing new)
+				if at == "" || seen[at] || a.leaveAllowed(at) {
+					continue
+				}
+				if li := a.leaveInfoContent(1, at, leaveRuleTags); li != nil {
+					seen[at] = true
+					out = append(out, *li)
+				}
+				continue
+			case "move":
+				at = a.ruleLeaveDest(ac.To)
+			case "copy":
 			case "extract", "compress":
 				if ac.To == "" {
 					continue // next to the item

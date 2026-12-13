@@ -285,6 +285,25 @@ func (a *API) tagsSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.finderState()
+	// leave guard (leaveguard.go): a tag put onto a file that is synced or
+	// on a share travels with it, so adding or recolouring one asks first.
+	// Only the files that get something new count; removing sends nothing.
+	if len(req.Add) > 0 {
+		var gets []string
+		for _, raw := range req.Paths {
+			p, err := a.cleanPath(raw)
+			if err != nil {
+				continue
+			}
+			if cur, err := finder.ReadTags(p); err == nil && tagsAddChange(cur, req.Add) {
+				gets = append(gets, p)
+			}
+		}
+		if err := a.leaveDecideInPlace(r, gets, len(req.Paths), leaveTags); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	tags := map[string][]finder.Tag{}
 	errs := map[string]string{}
 	var dirs []string

@@ -1114,7 +1114,7 @@ func (a *API) orgTag(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	if err := a.leaveDecide(r, li); err != nil {
+	if err := a.leaveDecideInPlace(r, tagged, len(files), leaveTags); err != nil {
 		fail(w, err)
 		return
 	}

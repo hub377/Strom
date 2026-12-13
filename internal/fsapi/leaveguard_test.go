@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"strom/internal/finder"
 	"strom/internal/mind"
 )
 
@@ -582,5 +583,171 @@ func TestLeaveStoredNotExisting(t *testing.T) {
 	}
 	if got := f.api.ruleLeaveDest(filepath.Join(f.team, "{YYYY}-{MM}", "x")); got != f.team {
 		t.Errorf("fixed part of a rule destination: %s", got)
+	}
+}
+
+// leaveTagNames reads the tag names of p (sorted by Finder's order).
+func leaveTagNames(t *testing.T, p string) string {
+	t.Helper()
+	tags, err := finder.ReadTags(p)
+	if err != nil {
+		t.Fatalf("read tags of %s: %v", p, err)
+	}
+	var out []string
+	for _, tg := range tags {
+		out = append(out, tg.Name+"/"+tg.Color)
+	}
+	return strings.Join(out, ",")
+}
+
+// Tags set by hand (Tags menu, context menu, tag editor, a drop onto a
+// sidebar tag, the keyboard shortcuts: all of them POST /api/tags/set) on
+// files that are synced: the tag name goes with the file, so adding or
+// recolouring a tag asks. Removing a tag sends nothing new and never asks.
+func TestLeaveTagsByHand(t *testing.T) {
+	f := newLeaveFix(t)
+	requireXattrs(t, f.root)
+	f.api.finderState()
+	a := f.write("Library/CloudStorage/OneDrive-ExampleOrg/Team/a.txt", "a")
+	b := f.write("Library/CloudStorage/OneDrive-ExampleOrg/Team/b.txt", "b")
+	local := filepath.Join(f.local, "notes.txt")
+	alpha := []map[string]any{{"name": "Project Alpha", "color": "blue"}}
+	set := func(paths []string, add any, remove []string, hdr map[string]string) (int, map[string]any) {
+		body := map[string]any{"paths": paths}
+		if add != nil {
+			body["add"] = add
+		}
+		if remove != nil {
+			body["remove"] = remove
+		}
+		return leaveCall(f.api, "POST", "/api/tags/set", body, hdr)
+	}
+	// local files never ask
+	if c, out := set([]string{local}, []map[string]any{{"name": "Private", "color": "red"}}, nil, nil); c != 200 || out["errors"] != nil {
+		t.Fatalf("tagging a local file asked or failed: %d %v", c, out)
+	}
+	// a mixed selection asks once, names the synced files only, writes nothing
+	mixed := []string{local, a, b}
+	code, out := set(mixed, alpha, nil, nil)
+	wantAsk(t, "tags by hand", code, out)
+	l := leaveOf(out)
+	if l["what"] != leaveTags || l["items"] != float64(2) || l["of"] != float64(3) || l["dest"] != f.team {
+		t.Errorf("refusal names %v", l)
+	}
+	if got := leaveTagNames(t, a) + leaveTagNames(t, b); got != "" {
+		t.Fatalf("tags were written onto synced files without the confirmation: %s", got)
+	}
+	if got := leaveTagNames(t, local); got != "Private/red" {
+		t.Fatalf("a refused request changed the local file: %s", got)
+	}
+	// an agent can't confirm
+	if c, out := set(mixed, alpha, nil, leaveAgent); c != http.StatusForbidden {
+		t.Errorf("agent: %d %v", c, out)
+	}
+	if got := leaveTagNames(t, a); got != "" {
+		t.Fatalf("an agent tagged a synced file: %s", got)
+	}
+	// confirmed: done
+	if c, out := set(mixed, alpha, nil, leaveOK); c != 200 || out["errors"] != nil {
+		t.Fatalf("confirmed: %d %v", c, out)
+	}
+	if leaveTagNames(t, a) != "Project Alpha/blue" || leaveTagNames(t, b) != "Project Alpha/blue" {
+		t.Fatalf("confirmed, but not tagged: %q %q", leaveTagNames(t, a), leaveTagNames(t, b))
+	}
+	// files that carry exactly that tag already don't count
+	if c, out := set(mixed, alpha, nil, nil); c != 200 {
+		t.Errorf("a tag the files have already asked: %d %v", c, out)
+	}
+	// one file is new: asks for that one only
+	c2 := f.write("Library/CloudStorage/OneDrive-ExampleOrg/Team/c.txt", "c")
+	code, out = set([]string{a, b, c2}, alpha, nil, nil)
+	wantAsk(t, "one new file", code, out)
+	if leaveOf(out)["items"] != float64(1) {
+		t.Errorf("items = %v, want 1", leaveOf(out)["items"])
+	}
+	// another colour is a change: asks
+	code, out = set([]string{a}, []map[string]any{{"name": "Project Alpha", "color": "green"}}, nil, nil)
+	wantAsk(t, "recolour", code, out)
+	// removing sends nothing new
+	if c, out := set([]string{a}, nil, []string{"Project Alpha"}, nil); c != 200 || leaveTagNames(t, a) != "" {
+		t.Errorf("removing a tag asked or failed: %d %v", c, out)
+	}
+	// "Don't ask again for this folder"
+	if c, _ := leaveCall(f.api, "POST", "/api/leave", map[string]any{"allow": f.team}, nil); c != 200 {
+		t.Fatal("allow failed")
+	}
+	if c, out := set([]string{a, c2}, alpha, nil, nil); c != 200 || leaveTagNames(t, c2) != "Project Alpha/blue" {
+		t.Errorf("an allowed folder asked: %d %v", c, out)
+	}
+	// a file in another synced folder still asks, and only that one counts
+	other := f.write("Library/CloudStorage/OneDrive-ExampleOrg/Other/d.txt", "d")
+	code, out = set([]string{a, other}, []map[string]any{{"name": "Example Ltd"}}, nil, nil)
+	wantAsk(t, "another synced folder", code, out)
+	if l := leaveOf(out); l["items"] != float64(1) || l["dest"] != filepath.Dir(other) {
+		t.Errorf("refusal names %v", l)
+	}
+}
+
+// A folder rule that tags: it runs unattended, so it tags synced files only
+// when their folder is allowed (asked when the rule is saved); the dry run
+// and the log say why not. Untag never asks.
+func TestLeaveRuleTags(t *testing.T) {
+	f := newRulesFix(t)
+	requireXattrs(t, f.root)
+	f.api.finderState()
+	scans := filepath.Join(f.root, "Library", "CloudStorage", "OneDrive-ExampleOrg", "Scans")
+	one := f.write("Library/CloudStorage/OneDrive-ExampleOrg/Scans/scan1.pdf", "x")
+	rule := func(typ string) map[string]any {
+		return map[string]any{"id": "t1", "name": "Tag scans", "enabled": true, "folder": scans, "match": "all", "applyTo": "all",
+			"conditions": []map[string]any{{"field": "ext", "op": "is", "value": "pdf"}},
+			"actions":    []map[string]any{{"type": typ, "tags": []string{"Project Alpha"}}}}
+	}
+	// untag: saved without a question
+	if c, out := leaveCall(f.api, "POST", "/api/rules", map[string]any{"rules": []any{rule("untag")}}, nil); c != 200 {
+		t.Fatalf("an untag rule asked: %d %v", c, out)
+	}
+	save := map[string]any{"rules": []any{rule("tag")}}
+	code, out := leaveCall(f.api, "POST", "/api/rules", save, nil)
+	wantAsk(t, "saving a tag rule", code, out)
+	if l := leaveOf(out); l["what"] != leaveRuleTags || l["dest"] != scans {
+		t.Errorf("refusal names %v", l)
+	}
+	if c, _ := leaveCall(f.api, "POST", "/api/rules", save, leaveAgent); c != 403 {
+		t.Errorf("agent saved the rule: %d", c)
+	}
+	// a tag rule for a local folder never asks
+	loc := rule("tag")
+	loc["folder"] = filepath.Dir(f.write("Documents/Local/scan2.pdf", "y"))
+	if c, out := leaveCall(f.api, "POST", "/api/rules", map[string]any{"rules": []any{loc}}, nil); c != 200 {
+		t.Fatalf("a tag rule for a local folder asked: %d %v", c, out)
+	}
+	// the dry run says why nothing would be done
+	var test struct {
+		Matches []RuleMatch `json:"matches"`
+	}
+	if c := f.do("POST", "/api/rules/test", map[string]any{"rule": rule("tag")}, &test); c != 200 || len(test.Matches) != 1 ||
+		!strings.Contains(test.Matches[0].Actions[0].Error, "synced with "+leaveLabel) {
+		t.Fatalf("dry run: %d %+v", c, test)
+	}
+	// a rule that got onto disk without the permission tags nothing
+	r := Rule{ID: "t1", Name: "Tag scans", Enabled: true, Folder: scans, Match: "all", ApplyTo: "all",
+		Conditions: []RuleCondition{{Field: "ext", Op: "is", Value: "pdf"}}, Actions: []RuleAction{{Type: "tag", Tags: []string{"Project Alpha"}}}}
+	res := f.api.rulesEngine().runRule(r, runManual)
+	if len(res.results) != 1 || !strings.Contains(res.results[0].Error, "allow this") {
+		t.Fatalf("unattended run: %+v", res.results)
+	}
+	if got := leaveTagNames(t, one); got != "" {
+		t.Fatalf("the rule tagged a synced file without the permission: %s", got)
+	}
+	// the owner's confirmation saves the rule and allows the folder
+	if c, out := leaveCall(f.api, "POST", "/api/rules", save, leaveOK); c != 200 {
+		t.Fatalf("confirmed save: %d %v", c, out)
+	}
+	if !f.api.leaveAllowed(scans) {
+		t.Fatal("the rule's folder was not put on the allow-list")
+	}
+	res = f.api.rulesEngine().runRule(r, runManual)
+	if len(res.results) != 1 || res.results[0].Error != "" || !strings.HasPrefix(leaveTagNames(t, one), "Project Alpha/") {
+		t.Fatalf("allowed rule did not tag: %+v %q", res.results, leaveTagNames(t, one))
 	}
 }
