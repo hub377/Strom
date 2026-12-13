@@ -114,6 +114,9 @@ type locCache struct {
 	mu   sync.Mutex
 	fn   func(dir string) Location
 	dirs map[string]locEntry
+	// structure: rename and place proposals for cloud and network
+	// locations are allowed (cloud_structure.go)
+	structure func() bool
 }
 
 // SetLocality sets (or replaces) the locality hook; see Options.Locality.

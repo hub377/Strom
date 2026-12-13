@@ -100,10 +100,15 @@ func wantAsk(t *testing.T, what string, code int, out map[string]any) {
 
 func (f *leaveFix) waitJobs() {
 	f.t.Helper()
+	leaveWaitJobs(f.t, f.api)
+}
+
+func leaveWaitJobs(t *testing.T, a *API) {
+	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
-	for len(f.api.jobs().unfinished()) > 0 {
+	for len(a.jobs().unfinished()) > 0 {
 		if time.Now().After(deadline) {
-			f.t.Fatal("jobs did not finish")
+			t.Fatal("jobs did not finish")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -396,6 +401,7 @@ func TestLeaveRules(t *testing.T) {
 func TestLeaveTidyTags(t *testing.T) {
 	f := newLeaveFix(t)
 	withTopics(t, nil)
+	tidyInCloud(t, f.api, true) // off for cloud folders by default (TestTidyCloudOffByDefault)
 	for _, n := range []string{"a.pdf", "b.pdf", "c.jpg", "d.png"} {
 		f.write("Library/CloudStorage/OneDrive-ExampleOrg/Team/"+n, n)
 		f.write("Documents/Loose/"+n, n)
@@ -416,12 +422,6 @@ func TestLeaveTidyTags(t *testing.T) {
 	if leaveOf(out)["what"] != leaveTags {
 		t.Errorf("what = %v", leaveOf(out)["what"])
 	}
-	// moving into folders inside the same synced folder never asks
-	moves := []map[string]any{{"source": filepath.Join(f.team, "c.jpg"), "folder": "Images"}}
-	if code, out := leaveCall(f.api, "POST", "/api/organize/tidy/apply", map[string]any{"path": f.team, "moves": moves}, nil); code != 202 {
-		t.Errorf("tidy into folders of the same synced folder asked: %d %v", code, out)
-	}
-	f.waitJobs()
 }
 
 // Strom Mind: linking files to a topic (what a drop onto a semantic group
@@ -749,5 +749,233 @@ func TestLeaveRuleTags(t *testing.T) {
 	res = f.api.rulesEngine().runRule(r, runManual)
 	if len(res.results) != 1 || res.results[0].Error != "" || !strings.HasPrefix(leaveTagNames(t, one), "Project Alpha/") {
 		t.Fatalf("allowed rule did not tag: %+v %q", res.results, leaveTagNames(t, one))
+	}
+}
+
+func tidyInCloud(t *testing.T, a *API, on bool) {
+	t.Helper()
+	if c, out := leaveCall(a, "POST", "/api/settings", map[string]any{"settings": map[string]any{"tidyInCloud": on}}, nil); c != 200 {
+		t.Fatalf("setting tidyInCloud: %d %v", c, out)
+	}
+}
+
+// "Do not tidy cloud folders by default": Tidy Folder (every mode) is
+// refused for a folder that is synced or on a network share unless the
+// owner switched "Allow Tidy in cloud folders" on. Local folders are not
+// affected; an agent can't switch it on.
+func TestTidyCloudOffByDefault(t *testing.T) {
+	f := newLeaveFix(t)
+	withTopics(t, nil)
+	vols := withStorageVolumes(t, f.fixture, map[string]string{"Example Share": storageNetwork})
+	share := filepath.Join(vols, "Example Share", "Scans")
+	loose := filepath.Join(f.root, "Documents", "Loose")
+	for _, n := range []string{"a.pdf", "b.pdf", "c.jpg", "d.png"} {
+		f.write("Library/CloudStorage/OneDrive-ExampleOrg/Team/"+n, n)
+		f.write("Volumes/Example Share/Scans/"+n, n)
+		f.write("Documents/Loose/"+n, n)
+	}
+	moves := func(dir string) map[string]any {
+		return map[string]any{"path": dir, "moves": []map[string]any{{"source": filepath.Join(dir, "c.jpg"), "folder": "Images"}}}
+	}
+	for _, dir := range []string{f.team, share} {
+		before := leaveTree(t, dir)
+		for _, mode := range []string{"folders", "tags", "both"} {
+			if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/plan", map[string]any{"path": dir, "mode": mode}, nil); c != http.StatusForbidden || out["code"] != CodeTidyCloud {
+				t.Errorf("plan (%s) of %s: %d %v, want 403 %s", mode, dir, c, out, CodeTidyCloud)
+			}
+		}
+		// the confirmation of the leave guard does not open it either
+		for _, hdr := range []map[string]string{nil, leaveOK, leaveAgent} {
+			if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/apply", moves(dir), hdr); c != http.StatusForbidden {
+				t.Errorf("apply in %s: %d %v, want 403", dir, c, out)
+			}
+		}
+		tags := map[string]any{"path": dir, "tags": []map[string]any{{"source": filepath.Join(dir, "a.pdf"), "tags": []map[string]any{{"name": "PDFs"}}}}}
+		if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/apply", tags, leaveOK); c != http.StatusForbidden || out["code"] != CodeTidyCloud {
+			t.Errorf("tag apply in %s: %d %v", dir, c, out)
+		}
+		f.waitJobs()
+		if leaveTree(t, dir) != before {
+			t.Errorf("Tidy changed %s although it is off for cloud folders", dir)
+		}
+	}
+	// a folder on this Mac is tidied as before
+	if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/plan", map[string]any{"path": loose}, nil); c != 200 || out["leave"] != nil {
+		t.Fatalf("local plan: %d %v", c, out)
+	}
+	if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/apply", moves(loose), nil); c != 202 {
+		t.Fatalf("local apply: %d %v", c, out)
+	}
+	f.waitJobs()
+	if !f.exists("Documents/Loose/Images/c.jpg") {
+		t.Fatal("the local folder was not tidied")
+	}
+	// an agent can't switch the setting on
+	if c, _ := leaveCall(f.api, "POST", "/api/settings", map[string]any{"settings": map[string]any{"tidyInCloud": true}}, leaveAgent); c != http.StatusForbidden {
+		t.Errorf("an agent changed the setting: %d", c)
+	}
+	if f.api.settingBool("tidyInCloud") {
+		t.Fatal("tidyInCloud is on")
+	}
+	// the setting is not part of a configuration export (an import can't switch it on)
+	for _, k := range configSettingKeys {
+		if k == "tidyInCloud" {
+			t.Error("tidyInCloud is exported")
+		}
+	}
+
+	// switched on: Tidy works there, and the leave guard asks for the new
+	// folder names (they come from topics, people and projects)
+	tidyInCloud(t, f.api, true)
+	for _, dir := range []string{f.team, share} {
+		var plan TidyPlan
+		code, out := leaveCall(f.api, "POST", "/api/organize/tidy/plan", map[string]any{"path": dir, "by": "kind"}, nil)
+		b, _ := json.Marshal(out)
+		json.Unmarshal(b, &plan)
+		if code != 200 || plan.Leave == nil || plan.Leave.What != leaveNames || plan.Leave.Items < 1 || plan.LeaveAllowed {
+			t.Fatalf("plan of %s with the setting on: %d leave %+v", dir, code, plan.Leave)
+		}
+		before := leaveTree(t, dir)
+		code, out = leaveCall(f.api, "POST", "/api/organize/tidy/apply", moves(dir), nil)
+		if l := leaveOf(out); code != http.StatusConflict || out["code"] != CodeLeavesMac || l["what"] != leaveNames || l["items"] != float64(1) || l["dest"] != dir {
+			t.Fatalf("apply in %s: %d %v", dir, code, out)
+		}
+		if c, _ := leaveCall(f.api, "POST", "/api/organize/tidy/apply", moves(dir), leaveAgent); c != http.StatusForbidden {
+			t.Errorf("agent: %d", c)
+		}
+		f.waitJobs()
+		if leaveTree(t, dir) != before {
+			t.Fatalf("a folder was created in %s without the confirmation", dir)
+		}
+		if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/apply", moves(dir), leaveOK); c != 202 {
+			t.Fatalf("confirmed: %d %v", c, out)
+		}
+		f.waitJobs()
+		if _, err := os.Stat(filepath.Join(dir, "Images", "c.jpg")); err != nil {
+			t.Fatalf("confirmed, but not tidied: %v", err)
+		}
+		// a folder that is there already is no new name: no question
+		again := map[string]any{"path": dir, "moves": []map[string]any{{"source": filepath.Join(dir, "d.png"), "folder": "Images"}}}
+		if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/apply", again, nil); c != 202 {
+			t.Errorf("moving into an existing folder asked: %d %v", c, out)
+		}
+		f.waitJobs()
+		// folders and tags together ask once, and say both
+		both := map[string]any{"path": dir, "moves": []map[string]any{{"source": filepath.Join(dir, "a.pdf"), "folder": "Project Alpha"}},
+			"tags": []map[string]any{{"source": filepath.Join(dir, "a.pdf"), "tags": []map[string]any{{"name": "Project Alpha"}}}}}
+		code, out = leaveCall(f.api, "POST", "/api/organize/tidy/apply", both, nil)
+		if l := leaveOf(out); code != http.StatusConflict || l["what"] != leaveTags || l["names"] != float64(1) || l["items"] != float64(1) {
+			t.Errorf("folders and tags in %s: %d %v", dir, code, out)
+		}
+		// "Don't ask again for this folder" covers the names too
+		if c, _ := leaveCall(f.api, "POST", "/api/leave", map[string]any{"allow": dir}, nil); c != 200 {
+			t.Fatal("allow failed")
+		}
+		named := map[string]any{"path": dir, "moves": []map[string]any{{"source": filepath.Join(dir, "b.pdf"), "folder": "Example Ltd"}}}
+		if c, out := leaveCall(f.api, "POST", "/api/organize/tidy/apply", named, nil); c != 202 {
+			t.Errorf("an allowed folder asked: %d %v", c, out)
+		}
+		f.waitJobs()
+	}
+	// switched off again: refused again
+	tidyInCloud(t, f.api, false)
+	if c, _ := leaveCall(f.api, "POST", "/api/organize/tidy/plan", map[string]any{"path": f.team}, nil); c != http.StatusForbidden {
+		t.Errorf("off again: %d", c)
+	}
+}
+
+// Names Strom proposes from what Strom Mind knows, written into a synced
+// folder: Collect's new folder named after a topic, and an accepted rename
+// proposal. Names the owner typed stay unguarded.
+func TestLeaveProposedNames(t *testing.T) {
+	f := newMindFix(t)
+	cloud := filepath.Join(f.root, "Library", "CloudStorage", "OneDrive-ExampleOrg")
+	clients := filepath.Join(cloud, "Clients")
+	var inCloud []string
+	for _, n := range []string{"Kickoff", "Budget", "Plan"} {
+		inCloud = append(inCloud, f.write("Library/CloudStorage/OneDrive-ExampleOrg/Clients/PYCH-13 "+n+".txt", "examplecorp payroll "+n))
+	}
+	roots := append(append([]string(nil), f.m.Roots()...), cloud)
+	if c, out := leaveCall(f.api, "POST", "/api/mind/roots", map[string]any{"roots": roots}, nil); c != 200 {
+		t.Fatalf("roots: %d %v", c, out)
+	}
+	f.m.Scan()
+	f.m.ProcessAll()
+
+	// Collect: the entity's files are in the provider already, so only the
+	// new folder's name is new there
+	body := map[string]any{"entity": "e:project:pych-13", "dest": clients, "mode": "move", "dryRun": true}
+	code, pv := leaveCall(f.api, "POST", "/api/organize/collect", body, nil)
+	name, _ := pv["name"].(string)
+	if code != 200 || name == "" {
+		t.Fatalf("collect preview: %d %v", code, pv)
+	}
+	body["folder"] = name
+	code, pv = leaveCall(f.api, "POST", "/api/organize/collect", body, nil)
+	if l := leaveOf(pv); code != 200 || l == nil || l["what"] != leaveNames || pv["leaveAllowed"] != false {
+		t.Fatalf("the preview does not say that the name leaves: %d %v", code, pv)
+	}
+	delete(body, "dryRun")
+	before := leaveTree(t, cloud)
+	code, out := leaveCall(f.api, "POST", "/api/organize/collect", body, nil)
+	wantAsk(t, "collect into a folder named after a topic", code, out)
+	if l := leaveOf(out); l["what"] != leaveNames || l["dest"] != clients {
+		t.Errorf("refusal names %v", l)
+	}
+	if c, _ := leaveCall(f.api, "POST", "/api/organize/collect", body, leaveAgent); c != http.StatusForbidden {
+		t.Errorf("agent: %d", c)
+	}
+	leaveWaitJobs(t, f.api)
+	if leaveTree(t, cloud) != before {
+		t.Fatal("a folder was created in the synced folder without the confirmation")
+	}
+	// a name the owner typed: not asked
+	typed := map[string]any{"entity": "e:project:pych-13", "dest": clients, "mode": "link", "folder": "My own name"}
+	if c, out := leaveCall(f.api, "POST", "/api/organize/collect", typed, nil); c != 202 {
+		t.Fatalf("a typed folder name asked: %d %v", c, out)
+	}
+	leaveWaitJobs(t, f.api)
+	// confirmed: done
+	if c, out := leaveCall(f.api, "POST", "/api/organize/collect", body, leaveOK); c != 202 {
+		t.Fatalf("confirmed collect: %d %v", c, out)
+	}
+	leaveWaitJobs(t, f.api)
+	if _, err := os.Stat(filepath.Join(clients, name)); err != nil {
+		t.Fatalf("confirmed, but no folder: %v", err)
+	}
+	// the same on this Mac never asks
+	localDest := filepath.Join(f.root, "Documents")
+	if c, out := leaveCall(f.api, "POST", "/api/organize/collect", map[string]any{"entity": "e:project:pych-12", "dest": localDest, "mode": "link", "folder": "PYCH-12"}, nil); c != 202 {
+		t.Errorf("collect on this Mac asked: %d %v", c, out)
+	}
+	leaveWaitJobs(t, f.api)
+
+	// a rename proposal for a synced file
+	target := f.write("Library/CloudStorage/OneDrive-ExampleOrg/Clients/notes.txt", "x")
+	localFile := filepath.Join(f.root, "Documents", "Work", "Offer v2.txt")
+	f.m.Scan()
+	f.m.ProcessAll()
+	added, err := f.m.AddProposals([]mind.Proposal{
+		{Kind: mind.PropName, Targets: []string{target}, NewName: "Project Alpha notes.txt", Confidence: 0.9},
+		{Kind: mind.PropName, Targets: []string{localFile}, NewName: "Project Alpha offer.txt", Confidence: 0.9}}, "test")
+	if err != nil || len(added) != 2 {
+		t.Fatalf("add proposals: %v %+v", err, added)
+	}
+	code, out = leaveCall(f.api, "POST", "/api/mind/proposals/"+added[0].ID+"/accept", nil, nil)
+	wantAsk(t, "accepting a rename proposal", code, out)
+	if l := leaveOf(out); l["what"] != leaveNames || l["dest"] != clients {
+		t.Errorf("refusal names %v", l)
+	}
+	if _, err := os.Stat(target); err != nil {
+		t.Fatal("renamed without the confirmation")
+	}
+	if c, out := leaveCall(f.api, "POST", "/api/mind/proposals/"+added[0].ID+"/accept", nil, leaveOK); c != 200 {
+		t.Fatalf("confirmed rename: %d %v", c, out)
+	}
+	if _, err := os.Stat(filepath.Join(clients, "Project Alpha notes.txt")); err != nil {
+		t.Fatal("confirmed, but not renamed")
+	}
+	if c, out := leaveCall(f.api, "POST", "/api/mind/proposals/"+added[1].ID+"/accept", nil, nil); c != 200 {
+		t.Errorf("a rename on this Mac asked: %d %v", c, out)
 	}
 }

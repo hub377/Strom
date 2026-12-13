@@ -433,6 +433,10 @@ func (m *Mind) AddProposals(ps []Proposal, createdBy string) ([]Proposal, error)
 			errs = append(errs, sprintf("proposal %d: %v", i+1, err))
 			continue
 		}
+		if createdBy == "gardener" && m.hasLocality() && !m.cloudStructureOn() && m.cloudStructureLocked(&p) {
+			errs = append(errs, sprintf("proposal %d: no renaming or filing is proposed for cloud folders", i+1))
+			continue
+		}
 		p.Verify = nil
 		if p.Kind == PropVersion {
 			pr := proofs[i]
@@ -1151,6 +1155,7 @@ func (m *Mind) GenerateProposals() int {
 	cands = append(cands, m.genNamesLocked()...)
 	cands = append(cands, m.genPlacesLocked()...)
 	cands = append(cands, m.genClustersLocked()...)
+	cands = m.dropCloudStructureLocked(cands) // no rename or filing for cloud folders by default
 	for _, c := range cands {
 		c.CreatedBy = "rules"
 		c.Source = "strom"
