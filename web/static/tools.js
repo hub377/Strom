@@ -1978,7 +1978,9 @@
       try { enabled = typeof c.enabled === 'function' ? c.enabled() !== false : c.enabled !== false; } catch (_) { enabled = true; }
       seenLabels.add(labelKey(c.label));
       if (c.id) seenIds.add(String(c.id));
-      out.push({ kind: 'cmd', id: String(c.id || c.label), label: String(c.label), hint: c.shortcut || '', icon: 'cmd', enabled, run: () => { if (typeof c.run === 'function') c.run(); } });
+      let why = '';   // why a command is not offered (organize.js: Tidy is off for cloud folders)
+      if (!enabled && typeof c.why === 'function') { try { why = c.why() || ''; } catch (_) { why = ''; } }
+      out.push({ kind: 'cmd', id: String(c.id || c.label), label: String(c.label), hint: c.shortcut || '', icon: 'cmd', enabled, why: why, run: () => { if (typeof c.run === 'function') c.run(); } });
     }
     for (const c of TOOL_COMMANDS) {
       if (seenLabels.has(labelKey(c.label)) || c.aliases.some((x) => seenIds.has(x))) continue;
@@ -2069,6 +2071,7 @@
             h('span', { class: 'pal-label' }, highlight(item.label, m.idx)),
             item.detail ? h('span', { class: 'pal-detail' }, onDetail ? highlight(item.detail, onDetail.idx) : item.detail) : null,
             item.hint ? h('kbd', { class: 'pal-key', text: item.hint }) : null);
+          if (item.why) { el.title = item.why; el.setAttribute('aria-description', item.why); }
           el.addEventListener('mousemove', () => { if (cur !== i) setCur(i, false); });
           el.addEventListener('click', () => execute(i));
           list.appendChild(el);
@@ -2124,7 +2127,7 @@
   const SET_DEFAULTS = {
     newWindow: 'finder', newWindowPath: '', view: 'details', foldersFirst: true, singleClick: false, confirmTrash: false,
     appearance: 'system', look: 'mac', showFinderFavorites: true, showVolumes: true, showCloud: true, showTags: true,
-    extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, exampleActions: false, globalHotkey: 'off'
+    extensionWarning: true, dateStyle: 'absolute', iconSize: 96, shortcutsInActions: true, exampleActions: false, globalHotkey: 'off', tidyInCloud: false
   };
   const FDA_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles';
   const AUTOMATION_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation';
@@ -2507,7 +2510,7 @@
           auto === false ? row('', openURLButton('Open Automation Settings', AUTOMATION_URL, 'set-open-automation')) : null);
       }
       // leave guard (leaveguard.js, DESIGN §23): the synced folders Strom may write into without asking
-      if (window.StromLeave) out.push(...window.StromLeave.settingsRows({ row, note, sep, h, api, toast, tildify }));
+      if (window.StromLeave) out.push(...window.StromLeave.settingsRows({ row, note, sep, h, api, toast, tildify, checkbox }));
       out.push(sep(),
         row('Downloaded files:', h('div', { class: 'set-explain' },
           h('p', null, 'When you extract an archive or copy items out of it, Strom passes the archive\'s quarantine flag on to every extracted item, like Archive Utility. Gatekeeper still checks downloaded apps and scripts before they first run.'),

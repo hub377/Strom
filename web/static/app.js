@@ -6438,6 +6438,7 @@
     quit: () => quitApp(),
     formatDateRelative: (ms) => fmtDateRel(ms),
     home: () => S.home,
+    stored: () => (S.stored && !S.search ? Object.assign({}, S.stored) : null),   // where the folder this tab shows lives ({kind, label}; organize.js: Tidy is off for cloud folders)
     pin: (p) => addPins([p]),
     openURL: (url) => openSystemURL(url),
     dismissToast: () => { clearTimeout(toastTimer); el.toast.classList.remove('show'); },
