@@ -1,7 +1,7 @@
 /*
  * mac.css: Strom in the look of macOS itself. System font, system colours, the window's own white (or dark grey when
  * the Mac is set to Dark), controls like AppKit's: segmented controls, push buttons, a search field, sidebar lists,
- * floating panels of frosted material. No frames, no tint of its own: the accent is the system blue.
+ * floating panels of frosted material. No frames, no tint of its own: the accent is the Mac's accent colour.
  * The 3D tree in tree.js reads its colours from the --rgb-* triplets below, so it follows Light and Dark too.
  * Class names (jn-*) are kept from the earlier look so the page code did not have to change.
  */
@@ -20,7 +20,9 @@
   --rgb-line: 196, 196, 199;          /* branches */
   --rgb-hover: 240, 240, 242;         /* a row under the pointer */
   --rgb-stripe: 244, 245, 245;        /* alternating rows */
-  --rgb-accent: 0, 122, 255;          /* controlAccentColor: system blue */
+  /* the Mac's accent colour (System Settings › Appearance), from ../system.js; macOS's blue until it is known.
+     Light: the fill that carries white text; Dark: the accent light enough to read as text, with dark text on it. */
+  --rgb-accent: var(--sys-fill-rgb-l, 0, 113, 237);
   --rgb-on-accent: 255, 255, 255;
   --rgb-blue: 0, 122, 255; --rgb-green: 52, 199, 89; --rgb-red: 255, 59, 48; --rgb-orange: 255, 149, 0;
   --rgb-yellow: 255, 204, 0; --rgb-gray: 142, 142, 147; --rgb-purple: 175, 82, 222;
@@ -39,7 +41,7 @@
 :root[data-theme="dark"] {
   --rgb-window: 30, 30, 30; --rgb-bar: 42, 42, 42; --rgb-label: 223, 223, 223; --rgb-secondary: 152, 152, 157;
   --rgb-tertiary: 92, 92, 96; --rgb-separator: 56, 56, 58; --rgb-line: 84, 84, 88; --rgb-hover: 48, 48, 50; --rgb-stripe: 36, 36, 38;
-  --rgb-accent: 10, 132, 255; --rgb-blue: 10, 132, 255; --rgb-green: 48, 209, 88; --rgb-red: 255, 69, 58; --rgb-orange: 255, 159, 10;
+  --rgb-accent: var(--sys-accent-rgb-d, 44, 149, 255); --rgb-on-accent: var(--sys-on-accent-rgb-d, 5, 18, 31); --rgb-blue: 10, 132, 255; --rgb-green: 48, 209, 88; --rgb-red: 255, 69, 58; --rgb-orange: 255, 159, 10;
   --rgb-yellow: 255, 214, 10; --rgb-gray: 152, 152, 157; --rgb-purple: 191, 90, 242;
   --shadow-a: 0.45; --material: rgba(40, 40, 42, 0.78); --material-edge: rgba(255, 255, 255, 0.1);
   --fill: rgba(255, 255, 255, 0.07); --fill-strong: rgba(255, 255, 255, 0.12); --button: rgba(255, 255, 255, 0.12); --button-edge: rgba(255, 255, 255, 0.08);
@@ -49,7 +51,7 @@
   :root:not([data-theme="light"]) {
     --rgb-window: 30, 30, 30; --rgb-bar: 42, 42, 42; --rgb-label: 223, 223, 223; --rgb-secondary: 152, 152, 157;
     --rgb-tertiary: 92, 92, 96; --rgb-separator: 56, 56, 58; --rgb-line: 84, 84, 88; --rgb-hover: 48, 48, 50; --rgb-stripe: 36, 36, 38;
-    --rgb-accent: 10, 132, 255; --rgb-blue: 10, 132, 255; --rgb-green: 48, 209, 88; --rgb-red: 255, 69, 58; --rgb-orange: 255, 159, 10;
+    --rgb-accent: var(--sys-accent-rgb-d, 44, 149, 255); --rgb-on-accent: var(--sys-on-accent-rgb-d, 5, 18, 31); --rgb-blue: 10, 132, 255; --rgb-green: 48, 209, 88; --rgb-red: 255, 69, 58; --rgb-orange: 255, 159, 10;
     --rgb-yellow: 255, 214, 10; --rgb-gray: 152, 152, 157; --rgb-purple: 191, 90, 242;
     --shadow-a: 0.45; --material: rgba(40, 40, 42, 0.78); --material-edge: rgba(255, 255, 255, 0.1);
     --fill: rgba(255, 255, 255, 0.07); --fill-strong: rgba(255, 255, 255, 0.12); --button: rgba(255, 255, 255, 0.12); --button-edge: rgba(255, 255, 255, 0.08);

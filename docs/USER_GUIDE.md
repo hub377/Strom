@@ -58,6 +58,25 @@ The sidebar has the size of Finder's: it follows System Settings › Appearance 
 (Small, Medium, Large), in both looks. Change it there and Strom's sidebar follows as soon as you come back to
 the window.
 
+Strom also follows the rest of System Settings › **Appearance** and **Accessibility › Display**, in both looks, as
+soon as you come back to the window:
+
+* **Appearance** (Light, Dark, Auto), while Strom's own Appearance setting is System.
+* **Accent colour**: the selected rows, the highlighted menu item, default buttons, switches and checkboxes, focus
+  rings, progress bars, links, the symbols in the sidebar, and the Tree and Net. Multicolour is blue. With a light
+  accent colour (Yellow, Green, Orange, Graphite) filled controls are a darker shade of it than in Finder, so
+  that their white text stays readable.
+* **Highlight colour**: the background of selected text.
+* **Show scroll bars** and **Click in the scroll bar to**: the scroll bars are the Mac's own.
+* **Increase contrast**: darker (in Dark: lighter) text, clear edges around buttons, fields and menus, and stronger
+  colours.
+* **Reduce transparency**: menus, dialogs and the toolbar buttons are solid instead of glass, and so is the sidebar.
+* **Reduce motion**: no animations.
+* **Differentiate without colour**: switches show I and O.
+* A window that is not the active one shows its selection in grey, like every Mac window.
+
+Wallpaper tinting applies to the glass sidebar only; the file list stays untinted.
+
 ![Strom in dark mode with two panes](images/dual-pane-dark.png)
 
 ---

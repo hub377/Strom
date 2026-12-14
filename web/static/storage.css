@@ -50,7 +50,7 @@
 .crumb-st.st-network { background: var(--st-chip-net-bg); }
 .crumb-st.st-external { background: rgba(127, 127, 127, .12); }
 .crumb-st:hover { filter: brightness(.96); }
-.crumb-st:focus-visible { outline: 2px solid var(--accent, #2f6fd6); outline-offset: 1px; }
+.crumb-st:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* sidebar */
 .st-nav { flex: none; display: inline-grid; place-items: center; margin-left: 4px; }

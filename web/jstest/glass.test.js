@@ -94,6 +94,6 @@ test('glass.css respects Reduce Transparency and Increase Contrast', () => {
   assert.match(glass, /prefers-contrast:\s*more/);
   assert.match(glass, /backdrop-filter/);
   const html = read('index.html');
-  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<script src="look.js"><\/script>\s*<\/head>/, 'glass.css is the last style sheet');
+  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<script src="look.js"><\/script>\s*<script src="theme.js"><\/script>\s*<\/head>/, 'glass.css is the last style sheet');
   assert.match(html, /<script src="glass.js"><\/script>/);
 });

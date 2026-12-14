@@ -34,6 +34,10 @@ type Prefs struct {
 	// unknown or off macOS. macOS 26 changed the sidebar's metrics (larger
 	// rows and symbols at the same text size), so the page needs both.
 	MacOSMajor int `json:"macOSMajor,omitempty"`
+	// Appearance is System Settings › Appearance (accent and highlight
+	// colour, Light/Dark, scroll bars) and Accessibility › Display, which
+	// the page follows as native apps do (appearance.go, DESIGN 11.3).
+	Appearance Appearance `json:"appearance"`
 }
 
 // DefaultPrefs are macOS's defaults when a key is absent.
@@ -45,6 +49,7 @@ func DefaultPrefs(home string) Prefs {
 		WarnOnEmptyTrash:       true,
 		ShowDevices:            true,
 		SidebarSize:            "medium",
+		Appearance:             DefaultAppearance(),
 	}
 }
 
@@ -116,9 +121,18 @@ func boolPref(v any) (bool, bool) {
 }
 
 // NormalizePrefs maps raw domain dictionaries (com.apple.finder and
-// NSGlobalDomain, either may be nil) to Prefs.
+// NSGlobalDomain, either may be nil) to Prefs. The accessibility domain is
+// not known here: Appearance's accessibility switches stay off (see
+// NormalizePrefsAccess).
 func NormalizePrefs(finder, global map[string]any, home string) Prefs {
+	return NormalizePrefsAccess(finder, global, nil, home)
+}
+
+// NormalizePrefsAccess is NormalizePrefs with the com.apple.universalaccess
+// domain (nil when it cannot be read) for Appearance.
+func NormalizePrefsAccess(finder, global, access map[string]any, home string) Prefs {
 	p := DefaultPrefs(home)
+	p.Appearance = NormalizeAppearance(global, access)
 	setBool := func(dst *bool, m map[string]any, key string) {
 		if m == nil {
 			return
@@ -236,6 +250,9 @@ func applyPrefsOverlay(p *Prefs, m map[string]any) {
 	}
 	if v, ok := m["macOSMajor"].(float64); ok && v >= 0 && v < 1000 && v == float64(int(v)) {
 		p.MacOSMajor = int(v)
+	}
+	if v, ok := m["appearance"].(map[string]any); ok {
+		applyAppearanceOverlay(&p.Appearance, v)
 	}
 }
 

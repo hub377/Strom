@@ -76,3 +76,14 @@ test('back to System restores the original queries and removes the mark', () => 
 test('apply survives a missing document', () => {
   assert.doesNotThrow(() => T.apply(null, 'dark'));
 });
+
+test('the appearance is kept for the first paint (localStorage strom.appearance), also for the tree frame', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'static', 'theme.js'), 'utf8');
+  assert.strictEqual(T.CACHE, 'strom.appearance');
+  assert.match(src, /mode = normalize\(window\.localStorage\.getItem\(CACHE\)\)/, 'read before the first paint');
+  assert.match(src, /if \(mode !== 'system'\) apply\(document, mode\)/, 'and applied at once');
+  assert.match(src, /window\.localStorage\.setItem\(CACHE, mode\)/, 'kept when the setting changes');
+  const sys = fs.readFileSync(path.join(__dirname, '..', 'static', 'system.js'), 'utf8');
+  assert.match(sys, /if \(inTree\) \{ const t = read\(THEME_CACHE\); if \(t === 'light' \|\| t === 'dark'\) de\.setAttribute\('data-theme', t\); \}/, 'the tree frame takes it before its first paint');
+});

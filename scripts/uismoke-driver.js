@@ -123,8 +123,9 @@
       var sym = document.querySelector('symbol#i-back');
       add(!(sym && sym.querySelector('mask')) && !de.classList.contains('sf-symbols') && !(window.StromGlass && window.StromGlass.active()),
         'Classic: the drawn icons are back and the native look stands down');
-      add(!de.hasAttribute('data-glass') && !de.hasAttribute('data-reduce-transparency') && !de.hasAttribute('data-contrast') && !/blur/.test(cmb) && alpha(cm.backgroundColor) === 1,
-        'Classic: no glass, no accessibility overrides, solid menus (' + cm.backgroundColor + ')');
+      // data-reduce-transparency / data-contrast are the Mac's own settings (system.js) and stay in both looks
+      add(!de.hasAttribute('data-glass') && !/blur/.test(cmb) && alpha(cm.backgroundColor) === 1,
+        'Classic: no glass, solid menus (' + cm.backgroundColor + ')');
       add(/^rgba?\(255, 255, 255/.test(getComputedStyle(document.body).backgroundColor), 'Classic on a light Mac is white');
       window.strom.setSettings({ appearance: 'dark' }); u.step = 'c2'; return '';
     }

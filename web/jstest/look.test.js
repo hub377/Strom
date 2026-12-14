@@ -72,8 +72,7 @@ function page() {
 function macTraces(p) {
   const h = p.html;
   return {
-    glass: h.dataset.glass, reduce: h.dataset.reduceTransparency, contrast: h.dataset.contrast, full: h.dataset.fullscreen,
-    accent: h.style.props['--native-accent'], selection: h.style.props['--native-selection'], symbols: h.classList.contains('sf-symbols'),
+    glass: h.dataset.glass, full: h.dataset.fullscreen, symbols: h.classList.contains('sf-symbols'),
     back: p.byId['i-back'].innerHTML, folder: p.byId['ft-folder'].innerHTML, titlebar: p.frameDoc.documentElement.classList.contains('native-titlebar')
   };
 }
@@ -108,7 +107,7 @@ test('Classic removes every bit of the native look from the page', () => {
   g.markFrame(p.iframe);
   p.flush();
   const mac = macTraces(p);
-  assert.strictEqual(mac.glass, 'liquid'); assert.strictEqual(mac.contrast, 'more'); assert.strictEqual(mac.accent, '#123456');
+  assert.strictEqual(mac.glass, 'liquid'); assert.strictEqual(mac.full, '1');
   assert.ok(mac.symbols && /mask/.test(mac.back) && /--ico-sym/.test(mac.folder) && mac.titlebar);
   const sent = p.posted[p.posted.length - 1];
   assert.ok(sent.cmd === 'chrome' && sent.drag.length > 0, 'Mac: the window gets drag regions');
@@ -117,7 +116,7 @@ test('Classic removes every bit of the native look from the page', () => {
   p.flush();
   assert.strictEqual(g.active(), false);
   assert.deepStrictEqual(macTraces(p), {
-    glass: undefined, reduce: undefined, contrast: undefined, full: undefined, accent: undefined, selection: undefined,
+    glass: undefined, full: undefined,
     symbols: false, back: '<path d="DRAWN-BACK"/>', folder: '<path d="DRAWN-FOLDER"/>', titlebar: false
   });
   const off = p.posted[p.posted.length - 1];
@@ -127,6 +126,26 @@ test('Classic removes every bit of the native look from the page', () => {
   assert.strictEqual(p.posted.length, n, 'nothing more is reported in Classic');
   assert.strictEqual(p.html.dataset.glass, undefined, 'accessibility/glass state from the window waits for the Mac look');
   assert.strictEqual(p.byId['i-back'].innerHTML, '<path d="DRAWN-BACK"/>', 'symbols that arrive in Classic wait too');
+});
+
+test('the accent colour and the accessibility switches of the window go to system.js in both looks', () => {
+  const p = page();
+  p.html.dataset.look = 'mac';
+  const got = [];
+  p.root.StromSystem = { native: (i) => got.push(i) };
+  const g = G.createPage(p.root);
+  g.update(INFO);
+  assert.deepStrictEqual(got, [INFO], 'Mac: handed over');
+  assert.strictEqual(p.html.dataset.reduceTransparency, undefined, 'glass.js no longer sets the accessibility attributes itself');
+  assert.strictEqual(p.html.dataset.contrast, undefined);
+  assert.strictEqual(p.html.style.props['--native-accent'], undefined, 'nor the colours');
+  g.setLook('classic'); p.flush();
+  const later = Object.assign({}, INFO, { accent: '#ABCDEF' });
+  g.update(later);
+  assert.deepStrictEqual(got, [INFO, later], 'Classic: handed over too (the Classic look follows the Mac\'s colours as well)');
+  assert.strictEqual(p.html.dataset.glass, undefined, 'while the glass state still waits for the Mac look');
+  p.root.StromSystem = { native: () => { throw new Error('broken'); } };
+  assert.doesNotThrow(() => g.update(INFO));
 });
 
 test('switching Mac → Classic → Mac (and twice the same) ends where it started', () => {
@@ -178,7 +197,8 @@ test('Settings › General has Look (Mac / Classic) next to Appearance; both def
 
 test('the page knows its look before the first paint', () => {
   const html = read('index.html');
-  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<script src="look.js"><\/script>\s*<\/head>/, 'look.js runs in <head>, right after glass.css');
+  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<script src="look.js"><\/script>\s*<script src="theme.js"><\/script>\s*<\/head>/,
+    'look.js runs in <head>, right after glass.css; theme.js after it, when every style sheet is there');
   const look = read('look.js');
   assert.match(look, /__stromLook/, 'the window\'s start script can set the look');
 });

@@ -5,6 +5,19 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **New: Strom follows the Mac's Appearance and Accessibility settings.** The accent colour and the highlight colour
+  of System Settings › Appearance now colour selections, the highlighted menu item, default buttons, switches,
+  focus rings, progress bars, the sidebar symbols and the Tree and Net, in both looks, and change as soon as you
+  come back to the window. Scroll bars are the Mac's own (Show scroll bars, Click in the scroll bar to). Reduce
+  transparency makes every menu, dialog and toolbar button solid; Differentiate without colour puts I and O on
+  switches; a window that is not active shows its selection in grey.
+* **Fixed: Increase contrast in Dark made grey text unreadable** (dates, types, shortcuts and section titles got the
+  dark grey meant for Light). Light and Dark now each have their own stronger values, and the accent colour gets
+  more contrast too.
+* **Fixed: design details in the Mac look.** White text on a light accent colour (Yellow, Green, Orange) was hard to
+  read; the default button in Dark was pale; the destructive button in Dark was pink with dark text; the Tree and
+  Net were always blue; neighbouring selected rows had gaps and rounded corners between them; with Appearance set
+  to Light or Dark the page (and the Tree) could flash in the other one while loading.
 * **Fixed: a menu no longer keeps a second item marked.** In the context menu and the Sort, View, More and
   breadcrumb menus exactly one item is highlighted, as in a macOS menu. An item with a submenu (Tags, Actions, Copy
   path) that the pointer only crossed stayed marked next to the item under the pointer, and its submenu opened by

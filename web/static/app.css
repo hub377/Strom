@@ -1,8 +1,24 @@
 /* Strom — Windows 11 Explorer structure, macOS typography. */
 :root {
-  --accent: #0A64D8;
-  --accent-hover: #0957BD;
-  --accent-text: #ffffff;
+  /* The accent colour is the Mac's (System Settings › Appearance): system.js sets the --sys-* values, one set for
+     Light (-l) and one for Dark (-d), from AppKit or the global defaults; the values after the comma are macOS's
+     blue, used until then and in a browser that never heard of them (DESIGN §11.3). Every other rule uses only
+     these tokens:
+       --accent            text, glyphs, outlines and small marks on the window (4.5:1), and a fill under --accent-text
+       --accent-fill       a filled control under white text: default button, selected rows, menu highlight (4.5:1)
+       --accent-vivid      the accent exactly as the system draws it: tints, focus rings, switches, sidebar glyphs
+       --highlight         the background of selected text (the Highlight colour) */
+  --accent: var(--sys-accent-l, #0071ED);
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, black);
+  --accent-text: var(--sys-on-accent-l, #ffffff);
+  --accent-fill: var(--sys-fill-l, #0071ED);
+  --accent-fill-hover: var(--sys-fill-hover-l, #0063D1);
+  --accent-fill-text: #ffffff;
+  --accent-vivid: var(--sys-vivid-l, #007AFF);
+  --highlight: var(--sys-hl-l, #B3D7FF);
+  --focus-ring: color-mix(in srgb, var(--accent-vivid) 50%, transparent);
+  --danger-fill: #C42B1C;                     /* a destructive default button under white text (5.9:1) */
+  --danger-fill-hover: #A82418;
   --text: #1C1C1C;
   --text-2: #3B3B3B;
   --muted: #6E6E73;
@@ -15,8 +31,8 @@
   --sep-strong: #D6D7DB;
   --hover: rgba(0, 0, 0, .05);
   --active: rgba(0, 0, 0, .085);
-  --sel: rgba(10, 100, 216, .16);
-  --sel-hover: rgba(10, 100, 216, .22);
+  --sel: color-mix(in srgb, var(--accent-vivid) 16%, transparent);
+  --sel-hover: color-mix(in srgb, var(--accent-vivid) 22%, transparent);
   --sel-inactive: rgba(0, 0, 0, .08);
   --field: #FFFFFF;
   --field-border: #DCDDE1;
@@ -41,21 +57,17 @@
   color-scheme: light;
 }
 
-/* system accent colour (Safari/WebKit supports AccentColor; others keep the fallback) */
-@supports (color: AccentColor) {
-  :root { --accent: AccentColor; --accent-hover: color-mix(in srgb, AccentColor 88%, black); --accent-text: AccentColorText; }
-}
-@supports (background: color-mix(in srgb, red 50%, transparent)) {
-  :root {
-    --sel: color-mix(in srgb, var(--accent) 16%, transparent);
-    --sel-hover: color-mix(in srgb, var(--accent) 22%, transparent);
-  }
-}
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent: #4C9BFF;
-    --accent-hover: #6AACFF;
-    --accent-text: #0B1A2E;
+    --accent: var(--sys-accent-d, #2C95FF);
+    --accent-hover: color-mix(in srgb, var(--accent) 85%, white);
+    --accent-text: var(--sys-on-accent-d, #05121F);
+    --accent-fill: var(--sys-fill-d, #0975E3);
+    --accent-fill-hover: var(--sys-fill-hover-d, #2786E6);
+    --accent-vivid: var(--sys-vivid-d, #0A84FF);
+    --highlight: var(--sys-hl-d, #154C83);
+    --danger-fill: #C9342A;                   /* white text 5.0:1 */
+    --danger-fill-hover: #D5463D;
     --text: #F2F2F2;
     --text-2: #D8D8D8;
     --muted: #A1A1A6;
@@ -68,8 +80,8 @@
     --sep-strong: #3A3A3A;
     --hover: rgba(255, 255, 255, .06);
     --active: rgba(255, 255, 255, .09);
-    --sel: rgba(76, 155, 255, .24);
-    --sel-hover: rgba(76, 155, 255, .3);
+    --sel: color-mix(in srgb, var(--accent-vivid) 26%, transparent);
+    --sel-hover: color-mix(in srgb, var(--accent-vivid) 34%, transparent);
     --sel-inactive: rgba(255, 255, 255, .09);
     --field: #2A2A2A;
     --field-border: #363636;
@@ -90,12 +102,6 @@
     --card: #202020;
     --checker: #262626;
     color-scheme: dark;
-  }
-  @supports (color: AccentColor) {
-    :root { --accent: color-mix(in srgb, AccentColor 80%, white); --accent-hover: color-mix(in srgb, AccentColor 70%, white); --accent-text: #0B1A2E; }
-  }
-  @supports (background: color-mix(in srgb, red 50%, transparent)) {
-    :root { --sel: color-mix(in srgb, var(--accent) 24%, transparent); --sel-hover: color-mix(in srgb, var(--accent) 30%, transparent); }
   }
 }
 
@@ -270,6 +276,8 @@ svg.fi { width: 16px; height: 16px; flex: none; display: block; }
   -webkit-user-select: text; user-select: text;
 }
 #search-input::placeholder, #address-input::placeholder { color: var(--muted); }
+/* the field has its own Clear button: the browser engine's cancel button of a search field would be a second one */
+#search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 .search-clear {
   position: absolute; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 4px;
   background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0;
@@ -732,11 +740,11 @@ button.menu-item:disabled .mi-ico { opacity: .5; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-#confirm.danger .btn.primary { background: var(--error); border-color: var(--error); color: #fff; }
+#confirm.danger .btn.primary { background: var(--danger-fill); border-color: var(--danger-fill); color: #fff; }
+#confirm.danger .btn.primary:hover { background: var(--danger-fill-hover); border-color: var(--danger-fill-hover); }
 @media (prefers-color-scheme: dark) {
   #confirm { background: rgba(0, 0, 0, .45); }
   .confirm-box { box-shadow: 0 24px 64px rgba(0, 0, 0, .6), 0 4px 14px rgba(0, 0, 0, .4); }
-  #confirm.danger .btn.primary { color: #1b0b0b; }
 }
 #toast .t-msg { overflow-wrap: anywhere; }
 
@@ -749,18 +757,34 @@ button.menu-item:disabled .mi-ico { opacity: .5; }
 }
 .drag-ghost .badge {
   min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
-  background: var(--accent); color: #fff; font-size: 11px; font-weight: 600;
+  background: var(--accent-fill); color: var(--accent-fill-text); font-size: 11px; font-weight: 600;
   display: grid; place-items: center;
 }
 
 /* ---------- scrollbars ---------- */
-#nav::-webkit-scrollbar, .file-list::-webkit-scrollbar, #crumb-menu::-webkit-scrollbar, .pv-text::-webkit-scrollbar, .pv-meta::-webkit-scrollbar { width: 12px; height: 12px; }
-#nav::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb, #crumb-menu::-webkit-scrollbar-thumb, .pv-text::-webkit-scrollbar-thumb, .pv-meta::-webkit-scrollbar-thumb {
+/* In the Mac app (html.native-shell, set before the first paint by system.js) nothing here applies: WebKit then draws
+   the Mac's own scroll bars, which follow System Settings › Appearance › Show scroll bars (overlay bars that appear
+   while scrolling, or always-visible bars with a track) and "Click in the scroll bar to" by themselves.
+   In a browser the bars are drawn here; html[data-scrollbars] is that same setting as the engine read it:
+   "always" keeps every thumb visible, otherwise the sidebar's thumb shows only under the pointer. */
+html:not(.native-shell) #nav::-webkit-scrollbar, html:not(.native-shell) .file-list::-webkit-scrollbar, html:not(.native-shell) #crumb-menu::-webkit-scrollbar,
+html:not(.native-shell) .pv-text::-webkit-scrollbar, html:not(.native-shell) .pv-meta::-webkit-scrollbar { width: 12px; height: 12px; }
+html:not(.native-shell) #nav::-webkit-scrollbar-thumb, html:not(.native-shell) .file-list::-webkit-scrollbar-thumb, html:not(.native-shell) #crumb-menu::-webkit-scrollbar-thumb,
+html:not(.native-shell) .pv-text::-webkit-scrollbar-thumb, html:not(.native-shell) .pv-meta::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb); border-radius: 6px; border: 3px solid transparent; background-clip: content-box;
 }
-#nav::-webkit-scrollbar-thumb:hover, .file-list::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
-#nav::-webkit-scrollbar-corner, .file-list::-webkit-scrollbar-corner, .pv-text::-webkit-scrollbar-corner { background: transparent; }
-#nav:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }
+html:not(.native-shell) #nav::-webkit-scrollbar-thumb:hover, html:not(.native-shell) .file-list::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
+html:not(.native-shell) #nav::-webkit-scrollbar-corner, html:not(.native-shell) .file-list::-webkit-scrollbar-corner, html:not(.native-shell) .pv-text::-webkit-scrollbar-corner { background: transparent; }
+html:not(.native-shell):not([data-scrollbars="always"]) #nav:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }
+
+/* ---------- a window that is not the active one ---------- */
+/* system.js marks html[data-window="inactive"]: the selection loses the accent colour, as in every Mac window */
+html[data-window="inactive"] { --sel: var(--sel-inactive); --sel-hover: var(--sel-inactive); }
+
+/* ---------- selected text: the Mac's Highlight colour ---------- */
+/* WebKit in the Mac app already paints selected text with the system's highlight colour (and grey in a window that
+   is not active), so it is left alone there; a browser gets the same colour from the token. */
+html:not(.native-shell) ::selection { background: var(--highlight); color: inherit; }
 
 @media (max-width: 1100px) {
   #cmd-hidden span, #cmd-preview span, #cmd-dual span { display: none; }

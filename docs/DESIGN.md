@@ -638,6 +638,92 @@ macOS 26 and later, and when the version is unknown (`modern`; Medium measured o
 
 `--sb-glyph` is the size the 16-unit symbol box of `NativeLook.symbolPNG` (a 13.5 pt SF Symbol fitted into 16 pt, rendered at 3x) is drawn at; at 24 pt the symbol is as large as Finder's on macOS 26+ (the Downloads circle 18 pt, the Documents page 19 pt tall). Section titles, indent and chevrons are Strom's own steps (Apple gives no numbers); Classic keeps its 2 px taller, upper-case section rows. The size is applied on load and whenever `/api/finder` changes: the page re-reads it when the window comes back to the front or shows again (`refreshShown`; the engine caches prefs for 3 s) and `strom:finder` carries the new snapshot. The last value is kept in `localStorage` (`strom.sidebarSize`) so the first paint already has it, and the tree frame follows the main page through the `storage` event. Applying the same value again writes nothing (no restyle, no flicker). The Swift shell is unchanged.
 
+### 11.3 System appearance (accent colour, highlight, contrast, transparency, scroll bars)
+
+Strom follows System Settings › Appearance and Accessibility › Display as a native app does, in both looks (Mac,
+Classic) and in the tree frame. One page module, `web/static/system.js` (`window.StromSystem`), owns it; it is loaded
+in `<head>` of `index.html` and `tree/index.html`, like `sidebarsize.js`.
+
+**Sources**, most exact first:
+
+1. **The window** (`NativeChrome.stateJSON`, at start as `window.__stromGlass` and on every change through
+   `StromGlass.update` → `StromSystem.native`, in both looks): `accent` (`NSColor.controlAccentColor`), `selection`
+   (`selectedContentBackgroundColor`), `scheme` (`light`/`dark`: the appearance the two were resolved for),
+   `reduceTransparency`, `increaseContrast`, `differentiateWithoutColor`, `reduceMotion` (`NSWorkspace`). Sent again on
+   `NSColor.systemColorsDidChangeNotification`, `accessibilityDisplayOptionsDidChangeNotification` and when
+   `effectiveAppearance` changes, so a change in System Settings applies live.
+2. **The engine**: `internal/finder/appearance.go` reads the global defaults with the other Finder settings
+   (`defaults export -g -`) and, when macOS allows it, `defaults export com.apple.universalaccess -` (that domain is
+   protected; failing to read it is normal and gives no warning). `GET /api/finder` → `prefs.appearance`:
+
+   | Default | `prefs.appearance` |
+   |---|---|
+   | `AppleInterfaceStyle` (`Dark`, missing = Light), `AppleInterfaceStyleSwitchesAutomatically` | `dark`, `auto` (information only: Light/Dark itself reaches the page through `prefers-color-scheme` and `NSApp.appearance`, §14) |
+   | `AppleAccentColor` (-1 graphite, 0 red, 1 orange, 2 yellow, 3 green, 4 blue, 5 purple, 6 pink; missing = multicolour) | `accent`: `multicolor` \| `graphite` \| `red` \| `orange` \| `yellow` \| `green` \| `blue` \| `purple` \| `pink` (multicolour means each app's own accent; Strom has none, so blue) |
+   | `AppleHighlightColor` (`"r g b Name"`, components 0…1) | `highlight` `#RRGGBB`, `highlightName`; absent = follows the accent |
+   | `AppleShowScrollBars` (`Automatic`, `WhenScrolling`, `Always`) | `scrollBars`: `automatic` \| `scrolling` \| `always` |
+   | `AppleScrollerPagingBehavior` | `scrollClick`: `page` \| `spot` |
+   | `AppleReduceDesktopTinting` | `wallpaperTinting` (inverted) |
+   | `com.apple.universalaccess`: `reduceTransparency`, `increaseContrast`, `reduceMotion`, `differentiateWithoutColor` | the same names; false when the domain cannot be read |
+
+   The page re-reads `/api/finder` when the window comes to the front or shows again (`strom:finder`), as for the
+   sidebar size. In `--test` mode `finder-prefs.json` may hold the raw domains (`NSGlobalDomain`,
+   `com.apple.universalaccess`) or a normalized `"appearance"` object.
+3. Nothing known: macOS as installed (blue, automatic scroll bars).
+
+The last state is kept in `localStorage` (`strom.system`) and applied before the first paint; other pages of the
+origin (the tree frame, other windows) follow through the `storage` event. `theme.js` (now also in `<head>`) keeps the
+Appearance setting the same way (`strom.appearance`), and `system.js` gives it to the tree frame before its first
+paint, so neither page flashes in the wrong appearance.
+
+**Tokens.** `system.js` computes, for Light and for Dark, from the accent colour (the window's exact colour for the
+scheme it resolved, else the table `ACCENTS` of `controlAccentColor` values per accent name):
+
+| Variable (`-l` Light, `-d` Dark) | Meaning | Rule |
+|---|---|---|
+| `--sys-vivid-*` | the accent as the system draws it | the colour itself |
+| `--sys-fill-*`, `--sys-fill-hover-*` | a filled control under white text | AppKit's selection colour when known, else the accent, darkened in 1 % steps until white has 4.5:1 |
+| `--sys-accent-*`, `--sys-on-accent-*` | the accent as text or a small mark, and text on it | Light: darkened to 4.5:1 on white; Dark: lightened to 4.5:1 on `#2C2C2E` (the lightest dark surface), with dark text on it |
+| `--sys-hl-*` | background of selected text | `AppleHighlightColor` (Dark: mixed 50 % with black); absent: 30 % of the accent on white (Light), 45 % on `#1E1E1E` (Dark) |
+| `--sys-*-rgb-*` | the same as `r, g, b` triplets | for `tree/mac.css` and the canvas |
+
+With Increase Contrast the ratios are 7:1. `app.css` `:root` turns them into the tokens every style sheet uses, with
+macOS's blue as fallback (a test checks that each fallback equals what `system.js` computes for blue): `--accent`,
+`--accent-hover`, `--accent-text`, `--accent-fill`, `--accent-fill-hover`, `--accent-fill-text`, `--accent-vivid`,
+`--highlight`, `--focus-ring`, `--danger-fill`. `glass.css` defines no accent of its own (so Classic and Mac share one
+definition); inside `.menu` it sets `--accent` to the fill, because the highlighted item carries white text.
+`tree/mac.css` takes `--rgb-accent` / `--rgb-on-accent` from the triplets. No other blue is written in a style sheet
+or page script (`web/jstest/system.test.js` scans them; the fixed non-accent blues — the Finder tag Blue, the storage
+marks, the cloud-model dot, the disk-usage Folders colour, the tree's palette — are listed there by name).
+
+CSS system colours (`AccentColor`, `Highlight`, `-apple-system-control-accent`) are not used for the tokens: they
+cannot be adjusted for contrast without a known value, and what WKWebView resolves them to is only known on a Mac.
+`StromSystem.probe()` returns what the engine resolves them to next to the tokens, for the check in
+`docs/MAC-CHECKLIST.md`.
+
+**Attributes on `<html>`** (set by `system.js`; a yes from either source counts):
+
+| Attribute | From | Effect |
+|---|---|---|
+| `data-accent` | `accent` | information (tests, diagnostics) |
+| `data-reduce-transparency` | AppKit / `reduceTransparency` | `--glass-bg` = `--glass-solid`, `--glass-blur: none`: menus, dialogs, toasts, toolbar capsules are solid; the native sidebar glass turns solid by itself |
+| `data-contrast="more"` | AppKit / `increaseContrast` / `prefers-contrast: more` | stronger text, separators and control edges, Light and Dark values; tokens at 7:1 |
+| `data-diff` | AppKit / `differentiateWithoutColor` | switches carry the I / O marks |
+| `data-scrollbars` | `scrollBars` | a browser only: `always` keeps every thumb visible |
+| `data-window="inactive"` | `document.hasFocus()` on focus/blur | unemphasized selection, grey sidebar glyphs, no coloured default button |
+
+**Scroll bars.** In the Mac app (`html.native-shell`, set by `system.js` before the first paint) no
+`::-webkit-scrollbar` rule applies, so WebKit draws the Mac's own scrollers, which follow Show scroll bars and
+"Click in the scroll bar to" by themselves. In a browser the bars are drawn by the page as before.
+
+**Selected text.** In the app WebKit paints it with the system highlight colour (and grey in an inactive window);
+`::selection` is styled only outside the app, from `--highlight`.
+
+**Not followed, and why.** Wallpaper tinting: a web view cannot see the wallpaper; the native sidebar material tints
+itself, the content area stays untinted (`wallpaperTinting` is reported only). Reduce Motion: already complete through
+`prefers-reduced-motion` in every style sheet and in `tree.js`. A system text size: macOS has no system-wide text
+size for third-party Mac apps; the sidebar follows Sidebar icon size (§11.2).
+
 ---
 
 ## 12. Revised plan (supersedes parts of §10–§11)

@@ -27,6 +27,10 @@ model at all. English-only UI. No update notifications. Speculative features are
 * ~~**Sidebar size like Finder's**~~ done (DESIGN §11.2 "Sidebar size"): the sidebar follows System Settings ›
   Appearance › Sidebar icon size.
 
+* ~~**System colours and appearance**~~ done (owner request of 2026-12-14, DESIGN §11.3): accent and highlight
+  colour, Increase contrast, Reduce transparency, Differentiate without colour, the Mac's scroll bars and the
+  inactive window, in both looks and the Tree; one set of accent tokens. To check on a Mac: docs/MAC-CHECKLIST.md §7.
+
 * ~~**Cloud groups**~~ done (owner request of 2026-12-09, DESIGN §19.21): clusters are made apart for this Mac, each
   cloud and each network share, and cloud clusters carry the cloud icon and the cloud's name.
 

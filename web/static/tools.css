@@ -178,8 +178,8 @@
   background: var(--tl-surface);
 }
 #modal-root .tl-tbody { flex: 1 1 auto; overflow: auto; min-height: 0; }
-#modal-root .tl-tbody::-webkit-scrollbar { width: 12px; height: 12px; }
-#modal-root .tl-tbody::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 6px; border: 3px solid transparent; background-clip: content-box; }
+html:not(.native-shell) #modal-root .tl-tbody::-webkit-scrollbar { width: 12px; height: 12px; }
+html:not(.native-shell) #modal-root .tl-tbody::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 6px; border: 3px solid transparent; background-clip: content-box; }
 #modal-root .c-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #modal-root .c-name .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #modal-root .c-name .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 10 auto; }
@@ -681,7 +681,7 @@
 #modal-root .sync-row .c-reason { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #modal-root .sync-row .c-num, #modal-root .sync-grid .c-num { text-align: right; font-variant-numeric: tabular-nums; }
 #modal-root .sync-op-label { overflow: hidden; text-overflow: ellipsis; }
-#modal-root .sync-glyph { flex: none; width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--accent); }
+#modal-root .sync-glyph { flex: none; width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--accent-text); background: var(--accent); }
 #modal-root .op-copy-left .sync-glyph { background: #2E9E6B; }
 #modal-root .op-delete-right .sync-glyph, #modal-root .op-delete-left .sync-glyph { background: var(--error); font-size: 10px; }
 #modal-root .op-conflict .sync-glyph { background: #D68A00; }
