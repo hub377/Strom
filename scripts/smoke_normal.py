@@ -438,6 +438,32 @@ def main():
                     page.mouse.move(700, 500)
             check("menus: one highlighted item per level, mouse and keyboard share it, a resting pointer takes nothing", t_menu_highlight)
 
+            def t_system_appearance():
+                # DESIGN 11.3: the engine reports System Settings › Appearance, the page turns it into tokens, in both looks
+                snap = page.evaluate("() => window.strom.api('GET', '/api/finder')")
+                ap = snap["prefs"]["appearance"]
+                assert ap["accent"] == "multicolor" and ap["scrollBars"] == "automatic", ap
+                tok = "() => { const cs = getComputedStyle(document.documentElement), o = {}; for (const k of ['--accent', '--accent-fill', '--accent-vivid', '--highlight']) o[k] = cs.getPropertyValue(k).trim().toUpperCase(); o.attr = document.documentElement.dataset.accent; o.look = document.documentElement.dataset.look; return o; }"
+                blue = page.evaluate(tok)
+                assert blue["--accent-vivid"] in ("#007AFF", "#0A84FF") and blue["attr"] == "multicolor", blue
+                try:
+                    page.evaluate("() => StromSystem.set({accent: 'purple', highlight: '#C0F6AD', reduceTransparency: true})")
+                    mac = page.evaluate(tok)
+                    assert mac["--accent-vivid"] in ("#953D96", "#A550A7") and mac["attr"] == "purple" and mac["look"] == "mac", mac
+                    assert mac["--accent-fill"] != blue["--accent-fill"] and mac["--highlight"] != blue["--highlight"], mac
+                    assert page.evaluate("() => document.documentElement.hasAttribute('data-reduce-transparency') && getComputedStyle(document.documentElement).getPropertyValue('--glass-blur').trim() === 'none'")
+                    page.evaluate("() => window.strom.setSettings({look: 'classic'})")
+                    page.wait_for_timeout(600)
+                    assert page.evaluate("() => document.documentElement.dataset.look") == "classic"
+                    classic = page.evaluate(tok)
+                    assert all(classic[k] == mac[k] for k in ("--accent", "--accent-fill", "--accent-vivid", "--highlight")), (mac, classic)
+                    # every style sheet: no accent token left unresolved in Classic
+                    assert page.evaluate("() => { const b = document.createElement('button'); b.className = 'btn primary'; document.body.appendChild(b); const c = getComputedStyle(b).backgroundColor; b.remove(); return c; }") not in ("", "rgba(0, 0, 0, 0)")
+                finally:
+                    page.evaluate("() => { StromSystem.set({accent: 'multicolor', highlight: '', reduceTransparency: false}); return window.strom.setSettings({look: 'mac'}); }")
+                    page.wait_for_timeout(600)
+            check("system appearance: the engine reports it, accent and highlight tokens follow in both looks", t_system_appearance)
+
             def t_errors():
                 assert not errors, errors[:3]
             check("no script errors", t_errors)
