@@ -371,6 +371,73 @@ def main():
                         page.evaluate("StromTools.close()")
             check("Strom Mind data controls: Forget a folder (context menu, Settings › Index), Delete Strom Mind Data, no file touched", t_mind_data)
 
+            def t_menu_highlight():   # a menu has one highlighted item per level, for mouse and keyboard alike (menuhl.js)
+                lit = lambda: page.evaluate("""() => { const o = {}; for (const m of document.querySelectorAll('.menu')) { if (m.hidden) continue;
+                    const l = [...m.querySelectorAll('.menu-item')].filter((x) => { const bg = getComputedStyle(x).backgroundColor;
+                        return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && !(x.classList.contains('checked') && !x.classList.contains('active')); })
+                      .map((x) => x.querySelector('.mi-label').textContent);
+                    if (l.length) o[m.id] = l; } return o; }""")
+                def want(step, exp):
+                    got = lit()
+                    assert got == exp, "%s: highlighted %s, expected %s" % (step, got, exp)
+                def mid(sel):
+                    b = page.locator(sel).first.bounding_box()
+                    return round(b["x"] + b["width"] / 2), round(b["y"] + b["height"] / 2), b
+                item = lambda menu, label: '#%s .menu-item:has(.mi-label:text-is("%s"))' % (menu, label)
+                # what WebKit does under a resting pointer after a scroll or a change of the page: the last mousemove again
+                again = lambda x, y: page.evaluate("([x, y]) => { const t = document.elementFromPoint(x, y); t && t.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, cancelable: true, clientX: x, clientY: y, view: window})); }", [x, y])
+                page.keyboard.press("Escape")
+                page.evaluate("window.strom.navigate && window.strom.navigate(%s)" % json.dumps(str(home / "Documents" / "Legal")))
+                page.wait_for_selector('.row[data-path$="/Notes.txt"]', timeout=8000)
+                try:
+                    rx, ry, _ = mid('.row[data-path$="/Notes.txt"] .name')
+                    page.mouse.click(rx, ry, button="right")
+                    page.wait_for_selector("#context-menu:not([hidden])", timeout=4000)
+                    want("a menu that has just opened", {})
+                    again(rx, ry)
+                    want("the pointer rests where the menu opened", {})
+                    tx, ty, tb = mid(item("context-menu", "Tags"))
+                    zx, zy, _ = mid(item("context-menu", "Compress to ZIP"))
+                    page.mouse.move(tx, ty); page.mouse.move(zx, zy)          # across a submenu item on to its neighbour
+                    page.wait_for_timeout(450)
+                    want("swept across Tags on to Compress to ZIP", {"context-menu": ["Compress to ZIP"]})
+                    assert page.locator("#sub-menu:not([hidden])").count() == 0, "the submenu of an item the pointer only crossed opened"
+                    page.mouse.move(tx, ty); page.mouse.move(tb["x"] - 80, ty)   # out of the menu before the submenu delay ran out
+                    page.wait_for_timeout(350)
+                    want("left the menu from Tags", {})
+                    page.mouse.move(tx, ty, steps=2)
+                    page.wait_for_selector("#sub-menu:not([hidden]) .menu-item", timeout=4000)
+                    first = page.locator("#sub-menu .menu-item:not(.disabled) .mi-label").first.inner_text()
+                    sx, sy, _ = mid(item("sub-menu", first))
+                    page.mouse.move(sx, ty, steps=3); page.mouse.move(sx, sy, steps=2)
+                    want("in the submenu", {"context-menu": ["Tags"], "sub-menu": [first]})
+                    page.mouse.move(zx, zy, steps=4)
+                    want("back on another item, the submenu still closing", {"context-menu": ["Compress to ZIP"]})
+                    page.keyboard.press("ArrowUp")
+                    want("the keyboard takes over from the resting mouse", {"context-menu": ["Move to Trash"]})
+                    again(zx, zy)
+                    want("the resting pointer does not take it back", {"context-menu": ["Move to Trash"]})
+                    page.mouse.move(zx, zy - 1)
+                    want("the moving mouse does", {"context-menu": ["Compress to ZIP"]})
+                    page.keyboard.press("Escape")
+                    # the More menu has real buttons: the same single highlight, nothing left over when it opens again
+                    page.click("#cmd-more")
+                    page.wait_for_selector("#more-menu:not([hidden])", timeout=4000)
+                    page.keyboard.press("ArrowDown"); page.keyboard.press("ArrowDown")
+                    qx, qy, _ = mid("#cmd-info")
+                    page.mouse.move(qx, qy, steps=2)
+                    want("More: the mouse after the keyboard", {"more-menu": ["Get Info"]})
+                    page.keyboard.press("ArrowDown")
+                    assert len(lit().get("more-menu", [])) == 1, "More: keyboard after mouse: %s" % lit()
+                    page.keyboard.press("Escape")
+                    page.click("#cmd-more")
+                    page.wait_for_selector("#more-menu:not([hidden])", timeout=4000)
+                    want("More opened again", {})
+                finally:
+                    page.keyboard.press("Escape"); page.keyboard.press("Escape")
+                    page.mouse.move(700, 500)
+            check("menus: one highlighted item per level, mouse and keyboard share it, a resting pointer takes nothing", t_menu_highlight)
+
             def t_errors():
                 assert not errors, errors[:3]
             check("no script errors", t_errors)
