@@ -408,8 +408,9 @@ func (s *Service) loadPrefs(ctx context.Context) (Prefs, []string) {
 		}
 		fd, _ := m["com.apple.finder"].(map[string]any)
 		gd, _ := m["NSGlobalDomain"].(map[string]any)
-		if fd != nil || gd != nil {
-			p = NormalizePrefs(jsonToPlist(fd), jsonToPlist(gd), home)
+		ad, _ := m["com.apple.universalaccess"].(map[string]any)
+		if fd != nil || gd != nil || ad != nil {
+			p = NormalizePrefsAccess(jsonToPlist(fd), jsonToPlist(gd), jsonToPlist(ad), home)
 		}
 		applyPrefsOverlay(&p, m)
 		return p, nil
@@ -439,7 +440,17 @@ func (s *Service) loadPrefs(ctx context.Context) (Prefs, []string) {
 	}
 	fd := read("export", "com.apple.finder", "-")
 	gd := read("export", "-g", "-")
-	p := NormalizePrefs(fd, gd, home)
+	// Accessibility › Display: macOS protects this domain (it needs Full
+	// Disk Access on some versions), so not being able to read it is normal
+	// and not worth a warning; the window and the page know these switches
+	// from AppKit and from media queries too.
+	var ad map[string]any
+	if out, err := s.opts.Run(ctx, nil, "defaults", "export", "com.apple.universalaccess", "-"); err == nil {
+		if pl, err := ParsePlist(out); err == nil {
+			ad, _ = pl.(map[string]any)
+		}
+	}
+	p := NormalizePrefsAccess(fd, gd, ad, home)
 	if data, err := os.ReadFile(systemVersionFile); err == nil {
 		p.MacOSMajor = MacOSMajor(data)
 	}
