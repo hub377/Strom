@@ -115,3 +115,76 @@ test('the confirmation’s extras and the settings list are styled for light and
   assert.ok(!/#[0-9a-f]{3,6}\b/i.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'no fixed colours: the theme and the storage marks carry light and dark');
   assert.match(read('tools.js'), /window\.StromLeave\.settingsRows\(/);
 });
+
+// --- 1.3: tags set by hand, names Strom proposes, Tidy off for cloud folders
+test('a tag set by hand on a mixed selection names how many of the files are synced', () => {
+  const o = L.dialog(refusal({ what: 'tags', items: 2, of: 5 }));
+  assert.strictEqual(o.title, 'Tags will leave this Mac');
+  assert.match(o.text, /^2 of these 5 files are synced with OneDrive – ExampleOrg: the tags go with them\./);
+  assert.strictEqual(o.okLabel, 'Write Tags');
+  assert.strictEqual(o.check, 'Don’t ask again for this folder');
+  assert.match(L.dialog(refusal({ what: 'tags', items: 1, of: 3 })).text, /^1 of these 3 files is synced with/);
+  assert.match(L.dialog(refusal({ what: 'tags', items: 1, of: 2, kind: 'network', label: 'Example Share' })).text, /^1 of these 2 files is on the network share “Example Share”: the tags go with it\./);
+  // every file is synced: the wording of Tidy tags
+  assert.match(L.dialog(refusal({ what: 'tags', items: 2 })).text, /^2 files are in a folder that is synced with/);
+});
+
+test('names Strom proposes inside a synced folder: dialog and preview say that the names go with it', () => {
+  const o = L.dialog(refusal({ what: 'names', items: 3 }));
+  assert.strictEqual(o.title, 'Folder names will leave this Mac');
+  assert.match(o.text, /^“Project Alpha” is synced with OneDrive – ExampleOrg: the 3 new folder names go with it\. They can come from topics, people and projects/);
+  assert.strictEqual(o.okLabel, 'Continue');
+  assert.strictEqual(o.focusCancel, true);
+  assert.match(L.dialog(refusal({ what: 'names', items: 1 })).text, /the new name goes with it/);
+  assert.strictEqual(L.previewText(refusal({ what: 'names', items: 3 }).leave, false), 'This folder is synced with OneDrive – ExampleOrg: the new folder names go with it. Strom asks before it starts.');
+  assert.strictEqual(L.previewText(refusal({ what: 'names', items: 2, kind: 'network', label: 'Example Share' }).leave, true),
+    'This folder is on the network share “Example Share”: the new folder names go with it. You allowed this folder (Settings › Privacy & Security).');
+  // Folders and Tags: one question, one note, both said
+  assert.match(L.dialog(refusal({ what: 'tags', items: 4, names: 2 })).text, /The 2 new folder names go with them too\./);
+  assert.strictEqual(L.previewText(refusal({ what: 'tags', items: 4, names: 2 }).leave, false),
+    '4 of these files are synced with OneDrive – ExampleOrg: the tags and the new folder names go with them. Strom asks before it starts.');
+});
+
+test('a rule that tags synced files is allowed once, like a rule destination', () => {
+  const o = L.dialog(refusal({ what: 'ruletags' }));
+  assert.strictEqual(o.title, 'Let this rule tag synced files?');
+  assert.match(o.text, /^“Project Alpha” is synced with OneDrive – ExampleOrg\. Tags travel with the files/);
+  assert.strictEqual(o.okLabel, 'Allow');
+  assert.strictEqual(o.check, undefined);
+  assert.match(o.note, /runs by itself/);
+});
+
+test('Tidy is off for cloud folders unless the setting allows it: the entry is disabled and says why', () => {
+  const WHY = 'Tidy is off for cloud folders. Turn it on in Settings › Privacy & Security.';
+  assert.strictEqual(L.TIDY_OFF, WHY);
+  for (const kind of ['synced', 'online', 'network']) {
+    assert.strictEqual(L.tidyOff(kind, {}), WHY, kind);
+    assert.strictEqual(L.tidyOff({ kind, label: 'x' }, { tidyInCloud: false }), WHY, kind);
+    assert.strictEqual(L.tidyOff(kind, { tidyInCloud: true }), '', kind + ' with the setting on');
+  }
+  for (const local of ['', 'local', 'external', null, undefined, { kind: 'local' }]) assert.strictEqual(L.tidyOff(local, {}), '');
+  // a menu item: disabled, with the reason as tooltip (showMenu puts `tip` into title and aria-description)
+  const it = L.tidyItem({ action: 'organize-tidy', label: 'Tidy Folder…', icon: 'i-sparkle' }, WHY);
+  assert.deepStrictEqual(it, { action: 'organize-tidy', label: 'Tidy Folder…', icon: 'i-sparkle', disabled: true, tip: WHY });
+  assert.deepStrictEqual(L.tidyItem({ action: 'organize-tidy', label: 'Tidy Folder…' }, ''), { action: 'organize-tidy', label: 'Tidy Folder…' });
+});
+
+test('wiring: menus, palette and the command itself use the one check; Settings has the switch', () => {
+  const org = read('organize.js');
+  assert.match(org, /function tidyWhy\(/);
+  const rows = org.slice(org.indexOf('function rowItems('), org.indexOf('function topicItems('));
+  assert.strictEqual((rows.match(/tidyItem\(/g) || []).length, 2, 'the row menu and the background menu');
+  const cmds = org.slice(org.indexOf('function commands()'), org.indexOf('function rowItems('));
+  assert.strictEqual((cmds.match(/!tidyWhy\(\)/g) || []).length, 2, 'Tidy Folder… and Tidy Folder with Tags…');
+  assert.strictEqual((cmds.match(/why: tidyWhy/g) || []).length, 2);
+  const run = org.slice(org.indexOf('function tidy(entries, mode)'), org.indexOf('function saveView()'));
+  assert.match(run, /tidyWhy\(/, 'a shortcut or a native menu can still call the command: it says why instead of opening');
+  // the palette shows the reason of a disabled command (tooltip and VoiceOver)
+  const tools = read('tools.js');
+  assert.match(tools, /why: /);
+  assert.match(tools, /setAttribute\('aria-description', item\.why\)/);
+  assert.match(tools, /checkbox/);
+  assert.match(read('leaveguard.js'), /checkbox\('set-tidy-cloud', 'tidyInCloud', 'Allow Tidy in cloud folders'/);
+  assert.match(tools, /tidyInCloud: false/, 'the setting is known to the Settings window, off by default');
+  assert.match(read('app.js'), /stored: \(\) => /);
+});

@@ -319,8 +319,15 @@ OneDrive – ExampleOrg"), the default button is Cancel, and nothing is written,
 Privacy & Security with **Ask Again** for each, is stored only on this Mac
 (`leave-allowed.json` in the data folder) and is not part of a configuration export. Strom does not ask when
 nothing leaves: a move or copy inside one service, from a synced folder to this Mac, onto another local disk,
-renaming, pinning, the Trash, or linking a file to a topic. Agents (MCP) can never answer the question: a write
-of theirs into a synced folder or share is refused unless you allowed that folder.
+renaming, pinning, the Trash, removing a tag, or linking a file to a topic. Agents (MCP) can never answer the
+question: a write of theirs into a synced folder or share is refused unless you allowed that folder.
+
+**Tidy Folder is off for cloud folders.** A folder that a cloud service syncs, or that is on a network share, is
+usually shared, and its order belongs to everyone who uses it. Strom therefore does not offer Tidy Folder there
+(the menu entry is disabled and says why, and the engine refuses it), and Strom Mind proposes no renaming and no
+filing there. Settings › Privacy & Security › **Allow Tidy in cloud folders** switches it on; it is off by default,
+stays on this Mac (it is not part of a configuration export, so an import can't switch it on) and can't be
+changed by an agent. With it on, Strom still asks before tags or new folder names go with a synced folder.
 
 | What | Could it leave this Mac? | What Strom does |
 |---|---|---|
@@ -328,16 +335,20 @@ of theirs into a synced folder or share is refused unless you allowed that folde
 | Collect into Folder (copies, move, aliases) | Yes, same rule; an alias carries the path of its original | The preview says so; asks before it starts |
 | Extract, Compress into another folder | Yes, same rule | Asks |
 | Compare and Sync folders | Yes, for the side that is synced or on a share | Asks, per direction |
-| Tidy Folder into folders | No: files only move inside the folder they are in | Nothing to ask |
-| Tidy Folder with tags, Write Topic as Finder Tag | Yes, when the files are synced: tags travel with a file, and tag names can tell topics, people and projects | The preview says how many files are synced; asks |
-| Tags you set yourself (Tags menu, a rule's tag action) | Yes, on synced files, with the name you typed | Not asked: you chose the tag for that file |
+| Tidy Folder in a folder that is synced or on a share (every mode) | Yes: see the next two rows | Off by default: not offered and refused, until you switch on **Allow Tidy in cloud folders** |
+| Tidy Folder into folders (with that setting on) | The files only move inside the folder they are in, but the names of the new folders go with it, and they can come from topics, people and projects | The preview says "This folder is synced with …: the new folder names go with it"; asks. A folder that exists already is no new name |
+| Tidy Folder with tags (with that setting on), Write Topic as Finder Tag | Yes, when the files are synced: tags travel with a file, and tag names can tell topics, people and projects | The preview says how many files are synced; asks (once for tags and folder names together) |
+| Tags you set yourself (**Tags** in the context menu, for one item or a selection) | Yes, on synced files: the tag name goes with the file | Asks when a synced file gets a tag it does not carry yet, or another colour, and names how many of the selected files are synced. Files on this Mac, and files that carry exactly that tag already, don't count. Removing a tag sends nothing new and is not asked |
+| Folder rules: tag | Yes, when the files the rule tags are synced, and it runs without you | Asked once when the rule is saved or turned on (the folder is then allowed); otherwise the rule tags nothing there and says why in Test and in the rule log. Untag is not asked |
+| Collect into a new folder named after a topic, a person or a project, inside a synced folder | The folder's name, even when the files are in that service already | The preview says so; asks. A name you typed yourself is not asked |
+| Accepting a rename proposal for a file in a synced folder | The proposed name | Asks. By default Strom Mind makes no such proposal for cloud folders |
 | Folder rules: move, copy, extract to, compress to | Yes, and they run without you | Asked once when the rule is saved or turned on; a rule whose destination you have not allowed does nothing and says why in Test and in the rule log |
 | Folder rule "Propose a place" with auto-file, and accepting a filing proposal | Yes, when the proposed folder is synced | Auto-file leaves the proposal in the inbox; accepting it asks |
-| Shortcuts actions and Finder Services that copy, move, compress or extract | Yes, same rule; nobody can be asked there | Refused with the explanation unless you allowed the folder |
+| Shortcuts actions and Finder Services that copy, move, compress or extract, and the Shortcuts action Add Tags | Yes, same rule; nobody can be asked there | Refused with the explanation unless you allowed the folder |
 | Agents (MCP): proposals to file, context packs | Yes | Refused unless you allowed the folder; an agent can't confirm |
 | Context packs (experimental build) | Yes, when the pack folder is synced (iCloud Desktop & Documents, a OneDrive folder backup): CONTEXT.md holds summaries and snippets, "copies" the files, also from *Local* folders | The dialog says so; asks, and offers to keep packs in Strom's own folder (`packs` in the data folder) |
 | Diagnostics export, Health report, configuration export (with privacy levels: the names of your private folders) | Yes, when Downloads is synced | Asks, and offers a folder of Strom's own (Logs, `exports`) |
-| New folder, new empty file, rename, Trash, Undo | Only a name you typed, in a folder you are in; Undo puts things back where they were | Not asked |
+| New folder, new empty file, rename, a folder rule's rename, Trash, Undo | Only a name you typed, in a folder you are in; Undo puts things back where they were | Not asked |
 | While a copy runs: the hidden temporary item `.strom-tmp-…` next to the destination | Yes, in a synced folder a provider may start uploading the partial item; it is renamed into place when complete and removed when cancelled | Created only where the content is going anyway: after you agreed, or inside the same service |
 | Thumbnails, Quick Look and open-from-archive copies | No: the system's temporary folder and Strom's caches | — |
 | Strom's index, settings, rules, logs, undo journal | No: `~/Library/Application Support/Strom`, Caches and Logs, which no service syncs | — |

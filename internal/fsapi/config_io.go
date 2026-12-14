@@ -71,7 +71,8 @@ const (
 
 // configSettingKeys are the settings an export carries: the choices made
 // in Settings. Not: lastPath (where the window was), recentServers (a
-// history of addresses), workspaces and smartFolders (own sections), and
+// history of addresses), workspaces and smartFolders (own sections),
+// tidyInCloud (a permission given on one Mac: an import can't give it), and
 // keys this version does not know (configSettingExcluded lists the rest
 // on purpose; TestConfigExportCoversEverySetting keeps the two in step).
 var configSettingKeys = []string{"newWindow", "newWindowPath", "view", "foldersFirst", "singleClick", "confirmTrash",
@@ -80,7 +81,7 @@ var configSettingKeys = []string{"newWindow", "newWindowPath", "view", "foldersF
 
 // configSettingExcluded are the known settings an export leaves out on
 // purpose.
-var configSettingExcluded = []string{"lastPath", "recentServers", "workspaces", "smartFolders"}
+var configSettingExcluded = []string{"lastPath", "recentServers", "workspaces", "smartFolders", "tidyInCloud"}
 
 // configSections in the order of the preview.
 var configSections = []string{"settings", "pins", "rules", "workspaces", "smartFolders", "privacy"}

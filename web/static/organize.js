@@ -741,10 +741,27 @@
     if (!src) { toast('Select items, or open search results, an entity or a topic first'); return; }
     openCollect(src);
   }
-  function tidy(entries, mode) {
+  // the folder a Tidy command means: the one selected folder, else the folder this tab shows
+  function tidyPick(entries) {
     const sel = entries && entries.length ? entries : (has('selection') ? S().selection() : []);
-    const p = sel.length === 1 && sel[0].isDir && !sel[0].isPackage ? sel[0].path : (!view().sr && has('current') ? S().current() : '');
+    if (sel.length === 1 && sel[0].isDir && !sel[0].isPackage) return { path: sel[0].path, entry: sel[0] };
+    return { path: !view().sr && has('current') ? S().current() : '', entry: null };
+  }
+  // why Tidy is not offered there ('' = it is): off for cloud folders and network shares unless Settings › Privacy &
+  // Security allows it (DESIGN §22.6; the engine refuses the same way). entry: a folder in the list; none = tidyPick()
+  function tidyWhy(entry) {
+    const L = root.StromLeave;
+    if (!L || !has('settings')) return '';
+    if (entry === undefined) entry = tidyPick().entry;
+    const stored = entry ? (root.StromStorage ? root.StromStorage.kindOf(entry) : entry.storage) : (has('stored') ? S().stored() : null);
+    return L.tidyOff(stored, S().settings());
+  }
+  const tidyItem = (item, entry) => { const why = tidyWhy(entry); return why ? root.StromLeave.tidyItem(item, why) : item; };
+  function tidy(entries, mode) {
+    const pick = tidyPick(entries), p = pick.path;
     if (!p || (has('isArchivePath') && S().isArchivePath(p))) { toast('Open or select a folder to tidy'); return; }
+    const why = tidyWhy(pick.entry);
+    if (why) { toast(why, 'warning', 8000); return; }
     openTidy(p, mode ? { mode } : undefined);
   }
   function saveView() {
@@ -774,8 +791,8 @@
     const ro = () => has('current') && has('isArchivePath') && S().isArchivePath(S().current() || '');
     return [
       c('organize-collect', 'Collect into Folder…', 'i-folder-line', () => !!collectSource()),
-      c('organize-tidy', 'Tidy Folder…', 'i-sparkle', () => !view().sr && !ro() && !!(has('current') && S().current())),
-      c('organize-tidy-tags', 'Tidy Folder with Tags…', 'i-tag', () => !view().sr && !ro() && !!(has('current') && S().current())),
+      Object.assign(c('organize-tidy', 'Tidy Folder…', 'i-sparkle', () => !view().sr && !ro() && !!(has('current') && S().current()) && !tidyWhy()), { why: tidyWhy }),
+      Object.assign(c('organize-tidy-tags', 'Tidy Folder with Tags…', 'i-tag', () => !view().sr && !ro() && !!(has('current') && S().current()) && !tidyWhy()), { why: tidyWhy }),
       c('organize-save-smart', 'Save as Smart Folder…', 'i-smart', () => !!meaningSmart(view().v)),
       c('organize-tag', 'Write Topic as Finder Tag…', 'i-tag', () => { const v = view().v; return !!v && (v.kind === 'entity' || v.kind === 'cluster'); })
     ];
@@ -785,7 +802,7 @@
     const onDisk = sel.length && !sel.some((e) => has('isArchivePath') && S().isArchivePath(e.path));
     if (!onDisk) return [];
     const out = [{ action: 'organize-collect', label: sel.length > 1 ? `Collect ${sel.length} Items into Folder…` : 'Collect into Folder…', icon: 'i-folder-line' }];
-    if (single && single.isDir && !single.isPackage && !ro) out.push({ action: 'organize-tidy', label: 'Tidy Folder…', icon: 'i-sparkle' });
+    if (single && single.isDir && !single.isPackage && !ro) out.push(tidyItem({ action: 'organize-tidy', label: 'Tidy Folder…', icon: 'i-sparkle' }, single));
     return out;
   }
   // items for the background menu (app.js openBackgroundMenu)
@@ -794,7 +811,7 @@
     const out = [];
     if ((v || sr) && has('entries') && S().entries().length) out.push({ action: 'organize-collect', label: 'Collect These into Folder…', icon: 'i-folder-line' });
     if (meaningSmart(v)) out.push({ action: 'organize-save-smart', label: 'Save as Smart Folder…', icon: 'i-smart' });
-    if (!sr && !ro) out.push({ action: 'organize-tidy', label: 'Tidy Folder…', icon: 'i-sparkle' });
+    if (!sr && !ro) out.push(tidyItem({ action: 'organize-tidy', label: 'Tidy Folder…', icon: 'i-sparkle' }, null));
     return out;
   }
   // items for an entity or a topic in the sidebar (mind.js)

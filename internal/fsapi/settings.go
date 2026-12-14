@@ -105,6 +105,10 @@ var settingSpecs = map[string]settingSpec{
 	"dateStyle":          {kind: kindEnum, enum: []string{"absolute", "relative"}, def: constDef("absolute")},
 	"iconSize":           {kind: kindInt, min: settingsMinIcon, max: settingsMaxIcon, def: constDef(int64(settingsIconDef))},
 	"shortcutsInActions": {kind: kindBool, def: constDef(true)},
+	// Privacy (DESIGN §22.6): Tidy Folder is off for folders that are synced
+	// or on a network share unless the owner switches it on. Never part of a
+	// configuration export, so an import can't switch it on.
+	"tidyInCloud": {kind: kindBool, def: constDef(false)},
 	// Open in VS Code and Git status in the Actions menu (examples, off by default)
 	"exampleActions": {kind: kindBool, def: constDef(false)},
 	// native app (§16.5): system-wide shortcut that brings Strom forward

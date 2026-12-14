@@ -293,7 +293,9 @@ of polling (G2-17);
   replicated there"): done — every write that would put local data into a synced folder or onto a share asks first
   (one dialog for copy, move, drop, Collect, extract, compress, sync, tags, packs, exports), rules need the
   destination allowed once, agents can't confirm, the allowed folders are listed in Settings › Privacy & Security;
-  audit table in PRIVACY.md, canary test (DESIGN §23).
+  audit table in PRIVACY.md, canary test (DESIGN §23). Extended on the owner's decision of 2026-12-13: done — tags
+  set by hand and by a folder rule ask on synced files, names Strom proposes ask inside a synced folder, and Tidy
+  Folder is off for cloud folders unless Settings › Privacy & Security allows it (DESIGN §22.6, §23.2).
 * **Snapshot review, search by meaning** (M1, m1, m5): done — a search by meaning is saved as a Smart Folder and
   run again by meaning (Save is offered only where a view has a saved form); its text search uses word forms and a
   document-type word filters only when nothing else is asked; result rows get their entries in one batch (DESIGN

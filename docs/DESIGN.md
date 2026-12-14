@@ -2018,6 +2018,40 @@ PLAN §4 E3 and the extras accepted on 2026-11-28. Engine `internal/fsapi/organi
 * Strom's tag list `ConfigDir/organize-tags.json` `{tags:[{name, color, refs:[{job, dir}]}]}` (≤ 200): tags the job actually wrote that Finder's `KnownTags` does not hold are listed (spelt as written) with a reference for the job (a token) and its folder; a tag already listed gets one more reference. Undo takes off the job's references only, and a tag leaves the list with its last one, so a tag another job's files carry stays. Setting a folder to Off (`POST /api/mind/privacy`, with the tree's drop) and Forget this folder take off the references in it (`purgeStromTags`, `forgetStromTags`): Off folders forget names too; `GET /api/finder` appends them to `tags` (Finder's first, no case duplicates), so the sidebar's Tags section lists them; a `finder` event refreshes the page.
 * Page: the Tidy dialog gets an **Organise with** segmented group (Folders | Tags | Folders and Tags; `openTidy(path, {mode})`, palette `organize-tidy-tags`). For tags: a list of the proposed tags (checkbox, colour dot, editable name, colour select, reason badge, "yours" for a reused tag, live count) above either the file list with tag chips (*tags*) or the folder tree with chips on each file (*both*); one file checkbox switches the file off for both halves. Pure helpers `tagFinal` (renames, drops, merges alike names, first real colour), `fileTags`, `tagWrites` (never a tag the file has, any case), `tagCounts`, `tagProblems`, `tagSummary`, `topTag`. The toast offers **Show “tag”** (`strom.tagSearch`, the sidebar's tag view) for the first tag in plan order.
 
+### 22.6 Tidy is off for cloud folders (`tidyCloudGuard`, `internal/mind/cloud_structure.go`)
+
+Owner's decision: "Do not tidy for cloud folders in default." A folder that is synced, online or on a network
+share is usually shared; its order and names belong to everyone who uses it.
+
+* Setting `tidyInCloud` (bool, default false; Settings › Privacy & Security "Allow Tidy in cloud folders",
+  `#set-tidy-cloud`, built by `StromLeave.settingsRows`). It is in `configSettingExcluded`: never exported, so an
+  import can't switch it on. `POST /api/settings` is closed to agents.
+* Engine: `orgTidyPlan` and `orgTidyApply` call `tidyCloudGuard(r, dir)` after `tidyDir`. `leaveStored(dir)`
+  (the same classification as the leave guard: `synced`/`online` and `network`; links resolved, so `~/OneDrive`
+  counts) non-empty and the setting off, or an agent request whatever the setting, → `403
+  {"code":"tidy_cloud","error":"“<folder>” is synced with <label>. Tidy is off for cloud folders. Turn it on in
+  Settings › Privacy & Security."}`. Every mode (folders, tags, both); the leave confirmation does not open it.
+  Folders on this Mac and on other local disks are not affected.
+* With the setting on, Tidy runs there and the leave guard of §23 asks (tags, and the names of new folders).
+* Page: `StromLeave.tidyOff(stored, settings)` is the one check (`'synced' | 'online' | 'network'` and not
+  `settings.tidyInCloud` → the sentence `TIDY_OFF`). organize.js `tidyWhy(entry)` applies it to the folder a
+  command means (`tidyPick`: the one selected folder by `entry.storage`, else the tab's folder by `strom.stored()`):
+  the row and background menu items are disabled with `tip` (title and `aria-description`), the palette commands
+  `organize-tidy` and `organize-tidy-tags` are not enabled and carry `why()` (shown as title and
+  `aria-description` of the disabled palette row; the native menu greys them out), and `tidy()` itself answers
+  with the sentence as a toast.
+* Strom Mind: `Mind.SetCloudStructure(func() bool)` (the setting). While it is off, `GenerateProposals` drops
+  `name` and `place` candidates with a target in a cloud or network location (`locOfFileLocked`, the locality hook
+  of §19.21) and `place` candidates whose destination is there, and `AddProposals` refuses the same from the
+  gardener. Found when this was built: the rules generator made `name` proposals (a naming pattern most files of a
+  folder share) for files in synced folders and `place` proposals into and out of them; `place` never creates a
+  folder and `watch-folder` only changes what Strom Mind reads, so nothing else needed a change. Not suppressed:
+  what one of the owner's own folder rules proposes (`propose-place`) and what an agent proposes; the owner decides
+  each in the inbox, and accepting asks (§23). Proposals already in the inbox stay; accepting one asks.
+* Tests: `TestTidyCloudOffByDefault` (synced folder and share refused in every mode and for plan and apply, tree
+  unchanged; local folder tidied; an agent can't change the setting; not exported; on → the leave guard asks),
+  `TestNoStructureProposalsForCloudFolders` (mind), `web/jstest/leaveguard.test.js` (`tidyOff`, `tidyItem`, wiring).
+
 ## 23. Leave guard: what can leave this Mac (`leaveguard.go`, `leaveguard.js`)
 
 Owner's concern: "if I connect to SharePoint somewhere else, no files and documents may be replicated there." Strom
@@ -2032,9 +2066,15 @@ itself, else the nearest existing folder above it with links resolved, so a dest
 and an alias such as `~/OneDrive` are judged right). Kinds that count: `synced`/`online` (one kind) and `network`;
 this Mac's disk and other local disks (`external`) never ask. A source counts when it is not in the same kind and
 label (same provider account, same share); an item inside an archive lives where the archive lives. Result
-`LeaveInfo {items, kind, label, dest, what}` with `what` = `files | tags | export | pack | rule`; `items` counts
-top-level items. `leaveInfoInPlace` (tags) counts the files that are synced themselves; `leaveInfoContent`
-(exports, packs) is content Strom produces.
+`LeaveInfo {items, kind, label, dest, what, of?, names?}` with `what` = `files | tags | names | export | pack | rule
+| ruletags`; `items` counts top-level items. `leaveInfoInPlace` (tags) counts the files that are synced
+themselves; `leaveInfoContent` (exports, packs, names) is content Strom produces. `of` is the number of items the
+request named when only some of them count (a mixed selection that gets a tag); `names` the number of new folder
+names that go along with the tags (Tidy, Folders and Tags: one question for both).
+
+In place (`leaveDecideInPlace` → `leaveInPlacePending`): the items whose own folder is on the allow-list are left
+out before counting, so "Don't ask again for this folder" holds per folder also for a selection that spans
+several synced folders; `dest` is the folder of the first item that still needs the answer.
 
 `leaveDecide`: fine when nothing leaves, when `dest` is on the allow-list, or when the request carries
 `X-Strom-Leave-OK: 1` **and** comes from the window or the shell (`leaveCanConfirm`: not an agent request, not the
@@ -2058,8 +2098,11 @@ pack dialog).
 | jobs copy / move / compress / extract | `jobsHandler` → `jobLeaveGuard` | after validation, before the job exists: nothing staged or queued |
 | `/api/compress`, `/api/extract` | handlers | |
 | Collect | `orgCollect` | dry run returns `leave`, `leaveText`, `leaveAllowed`; modes copy, move and link |
-| Tidy | `orgTidyPlan` / `orgTidyApply` | moves stay inside the folder (verified: `tidySource` requires `Dir(src) == dir`, the target is a folder directly in it), so only tags are guarded (`what: "tags"`) |
-| Write Topic as Finder Tag | `orgTag` | dry run returns `leave…` |
+| Tidy | `orgTidyPlan` / `orgTidyApply` | refused for a synced folder or share unless `tidyInCloud` (§22.6). With it: moves stay inside the folder (`tidySource` requires `Dir(src) == dir`), but the names of the folders the job creates (`orgSpec.dirs`: not the ones that exist) go with it: `what: "names"`, `items` = new folders, `dest` = the folder. Tags as before (`what: "tags"`); both → `what: "tags"` with `names` (`tidyLeave`), one question. The plan returns the same as `leave` (new folders = groups with `exists: false`) |
+| Write Topic as Finder Tag | `orgTag` | dry run returns `leave…`; apply through `leaveDecideInPlace` |
+| Tags set by hand | `tagsSet` (`POST /api/tags/set`: the only route that writes tags by hand; the page has one caller, `toggleTag` of the context menu's Tags submenu, for one item or a selection; the Shortcuts intents Add Tags and Remove Tags use it too and, sending no confirmation, get the 409 text for a synced file unless its folder is allowed; closed to agents) | before anything is written: the files that would change by `add` (`tagsAddChange`: the tag is missing or has another colour; read from the extended attribute) and are synced or on a share → `what: "tags"`, `items` = those, `of` = paths in the request. `remove` alone never asks. All or nothing: a refused request changes no file |
+| Collect's new folder | `orgCollect` | when the files question does not apply already: source `entity` or `cluster`, `folder` equal (`foldName`) to the name Strom proposed (`orgFolderName(name)`), the folder does not exist, `dest` synced or on a share → `what: "names"`, `dest` = the destination. Another folder name is the owner's own |
+| Rename proposals | `mindProposal` accept | kind `name` with the file in a synced folder or on a share → `what: "names"`, `dest` = its folder |
 | Sync | `syncRun` | per direction: copy-right against the right root, copy-left against the left |
 | Rules | `rulesHandler` (save), `ruleExec.step`, `proposePlace` | below |
 | Filing proposals | `mindProposal` accept, `agentPropose` | accept asks; an agent's place proposal into a destination that is not allowed is refused |
@@ -2069,7 +2112,10 @@ pack dialog).
 Rules run unattended, so nobody can be asked at run time. Decision: a rule writes into a synced folder or share
 only when that destination is on the allow-list. Saving a list with an **enabled** rule whose move/copy/extract-to/
 compress-to destination leaves this Mac (`rulesLeavePending`; the fixed part of `to` above the first token,
-`ruleLeaveDest`) answers 409 with `what: "rule"`; the confirmed save puts the destinations on the allow-list. At
+`ruleLeaveDest`) answers 409 with `what: "rule"`; the confirmed save puts the destinations on the allow-list. The
+same for a `tag` action (`what: "ruletags"`): the folder the item is in when the action runs (the rule's folder,
+or the destination of an earlier `move`) must be allowed when it is synced or on a share; at run time
+`leaveUnattendedTags(Dir(cur))` decides, only when the tags would change, and `untag` is never asked. At
 run time (`leaveUnattended`, also for Run Now and for rules that reached `rules.json` another way) the action is
 not done and the result says why (`ruleLeaveText`); the dry run shows the same text. `propose-place` with auto-file
 leaves the proposal in the inbox.
@@ -2077,8 +2123,10 @@ leaves the proposal in the inbox.
 Shortcuts intents and Services start jobs with the shell's credential and send no confirmation: they get the
 409 text (which says to do it in the window or allow the folder) as their error. No Swift change.
 
-Not guarded, on purpose: new empty folder/file, rename, Trash, Undo (puts back), pins, tags the owner sets by hand
-(`/api/tags/set`, a rule's `tag` action: the owner typed the name for those files), custom actions and scripts.
+Not guarded, on purpose: new empty folder/file, rename (by hand and a rule's `rename`: the owner typed the name or
+the pattern), Trash, Undo (puts back, tags included: undo of a removed tag restores what was there), pins,
+removing a tag (nothing new is sent), custom actions and scripts. Tags set by hand and by a rule were unguarded
+until the owner decided otherwise (2026-12-13): adding or recolouring asks, removing does not.
 There is no "new file from template" feature. Linking a file to a topic (`/api/mind/link`) writes only the graph.
 Drops: every drop target is a folder on disk (`dropTargetFrom`) and ends in `transfer()` → jobs API; Quick access
 pins; Chat attaches; tags and topics in the sidebar take no drop. So a drop warns exactly when the engine says the
@@ -2097,7 +2145,8 @@ to send that content there; a cancelled job removes it. Thumbnails, Quick Look a
 (`leaveguard.js`), posts `/api/leave {allow}` when the box was ticked, and sends the same request again with the
 answer's header; Cancel rejects with "Cancelled — nothing was sent to <label>". `strConfirm` gained `check`
 (checkbox, part of the Tab ring, Space toggles), `altLabel` (third button), `note` and `focusCancel`; with them it
-resolves `{ok, alt, checked}`. Dialog texts per `what` in `StromLeave.dialog`. Previews use
+resolves `{ok, alt, checked}`. Dialog texts per `what` in `StromLeave.dialog` (tags with `of`: "2 of these 5 files are synced with <label>: the
+tags go with them"; `names`; `ruletags`, allowed like a rule destination). Previews use
 `StromLeave.previewNote` (`.leave-note`, role note). Settings › Privacy & Security: `StromLeave.settingsRows`
 (`#set-leave-list`, `.leave-item`, `.leave-revoke` "Ask Again"). Styles in `leaveguard.css` (theme variables and
 the storage mark colours only).
@@ -2108,6 +2157,10 @@ the storage mark colours only).
 folder; every write feature without the confirmation → 409 and an unchanged synced tree, with an agent's header →
 403, confirmed → done), no false positives (inside one provider, to this Mac, another local disk, local aliases,
 mkdir, rename, pins), another provider and a share, the allow-list (agents can't set it, not exported, revoke),
-who can confirm, rules (save, dry run, unattended), Tidy tags, link and packs, place proposals, exports.
+who can confirm, rules (save, dry run, unattended), Tidy tags, link and packs, place proposals, exports; tags by
+hand (`TestLeaveTagsByHand`: mixed selection asks once with `items`/`of`, nothing written, agent 403, confirmed,
+a tag the files carry already, recolour, remove, allow-list per folder), a rule's tag action
+(`TestLeaveRuleTags`), names (`TestLeaveProposedNames`: Collect and rename proposals; `TestTidyCloudOffByDefault`
+for Tidy's folders).
 `web/jstest/leaveguard.test.js`: dialog texts, answers, previews, and the wiring (one guarded path for every drop).
 

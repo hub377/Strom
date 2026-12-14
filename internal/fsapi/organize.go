@@ -495,6 +495,22 @@ func (a *API) orgCollect(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// leave guard: a new folder named after a topic, a person or a project
+	// of Strom Mind, created in a synced folder: the name goes with it even
+	// when the files are in that provider already. A name the owner typed
+	// instead is theirs (like New Folder and Rename).
+	if _, asked := preview["leave"]; !asked && count > 0 && folder != "" && (req.Entity != "" || req.Cluster != "") &&
+		!isDirPath(target) && foldName(folder) == foldName(orgFolderName(name)) {
+		if li := a.leaveInfoContent(1, dest, leaveNames); li != nil {
+			preview["leave"], preview["leaveText"], preview["leaveAllowed"] = li, li.Text(), a.leaveAllowed(dest)
+			if !req.DryRun {
+				if err := a.leaveDecide(r, li); err != nil {
+					fail(w, err)
+					return
+				}
+			}
+		}
+	}
 	if req.DryRun {
 		writeJSON(w, http.StatusOK, preview)
 		return
@@ -647,6 +663,9 @@ func (a *API) orgTidyPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir, err := a.tidyDir(req.Path)
+	if err == nil {
+		err = a.tidyCloudGuard(r, dir)
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -656,18 +675,74 @@ func (a *API) orgTidyPlan(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	// leave guard: in a folder that is synced or on a share the tags go
+	// with the files, and the names of the new folders go with the folder
+	var tagged []string
 	if plan.Tagging != nil {
-		var tagged []string
 		for _, f := range plan.Tagging.Files {
 			if len(f.Tags) > 0 {
 				tagged = append(tagged, f.Path)
 			}
 		}
-		if li := a.leaveInfoInPlace(tagged, leaveTags); li != nil {
-			plan.Leave, plan.LeaveText, plan.LeaveAllowed = li, li.Text(), a.leaveAllowed(li.Dest)
+	}
+	names := 0
+	if req.Mode != "tags" {
+		for _, g := range plan.Groups {
+			if !g.Exists && len(g.Items) > 0 {
+				names++
+			}
 		}
 	}
+	if li := tidyLeave(a.leaveInfoInPlace(tagged, leaveTags), a.leaveInfoContent(names, dir, leaveNames)); li != nil {
+		plan.Leave, plan.LeaveText, plan.LeaveAllowed = li, li.Text(), a.leaveAllowed(li.Dest)
+	}
 	writeJSON(w, http.StatusOK, plan)
+}
+
+// CodeTidyCloud is the error code of a Tidy refused because the folder is
+// synced or on a network share and the owner has not switched Tidy on for
+// such folders (403).
+const CodeTidyCloud = "tidy_cloud"
+
+// TidyCloudOff is the sentence shown wherever Tidy is not offered.
+const TidyCloudOff = "Tidy is off for cloud folders. Turn it on in Settings › Privacy & Security."
+
+// tidyCloudGuard refuses Tidy Folder (every mode, plan and apply) for a
+// folder that is synced, online or on a network share, unless the owner
+// switched "Allow Tidy in cloud folders" on (setting tidyInCloud, off by
+// default). Such a folder is usually shared: its order belongs to everyone
+// who uses it. An agent is refused whatever the setting says.
+func (a *API) tidyCloudGuard(r *http.Request, dir string) error {
+	k, l := leaveStored(a.newStorageClassifier(), dir)
+	if k == "" {
+		return nil
+	}
+	if a.settingBool("tidyInCloud") && !IsMCPRequest(r) {
+		return nil
+	}
+	where := "is synced with " + l
+	if l == "" {
+		where = "is synced with a cloud service"
+	}
+	if k == storageNetwork {
+		where = "is on the network share " + l
+		if l == "" {
+			where = "is on a network share"
+		}
+	}
+	return withCode(CodeTidyCloud, &httpError{http.StatusForbidden, "“" + filepath.Base(dir) + "” " + where + ". " + TidyCloudOff})
+}
+
+// tidyLeave joins what a Tidy sends along: the tags (which name the files)
+// and the names of the new folders. One question covers both.
+func tidyLeave(tags, names *LeaveInfo) *LeaveInfo {
+	if tags == nil {
+		return names
+	}
+	if names != nil {
+		tags.Names = names.Items
+	}
+	return tags
 }
 
 func (a *API) tidyDir(raw string) (string, error) {
@@ -925,6 +1000,9 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir, err := a.tidyDir(req.Path)
+	if err == nil {
+		err = a.tidyCloudGuard(r, dir)
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -941,15 +1019,6 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 	// the tags first: they are written before anything moves (and go with
 	// the file when it moves), and undone after the moves are undone
 	if spec.tags, spec.listTags, err = a.tidyTagSteps(dir, req.Tags); err != nil {
-		fail(w, err)
-		return
-	}
-	// leave guard: tags written onto synced files travel with them
-	var tagged []string
-	for _, st := range spec.tags {
-		tagged = append(tagged, st.path)
-	}
-	if err := a.leaveDecide(r, a.leaveInfoInPlace(tagged, leaveTags)); err != nil {
 		fail(w, err)
 		return
 	}
@@ -995,6 +1064,24 @@ func (a *API) orgTidyApply(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		spec.steps = append(spec.steps, orgStep{src: src, dir: target, mode: "move"})
+	}
+	// leave guard: tags written onto synced files travel with them, and so
+	// do the names of the folders Tidy creates in a synced folder (they come
+	// from topics, people and projects). One question for both; folders that
+	// are there already are no new names.
+	if !leaveConfirmed(r) {
+		var tagged []string
+		for _, st := range spec.tags {
+			tagged = append(tagged, st.path)
+		}
+		var names *LeaveInfo
+		if !a.leaveAllowed(dir) {
+			names = a.leaveInfoContent(len(spec.dirs), dir, leaveNames)
+		}
+		if li := tidyLeave(a.leaveInPlacePending(tagged, 0, leaveTags), names); li != nil {
+			fail(w, &leaveError{info: *li, agent: !leaveCanConfirm(r)})
+			return
+		}
 	}
 	label, title := "Tidy “"+filepath.Base(dir)+"”", "Tidying “"+filepath.Base(dir)+"”"
 	switch {
@@ -1114,7 +1201,7 @@ func (a *API) orgTag(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	if err := a.leaveDecide(r, li); err != nil {
+	if err := a.leaveDecideInPlace(r, tagged, len(files), leaveTags); err != nil {
 		fail(w, err)
 		return
 	}

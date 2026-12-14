@@ -2,7 +2,8 @@
    The engine refuses a write that would put local data into a synced folder (iCloud Drive, OneDrive/SharePoint,
    Google Drive, Dropbox, Box) or onto a network share with 409 {"code":"leaves_mac","leave":{items,kind,label,dest,what}}.
    app.js's api() calls StromLeave.ask() for every such answer, so copy, move, paste, drag and drop, Collect, Tidy
-   tags, extract, compress, sync, rules, context packs and exports all ask the same way. Nothing is asked when
+   (tags and new folder names), tags set by hand, extract, compress, sync, rules, context packs and exports all ask
+   the same way. Nothing is asked when
    nothing leaves this Mac: the engine decides from the real paths (a drop onto a topic that only links, a move
    inside one provider or onto another local disk never gets here).
    window.StromLeave in the page, module.exports for node --test (web/jstest/leaveguard.test.js). */
@@ -37,11 +38,26 @@
     const o = { icon: l.kind === 'network' ? 'i-share' : 'i-cloud', path: l.dest, focusCancel: true, cancelLabel: 'Cancel', okLabel: 'Continue',
       check: 'Don’t ask again for this folder' };
     switch (l.what) {
-      case 'tags':
+      case 'tags': {
+        // Tidy with tags, Write Topic as Finder Tag, and tags set by hand (the context menu's Tags submenu)
+        const one = l.items === 1;
         o.title = 'Tags will leave this Mac';
-        o.text = `${files(l.items)} ${l.items === 1 ? 'is' : 'are'} in a folder that ${synced}. Tags travel with the files, and their names can tell topics, people and projects.`;
+        o.text = l.of > l.items
+          ? `${l.items} of these ${l.of} files ${one ? 'is' : 'are'} ${l.kind === 'network' ? 'on' : 'synced with'} ${where}: the tags go with ${one ? 'it' : 'them'}. Tag names can tell topics, people and projects.`
+          : `${files(l.items)} ${one ? 'is' : 'are'} in a folder that ${synced}. Tags travel with the files, and their names can tell topics, people and projects.`;
+        if (l.names) o.text += ` ${l.names === 1 ? 'The new folder name goes' : `The ${l.names} new folder names go`} with them too.`;
         o.okLabel = 'Write Tags';
         break;
+      }
+      case 'names': {
+        // names Strom proposes from what Strom Mind knows, created inside a synced folder (Tidy's folders, Collect's
+        // folder named after a topic, an accepted rename proposal). Names the owner types are theirs: never asked.
+        const one = l.items === 1;
+        o.title = one ? 'A name will leave this Mac' : 'Folder names will leave this Mac';
+        o.text = `${folder} ${synced}: ${one ? 'the new name goes' : `the ${l.items} new folder names go`} with it. `
+          + `${one ? 'It' : 'They'} can come from topics, people and projects Strom Mind knows, and everyone that folder is shared with can read ${one ? 'it' : 'them'}.`;
+        break;
+      }
       case 'export':
         o.title = 'Save into a synced folder?';
         o.text = `${folder} ${synced}, so this file would leave this Mac. Strom can keep it in a folder of its own that is not synced.`;
@@ -54,12 +70,15 @@
         o.okLabel = 'Make the Pack There';
         if (body.localDir) o.altLabel = 'Keep Packs on This Mac';
         break;
-      case 'rule': {
+      case 'rule':
+      case 'ruletags': {
         const all = Array.isArray(body.leaveAll) && body.leaveAll.length ? body.leaveAll : [l];
-        o.title = all.length > 1 ? 'Let these rules send items off this Mac?' : 'Let this rule send items off this Mac?';
+        const tags = l.what === 'ruletags';
+        o.title = all.length > 1 ? 'Let these rules send items off this Mac?' : tags ? (l.kind === 'network' ? 'Let this rule tag files on a share?' : 'Let this rule tag synced files?') : 'Let this rule send items off this Mac?';
         o.text = all.length > 1
           ? `These rule destinations are synced or on a share: ${all.map((x) => `“${base(x.dest)}” (${whereName(x)})`).join(', ')}.`
-          : `The destination ${folder} ${synced}.`;
+          : tags ? `${folder} ${synced}. Tags travel with the files, and their names can tell topics, people and projects.`
+            : `The destination ${folder} ${synced}.`;
         o.note = 'A rule runs by itself, so Strom can’t ask each time. Allowing lets rules use '
           + (all.length > 1 ? 'these folders' : 'this folder') + ' until you take it back in Settings › Privacy & Security.';
         o.okLabel = 'Allow';
@@ -102,10 +121,25 @@
       return `The pack folder is ${l.kind === 'network' ? 'on' : 'synced with'} ${where}: a pack written there leaves this Mac.${allowed ? tail : ' Strom asks first and can keep packs on this Mac instead.'}`;
     }
     if (l.what === 'tags') {
-      return `${l.items === 1 ? '1 of these files is' : `${l.items} of these files are`} ${l.kind === 'network' ? 'on' : 'synced with'} ${where}: the tags go with them.${tail}`;
+      return `${l.items === 1 ? '1 of these files is' : `${l.items} of these files are`} ${l.kind === 'network' ? 'on' : 'synced with'} ${where}: ${l.names ? 'the tags and the new folder names' : 'the tags'} go with them.${tail}`;
+    }
+    if (l.what === 'names') {
+      return `This folder is ${l.kind === 'network' ? 'on' : 'synced with'} ${where}: the new folder ${l.items === 1 ? 'name goes' : 'names go'} with it.${tail}`;
     }
     return `${items(l.items)} will leave this Mac: the destination ${l.kind === 'network' ? 'is on' : 'is synced with'} ${where}.${tail}`;
   }
+
+  // ---- "Do not tidy cloud folders by default" (DESIGN §22.6): Tidy Folder is not offered for a folder that is synced,
+  // online or on a network share unless Settings › Privacy & Security allows it. The engine refuses the same way.
+  const TIDY_OFF = 'Tidy is off for cloud folders. Turn it on in Settings › Privacy & Security.';
+  // stored: the folder's storage kind ('synced' | 'online' | 'network' | 'external' | 'local' | '') or {kind}; → the reason, '' = offered
+  function tidyOff(stored, settings) {
+    const kind = stored && typeof stored === 'object' ? stored.kind : stored;
+    if (kind !== 'synced' && kind !== 'online' && kind !== 'network') return '';
+    return settings && settings.tidyInCloud === true ? '' : TIDY_OFF;
+  }
+  // a menu item that is not offered: disabled, the reason as tooltip and VoiceOver description (app.js showMenu: `tip`)
+  const tidyItem = (item, why) => (why ? Object.assign({}, item, { disabled: true, tip: why }) : item);
 
   // a note element for a preview (class leave-note; the glyph repeats the storage mark)
   function previewNote(l, allowed) {
@@ -144,16 +178,21 @@
       }
     }
     load();
+    const tidy = kit.checkbox ? [
+      row('Tidy Folder:', kit.checkbox('set-tidy-cloud', 'tidyInCloud', 'Allow Tidy in cloud folders')),
+      row('', note('Off: Tidy Folder is not offered for folders that iCloud Drive, OneDrive, SharePoint, Google Drive, Dropbox or Box syncs, or that are on a network share, and Strom Mind proposes no renaming or filing there. Such folders are often shared, and new folder names and tags go with them. On: Strom still asks before names or tags leave this Mac.'))
+    ] : [];
     return [
       sep(),
+      ...tidy,
       row('Leaving this Mac:', h('div', { class: 'set-explain' },
-        h('p', null, 'Strom never uploads anything itself. Files leave this Mac when they are put into a folder that iCloud Drive, OneDrive, SharePoint, Google Drive, Dropbox or Box syncs, or onto a network share. Strom asks before it copies, moves, extracts, tags or saves anything there that is not in that service already. Agents can’t answer for you.'))),
+        h('p', null, 'Strom never uploads anything itself. Files leave this Mac when they are put into a folder that iCloud Drive, OneDrive, SharePoint, Google Drive, Dropbox or Box syncs, or onto a network share. Strom asks before it copies, moves, extracts, tags or saves anything there that is not in that service already, and before a tag or a name it proposes goes onto files that are synced. Agents can’t answer for you.'))),
       row('Allowed without asking:', list),
       row('', note('Folders you ticked “Don’t ask again” for, and destinations of folder rules. Each covers the folders inside it. This list stays on this Mac and is not part of a configuration export.'))
     ];
   }
 
-  const api = { OK, LOCAL, dialog, outcome, ask, cancelText, previewText, previewNote, whereName, settingsRows };
+  const api = { OK, LOCAL, TIDY_OFF, dialog, outcome, ask, cancelText, previewText, previewNote, whereName, tidyOff, tidyItem, settingsRows };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StromLeave = api;
 })(typeof window !== 'undefined' ? window : globalThis);

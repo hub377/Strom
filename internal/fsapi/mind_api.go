@@ -137,6 +137,9 @@ func (a *API) Mind() *mind.Mind {
 			return &mindState{err: err}
 		}
 		m.SetNativePDF(nb) // §20.6 PDFKit bridge (used only while the shell polls)
+		// §22.6: no rename or filing proposals for cloud folders and shares
+		// unless the owner allowed Tidy there
+		m.SetCloudStructure(func() bool { return a.settingBool("tidyInCloud") })
 		if privacyClosed {
 			appLog("mind: paused, the privacy settings could not be read")
 		} else {
@@ -868,6 +871,14 @@ func (a *API) mindProposal(w http.ResponseWriter, r *http.Request) {
 		// leave guard: filing into a synced folder or onto a share asks first
 		if p, perr := m.GetProposal(id); perr == nil && p.Kind == mind.PropPlace && p.Dest != "" && p.Status == mind.StatusOpen {
 			if err := a.leaveGuard(r, p.Paths, p.Dest, leaveFiles); err != nil {
+				fail(w, err)
+				return
+			}
+		}
+		// leave guard: a name Strom proposed for a file in a synced folder
+		// goes with that folder
+		if p, perr := m.GetProposal(id); perr == nil && p.Kind == mind.PropName && len(p.Paths) == 1 && p.Status == mind.StatusOpen {
+			if err := a.leaveGuardContent(r, 1, filepath.Dir(p.Paths[0]), leaveNames); err != nil {
 				fail(w, err)
 				return
 			}

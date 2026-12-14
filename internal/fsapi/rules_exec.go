@@ -1078,14 +1078,7 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 
 	case "tag", "untag":
 		res.Target = strings.Join(ac.Tags, ", ")
-		if x.dry {
-			return cur, false, false, nil
-		}
 		x.a.finderState() // test-mode attribute naming
-		old, err := finder.ReadTags(cur)
-		if err != nil {
-			return cur, false, true, errors.New(tagErr(err))
-		}
 		var add []finder.Tag
 		var rm []string
 		if ac.Type == "tag" {
@@ -1095,8 +1088,32 @@ func (x *ruleExec) step(ac RuleAction, cur string, fi os.FileInfo, res *RuleResu
 		} else {
 			rm = ac.Tags
 		}
+		if x.dry {
+			// leave guard: say that the tag would not be written (the
+			// item may be a planned path: its tags are the origin's)
+			if old, err := finder.ReadTags(x.leaveSource(cur)); ac.Type == "tag" && (err != nil || tagsWouldChange(old, add, nil)) {
+				if lerr := x.a.leaveUnattendedTags(filepath.Dir(cur)); lerr != nil {
+					res.Error = ruleLeaveText(lerr)
+					return cur, false, true, nil
+				}
+			}
+			return cur, false, false, nil
+		}
+		old, err := finder.ReadTags(cur)
+		if err != nil {
+			return cur, false, true, errors.New(tagErr(err))
+		}
 		if !tagsWouldChange(old, add, rm) {
 			return cur, false, false, nil
+		}
+		// leave guard: a tag written onto a synced file travels with it, and
+		// a rule runs unattended: only in a folder the owner allowed (asked
+		// when the rule is saved). Untag sends nothing new.
+		if ac.Type == "tag" {
+			if lerr := x.a.leaveUnattendedTags(filepath.Dir(cur)); lerr != nil {
+				res.Error = ruleLeaveText(lerr)
+				return cur, false, true, nil
+			}
 		}
 		before, after, err := finder.UpdateTags(cur, add, rm)
 		if err != nil {
@@ -1508,5 +1525,9 @@ func ruleLeaveText(err error) string {
 	if !errors.As(err, &le) {
 		return "Skipped: " + err.Error()
 	}
-	return "Not done: " + le.info.Text() + " A rule runs by itself, so allow this destination first (save the rule again, or Settings › Privacy & Security)."
+	what := "destination"
+	if le.info.What == leaveRuleTags {
+		what = "folder"
+	}
+	return "Not done: " + le.info.Text() + " A rule runs by itself, so allow this " + what + " first (save the rule again, or Settings › Privacy & Security)."
 }
