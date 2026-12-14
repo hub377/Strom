@@ -71,6 +71,8 @@
   }
 
   // ------------------------------------------------------------------ helpers
+  // a mousemove the engine repeats under a resting pointer (after a scroll) is not the user pointing (menuhl.js)
+  const realMove = (e) => !(window.StromMenuHL && StromMenuHL.mouse) || StromMenuHL.mouse.moved(e);
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
     if (attrs) {
@@ -2072,7 +2074,7 @@
             item.detail ? h('span', { class: 'pal-detail' }, onDetail ? highlight(item.detail, onDetail.idx) : item.detail) : null,
             item.hint ? h('kbd', { class: 'pal-key', text: item.hint }) : null);
           if (item.why) { el.title = item.why; el.setAttribute('aria-description', item.why); }
-          el.addEventListener('mousemove', () => { if (cur !== i) setCur(i, false); });
+          el.addEventListener('mousemove', (e) => { if (cur !== i && realMove(e)) setCur(i, false); });
           el.addEventListener('click', () => execute(i));
           list.appendChild(el);
           flat.push({ item, el });
@@ -4038,6 +4040,7 @@
       const item = (label, fn, cls) => {
         const b = h('button', { type: 'button', class: 'usage-mi' + (cls ? ' ' + cls : ''), role: 'menuitem', text: label });
         b.addEventListener('click', () => { closeMenu(); fn(); });
+        b.addEventListener('mousemove', (e) => { if (document.activeElement !== b && realMove(e)) b.focus(); });   // one highlight: the focused item
         return b;
       };
       menuEl = h('div', { class: 'usage-menu', role: 'menu', 'aria-label': n.name },

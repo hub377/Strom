@@ -25,6 +25,8 @@
   const lsGet = (k, d) => { try { const v = localStorage.getItem('strom.meaning.' + k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem('strom.meaning.' + k, JSON.stringify(v)); } catch (_) { /* ignore */ } };
 
+  // a mousemove the engine repeats under a resting pointer (after a scroll) is not the user pointing (menuhl.js)
+  const realMove = (e) => !(window.StromMenuHL && StromMenuHL.mouse) || StromMenuHL.mouse.moved(e);
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
     if (attrs) {
@@ -186,7 +188,7 @@
         const el = h('div', { class: 'palette-item mj-item', role: 'option', id: 'mj-opt-' + i, 'aria-selected': 'false', 'data-path': e.path },
           h('span', { class: 'pal-icon' }, fileIcon(e)),
           h('span', { class: 'mj-text' }, h('span', { class: 'pal-label', text: e.name }), h('span', { class: 'mj-why', text: [tildify(dirname(e.path)), e.why].filter(Boolean).join(' · ') })));
-        el.addEventListener('mousemove', () => { if (cur !== i) setCur(i); });
+        el.addEventListener('mousemove', (e) => { if (cur !== i && realMove(e)) setCur(i); });
         el.addEventListener('click', (ev) => go(i, ev.metaKey || ev.ctrlKey));
         list.appendChild(el);
         items.push({ e, el });
@@ -260,7 +262,7 @@
     function option(o, i) {
       const el = h('div', { class: 'mind-link-opt', role: 'option', id: 'ml-opt-' + i, 'aria-selected': 'false' },
         o.icon, h('span', { class: 'mind-link-name', text: o.label }), o.detail ? h('span', { class: 'mind-link-detail', text: o.detail }) : null);
-      el.addEventListener('mousemove', () => { if (cur !== i) setCur(i); });
+      el.addEventListener('mousemove', (e) => { if (cur !== i && realMove(e)) setCur(i); });
       el.addEventListener('click', () => choose(i));
       return el;
     }

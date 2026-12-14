@@ -267,6 +267,7 @@ Yellow folder glyph like Windows. Inline SVG icons only — no external assets.
 | File list | `#file-list`; header cells `.col-head[data-col="name|mtime|kind|size"]`; rows `.row[data-path]` with class `selected` when selected and attribute `data-dir="1"` for folders |
 | Inline rename input | `.rename-input` |
 | Context menu | `#context-menu`, items `.menu-item[data-action]` |
+| Menu highlight | `menuhl.js` (`StromMenuHL`): one highlighted item per menu level (menu, submenu), shared by mouse and keyboard and painted with `.menu-item.active` only (no `:hover` rule, `sub-open` paints nothing; the menu carries `aria-activedescendant`, a submenu parent `aria-expanded`). The parent of an open submenu holds the highlight while the pointer is in the submenu; a submenu opens only for the item the pointer is still on after 120 ms. A `mousemove` at the place of the previous one (WebKit repeats it after a scroll or a change under a resting pointer) is ignored, in menus, the command palette and the Meaning lists |
 | Status bar | `#status` (text contains item count, e.g. `5 položek`) |
 | Toast / error area | `#toast` |
 
