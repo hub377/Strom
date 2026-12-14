@@ -12,7 +12,7 @@
   function inApp() { try { return !!window.webkit.messageHandlers.strom; } catch (e) { return false; } }
   function btn(label, primary) {
     var b = document.createElement('button'); b.type = 'button'; b.textContent = label;
-    b.style.cssText = 'font:500 13px system-ui;padding:4px 12px;border:0;border-radius:6px;cursor:default;' + (primary ? 'color:#fff;background:#0A64D8' : 'color:inherit;background:var(--field,#fff);box-shadow:inset 0 0 0 1px var(--field-border,#DCDDE1)');
+    b.style.cssText = 'font:500 13px system-ui;padding:4px 12px;border:0;border-radius:6px;cursor:default;' + (primary ? 'color:var(--accent-fill-text,#fff);background:var(--accent-fill,#0071ED)' : 'color:inherit;background:var(--field,#fff);box-shadow:inset 0 0 0 1px var(--field-border,#DCDDE1)');
     return b;
   }
   function pilotChanged(on) {

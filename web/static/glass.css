@@ -28,7 +28,7 @@
   --field: rgba(0, 0, 0, .045);
   --field-border: transparent;
   --field-border-bottom: transparent;
-  --sel-solid: var(--native-selection, #0064E1);   /* selectedContentBackgroundColor: white text 5.4:1 */
+  --sel-solid: var(--accent-fill);                 /* selectedContentBackgroundColor: white text 4.5:1 or better (system.js) */
   --sel-unfocused: rgba(0, 0, 0, .1);              /* unemphasized selection */
   --side-sel: rgba(0, 0, 0, .09);
   --radius: 10px;
@@ -52,12 +52,7 @@
   --shadow-menu: var(--glass-shadow);
   --tl-mono: var(--font-mono);
 }
-@supports (color: AccentColor) {
-  :root { --accent: var(--native-accent, AccentColor); --accent-hover: color-mix(in srgb, var(--accent) 88%, black); --accent-text: #FFFFFF; }
-}
-@supports not (color: AccentColor) {
-  :root { --accent: var(--native-accent, #0A64D8); --accent-text: #FFFFFF; }
-}
+/* the accent colour: app.css's tokens (--accent, --accent-fill, --accent-vivid, --highlight), fed by system.js */
 @media (prefers-color-scheme: dark) {
   :root {
     --text: rgba(255, 255, 255, .88);         /* 13.4:1 on #1E1E1E */
@@ -75,7 +70,6 @@
     --hover: rgba(255, 255, 255, .07);
     --active: rgba(255, 255, 255, .11);
     --field: rgba(255, 255, 255, .08);
-    --sel-solid: var(--native-selection, #0058D0);   /* white text 5.9:1 */
     --sel-unfocused: rgba(255, 255, 255, .12);
     --side-sel: rgba(255, 255, 255, .12);
     --glass-bg: rgba(40, 40, 42, .72);
@@ -86,9 +80,6 @@
     --capsule-bg: rgba(255, 255, 255, .1);
     --capsule-edge: rgba(255, 255, 255, .1);
     --capsule-shadow: 0 1px 4px rgba(0, 0, 0, .35), 0 0 0 .5px rgba(0, 0, 0, .4);
-  }
-  @supports (color: AccentColor) {
-    :root { --accent: var(--native-accent, color-mix(in srgb, AccentColor 82%, white)); --accent-text: #FFFFFF; }
   }
 }
 :root { --sel: var(--sel-unfocused); --sel-hover: var(--sel-unfocused); --sel-inactive: var(--sel-unfocused); }
@@ -155,15 +146,15 @@ html[data-glass="liquid"] #app::before {       /* the part of the window under t
    DESIGN §11.2); the fallbacks are Medium on macOS 26+: rows 32 pt, text 13 pt, symbols in a 24 pt box */
 .nav-item, .tree-node { height: var(--sb-row, 32px); border-radius: var(--sb-radius-item, 10px); gap: 7px; color: var(--sidebar-text); }
 .nav-item { padding-left: 10px; }
-#nav .tree-icon { color: var(--accent); width: var(--sb-icon, 24px); }
+#nav .tree-icon { color: var(--accent-vivid); width: var(--sb-icon, 24px); }
 #nav .tree-icon svg, #nav .tree-icon svg.fi { width: var(--sb-glyph, 24px); height: var(--sb-glyph, 24px); }
-#nav .tree-node .tree-icon { color: var(--accent); }
+#nav .tree-node .tree-icon { color: var(--accent-vivid); }
 .nav-item:hover, .tree-node:hover { background: var(--hover); }
 .tree-node.current, .nav-item.current, .nav-item.current:hover, .tree-node.current:hover { background: var(--side-sel); }
 .tree-node.current::before { display: none; }
 .tree-toggle { color: var(--sidebar-head); }
 @media (prefers-color-scheme: dark) {
-  #nav .tree-icon, #nav .tree-node .tree-icon { color: color-mix(in srgb, var(--accent) 72%, white); }   /* thin glyphs on dark glass */
+  #nav .tree-icon, #nav .tree-node .tree-icon { color: color-mix(in srgb, var(--accent-vivid) 72%, white); }   /* thin glyphs on dark glass */
 }
 
 /* splitter: an invisible 7 pt grip on the sidebar edge */
@@ -193,9 +184,9 @@ html.native-shell[data-glass="off"] #toolbar, html.native-shell:not([data-glass]
 .crumb, .crumb-sep, .crumb-overflow { border-radius: 7px; }
 .crumb { font-weight: 500; }
 #breadcrumb .crumb:last-of-type { font-weight: 600; }
-#address-input { border-radius: var(--radius-ctl); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); background: var(--content); padding-left: 36px; }
+#address-input { border-radius: var(--radius-ctl); box-shadow: 0 0 0 3px var(--focus-ring); background: var(--content); padding-left: 36px; }
 #search { height: 36px; flex: 0 1 240px; border-radius: var(--radius-ctl); }
-#search:focus-within { box-shadow: var(--capsule-shadow), 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+#search:focus-within { box-shadow: var(--capsule-shadow), 0 0 0 3px var(--focus-ring); }
 #search .search-ico { left: 12px; width: 15px; height: 15px; color: var(--muted); }
 #search-input { padding-left: 34px; border-radius: var(--radius-ctl); }
 .search-clear { border-radius: var(--radius-ctl); }
@@ -225,9 +216,9 @@ html.native-shell[data-glass="off"] #toolbar, html.native-shell:not([data-glass]
 .cmd.icon-only { width: 34px; }
 .cmd svg.i { width: 16px; height: 16px; }
 .cmd:disabled { color: var(--disabled); }
-.cmd.toggle[aria-pressed="true"] { background: var(--accent); color: #fff; }
-.cmd.toggle[aria-pressed="true"] svg { color: #fff; }
-.cmd.toggle[aria-pressed="true"]:hover { background: var(--accent-hover); }
+.cmd.toggle[aria-pressed="true"] { background: var(--accent-fill); color: var(--accent-fill-text); }
+.cmd.toggle[aria-pressed="true"] svg { color: var(--accent-fill-text); }
+.cmd.toggle[aria-pressed="true"]:hover { background: var(--accent-fill-hover); }
 .cmd-split .split-main { border-radius: var(--radius-ctl) 0 0 var(--radius-ctl); }
 .cmd-split .split-caret { border-radius: 0 var(--radius-ctl) var(--radius-ctl) 0; }
 .cmd .caret { width: 10px; height: 10px; }
@@ -254,6 +245,19 @@ html.native-shell[data-glass="off"] #toolbar, html.native-shell:not([data-glass]
 .file-list:focus-within .row.selected, .file-list:focus-within .tile.selected { background: var(--sel-solid); }
 .file-list:focus-within .row.selected .cell, .file-list:focus-within .row.selected .cell.c-name,
 .file-list:focus-within .tile.selected .name { color: #FFFFFF; }
+/* neighbouring selected rows are one block, as in Finder: square corners between them and no hairline gap */
+.row.selected:has(+ .row.selected) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.row.selected + .row.selected { border-top-left-radius: 0; border-top-right-radius: 0; }
+.row.selected:has(+ .row.selected)::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 1px; background: inherit; pointer-events: none; }
+/* a window that is not the active one (system.js: html[data-window="inactive"]): the unemphasized selection, grey
+   sidebar glyphs and no coloured default button, as AppKit draws them */
+html[data-window="inactive"] .file-list:focus-within .row.selected, html[data-window="inactive"] .file-list:focus-within .tile.selected { background: var(--sel-unfocused); }
+html[data-window="inactive"] .file-list:focus-within .row.selected .cell { color: var(--muted); }
+html[data-window="inactive"] .file-list:focus-within .row.selected .cell.c-name, html[data-window="inactive"] .file-list:focus-within .tile.selected .name { color: var(--text); }
+html[data-window="inactive"] #nav .tree-icon, html[data-window="inactive"] #nav .tree-node .tree-icon { color: var(--muted); }
+html[data-window="inactive"] .btn.primary, html[data-window="inactive"] #modal-root .tl-btn.primary:not(:disabled),
+html[data-window="inactive"] .cmd.toggle[aria-pressed="true"] { background: var(--field); color: var(--text); box-shadow: inset 0 0 0 .5px var(--sep); }
+html[data-window="inactive"] .cmd.toggle[aria-pressed="true"] svg { color: var(--text); }
 body.dual .pane.inactive .row.selected { background: var(--sel-unfocused); }
 body.dual .pane.inactive .row.selected .cell { color: inherit; }
 .row.drop-target, .tree-node.drop-target, .nav-item.drop-target, .tile.drop-target {
@@ -269,15 +273,16 @@ body.kbd .file-list:focus .row.focus { box-shadow: inset 0 0 0 2px color-mix(in 
 body.dual .pane-head { background: var(--content); }
 body.dual .pane.inactive .pane-head { background: var(--content); }
 .qf-bar { height: 30px; border: 0; border-radius: var(--radius-ctl); background: var(--field); }
-.qf-bar:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
-.rename-input { border-radius: 4px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
+.qf-bar:focus-within { box-shadow: 0 0 0 3px var(--focus-ring); }
+.rename-input { border-radius: 4px; box-shadow: 0 0 0 3px var(--focus-ring); border-color: var(--accent); }
 
 /* scroll bars: thin overlay style */
-#nav::-webkit-scrollbar, .file-list::-webkit-scrollbar { width: 11px; height: 11px; }
-#nav::-webkit-scrollbar-thumb, .file-list::-webkit-scrollbar-thumb { border: 3px solid transparent; background-clip: padding-box; border-radius: 8px; }
-#nav::-webkit-scrollbar-track, #nav::-webkit-scrollbar-corner { background: transparent; }
+/* (a browser only: the Mac app shows the Mac's own scroll bars, see app.css) */
+html:not(.native-shell) #nav::-webkit-scrollbar, html:not(.native-shell) .file-list::-webkit-scrollbar { width: 11px; height: 11px; }
+html:not(.native-shell) #nav::-webkit-scrollbar-thumb, html:not(.native-shell) .file-list::-webkit-scrollbar-thumb { border: 3px solid transparent; background-clip: padding-box; border-radius: 8px; }
+html:not(.native-shell) #nav::-webkit-scrollbar-track, html:not(.native-shell) #nav::-webkit-scrollbar-corner { background: transparent; }
 /* on the floating glass panel the thumb stops short of the rounded bottom corner (the top is under the toolbar fade) */
-html[data-glass="liquid"] #nav::-webkit-scrollbar-track { margin-bottom: calc(var(--sb-radius) / 2); }
+html:not(.native-shell)[data-glass="liquid"] #nav::-webkit-scrollbar-track { margin-bottom: calc(var(--sb-radius) / 2); }
 /* items scroll away under the window buttons with a soft edge, as in Finder */
 html.native-shell:not([data-fullscreen]) #nav {
   -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--bar-h) - 6px), #000 calc(var(--bar-h) + 10px));
@@ -295,7 +300,8 @@ html.native-shell:not([data-fullscreen]) #nav {
   border: .5px solid var(--glass-edge);
   box-shadow: var(--glass-shadow), inset 0 .5px 0 var(--glass-hi);
 }
-.menu { padding: 5px; border-radius: 12px; min-width: 220px; }
+/* the highlighted item is a fill under white text: inside menus the accent is the fill colour */
+.menu { padding: 5px; border-radius: 12px; min-width: 220px; --accent: var(--accent-fill); --accent-hover: var(--accent-fill-hover); }
 .menu-item { height: 24px; padding: 0 10px 0 8px; border-radius: 6px; gap: 8px; font-size: 13px; }
 .menu-item .mi-ico { color: inherit; }
 .menu-item .mi-key { color: var(--muted); font-size: 13px; }
@@ -333,8 +339,13 @@ button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disab
   box-shadow: inset 0 0 0 .5px var(--sep);
 }
 .btn:hover, #modal-root .tl-btn:hover:not(:disabled), #modal-root .set-push:hover { background: var(--active); }
-.btn.primary, #modal-root .tl-btn.primary { background: var(--accent); color: #fff; box-shadow: none; }
-.btn.primary:hover, #modal-root .tl-btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn.primary, #modal-root .tl-btn.primary { background: var(--accent-fill); color: var(--accent-fill-text); box-shadow: none; }
+.btn.primary:hover, #modal-root .tl-btn.primary:hover:not(:disabled) { background: var(--accent-fill-hover); }
+#confirm.danger .btn.primary { background: var(--danger-fill); color: #fff; }
+#confirm.danger .btn.primary:hover { background: var(--danger-fill-hover); }
+/* other filled controls of the panels: the same fill under white text */
+.mind-btn.primary, .mind-chip.on, .chat-send, .chat-q { background: var(--accent-fill); border-color: transparent; color: var(--accent-fill-text); }
+.mind-btn.primary:hover { background: var(--accent-fill-hover); }
 /* a default button that can't be used yet looks like any disabled button (its label stays readable on glass) */
 #modal-root .tl-btn.primary:disabled { background: var(--field); color: var(--disabled); box-shadow: inset 0 0 0 .5px var(--sep); opacity: 1; }
 #modal-root .tl-btn.subtle { background: transparent; box-shadow: none; }
@@ -343,13 +354,13 @@ button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disab
 #modal-root .tl-input, #modal-root .set-input {
   height: 28px; border: 0; border-radius: 8px; background: var(--field); box-shadow: inset 0 0 0 .5px var(--sep);
 }
-#modal-root .tl-input:focus, #modal-root .set-input:focus { border: 0; padding-bottom: 0; outline: none; background: var(--field); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
+#modal-root .tl-input:focus, #modal-root .set-input:focus { border: 0; padding-bottom: 0; outline: none; background: var(--field); box-shadow: 0 0 0 3px var(--focus-ring); }
 #modal-root .tl-select, #modal-root .set-select, select {
   -webkit-appearance: none; appearance: none; height: 26px; padding: 0 28px 0 12px; border: 0; border-radius: var(--radius-ctl);
   background: var(--capsule-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 10px center;
   box-shadow: var(--capsule-shadow); color: var(--text); font: inherit; font-size: 13px;
 }
-#modal-root .tl-select:focus, #modal-root .set-select:focus-visible { border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
+#modal-root .tl-select:focus, #modal-root .set-select:focus-visible { border: 0; box-shadow: 0 0 0 3px var(--focus-ring); outline: none; }
 /* switches for the on/off settings */
 #modal-root .set-check input[type="checkbox"] {
   -webkit-appearance: none; appearance: none; position: relative; flex: none;
@@ -360,10 +371,15 @@ button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disab
   content: ""; position: absolute; left: 2px; top: 2px; width: 15px; height: 15px; border-radius: 50%;
   background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .18s cubic-bezier(.3, .7, .4, 1);
 }
-#modal-root .set-check input[type="checkbox"]:checked { background: var(--accent); }
+#modal-root .set-check input[type="checkbox"]:checked { background: var(--accent-vivid); }
 #modal-root .set-check input[type="checkbox"]:checked::after { transform: translateX(13px); }
 #modal-root .set-check input[type="checkbox"]:disabled { opacity: .45; }
-#modal-root input[type="checkbox"] { accent-color: var(--accent); }
+/* Differentiate Without Colour (system.js: html[data-diff]): on and off carry the I and O marks macOS draws */
+html[data-diff] #modal-root .set-check input[type="checkbox"]::before {
+  content: ""; position: absolute; right: 6px; top: 6px; width: 5px; height: 5px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--muted);
+}
+html[data-diff] #modal-root .set-check input[type="checkbox"]:checked::before { left: 8px; right: auto; top: 5.5px; width: 1px; height: 8px; border-radius: 0; background: #fff; box-shadow: none; }
+#modal-root input[type="checkbox"], #modal-root input[type="radio"], input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--accent-vivid); }
 /* segmented controls of the tools */
 #modal-root .tl-segs { padding: 2px; border: 0; border-radius: var(--radius-ctl); background: var(--hover); }
 #modal-root .tl-seg { border-radius: var(--radius-ctl); padding: 3px 14px; }
@@ -379,6 +395,9 @@ button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disab
 html.native-shell:not([data-fullscreen]) #strom-tree > div:first-child { padding-left: 84px; }
 
 /* ---------- Reduce Transparency: solid surfaces, no blur ---------- */
+/* html[data-reduce-transparency] is set by system.js (AppKit or the accessibility defaults); the native sidebar glass
+   turns solid by itself. Every web-made glass surface reads these two variables. */
+html[data-reduce-transparency] { --glass-bg: var(--glass-solid); --glass-blur: none; --menu-bg: var(--glass-solid); }
 html[data-reduce-transparency] .menu, html[data-reduce-transparency] #toast, html[data-reduce-transparency] #jobs,
 html[data-reduce-transparency] .confirm-box, html[data-reduce-transparency] #modal-root .modal,
 html[data-reduce-transparency] .nav-btns, html[data-reduce-transparency] #address, html[data-reduce-transparency] #search,
@@ -391,15 +410,42 @@ html[data-reduce-transparency] #commandbar .cmd-group, html[data-reduce-transpar
   }
 }
 
-/* ---------- Increase Contrast: visible edges, stronger secondary text ---------- */
-html[data-contrast="more"] { --glass-edge: rgba(0, 0, 0, .5); --capsule-edge: rgba(0, 0, 0, .5); --sep: rgba(0, 0, 0, .35); --muted: #4A4A4F; --sidebar-head: rgba(0, 0, 0, .72); }
+/* ---------- Increase Contrast: visible edges, stronger text ---------- */
+/* html[data-contrast="more"] is set by system.js from the Mac's setting (AppKit, the accessibility defaults or the
+   prefers-contrast media query); the media query is repeated here for a page whose scripts have not run. Light and
+   Dark each have their own values: grey text gets darker in Light and lighter in Dark. */
+html[data-contrast="more"] {
+  --text: #000000; --text-2: rgba(0, 0, 0, .85); --muted: #4A4A4F; --disabled: rgba(0, 0, 0, .45);
+  --sidebar-text: #000000; --sidebar-head: rgba(0, 0, 0, .72);
+  --glass-edge: rgba(0, 0, 0, .5); --capsule-edge: rgba(0, 0, 0, .5); --sep: rgba(0, 0, 0, .35); --sep-strong: rgba(0, 0, 0, .5);
+  --sel-unfocused: rgba(0, 0, 0, .16); --side-sel: rgba(0, 0, 0, .14);
+}
 html[data-contrast="more"] .nav-btns, html[data-contrast="more"] #address, html[data-contrast="more"] #search,
-html[data-contrast="more"] #commandbar .cmd-group, html[data-contrast="more"] .menu, html[data-contrast="more"] .btn,
-html[data-contrast="more"] #modal-root .tl-btn { box-shadow: inset 0 0 0 1px var(--capsule-edge); }
+html[data-contrast="more"] #commandbar .cmd-group, html[data-contrast="more"] .menu, html[data-contrast="more"] .btn:not(.primary),
+html[data-contrast="more"] #modal-root .tl-btn:not(.primary), html[data-contrast="more"] #tree-btn, html[data-contrast="more"] #mind-inbox-btn,
+html[data-contrast="more"] #cmd-more { box-shadow: inset 0 0 0 1px var(--capsule-edge); }
 @media (prefers-contrast: more) {
-  :root { --glass-edge: rgba(0, 0, 0, .5); --capsule-edge: rgba(0, 0, 0, .5); --sep: rgba(0, 0, 0, .35); --muted: #4A4A4F; --sidebar-head: rgba(0, 0, 0, .72); }
-  .nav-btns, #address, #search, #commandbar .cmd-group, .menu, .btn, #modal-root .tl-btn { box-shadow: inset 0 0 0 1px var(--capsule-edge); }
+  :root {
+    --text: #000000; --text-2: rgba(0, 0, 0, .85); --muted: #4A4A4F; --disabled: rgba(0, 0, 0, .45);
+    --sidebar-text: #000000; --sidebar-head: rgba(0, 0, 0, .72);
+    --glass-edge: rgba(0, 0, 0, .5); --capsule-edge: rgba(0, 0, 0, .5); --sep: rgba(0, 0, 0, .35); --sep-strong: rgba(0, 0, 0, .5);
+    --sel-unfocused: rgba(0, 0, 0, .16); --side-sel: rgba(0, 0, 0, .14);
+  }
+  .nav-btns, #address, #search, #commandbar .cmd-group, .menu, .btn:not(.primary), #modal-root .tl-btn:not(.primary), #tree-btn, #mind-inbox-btn, #cmd-more { box-shadow: inset 0 0 0 1px var(--capsule-edge); }
 }
 @media (prefers-color-scheme: dark) {
-  html[data-contrast="more"] { --glass-edge: rgba(255, 255, 255, .55); --capsule-edge: rgba(255, 255, 255, .55); --sep: rgba(255, 255, 255, .38); --muted: #C0C0C5; --sidebar-head: rgba(255, 255, 255, .75); }
+  html[data-contrast="more"] {
+    --text: #FFFFFF; --text-2: rgba(255, 255, 255, .88); --muted: #C0C0C5; --disabled: rgba(255, 255, 255, .45);
+    --sidebar-text: #FFFFFF; --sidebar-head: rgba(255, 255, 255, .75);
+    --glass-edge: rgba(255, 255, 255, .55); --capsule-edge: rgba(255, 255, 255, .55); --sep: rgba(255, 255, 255, .38); --sep-strong: rgba(255, 255, 255, .55);
+    --sel-unfocused: rgba(255, 255, 255, .2); --side-sel: rgba(255, 255, 255, .18);
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --text: #FFFFFF; --text-2: rgba(255, 255, 255, .88); --muted: #C0C0C5; --disabled: rgba(255, 255, 255, .45);
+    --sidebar-text: #FFFFFF; --sidebar-head: rgba(255, 255, 255, .75);
+    --glass-edge: rgba(255, 255, 255, .55); --capsule-edge: rgba(255, 255, 255, .55); --sep: rgba(255, 255, 255, .38); --sep-strong: rgba(255, 255, 255, .55);
+    --sel-unfocused: rgba(255, 255, 255, .2); --side-sel: rgba(255, 255, 255, .18);
+  }
 }

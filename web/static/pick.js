@@ -27,7 +27,7 @@
   }
   function btn(label, primary) {
     var b = h('button', 'font:500 13px system-ui;padding:5px 14px;border:0;border-radius:6px;cursor:default;' +
-      (primary ? 'color:#fff;background:var(--accent,#0A64D8)' : 'color:inherit;background:var(--field,#fff);box-shadow:inset 0 0 0 1px var(--field-border,#DCDDE1)'), label);
+      (primary ? 'color:var(--accent-fill-text,#fff);background:var(--accent-fill,#0071ED)' : 'color:inherit;background:var(--field,#fff);box-shadow:inset 0 0 0 1px var(--field-border,#DCDDE1)'), label);
     b.type = 'button'; return b;
   }
 
