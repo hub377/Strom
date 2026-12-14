@@ -136,3 +136,37 @@ folder of at least six loose files of two kinds, most of them set to "Remove Dow
    new tags.
 6. Repeat with **Folders and Tags** in the second provider: the files move into the new folders without downloading
    (moving inside one provider is a rename), carry their tags, and one ⌘Z moves them back and removes the tags.
+
+## 7. Appearance (DESIGN §11.3)
+
+Written without a Mac: `macos/Sources/NativeLook.swift` gained three keys in `stateJSON` (`differentiateWithoutColor`,
+`reduceMotion`, `scheme`), and the page now leaves the scroll bars to WebKit. Check each item in the Mac look and
+once in Classic (Settings › General › Look), with the Tree open for the colour items.
+
+1. **Accent colour, live.** System Settings › Appearance › Accent colour: choose Purple, then Graphite, then Yellow,
+   then Multicolour, each time coming back to Strom. Selected rows, the highlighted menu item, the default button of
+   a dialog, switches in Settings, focus rings, the sidebar symbols and the Tree's selection change at once (no
+   restart). With Yellow the fills are a dark gold with white text (deliberately darker than Finder's).
+2. **Highlight colour.** Set it to something other than the accent (for example Green with a Blue accent): text
+   selected in the address field, the search field and a rename field has that colour.
+3. **Light / Dark / Auto** with Strom's Appearance on System: the whole window, the Tree and open dialogs switch
+   live. Then Strom's Appearance on Dark while the Mac is Light: relaunch — the window and the Tree open dark, with
+   no light flash.
+4. **What WebKit resolves.** In the Web Inspector console (or `defaults write cz.strom.app WebKitDeveloperExtras -bool
+   true`, then right-click › Inspect Element): `StromSystem.probe()`. Note `AccentColor`, `Highlight`,
+   `-apple-system-control-accent` and `-apple-system-selected-content-background` next to `tokens["--sys-vivid-l"]`
+   / `["--sys-fill-l"]`. If they agree for every accent colour, the table in `system.js` (`ACCENTS`) is right; if
+   not, report the values.
+5. **Inactive window.** Click another app: the selected rows turn grey, the sidebar symbols lose their colour, a
+   dialog's default button is grey. Click Strom: the colour is back. Same with the Tree open (focus inside the
+   frame must not count as inactive).
+6. **Reduce transparency** (Accessibility › Display): menus, dialogs, toasts and the toolbar capsules are solid, the
+   sidebar is solid; switching it off brings the glass back without a restart.
+7. **Increase contrast**: text is black (white in Dark), grey text is still readable in Dark, buttons, fields and
+   menus have a visible edge, selections are darker.
+8. **Differentiate without colour**: the switches in Settings show I (on) and O (off).
+9. **Scroll bars.** Show scroll bars › Always: the file list, the sidebar, the preview text and long tables in
+   tools show the Mac's scroll bar with a track; When scrolling: overlay bars that appear while scrolling. Check
+   that the sidebar's bar is not cut by the rounded corner of the glass panel, that the list's columns still line
+   up with the header in both settings, and that "Click in the scroll bar to" does what it says.
+10. **Reduce motion**: dialogs and menus appear without animation; the Tree does not animate.
