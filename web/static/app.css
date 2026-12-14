@@ -276,6 +276,8 @@ svg.fi { width: 16px; height: 16px; flex: none; display: block; }
   -webkit-user-select: text; user-select: text;
 }
 #search-input::placeholder, #address-input::placeholder { color: var(--muted); }
+/* the field has its own Clear button: the browser engine's cancel button of a search field would be a second one */
+#search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
 .search-clear {
   position: absolute; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 4px;
   background: transparent; color: var(--muted); display: grid; place-items: center; padding: 0;
