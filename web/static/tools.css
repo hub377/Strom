@@ -744,9 +744,9 @@ html:not(.native-shell) #modal-root .tl-tbody::-webkit-scrollbar-thumb { backgro
 #modal-root .usage-tip span { color: var(--text-2); }
 #modal-root .usage-menu { position: absolute; z-index: 6; min-width: 180px; padding: 4px; border-radius: 8px; background: var(--menu-bg, var(--tl-surface)); border: 1px solid var(--menu-border); box-shadow: 0 8px 24px rgba(0, 0, 0, .2); display: flex; flex-direction: column; }
 #modal-root .usage-mi { text-align: left; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 4px; }
-#modal-root .usage-mi:hover, #modal-root .usage-mi:focus { background: var(--accent); color: var(--accent-text); outline: none; }
+#modal-root .usage-mi:focus { background: var(--accent); color: var(--accent-text); outline: none; }
 #modal-root .usage-mi.danger { color: var(--error); }
-#modal-root .usage-mi.danger:hover, #modal-root .usage-mi.danger:focus { color: var(--accent-text); }
+#modal-root .usage-mi.danger:focus { color: var(--accent-text); }
 #modal-root .usage-msep { height: 1px; background: var(--sep); margin: 4px 6px; }
 @media (prefers-color-scheme: dark) {
   #modal-root .usage-cell { color: rgba(0, 0, 0, .82); border-color: var(--tl-surface); }

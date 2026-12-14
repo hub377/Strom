@@ -5,6 +5,12 @@ commit count of the release. Details: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Unreleased
 
+* **Fixed: a menu no longer keeps a second item marked.** In the context menu and the Sort, View, More and
+  breadcrumb menus exactly one item is highlighted, as in a macOS menu. An item with a submenu (Tags, Actions, Copy
+  path) that the pointer only crossed stayed marked next to the item under the pointer, and its submenu opened by
+  itself; an arrow key and the mouse could each mark an item in the More and View menus; and in a menu or a command
+  palette list long enough to scroll, the arrow keys lost their place to whatever lay under the resting pointer.
+  A menu that has just opened has no highlight until the pointer moves or a key is pressed.
 * **New: Strom asks before anything leaves this Mac.** Strom never uploads anything itself, but a file put into a
   folder that iCloud Drive, OneDrive, SharePoint, Google Drive, Dropbox or Box syncs, or onto a network share, is
   no longer only on this Mac. Before a copy, move, paste, drop, Collect, extract, compress or sync does that with

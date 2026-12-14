@@ -643,6 +643,8 @@ body.dual .pane.inactive .pane-status > * { opacity: .8; }
 .menu-item .mi-ico { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--text-2); }
 .menu-item .mi-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .menu-item .mi-key { color: var(--muted); font-size: 12px; margin-left: 18px; }
+/* the highlighted item: one class, set by app.js (menuhl.js) for mouse and keyboard alike. Never :hover, which would
+   paint a second item next to the keyboard's, and which WebKit keeps on an item until the next mouse movement. */
 .menu-item.active { background: var(--hover); }
 .menu-item.disabled { color: var(--disabled); }
 .menu-item.disabled .mi-ico { opacity: .5; }
@@ -651,14 +653,12 @@ body.dual .pane.inactive .pane-status > * { opacity: .8; }
 button.menu-item { width: 100%; border: 0; background: transparent; font: inherit; text-align: left; cursor: default; }
 button.menu-item:disabled { color: var(--disabled); }
 button.menu-item:disabled .mi-ico { opacity: .5; }
-button.menu-item:hover:not(:disabled) { background: var(--hover); }
 #more-menu .menu-item.checked .mi-ico { color: var(--accent); }
 #more-menu .menu-item.checked { background: var(--sel); }
-#more-menu .menu-item.checked:hover { background: var(--sel-hover); }
+#more-menu .menu-item.checked.active { background: var(--sel-hover); }
 #more-menu { min-width: 250px; }
 .menu-item .mi-sub { flex: none; width: 12px; height: 12px; margin-left: 10px; color: var(--muted); display: grid; place-items: center; }
 .menu-item .mi-sub svg { width: 10px; height: 10px; }
-.menu-item.sub-open { background: var(--hover); }
 #sub-menu { z-index: 1001; max-height: min(460px, 80vh); overflow-y: auto; }
 .menu-sep { height: 1px; margin: 4px 6px; background: var(--sep); }
 .menu-title { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }

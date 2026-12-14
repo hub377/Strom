@@ -2890,8 +2890,22 @@
     if (top < 6) top = 6;
     menu.style.left = left + 'px'; menu.style.top = top + 'px';
   }
+  // The highlighted item (menuhl.js): at most one per level, the same one for mouse and keyboard, painted with the
+  // class `active` alone. No :hover rule paints a menu item, and `sub-open` only says which submenu is open.
+  let menuItemSeq = 0;
+  const menuHL = StromMenuHL.create((level, m, on) => {
+    m.classList.toggle('active', on);
+    const menu = m.closest('.menu');
+    if (!menu) return;
+    if (on) { if (!m.id) m.id = 'menu-item-' + (++menuItemSeq); menu.setAttribute('aria-activedescendant', m.id); }
+    else if (menu.getAttribute('aria-activedescendant') === m.id) menu.removeAttribute('aria-activedescendant');
+  });
+  const menuLevel = (menu) => (menu === el.subMenu ? 'sub' : 'root');
+  const menuItemOff = (m) => m.classList.contains('disabled') || m.disabled === true;
+  const menuItems = (menu) => $$('.menu-item', menu).filter((m) => !menuItemOff(m));
   function showMenu(menu, items, x, y, opts = {}) {
     closeMenus();
+    menuHL.reset();
     fillMenu(menu, items, opts);
     placeMenu(menu, x, y, opts);
     openMenuState = { menu, opts };
@@ -2901,6 +2915,7 @@
   // static menu (#more-menu): items are real elements with ids
   function showStaticMenu(menu, x, y, opts = {}) {
     closeMenus();
+    menuHL.reset();
     $$('.menu-item.active', menu).forEach((n) => n.classList.remove('active'));
     placeMenu(menu, x, y, opts);
     openMenuState = { menu, opts };
@@ -2914,8 +2929,11 @@
     const seq = ++subSeq;
     subState = { parent: m };
     m.classList.add('sub-open');
+    m.setAttribute('aria-expanded', 'true');
+    menuHL.subOpen(m);
     const show = (items) => {
       if (seq !== subSeq) return;
+      menuHL.key('sub', null);
       fillMenu(el.subMenu, items && items.length ? items : [{ empty: it.subEmpty || 'No items' }], {});
       const r = m.getBoundingClientRect();
       placeMenu(el.subMenu, r.right + 2, r.top - 5, { flipX: r.left - 2 });
@@ -2930,7 +2948,8 @@
   function closeSub() {
     clearTimeout(subTimer);
     subSeq++;
-    if (subState) { subState.parent.classList.remove('sub-open'); subState = null; }
+    menuHL.subClose();
+    if (subState) { subState.parent.classList.remove('sub-open'); subState.parent.setAttribute('aria-expanded', 'false'); subState = null; }
     el.subMenu.hidden = true;
   }
   function closeMenu(menu) {
@@ -2938,6 +2957,7 @@
     menu.hidden = true;
     if (openMenuState && openMenuState.menu === menu) {
       closeSub();
+      menuHL.reset();
       const st = openMenuState;
       openMenuState = null;
       if (st.opts.onClose) st.opts.onClose();
@@ -2945,26 +2965,49 @@
   }
   const ALL_MENUS = [el.ctx, el.crumbMenu, el.sortMenu, el.moreMenu, $('#view-menu')];
   function closeMenus() { closeSub(); ALL_MENUS.forEach(closeMenu); }
+  // the pointer is over `target` of this menu: its item gets the highlight, submenus open and close after a short delay
+  function menuPoint(menu, target) {
+    const hit = target && target.closest ? target.closest('.menu-item') : null;
+    const m = hit && menu.contains(hit) && !menuItemOff(hit) ? hit : null;
+    menuHL.point(menuLevel(menu), m);
+    clearTimeout(subTimer);
+    if (menu === el.subMenu) return;
+    if (m && m.classList.contains('has-sub')) {
+      // only for the item the pointer is still on: one it swept across, or left the menu from, opens nothing
+      if (!subState || subState.parent !== m) subTimer = setTimeout(() => { if (menuHL.mayOpenSub(m)) openSub(m); }, 120);
+    } else if (subState) subTimer = setTimeout(() => { if (menuHL.mayCloseSub()) closeSub(); }, 200);
+  }
   for (const menu of [...ALL_MENUS, el.subMenu]) {
+    let wheelAt = 0;
     menu.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
     menu.addEventListener('mousemove', (e) => {
-      const m = e.target.closest('.menu-item');
-      $$('.menu-item.active', menu).forEach((x) => { if (x !== m) x.classList.remove('active'); });
-      if (m && !m.classList.contains('disabled')) m.classList.add('active');
-      if (menu === el.subMenu) return;
-      if (m && m.classList.contains('has-sub')) { clearTimeout(subTimer); subTimer = setTimeout(() => openSub(m), 120); }
-      else if (subState && m && m !== subState.parent) { clearTimeout(subTimer); subTimer = setTimeout(closeSub, 200); }
+      // a resting pointer does not take the highlight: the engine repeats the last mouse position when the menu opens
+      // or scrolls under it (WebKit), and that is not the user pointing at something
+      if (!StromMenuHL.mouse.moved(e)) return;
+      menuPoint(menu, e.target);
     });
-    menu.addEventListener('mouseleave', () => $$('.menu-item.active', menu).forEach((x) => { if (!x.classList.contains('sub-open')) x.classList.remove('active'); }));
+    menu.addEventListener('mouseleave', (e) => {
+      clearTimeout(subTimer);
+      const toSub = menu !== el.subMenu && e.relatedTarget && el.subMenu.contains(e.relatedTarget);
+      if (menu !== el.subMenu && subState && !toSub && menuHL.mayCloseSub()) closeSub();   // left for good from another item
+      menuHL.leave(menuLevel(menu));
+    });
+    // scrolled with the wheel or the trackpad: the item now under the pointer is the one pointed at
+    menu.addEventListener('wheel', () => { wheelAt = Date.now(); }, { passive: true });
+    menu.addEventListener('scroll', () => {
+      const at = StromMenuHL.mouse.at();
+      if (!at || Date.now() - wheelAt > 400 || menu.hidden) return;
+      const t = document.elementFromPoint(at.x, at.y);
+      if (t && menu.contains(t)) menuPoint(menu, t);
+    });
     menu.addEventListener('click', (e) => {
       const m = e.target.closest('.menu-item');
-      if (!m || m.classList.contains('disabled')) return;
+      if (!m || menuItemOff(m)) return;
       if (m.classList.contains('has-sub')) { openSub(m); return; }
       pickMenuItem(menu, m);
     });
     menu.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  el.subMenu.addEventListener('mouseenter', () => clearTimeout(subTimer));
   function pickMenuItem(menu, m) {
     const st = openMenuState;
     closeMenus();
@@ -2972,28 +3015,26 @@
   }
   function menuKeydown(e) {
     if (!openMenuState) return false;
-    const inSub = !!subState && !el.subMenu.hidden && $('.menu-item.active', el.subMenu);
+    const inSub = !!subState && !el.subMenu.hidden && !!menuHL.cur('sub');
     const menu = inSub ? el.subMenu : openMenuState.menu;
-    const items = $$('.menu-item:not(.disabled)', menu);
-    let i = items.findIndex((x) => x.classList.contains('active'));
+    const level = menuLevel(menu);
+    const items = menuItems(menu);
+    let i = items.indexOf(menuHL.cur(level));
+    const intoSub = (m) => openSub(m).then(() => { const f = menuItems(el.subMenu)[0]; if (f && subState && subState.parent === m) menuHL.key('sub', f); });
     if (e.key === 'Escape') { if (inSub) { closeSub(); return true; } closeMenus(); return true; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!items.length) return true;
       i = e.key === 'ArrowDown' ? (i + 1) % items.length : (i <= 0 ? items.length - 1 : i - 1);
-      items.forEach((x) => x.classList.remove('active'));
-      items[i].classList.add('active');
+      menuHL.key(level, items[i]);
       items[i].scrollIntoView({ block: 'nearest' });
       if (!inSub && subState && items[i] !== subState.parent) closeSub();
       return true;
     }
-    if (e.key === 'ArrowRight' && !inSub && i >= 0 && items[i].classList.contains('has-sub')) {
-      openSub(items[i]).then(() => { const f = $('.menu-item:not(.disabled)', el.subMenu); if (f) f.classList.add('active'); });
-      return true;
-    }
+    if (e.key === 'ArrowRight' && !inSub && i >= 0 && items[i].classList.contains('has-sub')) { intoSub(items[i]); return true; }
     if (e.key === 'ArrowLeft' && inSub) { closeSub(); return true; }
     if (e.key === 'Enter') {
       if (i < 0) { closeMenus(); return true; }
-      if (items[i].classList.contains('has-sub')) { e.key === 'Enter' && openSub(items[i]).then(() => { const f = $('.menu-item:not(.disabled)', el.subMenu); if (f) f.classList.add('active'); }); return true; }
+      if (items[i].classList.contains('has-sub')) { intoSub(items[i]); return true; }
       pickMenuItem(menu, items[i]);
       return true;
     }
