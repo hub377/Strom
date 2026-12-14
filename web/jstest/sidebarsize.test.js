@@ -126,6 +126,6 @@ test('both pages load it in <head>, before the first paint; the main page keeps 
   const html = read('index.html'), tree = read('tree/index.html');
   const head = html.slice(0, html.indexOf('</head>'));
   assert.ok(head.includes('<script src="sidebarsize.js"></script>'));
-  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<script src="look.js"><\/script>\s*<\/head>/);
+  assert.match(html, /<link rel="stylesheet" href="glass.css">\s*<script src="look.js"><\/script>\s*<script src="theme.js"><\/script>\s*<\/head>/);
   assert.ok(tree.slice(0, tree.indexOf('</head>')).includes('<script src="../sidebarsize.js"></script>'));
 });

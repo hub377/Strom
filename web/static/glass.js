@@ -6,7 +6,8 @@
        without the app (browser, tests) the drawn icons stay;
      * tells the window where the sidebar is (for the glass) and where the window may be dragged (the toolbar band:
        WKWebView covers the title bar, so dragging and double-click are done natively from these rectangles);
-     * keeps html[data-glass], [data-reduce-transparency], [data-contrast] up to date for glass.css;
+     * keeps html[data-glass], [data-fullscreen], [data-macos] up to date for glass.css and hands the accent colour and
+     *   the accessibility switches of the window to system.js (both looks);
      * all of it only in the Mac look (Settings › General › Look, look.js): setLook('classic') undoes every piece.
    Pure helpers are exported for node --test (web/jstest/glass.test.js). */
 (function (root) {
@@ -104,8 +105,10 @@
     let symbols = null;         // the last SF Symbols / file icons from the window (applySymbols)
     let requested = false;
 
-    const ATTRS = ['glass', 'reduceTransparency', 'contrast', 'fullscreen', 'macos'];
-    const PROPS = ['--native-accent', '--native-selection'];
+    // The accent colour and the accessibility switches the window knows belong to both looks: system.js owns them
+    // (data-reduce-transparency, data-contrast, the --sys-* colours). Only what is the Mac look's own is set here.
+    const ATTRS = ['glass', 'fullscreen', 'macos'];
+    const toSystem = (i) => { try { if (root.StromSystem && root.StromSystem.native) root.StromSystem.native(i); } catch (e) { /* not loaded */ } };
 
     /** Replaces sprite symbols; map: id → {sym, small, large}. Returns how many were replaced. */
     function applySymbols(map) {
@@ -141,21 +144,17 @@
       const i = info || {};
       const m = mode(i);
       if (m === 'off') delete de.dataset.glass; else de.dataset.glass = m;
-      if (i.reduceTransparency) de.dataset.reduceTransparency = '1'; else delete de.dataset.reduceTransparency;
-      if (i.increaseContrast) de.dataset.contrast = 'more'; else delete de.dataset.contrast;
       if (i.fullScreen) de.dataset.fullscreen = '1'; else delete de.dataset.fullscreen;
-      if (i.accent) de.style.setProperty('--native-accent', i.accent);
-      if (i.selection) de.style.setProperty('--native-selection', i.selection);
       if (i.macos) de.dataset.macos = String(i.macos);
     }
     function clearInfo() {
       ATTRS.forEach((a) => { delete de.dataset[a]; });
-      PROPS.forEach((p) => de.style.removeProperty(p));
     }
 
     /** Called by the window (Swift) at start and whenever an accessibility or colour setting changes. */
     function update(i) {
       info = i || {};
+      toSystem(info);
       if (!on) return;
       applyInfo();
       schedule();

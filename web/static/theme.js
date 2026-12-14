@@ -5,7 +5,11 @@
    The style sheets keep their dark colours in @media (prefers-color-scheme: dark) blocks, so System needs nothing.
    Light and Dark rewrite those queries to always-false / always-true, which works in any browser; the native app also
    sets the window's NSAppearance (native.js → AppDelegate), so title bar, menus and the web view agree. The tree's
-   frame (tree/mac.css) has its own [data-theme] rules; it gets the attribute. */
+   frame (tree/mac.css) has its own [data-theme] rules; it gets the attribute.
+
+   This file runs in <head>, after the style sheets, so the first paint is already in the right appearance: the last
+   one seen is kept in localStorage (strom.appearance; the tree frame reads the same key in system.js). In the app the
+   window has its NSAppearance before the page loads, so System needs no cache there. */
 (function (root) {
   'use strict';
   const ALWAYS = '(min-width: 0px)';
@@ -55,12 +59,15 @@
     }
   }
 
-  const api = { mediaFor, apply, normalize, MODES };
+  const CACHE = 'strom.appearance';
+  const api = { mediaFor, apply, normalize, MODES, CACHE };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.StromTheme = api;
 
   // ---- in the page: follow the setting, live; also the tree's frame (same origin) -----------------------------
   let mode = 'system';
+  try { mode = normalize(window.localStorage.getItem(CACHE)); } catch (e) { /* no storage */ }
+  if (mode !== 'system') apply(document, mode);      // before the first paint
   function frames() { return Array.prototype.slice.call(document.querySelectorAll('iframe')); }
   function applyFrame(f) {
     try {
@@ -73,8 +80,10 @@
     m = normalize(m);
     if (m === mode && document.documentElement.getAttribute('data-theme') === (m === 'system' ? null : m)) return;
     mode = m;
+    try { window.localStorage.setItem(CACHE, mode); } catch (e) { /* no storage */ }
     apply(document, mode);
     frames().forEach(applyFrame);
+    try { window.dispatchEvent(new window.CustomEvent('strom:theme', { detail: { mode } })); } catch (e) { /* old engine */ }
   }
   api.set = set;
   api.current = () => mode;

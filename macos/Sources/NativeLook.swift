@@ -232,6 +232,11 @@ final class NativeChrome: NSObject {
             "glass": mode.rawValue,
             "reduceTransparency": reduceTransparency,
             "increaseContrast": ws.accessibilityDisplayShouldIncreaseContrast,
+            // system.js (both looks): the other Accessibility › Display switches, and the appearance the two colours
+            // below were resolved for
+            "differentiateWithoutColor": ws.accessibilityDisplayShouldDifferentiateWithoutColor,
+            "reduceMotion": ws.accessibilityDisplayShouldReduceMotion,
+            "scheme": appearance.bestMatch(from: [.aqua, .darkAqua]) == NSAppearance.Name.darkAqua ? "dark" : "light",
             "fullScreen": window?.styleMask.contains(.fullScreen) ?? false,
             "accent": accent, "selection": selection,
             "macos": ProcessInfo.processInfo.operatingSystemVersion.majorVersion
