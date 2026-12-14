@@ -299,12 +299,10 @@ html.native-shell:not([data-fullscreen]) #nav {
 .menu-item { height: 24px; padding: 0 10px 0 8px; border-radius: 6px; gap: 8px; font-size: 13px; }
 .menu-item .mi-ico { color: inherit; }
 .menu-item .mi-key { color: var(--muted); font-size: 13px; }
-button.menu-item:hover:not(:disabled), .menu-item.active, .menu-item.sub-open { background: var(--accent); color: #fff; }
-button.menu-item:hover:not(:disabled) .mi-key, .menu-item.active .mi-key, .menu-item.sub-open .mi-key,
-button.menu-item:hover:not(:disabled) .mi-ico, .menu-item.active .mi-ico, .menu-item.active .mi-sub,
-button.menu-item:hover:not(:disabled) .mi-sub, button.menu-item:hover:not(:disabled) .mi-check { color: rgba(255, 255, 255, .92); }
-#more-menu .menu-item.checked, #more-menu .menu-item.checked:hover { background: transparent; }
-#more-menu .menu-item.checked:hover, #view-menu .view-opt.checked:hover { background: var(--accent); }
+.menu-item.active { background: var(--accent); color: #fff; }
+.menu-item.active .mi-key, .menu-item.active .mi-ico, .menu-item.active .mi-sub, .menu-item.active .mi-check { color: rgba(255, 255, 255, .92); }
+#more-menu .menu-item.checked, #more-menu .menu-item.checked.active { background: transparent; }
+#more-menu .menu-item.checked.active, #view-menu .view-opt.checked.active { background: var(--accent); }
 .menu-sep { margin: 5px 10px; background: var(--sep); }
 .menu-title { padding: 6px 10px 3px; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--muted); }
 #toast { border-radius: 18px; }      /* a capsule when it is one line, still round when a long message wraps */
